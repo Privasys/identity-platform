@@ -17,7 +17,7 @@ jest.mock('@/utils/storage', () => {
 
 import { createHash } from 'crypto';
 
-import { bindsReplacedRules, checkAppPolicy, checkV2, refusedOnRelease, releaseVerdict, type V2Summary } from '@/services/vault-approval-v2';
+import { bindsReplacedRules, checkAppApproval, checkV2, isAppApproval, refusedOnRelease, releaseVerdict, type V2Summary } from '@/services/vault-approval-v2';
 import { bindingVaultOp } from '@/services/vault-binding';
 import { policyDigest, type VaultIdentity } from '@/services/vault-identity';
 import { forgetPublishedReleases } from '@/services/vault-reshare';
@@ -195,19 +195,37 @@ describe('a request without a binding', () => {
         }
     });
 
-    it('is an app policy only, recomputed from what the card shows', () => {
+    it('is an app policy or an app recovery only, recomputed from what the card shows', () => {
         const s = { operation: 'app-policy', handle: 'app:0123:policy', measurement: '09'.repeat(32), policy_version: 4, nonce: 'n1', exp: NOW + 60 };
         const vaultOp = computeVaultOp(s.handle, s.measurement, 4, 'n1', NOW + 60);
-        expect(checkAppPolicy(vaultOp, s)).toBe(true);
-        expect(checkAppPolicy(vaultOp, { ...s, measurement: '0a'.repeat(32) })).toBe(false);
-        expect(checkAppPolicy(vaultOp, { ...s, policy_version: 5 })).toBe(false);
-        // The same binding for a vault key, or another operation, is not an app policy.
+        expect(isAppApproval('app-policy')).toBe(true);
+        expect(isAppApproval('app-recovery')).toBe(true);
+        expect(isAppApproval('promote')).toBe(false);
+        expect(isAppApproval('toString')).toBe(false);
+        expect(checkAppApproval(vaultOp, s)).toBe(true);
+        expect(checkAppApproval(vaultOp, { ...s, measurement: '0a'.repeat(32) })).toBe(false);
+        expect(checkAppApproval(vaultOp, { ...s, policy_version: 5 })).toBe(false);
+        // The same binding for a vault key, or another operation, is not an app's.
         const key = { ...s, handle: 'vaults/x/k' };
-        expect(checkAppPolicy(computeVaultOp(key.handle, key.measurement, 4, 'n1', NOW + 60), key)).toBe(false);
-        expect(checkAppPolicy(vaultOp, { ...s, operation: 'promote' })).toBe(false);
+        expect(checkAppApproval(computeVaultOp(key.handle, key.measurement, 4, 'n1', NOW + 60), key)).toBe(false);
+        expect(checkAppApproval(vaultOp, { ...s, operation: 'promote' })).toBe(false);
+        expect(checkAppApproval(vaultOp, { ...s, operation: 'toString' })).toBe(false);
         // One that does not say what it binds is refused, not shown unchecked.
-        expect(checkAppPolicy(vaultOp, { operation: s.operation, handle: s.handle, measurement: s.measurement })).toBe(false);
-        expect(checkAppPolicy(vaultOp, { ...s, nonce: undefined })).toBe(false);
+        expect(checkAppApproval(vaultOp, { operation: s.operation, handle: s.handle, measurement: s.measurement })).toBe(false);
+        expect(checkAppApproval(vaultOp, { ...s, nonce: undefined })).toBe(false);
+    });
+
+    it('is a recovery for the handle of a recovery, as a Drive binds it', () => {
+        const r = { operation: 'app-recovery', handle: 'app:0123:recover:r1', measurement: '0b'.repeat(32), policy_version: 0, nonce: 'n2', exp: NOW + 60 };
+        const vaultOp = computeVaultOp(r.handle, r.measurement, 0, 'n2', NOW + 60);
+        expect(checkAppApproval(vaultOp, r)).toBe(true);
+        // A recovery's binding never stands for a policy, nor a policy's for a recovery.
+        expect(checkAppApproval(vaultOp, { ...r, operation: 'app-policy' })).toBe(false);
+        const asPolicy = { ...r, handle: 'app:0123:policy' };
+        expect(checkAppApproval(computeVaultOp(asPolicy.handle, r.measurement, 0, 'n2', NOW + 60), asPolicy)).toBe(false);
+        for (const handle of ['app:0123:recover:', 'app::recover:r1', 'vaults/x/recover:r1', 'app:0123:recover:r 1']) {
+            expect(checkAppApproval(computeVaultOp(handle, r.measurement, 0, 'n2', NOW + 60), { ...r, handle })).toBe(false);
+        }
     });
 
     it('lets the delete of an old key wait for the key that replaces it', () => {

@@ -42,7 +42,7 @@ import {
     type VaultApprovalRequest,
 } from '@/services/vault-approval-api';
 import { checkReshare, forgetPublishedReleases, type VaultRelease } from '@/services/vault-reshare';
-import { APP_POLICY, checkAppPolicy, checkV2, releaseVerdict, type ReleaseVerdict } from '@/services/vault-approval-v2';
+import { APP_POLICY, checkAppApproval, checkV2, isAppApproval, releaseVerdict, type ReleaseVerdict } from '@/services/vault-approval-v2';
 import type { BillingPlatform } from '@/services/platforms';
 import { PERSON_OPS, policyDiff, policyFacts, type Gate, type PersonOp } from '@/services/vault-policy-view';
 import { notify } from '@/stores/notice';
@@ -322,7 +322,7 @@ function VaultApprovalsScreen() {
     const [recheck, setRecheck] = useState(0);
     useEffect(() => {
         for (const req of pending) {
-            if (req.summary.operation === APP_POLICY || started.current.has(req.vault_op)) continue;
+            if (isAppApproval(req.summary.operation) || started.current.has(req.vault_op)) continue;
             started.current.add(req.vault_op);
             void checkRequest(req).then((c) => setChecks((prev) => ({ ...prev, [req.vault_op]: c })));
         }
@@ -473,10 +473,11 @@ function VaultApprovalsScreen() {
                         const isReshare = s.operation === 'reshare';
                         // A vault approval is approvable only once checked
                         // (checkRequest): one without its binding is refused.
-                        // An app policy is recomputed from what the card shows.
-                        const check: VaultCheck | undefined = !isPolicy
+                        // An app's policy or recovery is recomputed from what
+                        // the card shows.
+                        const check: VaultCheck | undefined = !isAppApproval(s.operation)
                             ? checks[req.vault_op] ?? { kind: 'checking' as const }
-                            : checkAppPolicy(req.vault_op, s)
+                            : checkAppApproval(req.vault_op, s)
                               ? undefined
                               : { kind: 'mismatch' as const };
                         const isKeyRules = s.operation === 'update_policy' || s.operation === 'update_policy_from';

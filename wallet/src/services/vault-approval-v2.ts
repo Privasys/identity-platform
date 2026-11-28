@@ -3,8 +3,8 @@
 
 /**
  * A vault approval, checked before it is shown. Every vault operation is on
- * binding v2; an app's policy, which the app's enclave checks rather than a
- * vault, keeps its own binding (checkAppPolicy).
+ * binding v2; an app's policy or recovery, which the app checks rather than a
+ * vault, keeps its own binding (checkAppApproval).
  *
  * The request arrives through privasys.id with the fields of the binding, the
  * identities of the vaults it names and, for a policy change, the policies.
@@ -50,17 +50,28 @@ export type V2Summary = Pick<
 /** An app's policy: approved for the app's enclave, which checks it, not a vault. */
 export const APP_POLICY = 'app-policy';
 
+/** The approvals an app checks itself, not a vault, and the handle each must
+ *  name: an app's policy, or a recovery the app defines (a Drive's tenant
+ *  recovery, app:<app id>:recover:<id>). */
+const APP_APPROVALS: Record<string, (handle: string) => boolean> = {
+    [APP_POLICY]: (h) => h.startsWith('app:') && h.endsWith(':policy'),
+    'app-recovery': (h) => /^app:[^:\s]+:recover:\S+$/.test(h),
+};
+
+/** Whether an approval is one an app checks itself, under its own binding. */
+export const isAppApproval = (operation: string): boolean => Object.hasOwn(APP_APPROVALS, operation);
+
 /**
- * An app policy approval, recomputed: the challenge must be the binding of the
- * policy the card shows, for an app's policy handle, with the nonce and expiry
- * privasys.id says it binds. Anything else is refused.
+ * An app's approval, recomputed: the challenge must be the binding of what the
+ * card shows, for a handle of that kind, with the nonce and expiry privasys.id
+ * says it binds. Anything else is refused.
  */
-export function checkAppPolicy(
+export function checkAppApproval(
     vaultOp: string,
     summary: { operation: string; handle: string; measurement: string; policy_version?: number; nonce?: string; exp?: number },
 ): boolean {
-    if (summary.operation !== APP_POLICY) return false;
-    if (!summary.handle.startsWith('app:') || !summary.handle.endsWith(':policy')) return false;
+    const handleFits = Object.hasOwn(APP_APPROVALS, summary.operation) ? APP_APPROVALS[summary.operation] : undefined;
+    if (!handleFits || !handleFits(summary.handle)) return false;
     if (typeof summary.nonce !== 'string' || !Number.isSafeInteger(summary.exp)) return false;
     return computeVaultOp(summary.handle, summary.measurement ?? '', summary.policy_version ?? 0, summary.nonce, summary.exp as number) === vaultOp;
 }

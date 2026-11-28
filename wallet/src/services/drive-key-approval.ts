@@ -36,6 +36,10 @@ const POLL_MS = 2000;
  *  the holder's own key there. Never a deletion, an export or a new key. */
 const OPERATIONS = new Set(['update_policy', 'update_policy_from']);
 
+/** The binding every vault approval is on: bound to the exact change, the
+ *  policy it replaces and the vaults it is for. */
+const BINDING_VERSION = 2;
+
 /** What Drive answers when the owner's approval is needed. Only the fields
  *  requestBody keeps are ever sent on. */
 export interface DriveKeyApproval {
@@ -45,44 +49,83 @@ export interface DriveKeyApproval {
     [field: string]: unknown;
 }
 
-/** The fields of an approval that are passed on, with the type each must have. */
-const FIELDS: Record<string, 'string' | 'number' | 'strings'> = {
+type FieldType = 'string' | 'number' | 'strings' | 'object' | 'identities';
+
+/** The fields of an approval that are passed on, with the type each must have.
+ *  A policy is the JSON object the vaults hold; a member's identity is its
+ *  GetVaultIdentity answer. */
+const FIELDS: Record<string, FieldType> = {
     operation: 'string',
     handle: 'string',
     audience: 'string',
-    binding_version: 'number',
     target: 'string',
     policy_version: 'number',
     members: 'strings',
-    member_identities: 'strings',
+    member_identities: 'identities',
     issuer_index: 'number',
-    new_policy: 'string',
-    current_policy: 'string',
+    new_policy: 'object',
+    current_policy: 'object',
 };
+
+/** The fields of a binding v2 rules change that must be there. */
+const REQUIRED = ['target', 'policy_version', 'members', 'member_identities', 'new_policy'];
+
+/** What a member's identity has: anything else Drive wrote is left behind. */
+const IDENTITY = ['member_id', 'member_public_key', 'billing_id', 'mrenclave', 'quote_b64'];
+
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** A field's value as it is sent on, or undefined when it is not of its type. */
+function wellFormed(type: FieldType, v: unknown): unknown {
+    switch (type) {
+        case 'string':
+            return typeof v === 'string' ? v : undefined;
+        case 'number':
+            return typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : undefined;
+        case 'strings':
+            return Array.isArray(v) && v.every((x) => typeof x === 'string') ? v : undefined;
+        case 'object':
+            return isObject(v) ? v : undefined;
+        case 'identities': {
+            if (!Array.isArray(v)) return undefined;
+            const out: Record<string, string>[] = [];
+            for (const id of v) {
+                if (!isObject(id)) return undefined;
+                const kept: Record<string, string> = {};
+                for (const name of IDENTITY) {
+                    if (typeof id[name] !== 'string') return undefined;
+                    kept[name] = id[name] as string;
+                }
+                out.push(kept);
+            }
+            return out;
+        }
+    }
+}
 
 /** What the card may be told about the request, as short text. */
 const CONTEXT = ['app_name', 'app_id', 'key_type', 'summary'];
 const CONTEXT_MAX = 200;
 
 /**
- * What is sent to privasys.id: the fields above, each of its own type, and a
- * short context. Anything else Drive wrote is left behind, how long the
- * approval lives among it. A field of the wrong type is a request the wallet
- * does not understand, and nothing is sent.
+ * What is sent to privasys.id: a binding v2 approval, made of the fields
+ * above, each of its own type, and a short context. Anything else Drive wrote
+ * is left behind, how long the approval lives among it. A field of the wrong
+ * type, or one a binding v2 rules change must have and does not, is a request
+ * the wallet does not understand, and nothing is sent.
  */
 export function requestBody(approval: DriveKeyApproval): Record<string, unknown> {
-    const body: Record<string, unknown> = {};
+    const body: Record<string, unknown> = { binding_version: BINDING_VERSION };
     for (const [name, type] of Object.entries(FIELDS)) {
         const v = approval[name];
         if (v === undefined || v === null) continue;
-        const ok =
-            type === 'strings'
-                ? Array.isArray(v) && v.every((x) => typeof x === 'string')
-                : type === 'number'
-                  ? typeof v === 'number' && Number.isInteger(v) && v >= 0
-                  : typeof v === 'string';
-        if (!ok) throw new Error(`the approval Drive described is not well formed (${name})`);
-        body[name] = v;
+        const kept = wellFormed(type, v);
+        if (kept === undefined) throw new Error(`the approval Drive described is not well formed (${name})`);
+        body[name] = kept;
+    }
+    const required = approval.operation === 'update_policy_from' ? [...REQUIRED, 'current_policy'] : REQUIRED;
+    for (const name of required) {
+        if (body[name] === undefined) throw new Error(`the approval Drive described is not well formed (${name})`);
     }
     const given = approval.context;
     if (given && typeof given === 'object' && !Array.isArray(given)) {
@@ -132,6 +175,8 @@ const hex = (id: string) => id.toLowerCase().replace(/-/g, '');
  */
 export function refusalFor(approval: DriveKeyApproval, appId: string, audience: string): string | null {
     if (!OPERATIONS.has(approval.operation)) return `it asks for "${approval.operation}", which a Drive may not ask for`;
+    // Every vault refuses an approval that is not bound to the exact change.
+    if (approval.binding_version !== BINDING_VERSION) return 'it is not bound to the exact change, which every vault now requires';
     const app = hex(appId);
     if (!/^[0-9a-f]{32}$/.test(app)) return 'the Drive could not be identified';
     // A holder's key at a Drive: <domain>/<the Drive's app id>/data/<tenant>/mek/v<n>.

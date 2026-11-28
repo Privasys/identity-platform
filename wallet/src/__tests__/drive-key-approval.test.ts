@@ -31,13 +31,21 @@ import { approvalNeeded, obtainApproval, refusalFor, requestBody, waitsForOperat
 
 const APP = '02104572ca2f41e8ae2d24c0294e6f5e';
 const HANDLE = `apps.privasys.org/${APP}/data/c5144d4b012d351cc3538d2fcda87f88/mek/v15`;
+const identity = (n: string) => ({ member_id: `m${n}`, member_public_key: `04${n}`, billing_id: '', mrenclave: 'ab'.repeat(32), quote_b64: `q${n}` });
+// What Drive's re-arm answers: policies and identities as JSON objects.
 const approval = (over: Record<string, unknown> = {}) => ({
     binding_version: 2,
     operation: 'update_policy_from',
     handle: HANDLE,
     audience: 'privasys-platform-test',
     ttl_seconds: 300,
-    new_policy: '{}',
+    target: 'cd'.repeat(32),
+    policy_version: 3,
+    members: ['m1', 'm2'],
+    member_identities: [identity('1'), identity('2')],
+    issuer_index: 0,
+    new_policy: { principals: { tees: [] } },
+    current_policy: { principals: { tees: ['old'] } },
     ...over,
 });
 const noWait = async () => undefined;
@@ -93,6 +101,12 @@ describe('an approval the wallet will ask for', () => {
             '',
         ]) {
             expect(refusalFor(approval({ handle }), APP, 'privasys-platform-test')).toMatch(/not your key/);
+        }
+    });
+
+    it('is bound to the exact change (binding v2), never a v1 approval', () => {
+        for (const binding_version of [undefined, 1, '2']) {
+            expect(refusalFor(approval({ binding_version }), APP, 'privasys-platform-test')).toMatch(/not bound to the exact change/);
         }
     });
 
@@ -162,12 +176,7 @@ describe('what is sent to privasys.id', () => {
     it('is only what an approval of this kind has', () => {
         const body = requestBody(
             approval({
-                target: 't',
-                policy_version: 3,
-                members: ['a', 'b'],
-                member_identities: ['x', 'y'],
-                issuer_index: 0,
-                current_policy: '{"a":1}',
+                member_identities: [{ ...identity('1'), capabilities: ['x'], note: 'no' }],
                 context: { app_name: 'Privasys Drive', summary: 's'.repeat(500), key_type: 'data', extra: 'no', app_id: 7 },
                 // None of these is a field of a rules change.
                 ttl_seconds: 86400,
@@ -181,11 +190,29 @@ describe('what is sent to privasys.id', () => {
             ['audience', 'binding_version', 'context', 'current_policy', 'handle', 'issuer_index', 'member_identities', 'members', 'new_policy', 'operation', 'policy_version', 'target'].sort(),
         );
         expect(body.context).toEqual({ app_name: 'Privasys Drive', summary: 's'.repeat(200), key_type: 'data' });
+        expect(body.member_identities).toEqual([identity('1')]);
+    });
+
+    it('is always a binding v2 approval, whatever Drive said', () => {
+        expect(requestBody(approval({ binding_version: undefined })).binding_version).toBe(2);
+        expect(requestBody(approval({ binding_version: 1 })).binding_version).toBe(2);
     });
 
     it('is nothing at all when a field is not what it should be', () => {
         expect(() => requestBody(approval({ members: 'a,b' }))).toThrow(/not well formed \(members\)/);
         expect(() => requestBody(approval({ policy_version: '3' }))).toThrow(/not well formed/);
-        expect(() => requestBody(approval({ new_policy: { rules: [] } }))).toThrow(/not well formed/);
+        expect(() => requestBody(approval({ new_policy: '{}' }))).toThrow(/not well formed \(new_policy\)/);
+        expect(() => requestBody(approval({ new_policy: [] }))).toThrow(/not well formed \(new_policy\)/);
+        expect(() => requestBody(approval({ member_identities: ['x'] }))).toThrow(/not well formed \(member_identities\)/);
+        const { quote_b64: _q, ...noQuote } = identity('1');
+        expect(() => requestBody(approval({ member_identities: [noQuote] }))).toThrow(/not well formed \(member_identities\)/);
+    });
+
+    it('is nothing at all when a field of a binding v2 rules change is missing', () => {
+        for (const name of ['target', 'policy_version', 'members', 'member_identities', 'new_policy']) {
+            expect(() => requestBody(approval({ [name]: undefined }))).toThrow(new RegExp(`not well formed \\(${name}\\)`));
+        }
+        expect(() => requestBody(approval({ current_policy: undefined }))).toThrow(/not well formed \(current_policy\)/);
+        expect(requestBody(approval({ operation: 'update_policy', current_policy: undefined })).operation).toBe('update_policy');
     });
 });

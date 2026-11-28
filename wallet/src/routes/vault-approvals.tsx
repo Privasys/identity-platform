@@ -42,8 +42,7 @@ import {
     type VaultApprovalRequest,
 } from '@/services/vault-approval-api';
 import { checkReshare, forgetPublishedReleases, type VaultRelease } from '@/services/vault-reshare';
-import { checkV1, checkV2, isV2, releaseVerdict, requiresV2, type ReleaseVerdict } from '@/services/vault-approval-v2';
-import { computeVaultOp } from '@/services/vault-approval-batch';
+import { APP_POLICY, checkAppPolicy, checkV2, releaseVerdict, type ReleaseVerdict } from '@/services/vault-approval-v2';
 import type { BillingPlatform } from '@/services/platforms';
 import { PERSON_OPS, policyDiff, policyFacts, type Gate, type PersonOp } from '@/services/vault-policy-view';
 import { notify } from '@/stores/notice';
@@ -200,9 +199,9 @@ function ReleaseLinkRow({
     );
 }
 /**
- * A key renewal or an approval on binding v2, checked: approvable only once
- * what it shows is what it would sign and its vaults run a published Enclave
- * Vault release (releaseVerdict).
+ * A vault approval, checked: approvable only once what it shows is what it
+ * would sign (binding v2) and its vaults run a published Enclave Vault release
+ * (releaseVerdict).
  */
 type VaultCheck =
     | { kind: 'checking' }
@@ -220,15 +219,11 @@ type VaultCheck =
       }
     | Exclude<ReleaseVerdict, { kind: 'ok' }>;
 
-/** Whether a request is checked before Approve is offered (the others are v1 cards). */
-const isChecked = (s: VaultApprovalRequest['summary']) => s.operation === 'reshare' || isV2(s);
-
 async function checkRequest(req: VaultApprovalRequest): Promise<VaultCheck> {
     const s = req.summary;
     if (s.operation === 'reshare') {
         const reshare = checkReshare(s);
-        const bound = isV2(s) ? !!checkV2(req.vault_op, s, Math.floor(Date.now() / 1000)) : checkV1(req.vault_op, s, computeVaultOp);
-        if (!reshare || !bound) return { kind: 'mismatch' };
+        if (!reshare || !checkV2(req.vault_op, s, Math.floor(Date.now() / 1000))) return { kind: 'mismatch' };
         const verdict = await releaseVerdict([reshare.mrenclave], ['reshare']);
         if (verdict.kind !== 'ok') return verdict;
         return { kind: 'ok', release: verdict.release, quorum: { vaults: reshare.vaults.length, threshold: reshare.threshold } };
@@ -327,7 +322,7 @@ function VaultApprovalsScreen() {
     const [recheck, setRecheck] = useState(0);
     useEffect(() => {
         for (const req of pending) {
-            if (!isChecked(req.summary) || started.current.has(req.vault_op)) continue;
+            if (req.summary.operation === APP_POLICY || started.current.has(req.vault_op)) continue;
             started.current.add(req.vault_op);
             void checkRequest(req).then((c) => setChecks((prev) => ({ ...prev, [req.vault_op]: c })));
         }
@@ -474,18 +469,16 @@ function VaultApprovalsScreen() {
                         const subject = s.app_name || shortHandle(s.handle);
                         // An app's own policy: its handle is a namespace, not a
                         // key, and its digest is the document's, not a measurement.
-                        const isPolicy = s.operation === 'app-policy';
+                        const isPolicy = s.operation === APP_POLICY;
                         const isReshare = s.operation === 'reshare';
-                        // A key renewal or an approval on binding v2 is
-                        // approvable only once checked (checkRequest). An
-                        // operation that exists only on v2 and carries no
-                        // binding is refused, never shown as an unchecked v1
-                        // card. A v1 card that says what it binds is recomputed.
-                        const check: VaultCheck | undefined = isChecked(s)
+                        // A vault approval is approvable only once checked
+                        // (checkRequest): one without its binding is refused.
+                        // An app policy is recomputed from what the card shows.
+                        const check: VaultCheck | undefined = !isPolicy
                             ? checks[req.vault_op] ?? { kind: 'checking' as const }
-                            : requiresV2(s.operation) || !checkV1(req.vault_op, s, computeVaultOp)
-                              ? { kind: 'mismatch' as const }
-                              : undefined;
+                            : checkAppPolicy(req.vault_op, s)
+                              ? undefined
+                              : { kind: 'mismatch' as const };
                         const isKeyRules = s.operation === 'update_policy' || s.operation === 'update_policy_from';
                         const isKeyCreate = s.operation === 'create';
                         const isKeyDelete = s.operation === 'delete';
@@ -724,8 +717,7 @@ function VaultApprovalsScreen() {
                                     what it binds. */}
                                 {/* The delete of an old key binds the key that
                                     replaces it, which the row above names. */}
-                                {/* A v1 rules change binds its own name there, not a build. */}
-                                {s.measurement && !isReshare && !isOldKeyDelete && s.operation !== 'policy-update' ? (
+                                {s.measurement && !isReshare && !isOldKeyDelete ? (
                                     <RNView style={styles.row}>
                                         <Text style={styles.label}>
                                             {isPolicy

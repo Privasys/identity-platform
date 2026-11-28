@@ -12,12 +12,22 @@ import { resolve } from 'node:path';
 import { resolveApp } from '../services/app-resolve';
 import { signVaultAssertion } from '../services/fido2';
 import { approveVaultBatch, fetchVaultBatch, lookupVaultBatchAppName } from '../services/vault-approval-api';
-import { verifyVaultBatch } from '../services/vault-approval-batch';
+import { computeVaultBatchId, computeVaultOp, verifyVaultBatch } from '../services/vault-approval-batch';
 import type { Credential } from '../stores/auth';
 
-const vector = JSON.parse(
+const shared = JSON.parse(
     readFileSync(resolve(__dirname, '..', '..', '..', 'shared', 'vault-approval-batch-vectors.json'), 'utf8'),
 );
+// The shared vector's entries as app policies, the one batch without a vault binding.
+const policyEntries = shared.entries.map((e: { handle: string; measurement_digest: string; policy_version: number; nonce: string }, i: number) => {
+    const handle = `app:${['aaaa', 'bbbb', 'cccc'][i]}:policy`;
+    return { ...e, operation: 'app-policy', handle, vault_op: computeVaultOp(handle, e.measurement_digest, e.policy_version, e.nonce, shared.exp) };
+});
+const vector = {
+    ...shared,
+    entries: policyEntries,
+    batch_id: computeVaultBatchId(shared.label, shared.exp, policyEntries.map((e: { operation: string; vault_op: string }) => ({ operation: e.operation, vaultOp: e.vault_op }))),
+};
 const pending = () => ({
     batch_id: vector.batch_id,
     label: vector.label,

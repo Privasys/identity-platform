@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * A vault approval on binding v2, checked before it is shown.
+ * A vault approval, checked before it is shown. Every vault operation is on
+ * binding v2; an app's policy, which the app's enclave checks rather than a
+ * vault, keeps its own binding (checkAppPolicy).
  *
  * The request arrives through privasys.id with the fields of the binding, the
  * identities of the vaults it names and, for a policy change, the policies.
@@ -12,7 +14,7 @@
  */
 
 import { APPROVAL_MAX_SECONDS, CLOCK_MARGIN_SECONDS, verifyBoundEntry, type BoundApproval } from './vault-bound-check';
-import { VAULT_OPS } from './vault-binding';
+import { computeVaultOp } from './vault-approval-batch';
 import type { VaultApprovalSummary } from './vault-approval-api';
 import { billingPlatform, type BillingPlatform } from './platforms';
 import { vaultReleaseFor, type VaultRelease } from './vault-reshare';
@@ -45,40 +47,23 @@ export type V2Summary = Pick<
     | 'vault_release'
 >;
 
-
-
-/** Whether a pending approval is a v2 one. */
-export function isV2(summary: { binding?: unknown }): boolean {
-    return summary.binding !== undefined && summary.binding !== null;
-}
+/** An app's policy: approved for the app's enclave, which checks it, not a vault. */
+export const APP_POLICY = 'app-policy';
 
 /**
- * Operations that exist only on binding v2. A request for one that carries no
- * binding is not an older, unchecked form of it: it is refused. Otherwise
- * leaving the binding out would be a way past every check here.
+ * An app policy approval, recomputed: the challenge must be the binding of the
+ * policy the card shows, for an app's policy handle, with the nonce and expiry
+ * privasys.id says it binds. Anything else is refused.
  */
-const V2_ONLY = new Set<string>(VAULT_OPS.filter((op) => op !== 'promote' && op !== 'export' && op !== 'reshare'));
-
-export function requiresV2(operation: string): boolean {
-    return V2_ONLY.has(operation);
-}
-
-/**
- * A v1 approval that says what it binds (its nonce and expiry) is recomputed
- * too: the challenge must be the v1 binding of what the card shows. One that
- * does not say (an older privasys.id) is shown as before.
- */
-export function checkV1(
+export function checkAppPolicy(
     vaultOp: string,
-    summary: { handle: string; measurement: string; policy_version?: number; nonce?: string; exp?: number },
-    v1Binding: (handle: string, measurement: string, policyVersion: number, nonce: string, exp: number) => string,
+    summary: { operation: string; handle: string; measurement: string; policy_version?: number; nonce?: string; exp?: number },
 ): boolean {
-    // privasys.id says what every v1 approval binds. One that does not is not
-    // an older form: it is refused.
+    if (summary.operation !== APP_POLICY) return false;
+    if (!summary.handle.startsWith('app:') || !summary.handle.endsWith(':policy')) return false;
     if (typeof summary.nonce !== 'string' || !Number.isSafeInteger(summary.exp)) return false;
-    return v1Binding(summary.handle, summary.measurement ?? '', summary.policy_version ?? 0, summary.nonce, summary.exp as number) === vaultOp;
+    return computeVaultOp(summary.handle, summary.measurement ?? '', summary.policy_version ?? 0, summary.nonce, summary.exp as number) === vaultOp;
 }
-
 
 /**
  * Check a single v2 approval against the challenge it would sign. Null when

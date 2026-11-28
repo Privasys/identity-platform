@@ -17,7 +17,7 @@ jest.mock('@/utils/storage', () => {
 
 import { createHash } from 'crypto';
 
-import { bindsReplacedRules, checkV2, isV2, refusedOnRelease, releaseVerdict, type V2Summary } from '@/services/vault-approval-v2';
+import { bindsReplacedRules, checkAppPolicy, checkV2, refusedOnRelease, releaseVerdict, type V2Summary } from '@/services/vault-approval-v2';
 import { bindingVaultOp } from '@/services/vault-binding';
 import { policyDigest, type VaultIdentity } from '@/services/vault-identity';
 import { forgetPublishedReleases } from '@/services/vault-reshare';
@@ -76,11 +76,6 @@ function approval(over: Partial<V2Summary['binding'] & object> = {}, extra: Part
 }
 
 describe('a v2 vault approval', () => {
-    it('is told apart from a v1 one', () => {
-        expect(isV2({})).toBe(false);
-        expect(isV2(approval().summary)).toBe(true);
-    });
-
     it('is accepted when what it shows is what it signs', () => {
         const { vaultOp, summary } = approval();
         expect(checkV2(vaultOp, summary, NOW)).toEqual({
@@ -190,28 +185,29 @@ describe('the vaults\' release', () => {
     });
 });
 
-describe('a request that leaves its binding out', () => {
-    const { checkV1, requiresV2 } = require('@/services/vault-approval-v2');
+describe('a request without a binding', () => {
     const { computeVaultOp } = require('@/services/vault-approval-batch');
 
-    it('is refused for an operation that exists only on v2', () => {
-        for (const op of ['update_policy', 'delete', 'delete_after', 'export_assembled', 'issuer_update', 'revoke_pending', 'create']) {
-            expect(requiresV2(op)).toBe(true);
-        }
-        for (const op of ['promote', 'export', 'reshare', 'app-policy', 'policy-update', 'app-recovery']) {
-            expect(requiresV2(op)).toBe(false);
+    it('is refused for every vault operation', () => {
+        for (const operation of ['promote', 'export', 'reshare', 'update_policy', 'delete', 'create', 'policy-update']) {
+            const { vaultOp, summary } = approval({ op: operation === 'policy-update' ? 'update_policy' : operation });
+            expect(checkV2(vaultOp, { ...summary, operation, binding: undefined }, NOW)).toBeNull();
         }
     });
 
-    it('is recomputed as v1 when it says what it binds', () => {
-        const s = { handle: 'vaults/x/k', measurement: '09'.repeat(32), policy_version: 4, nonce: 'n1', exp: NOW + 60 };
+    it('is an app policy only, recomputed from what the card shows', () => {
+        const s = { operation: 'app-policy', handle: 'app:0123:policy', measurement: '09'.repeat(32), policy_version: 4, nonce: 'n1', exp: NOW + 60 };
         const vaultOp = computeVaultOp(s.handle, s.measurement, 4, 'n1', NOW + 60);
-        expect(checkV1(vaultOp, s, computeVaultOp)).toBe(true);
-        expect(checkV1(vaultOp, { ...s, measurement: '0a'.repeat(32) }, computeVaultOp)).toBe(false);
-        expect(checkV1(vaultOp, { ...s, handle: 'vaults/x/other' }, computeVaultOp)).toBe(false);
+        expect(checkAppPolicy(vaultOp, s)).toBe(true);
+        expect(checkAppPolicy(vaultOp, { ...s, measurement: '0a'.repeat(32) })).toBe(false);
+        expect(checkAppPolicy(vaultOp, { ...s, policy_version: 5 })).toBe(false);
+        // The same binding for a vault key, or another operation, is not an app policy.
+        const key = { ...s, handle: 'vaults/x/k' };
+        expect(checkAppPolicy(computeVaultOp(key.handle, key.measurement, 4, 'n1', NOW + 60), key)).toBe(false);
+        expect(checkAppPolicy(vaultOp, { ...s, operation: 'promote' })).toBe(false);
         // One that does not say what it binds is refused, not shown unchecked.
-        expect(checkV1(vaultOp, { handle: s.handle, measurement: s.measurement }, computeVaultOp)).toBe(false);
-        expect(checkV1(vaultOp, { ...s, nonce: undefined }, computeVaultOp)).toBe(false);
+        expect(checkAppPolicy(vaultOp, { operation: s.operation, handle: s.handle, measurement: s.measurement })).toBe(false);
+        expect(checkAppPolicy(vaultOp, { ...s, nonce: undefined })).toBe(false);
     });
 
     it('lets the delete of an old key wait for the key that replaces it', () => {

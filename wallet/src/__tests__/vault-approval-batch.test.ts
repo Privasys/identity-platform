@@ -30,18 +30,6 @@ const vector = JSON.parse(
     readFileSync(resolve(__dirname, '..', '..', '..', 'shared', 'vault-approval-batch-vectors.json'), 'utf8'),
 ) as { batch_id: string; exp: number; label: string; entries: VectorEntry[] };
 
-/** The answer `batch/pending` gives for the shared vector. */
-function answer() {
-    return {
-        batch_id: vector.batch_id,
-        label: vector.label,
-        exp: vector.exp,
-        expires_at: vector.exp,
-        options: { publicKey: { challenge: vector.batch_id, rpId: 'privasys.id', allowCredentials: [{ type: 'public-key', id: 'cred' }] } },
-        entries: vector.entries.map((e) => ({ ...e })),
-    };
-}
-
 /** An answer whose hashes are all self-consistent, so that only the rule under
  *  test can refuse it: what a dishonest server would have to send. */
 function rebound(entries: VectorEntry[], label = vector.label, exp = vector.exp) {
@@ -52,6 +40,22 @@ function rebound(entries: VectorEntry[], label = vector.label, exp = vector.exp)
     const batchId = computeVaultBatchId(label, exp, bound.map((e) => ({ operation: e.operation, vaultOp: e.vault_op })));
     return { batch_id: batchId, label, exp, options: { publicKey: { challenge: batchId } }, entries: bound };
 }
+
+/** The shared vector's entries, all as app policies: what a batch without a
+ *  vault binding may now hold. */
+const policies = (): VectorEntry[] =>
+    vector.entries.map((e, i) => ({ ...e, operation: 'app-policy', handle: `app:${['aaaa', 'bbbb', 'cccc'][i]}:policy`, context: {} }));
+
+/** The answer `batch/pending` gives for a list of app policies. */
+function answer() {
+    const a = rebound(policies());
+    return {
+        ...a,
+        expires_at: vector.exp,
+        options: { publicKey: { challenge: a.batch_id, rpId: 'privasys.id', allowCredentials: [{ type: 'public-key', id: 'cred' }] } },
+    };
+}
+const ANSWER_ID = answer().batch_id;
 
 function refusal(requested: string, a: unknown): VaultBatchRefusal | 'accepted' {
     try {
@@ -75,10 +79,24 @@ describe('the shared vector', () => {
         expect(computeVaultBatchId(vector.label, vector.exp, entries)).toBe(vector.batch_id);
     });
 
+    it('is refused, since a promote without a vault binding no longer is one', () => {
+        const a = {
+            batch_id: vector.batch_id,
+            label: vector.label,
+            exp: vector.exp,
+            options: { publicKey: { challenge: vector.batch_id } },
+            entries: vector.entries.map((e) => ({ ...e })),
+        };
+        expect(refusal(vector.batch_id, a)).toBe('operation');
+    });
+});
+
+describe('a list of app policies', () => {
     it('is accepted, in order, with the recomputed challenge', () => {
-        const batch = verifyVaultBatch(vector.batch_id, answer());
-        expect(batch.options.publicKey.challenge).toBe(vector.batch_id);
-        expect(batch.entries.map((e) => e.handle)).toEqual(vector.entries.map((e) => e.handle));
+        const batch = verifyVaultBatch(ANSWER_ID, answer());
+        expect(batch.options.publicKey.challenge).toBe(ANSWER_ID);
+        expect(batch.entries.map((e) => e.handle)).toEqual(policies().map((e) => e.handle));
+        expect(batch.builds).toBeUndefined();
     });
 });
 
@@ -86,11 +104,11 @@ describe('a list that does not hash to the challenge is refused', () => {
     const tamper = (change: (a: ReturnType<typeof answer>) => void) => {
         const a = answer();
         change(a);
-        return refusal(vector.batch_id, a);
+        return refusal(ANSWER_ID, a);
     };
 
     it('a swapped handle', () => {
-        expect(tamper((a) => { a.entries[2].handle = 'apps.privasys.org/cccc/storage-kek/v1'; })).toBe('entry');
+        expect(tamper((a) => { a.entries[2].handle = 'app:dddd:policy'; })).toBe('entry');
     });
     it('a changed measurement', () => {
         expect(tamper((a) => { a.entries[1].measurement_digest = 'a'.repeat(64); })).toBe('entry');
@@ -114,7 +132,7 @@ describe('a list that does not hash to the challenge is refused', () => {
         expect(tamper((a) => { a.exp += 60; })).toBe('entry');
     });
     it('a changed operation', () => {
-        expect(tamper((a) => { a.entries[1].operation = 'app-policy'; })).toBe('malformed');
+        expect(tamper((a) => { a.entries[1].operation = 'promote'; })).toBe('operation');
     });
     it('a reordered list', () => {
         expect(tamper((a) => { a.entries.reverse(); })).toBe('order');
@@ -128,7 +146,7 @@ describe('a list that does not hash to the challenge is refused', () => {
 });
 
 describe('a self-consistent list is still refused when', () => {
-    const entries = () => vector.entries.map((e) => ({ ...e }));
+    const entries = policies;
 
     it('it is out of canonical order', () => {
         const a = rebound(entries().reverse());
@@ -139,7 +157,7 @@ describe('a self-consistent list is still refused when', () => {
         const a = rebound([list[0], list[1], list[1]]);
         expect(refusal(a.batch_id, a)).toBe('order');
     });
-    it.each(['export', 'policy-update', 'app-recovery', ''])('it asks for %j', (operation) => {
+    it.each(['promote', 'export', 'policy-update', 'app-recovery', ''])('it asks for %j', (operation) => {
         const list = entries();
         list[1].operation = operation;
         const a = rebound(list);
@@ -147,14 +165,14 @@ describe('a self-consistent list is still refused when', () => {
     });
     it('an app policy names something other than an app policy', () => {
         const list = entries();
-        list[1].operation = 'app-policy';
+        list[1].handle = 'apps.privasys.org/bbbb/storage-kek/v1';
         const a = rebound(list);
         expect(refusal(a.batch_id, a)).toBe('malformed');
     });
     it('it holds more than 32 entries', () => {
         const many = Array.from({ length: 33 }, (_, i) => ({
-            ...vector.entries[1],
-            handle: `apps.privasys.org/bbbb/k${String(i).padStart(2, '0')}`,
+            ...entries()[1],
+            handle: `app:${String(i).padStart(2, '0')}:policy`,
         }));
         const a = rebound(many);
         expect(refusal(a.batch_id, a)).toBe('malformed');
@@ -169,7 +187,7 @@ describe('a self-consistent list is still refused when', () => {
     });
     it('a handle holds a line break', () => {
         const list = entries();
-        list[2].handle = 'apps.privasys.org/bbbb/storage-kek/v1\npromote x';
+        list[2].handle = 'app:cccc:policy\npromote x';
         const a = rebound(list);
         expect(refusal(a.batch_id, a)).toBe('malformed');
     });
@@ -188,38 +206,22 @@ describe('a self-consistent list is still refused when', () => {
 });
 
 describe('what reaches the card', () => {
-    it('carries nothing of the initiator-written context', () => {
+    it('carries nothing of the initiator-written context, a version id included', () => {
         const a = answer();
         a.entries[0].context = { app_name: 'Payroll', summary: 'Nothing to see' };
-        const batch = verifyVaultBatch(vector.batch_id, a);
+        a.entries[1].context = { version_id: '5C464728-4EC7-4FF7-8EF8-816602D3CAEC' };
+        const batch = verifyVaultBatch(ANSWER_ID, a);
         expect(JSON.stringify(batch)).not.toContain('Payroll');
         expect(JSON.stringify(batch)).not.toContain('Nothing to see');
-    });
-
-    it('keeps a promote version id, and only as a version id', () => {
-        const a = answer();
-        const promote = a.entries.findIndex((e: VectorEntry) => e.operation === 'promote');
-        const policy = a.entries.findIndex((e: VectorEntry) => e.operation === 'app-policy');
-        const vid = '5C464728-4EC7-4FF7-8EF8-816602D3CAEC';
-        a.entries[promote].context = { version_id: vid, version: 'v9.9.9 (trust me)' };
-        a.entries[policy].context = { version_id: vid };
-        const batch = verifyVaultBatch(vector.batch_id, a);
-        const byHandle = (h: string) => batch.entries.find((e) => e.handle === h)!;
-        expect(byHandle(a.entries[promote].handle).versionIdHint).toBe(vid.toLowerCase());
-        expect(byHandle(a.entries[policy].handle).versionIdHint).toBeUndefined();
-        expect(JSON.stringify(batch)).not.toContain('trust me');
-
-        const b = answer();
-        b.entries[promote].context = { version_id: 'v1.2.3; drop table' };
-        expect(verifyVaultBatch(vector.batch_id, b).entries.every((e) => e.versionIdHint === undefined)).toBe(true);
+        expect(batch.entries.every((e) => e.versionIdHint === undefined)).toBe(true);
     });
 
     it('sorts by UTF-8 bytes, as the identity provider does', () => {
         // U+1F600 comes first in UTF-16 units, but after U+FF5E in UTF-8 bytes.
-        const base = vector.entries[1];
+        const base = policies()[1];
         const a = rebound([
-            { ...base, handle: 'apps.privasys.org/\uff5e' },
-            { ...base, handle: 'apps.privasys.org/\u{1f600}' },
+            { ...base, handle: 'app:\uff5e:policy' },
+            { ...base, handle: 'app:\u{1f600}:policy' },
         ]);
         expect(refusal(a.batch_id, a)).toBe('accepted');
     });

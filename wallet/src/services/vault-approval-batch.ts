@@ -39,11 +39,12 @@ const VERSION_ID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}
 const MAX_LABEL_CHARS = 120;
 const MAX_HANDLE_BYTES = 512;
 
-/** Only these may share one approval: an export, a key-policy change or a
- *  recovery releases or changes control of a key, and stays one approval each. */
-const BATCHABLE = new Set(['promote', 'app-policy']);
-/** In a batch of binding v2 entries. A delete_after is the old key of a migrate
- *  or upgrade, accepted only beside its successor's promote. */
+/** The vault operations that may share one approval. An export, a recovery or
+ *  a key's deletion releases or changes control of a key, and stays one
+ *  approval each. A delete_after is the old key of a migrate or upgrade,
+ *  accepted only beside its successor's promote. App policies, which the apps'
+ *  enclaves check rather than a vault, are batched apart, under their own
+ *  binding. */
 const BATCHABLE_V2 = new Set(['promote', 'update_policy', 'revoke_pending', 'delete_after']);
 /** A delete_after beside its successor's promote may outlive its batch by this
  *  much at most: it waits for the migrate or upgrade to succeed. */
@@ -137,7 +138,7 @@ function base64url(bytes: Uint8Array): string {
     return out;
 }
 
-/** The binding of one operation, as the vault recomputes it. */
+/** The binding of an app policy approval, as the app's enclave recomputes it. */
 export function computeVaultOp(
     handle: string,
     measurementDigest: string,
@@ -282,7 +283,7 @@ export function verifyVaultBatch(requestedBatchId: string, answer: unknown): Ver
         throw new VaultBatchRefused('malformed');
     }
 
-    // A batch is all binding v2 or all v1: never a mix.
+    // A batch is all vault operations on binding v2, or all app policies: never a mix.
     const v2Count = entries.filter((e) => (e as Record<string, unknown> | null)?.binding != null).length;
     if (v2Count !== 0 && v2Count !== entries.length) throw new VaultBatchRefused('malformed');
     const isV2Batch = v2Count > 0;
@@ -303,9 +304,7 @@ export function verifyVaultBatch(requestedBatchId: string, answer: unknown): Ver
             verified.push(got.entry);
             continue;
         }
-        if (typeof e.operation !== 'string' || !BATCHABLE.has(e.operation)) {
-            throw new VaultBatchRefused('operation');
-        }
+        if (e.operation !== 'app-policy') throw new VaultBatchRefused('operation');
         const { handle, measurement_digest: digest, policy_version: version, nonce, vault_op: vaultOp } = e;
         if (
             !validHandle(handle) ||
@@ -320,23 +319,13 @@ export function verifyVaultBatch(requestedBatchId: string, answer: unknown): Ver
         ) {
             throw new VaultBatchRefused('malformed');
         }
-        if (e.operation === 'app-policy' && !(handle.startsWith('app:') && handle.endsWith(':policy'))) {
+        if (!(handle.startsWith('app:') && handle.endsWith(':policy'))) {
             throw new VaultBatchRefused('malformed');
         }
         if (computeVaultOp(handle, digest, version as number, nonce, exp as number) !== vaultOp) {
             throw new VaultBatchRefused('entry');
         }
-        const hint = ((e.context ?? {}) as Record<string, unknown>).version_id;
-        verified.push({
-            operation: e.operation as VerifiedVaultBatchEntry['operation'],
-            handle,
-            measurementDigest: digest,
-            policyVersion: version as number,
-            vaultOp,
-            ...(e.operation === 'promote' && typeof hint === 'string' && VERSION_ID.test(hint)
-                ? { versionIdHint: hint.toLowerCase() }
-                : {}),
-        });
+        verified.push({ operation: 'app-policy', handle, measurementDigest: digest, policyVersion: version as number, vaultOp });
     }
 
     // Never sorted here: a list out of order is refused, not repaired. Strictly

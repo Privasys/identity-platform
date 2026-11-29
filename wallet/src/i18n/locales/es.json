@@ -1531,6 +1531,10 @@
     "pinBody": "Tus dispositivos aprobarán entonces ellos mismos tus claves de bóveda, cada uno con Face ID o una huella dactilar, y nadie más podrá aprobar por ti. Al activarlo se crea una nueva frase de recuperación que deberás anotar.",
     "pinAction": "Activar",
     "pinOn": "Activado. Tus dispositivos aprueban ellos mismos tus claves de bóveda.",
+    "pinPhonesNotReady": "Primero abre la cartera actualizada en {{names}} y después vuelve a activar esta opción. Deben incluirse todos tus dispositivos.",
+    "phraseTitle": "Introduce tu frase de recuperación",
+    "phraseBody": "Este dispositivo no puede firmar por sí mismo este cambio en la aprobación de tus claves de bóveda. Tu frase de recuperación puede firmarlo en su lugar.",
+    "phraseWrong": "Esa no es tu frase de recuperación actual. No se ha cambiado nada.",
     "sendReadyTitle": "Dispositivo añadido",
     "sendReadyBody": "{{name}} está listo. Ahora también recibe tus notificaciones."
   },

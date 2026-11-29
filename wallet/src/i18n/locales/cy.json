@@ -1623,6 +1623,10 @@
     "pinBody": "Bydd eich dyfeisiau wedyn yn cymeradwyo allweddi eich cell eu hunain, pob un gyda Face ID neu ôl bys, ac ni all neb arall gymeradwyo ar eich rhan. Mae troi hyn ymlaen yn creu ymadrodd adfer newydd i'w ysgrifennu.",
     "pinAction": "Troi ymlaen",
     "pinOn": "Ymlaen. Mae eich dyfeisiau'n cymeradwyo allweddi eich cell eu hunain.",
+    "pinPhonesNotReady": "Agorwch y waled wedi'i diweddaru ar {{names}} yn gyntaf, yna trowch hyn ymlaen eto. Rhaid cynnwys pob un o'ch dyfeisiau.",
+    "phraseTitle": "Rhowch eich ymadrodd adfer",
+    "phraseBody": "Ni all y ddyfais hon lofnodi'r newid hwn i gymeradwyo allweddi eich cell ei hun. Gall eich ymadrodd adfer ei lofnodi yn lle hynny.",
+    "phraseWrong": "Nid hwn yw eich ymadrodd adfer cyfredol. Ni newidiwyd dim.",
     "sendReadyTitle": "Dyfais wedi'i hychwanegu",
     "sendReadyBody": "Mae {{name}} yn barod. Mae bellach yn cael eich hysbysiadau hefyd."
   },

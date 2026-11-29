@@ -1504,6 +1504,10 @@
     "pinBody": "Je apparaten keuren je kluissleutels dan zelf goed, elk met Face ID of een vingerafdruk, en niemand anders kan namens jou goedkeuren. Als je dit aanzet, wordt er een nieuwe herstelzin gemaakt om op te schrijven.",
     "pinAction": "Aanzetten",
     "pinOn": "Aan. Je apparaten keuren je kluissleutels zelf goed.",
+    "pinPhonesNotReady": "Open eerst de bijgewerkte wallet op {{names}} en zet dit daarna opnieuw aan. Al je apparaten moeten erbij zijn.",
+    "phraseTitle": "Voer je herstelzin in",
+    "phraseBody": "Dit apparaat kan deze wijziging in het goedkeuren van je kluissleutels niet zelf ondertekenen. Je herstelzin kan die in plaats daarvan ondertekenen.",
+    "phraseWrong": "Dat is niet je huidige herstelzin. Er is niets gewijzigd.",
     "sendReadyTitle": "Apparaat toegevoegd",
     "sendReadyBody": "{{name}} is klaar. Het ontvangt nu ook je meldingen."
   },

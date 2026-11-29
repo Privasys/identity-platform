@@ -1596,6 +1596,10 @@
     "pinBody": "L-apparati tiegħek imbagħad japprovaw huma stess iċ-ċwievet tas-safe tiegħek, kull wieħed b'Face ID jew b'marka tas-swaba', u ħadd ieħor ma jista' japprova minflokek. Meta tixgħelha tinħoloq frażi ta' rkupru ġdida biex tiktibha.",
     "pinAction": "Ixgħel",
     "pinOn": "Mixgħul. L-apparati tiegħek japprovaw huma stess iċ-ċwievet tas-safe tiegħek.",
+    "pinPhonesNotReady": "L-ewwel iftaħ il-wallet aġġornat fuq {{names}}, imbagħad erġa' ixgħel dan. Kull wieħed mill-apparati tiegħek irid ikun inkluż.",
+    "phraseTitle": "Daħħal il-frażi tal-irkupru tiegħek",
+    "phraseBody": "Dan l-apparat ma jistax jiffirma waħdu din il-bidla fl-approvazzjoni taċ-ċwievet tas-safe tiegħek. Il-frażi tal-irkupru tiegħek tista' tiffirmaha minfloku.",
+    "phraseWrong": "Din mhijiex il-frażi tal-irkupru attwali tiegħek. Ma nbidel xejn.",
     "sendReadyTitle": "Apparat miżjud",
     "sendReadyBody": "{{name}} lest. Issa jirċievi n-notifiki tiegħek ukoll."
   },

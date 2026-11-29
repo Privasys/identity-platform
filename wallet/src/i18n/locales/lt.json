@@ -1544,6 +1544,10 @@
     "pinBody": "Tada jūsų įrenginiai patys tvirtins jūsų seifo raktus, kiekvienas su Face ID arba piršto atspaudu, ir niekas kitas negalės patvirtinti už jus. Įjungus sukuriama nauja atkūrimo frazė, kurią reikia užsirašyti.",
     "pinAction": "Įjungti",
     "pinOn": "Įjungta. Jūsų įrenginiai patys tvirtina jūsų seifo raktus.",
+    "pinPhonesNotReady": "Pirmiausia atidarykite atnaujintą piniginę įrenginiuose {{names}}, tada vėl įjunkite šią funkciją. Turi būti įtraukti visi jūsų įrenginiai.",
+    "phraseTitle": "Įveskite savo atkūrimo frazę",
+    "phraseBody": "Šis įrenginys pats negali pasirašyti šio jūsų seifo raktų tvirtinimo pakeitimo. Vietoj jo jį gali pasirašyti jūsų atkūrimo frazė.",
+    "phraseWrong": "Tai ne jūsų dabartinė atkūrimo frazė. Niekas nepakeista.",
     "sendReadyTitle": "Įrenginys pridėtas",
     "sendReadyBody": "Įrenginys {{name}} paruoštas. Dabar jis taip pat gauna jūsų pranešimus."
   },

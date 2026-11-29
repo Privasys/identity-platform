@@ -26,6 +26,12 @@
  * the seed, could re-enrol itself.
  *
  * Phrase recovery is still the last resort and still removes every other phone.
+ *
+ * For pinned wallet keys (services/holder), the registry also carries each
+ * phone's approval and receive public keys, which only that phone publishes,
+ * and the holder record itself. Every phone puts its copy of the record on the
+ * registry's at each sync and takes the registry's into its own, both by the
+ * record's rules, so a statement one phone signs reaches the others.
  */
 
 import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
@@ -37,10 +43,16 @@ import * as Crypto from 'expo-crypto';
 import * as Device from 'expo-device';
 
 import { demo, isDemo } from '@/services/demo/gate';
+// The record's own modules, not its index: the index also brings the phrase
+// derivation, which the registry never needs.
+import { putStatements, resolveRecord } from '@/services/holder-record/conflicts';
+import { deviceId as holderDeviceIdOf } from '@/services/holder-record/ids';
+import type { SignedStatement } from '@/services/holder-record/statement';
+import { addStatements, loadHolderRecord } from '@/services/holder-store';
 import { ensureDataRoot } from '@/services/sovereign';
 import { useAuthStore } from '@/stores/auth';
 import { useProfileStore } from '@/stores/profile';
-import { base64urlToBytes, bytesToBase64url } from '@/utils/encoding';
+import { base64urlToBytes, bytesToBase64url, hexToBytes } from '@/utils/encoding';
 import * as SecureStore from '@/utils/storage';
 
 const IDP_BASE = process.env['EXPO_PUBLIC_IDP_URL'] || 'https://privasys.id';
@@ -91,6 +103,29 @@ export interface LocalDevice {
     renamed?: boolean;
     /** This phone's device_id in the holder record, once it is enrolled there (services/holder). */
     holderDeviceId?: string;
+    /** This phone's approval and receive public keys, published to the holder's other phones. */
+    holderKeys?: HolderKeys;
+}
+
+/**
+ * A phone's approval and receive public keys, SEC1 uncompressed P-256 in
+ * lowercase hex, as the holder record pins them. Each phone publishes its own
+ * in the registry, so that turning pinning on can enrol every phone at once.
+ */
+export interface HolderKeys {
+    approvalKey: string;
+    receiveKey: string;
+}
+
+const SEC1_P256_HEX = /^04[0-9a-f]{128}$/;
+
+/** Well-formed holder keys, or undefined. */
+export function cleanHolderKeys(k: unknown): HolderKeys | undefined {
+    const a = (k as HolderKeys | undefined)?.approvalKey;
+    const r = (k as HolderKeys | undefined)?.receiveKey;
+    return typeof a === 'string' && typeof r === 'string' && SEC1_P256_HEX.test(a) && SEC1_P256_HEX.test(r) && a !== r
+        ? { approvalKey: a, receiveKey: r }
+        : undefined;
 }
 
 /**
@@ -177,6 +212,21 @@ export async function setHolderDeviceId(holderDeviceId: string): Promise<void> {
     await saveLocalRegistry(upsertDevice(await localRegistry(), cachedDevice));
 }
 
+/**
+ * Publish this phone's approval and receive public keys in its own registry
+ * entry. The registry carries them to the holder's other phones at the next
+ * sync. Keys that are not well formed are not published.
+ */
+export async function setHolderKeys(keys: HolderKeys): Promise<void> {
+    const clean = cleanHolderKeys(keys);
+    if (!clean) return;
+    const d = await ensureDevice();
+    if (d.holderKeys?.approvalKey === clean.approvalKey && d.holderKeys.receiveKey === clean.receiveKey) return;
+    cachedDevice = { ...d, holderKeys: clean };
+    await SecureStore.setItemAsync(DEVICE_KEY, JSON.stringify(cachedDevice));
+    await saveLocalRegistry(upsertDevice(await localRegistry(), cachedDevice));
+}
+
 /** A phone's tag on one identity. */
 export function deviceTagFor(secretB64: string, userId: string): string {
     return bytesToBase64url(hmac(sha256, base64urlToBytes(secretB64), labelled(TAG_INFO, userId)).slice(0, 16));
@@ -237,6 +287,14 @@ export interface RegistryDevice {
     secret: string;
     /** Its device_id in the holder record, when it is enrolled there. */
     holderDeviceId?: string;
+    /** Its approval and receive public keys, which the phone itself publishes. */
+    holderKeys?: HolderKeys;
+}
+
+/** The holder record as the registry carries it between the holder's phones. */
+export interface RegistryHolder {
+    holderId: string;
+    statements: SignedStatement[];
 }
 
 export interface Registry {
@@ -245,11 +303,53 @@ export interface Registry {
     /** Ids of revoked phones, so a stale copy cannot bring one back. */
     revoked: string[];
     epochs: RecoveryEpoch[];
+    /** The holder record, when the holder has pinning on. */
+    holder?: RegistryHolder;
 }
 
 export const emptyRegistry = (): Registry => ({ identities: [], devices: [], revoked: [], epochs: [] });
 
-/** Combine two copies: union of everything, the newer epoch per identity, revocations win. */
+const HEX64 = /^[0-9a-f]{64}$/;
+
+/** A holder record in the registry's shape, or undefined. Its statements are checked when merged. */
+function cleanHolder(h: unknown): RegistryHolder | undefined {
+    const holderId = (h as RegistryHolder | undefined)?.holderId;
+    const statements = (h as RegistryHolder | undefined)?.statements;
+    if (typeof holderId !== 'string' || !HEX64.test(holderId) || !Array.isArray(statements)) return undefined;
+    const kept = statements
+        .filter((s: any) => typeof s?.text === 'string' && typeof s?.signature === 'string')
+        .map((s) => ({ text: s.text, signature: s.signature }));
+    return kept.length ? { holderId, statements: kept } : undefined;
+}
+
+/**
+ * Two copies of the holder record: `b`'s statements are put on `a`'s with the
+ * record's own rules, so the head only moves to a line that extends or
+ * out-ranks `a`'s, and statements that do not hold are dropped. A record of
+ * another holder is not taken: `a` stays.
+ */
+function mergeHolder(a: RegistryHolder | undefined, b: RegistryHolder | undefined): RegistryHolder | undefined {
+    const x = cleanHolder(a);
+    const y = cleanHolder(b);
+    if (!x || !y) return x ?? y;
+    if (x.holderId !== y.holderId) return x;
+    const known = new Set(x.statements.map((s) => s.text));
+    if (y.statements.every((s) => known.has(s.text))) return x;
+    try {
+        const head = resolveRecord(x.holderId, x.statements).state?.head ?? '';
+        const put = putStatements(x.holderId, { holderId: x.holderId, statements: x.statements, head }, y.statements);
+        return { holderId: x.holderId, statements: put.record.statements };
+    } catch {
+        return x;
+    }
+}
+
+/**
+ * Combine two copies: union of everything, the newer epoch per identity,
+ * revocations win. A phone's holder keys, once a copy has them, are never
+ * dropped or replaced by another copy; the phone's own entry sets them
+ * ({@link upsertDevice}).
+ */
 export function mergeRegistries(a: Registry, b: Registry): Registry {
     const revoked = [...new Set([...a.revoked, ...b.revoked])];
     const identities = new Map<string, RegistryIdentity>();
@@ -262,13 +362,21 @@ export function mergeRegistries(a: Registry, b: Registry): Registry {
         if (revoked.includes(d.id)) continue;
         const prev = devices.get(d.id);
         const holderDeviceId = d.holderDeviceId ?? prev?.holderDeviceId;
-        devices.set(d.id, prev ? { ...prev, name: d.name || prev.name, ...(holderDeviceId ? { holderDeviceId } : {}) } : d);
+        const holderKeys = cleanHolderKeys(prev?.holderKeys) ?? cleanHolderKeys(d.holderKeys);
+        const { holderKeys: _dropped, ...base } = prev ? { ...prev, name: d.name || prev.name } : d;
+        devices.set(d.id, {
+            ...base,
+            ...(holderDeviceId ? { holderDeviceId } : {}),
+            ...(holderKeys ? { holderKeys } : {}),
+        });
     }
+    const holder = mergeHolder(a.holder, b.holder);
     return {
         identities: [...identities.values()],
         devices: [...devices.values()].sort((x, y) => x.createdAt - y.createdAt),
         revoked,
         epochs: mergeEpochs(a.epochs, b.epochs),
+        ...(holder ? { holder } : {}),
     };
 }
 
@@ -279,14 +387,19 @@ function sameRegistry(a: Registry, b: Registry): boolean {
             d: r.devices,
             r: [...r.revoked].sort(),
             e: r.epochs,
+            h: r.holder ? [r.holder.holderId, r.holder.statements.map((s) => `${s.text}\n${s.signature}`)] : null,
         });
     return norm(a) === norm(b);
 }
 
+/** This phone's own entry: its name, its device_id in the record, and its holder keys, which no other copy overrides. */
 function upsertDevice(reg: Registry, d: LocalDevice): Registry {
     const entry: RegistryDevice = { id: d.id, name: d.name, createdAt: d.createdAt, secret: d.secret };
     if (d.holderDeviceId) entry.holderDeviceId = d.holderDeviceId;
-    return mergeRegistries(reg, { ...emptyRegistry(), devices: [entry] });
+    const merged = mergeRegistries(reg, { ...emptyRegistry(), devices: [entry] });
+    const keys = cleanHolderKeys(d.holderKeys);
+    if (!keys) return merged;
+    return { ...merged, devices: merged.devices.map((x) => (x.id === d.id ? { ...x, holderKeys: keys } : x)) };
 }
 
 export async function localRegistry(): Promise<Registry> {
@@ -343,6 +456,7 @@ export function openRegistry(key: Uint8Array, blobB64: string): Registry | null 
             devices: (parsed.devices ?? []).filter((d: any) => d?.id && d?.secret),
             revoked: (parsed.revoked ?? []).filter((x: any) => typeof x === 'string'),
             epochs: (parsed.epochs ?? []).filter((e: any) => typeof e?.n === 'number' && e?.secret),
+            holder: cleanHolder(parsed.holder),
         });
     } catch {
         return null;
@@ -352,6 +466,11 @@ export function openRegistry(key: Uint8Array, blobB64: string): Registry | null 
 function mainSession(): string | null {
     const a = useAuthStore.getState().privasysId;
     return a?.sessionToken && Date.now() < a.sessionExpiresAt ? a.sessionToken : null;
+}
+
+/** The main account's session when one is open, for a sync that must not ask for Face ID. */
+export function registrySession(): string | null {
+    return mainSession();
 }
 
 async function fetchRemote(session: string): Promise<{ reg: Registry | null; version: number }> {
@@ -386,13 +505,20 @@ export function sameCode(typed: string, code: string): boolean {
 export async function syncRegistry(session: string | null = mainSession()): Promise<Registry> {
     if (isDemo()) return demo().syncRegistry();
     let local = await localRegistry();
-    if (useProfileStore.getState().profile) local = upsertDevice(local, await ensureDevice());
+    const me = useProfileStore.getState().profile ? await ensureDevice() : null;
+    if (me) local = upsertDevice(local, me);
+    // This phone's copy of the holder record travels with the registry, so a
+    // statement signed here reaches the holder's other phones.
+    const held = await loadHolderRecord();
+    if (held) local = { ...local, holder: mergeHolder(held, local.holder) };
     if (!session) return local;
     for (let attempt = 0; attempt < 3; attempt++) {
         const { reg: remote, version } = await fetchRemote(session);
-        const merged = remote ? keepRemoteNames(mergeRegistries(remote, local), remote) : local;
+        let merged = remote ? keepRemoteNames(mergeRegistries(remote, local), remote) : local;
+        if (me) merged = upsertDevice(merged, me);
         await saveLocalRegistry(merged);
         await SecureStore.setItemAsync(REGISTRY_VERSION_KEY, String(version));
+        await adoptRegistryHolder(merged);
         if (remote && sameRegistry(merged, remote)) return merged;
         const res = await fetch(`${IDP_BASE}/recovery/identity-index`, {
             method: 'PUT',
@@ -422,6 +548,28 @@ function keepRemoteNames(merged: Registry, remote: Registry): Registry {
         ...merged,
         devices: merged.devices.map((d) => (d.id !== me && names.get(d.id) ? { ...d, name: names.get(d.id)! } : d)),
     };
+}
+
+/**
+ * Take the holder record the registry carries into this phone's holder store,
+ * by the record's own rules: its statements are put on this phone's copy, and
+ * the head only moves to a line that extends or out-ranks it. A record of
+ * another holder, or one with a statement that does not hold, is not taken.
+ * When the record enrols this phone by the keys it published, this phone
+ * notes its device_id. Never throws.
+ */
+async function adoptRegistryHolder(reg: Registry): Promise<void> {
+    if (!reg.holder) return;
+    try {
+        const held = await loadHolderRecord();
+        if (held && held.holderId !== reg.holder.holderId) return;
+        const { state } = await addStatements(reg.holder.holderId, reg.holder.statements);
+        const keys = cleanHolderKeys((await ensureDevice()).holderKeys);
+        const id = keys ? holderDeviceIdOf(hexToBytes(keys.approvalKey)) : undefined;
+        if (id && state.devices.has(id)) await setHolderDeviceId(id);
+    } catch (e: any) {
+        console.warn('[devices] the holder record in the registry was not taken:', e?.message ?? e);
+    }
 }
 
 /** Replace the registry outright (after a revocation), keeping the merge rules. */

@@ -23,6 +23,7 @@ import { registerPushTokenAgain } from '@/services/push-registration';
 import { APP_LOCK_DEFAULT, APP_LOCK_OPTIONS, type AppLockSeconds } from '@/services/app-lock';
 import { AccountDeletionBanner } from '@/components/AccountDeletionBanner';
 import { useRemoveThisDevice } from '@/hooks/useRemoveThisDevice';
+import { HolderPhraseSheet } from '@/components/HolderPhraseSheet';
 import { DELETE_PAGE_URL } from '@/services/account-deletion';
 import { isDemo } from '@/services/demo/gate';
 import { deviceIcon, listDevices } from '@/services/devices';
@@ -297,6 +298,7 @@ export default function SettingsScreen() {
                     </>
                 )}
             </ScrollView>
+            <HolderPhraseSheet {...removeThis.phrase} />
         </RNView>
     );
 }

@@ -1531,6 +1531,10 @@
     "pinBody": "Vos appareils approuvent alors eux-mêmes vos clés de coffre, chacun avec Face ID ou une empreinte digitale, et personne d'autre ne peut approuver à votre place. L'activation crée une nouvelle phrase de récupération à noter.",
     "pinAction": "Activer",
     "pinOn": "Activé. Vos appareils approuvent eux-mêmes vos clés de coffre.",
+    "pinPhonesNotReady": "Ouvrez d'abord le portefeuille mis à jour sur {{names}}, puis réactivez cette option. Tous vos appareils doivent être inclus.",
+    "phraseTitle": "Saisissez votre phrase de récupération",
+    "phraseBody": "Cet appareil ne peut pas signer lui-même ce changement dans l'approbation de vos clés de coffre. Votre phrase de récupération peut le signer à sa place.",
+    "phraseWrong": "Ce n'est pas votre phrase de récupération actuelle. Rien n'a été modifié.",
     "sendReadyTitle": "Appareil ajouté",
     "sendReadyBody": "{{name}} est prêt. Il reçoit désormais lui aussi vos notifications."
   },

@@ -5,9 +5,13 @@
  * Pinned wallet keys: what the holder's phones sign in the holder record, and
  * a holder's approval of a vault operation.
  *
- * A holder who turns pinning on gets a record whose root is derived from a new
- * recovery phrase, and every phone of theirs is pinned in it by its approval
- * key. From then on:
+ * Every phone of a pinned holder is in the holder record. Each phone makes its
+ * approval and receive keys at start-up and publishes their public halves in
+ * the device registry. A holder who turns pinning on gets a record whose root
+ * is derived from a new recovery phrase, and whose genesis pins every phone
+ * of theirs by the keys it published; until every phone has published its
+ * keys, pinning does not turn on. The record reaches the other phones through
+ * the registry. From then on:
  *
  * - Changing the phrase: an enrolled phone signs a move_root to the new
  *   phrase's root, with its approval key (Face ID), before the new phrase is
@@ -15,8 +19,11 @@
  *   still replace it.
  * - Adding a phone: the new phone makes its keys and shows their public halves
  *   in its pairing code; the old phone signs an add_device for them and sends
- *   the record with the rest of the wallet.
+ *   the record with the rest of the wallet. When it cannot be signed, nothing
+ *   is sent.
  * - Removing a phone, another or this one: this phone signs a remove_device.
+ *   When this phone cannot, the recovery phrase's root signs it instead; the
+ *   removal does not go ahead without the record.
  * - Recovering with the phrase: the typed phrase derives the root, which
  *   removes every enrolled phone and adds this one. A phrase that is not the
  *   record's current root signs nothing.
@@ -29,9 +36,18 @@
  * record is untouched by all of it.
  */
 
+import { p256 } from '@noble/curves/nist.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 
-import { ensureDevice, setHolderDeviceId, type PairingHolderKeys } from '@/services/devices';
+import {
+    cleanHolderKeys,
+    ensureDevice,
+    setHolderDeviceId,
+    setHolderKeys,
+    syncRegistry,
+    type PairingHolderKeys,
+    type Registry
+} from '@/services/devices';
 import {
     applyStatement,
     deriveHolderRoot,
@@ -74,11 +90,23 @@ const HEX64 = /^[0-9a-f]{64}$/;
 
 export { isApprovalCancelled } from '../../modules/native-keys/src/index';
 
-/** Why a holder flow stopped. `reason` is stable; `message` is for people. */
+/**
+ * Why a holder flow stopped. `reason` is stable; `message` is for people.
+ * `phones` names the holder's phones that are not ready, for `phones-not-ready`.
+ */
 export class HolderError extends Error {
     constructor(
-        public readonly reason: 'has-record' | 'not-enrolled' | 'removed-phone' | 'not-holder-approval',
-        message: string
+        public readonly reason:
+            | 'has-record'
+            | 'not-enrolled'
+            | 'removed-phone'
+            | 'not-holder-approval'
+            | 'phones-not-ready'
+            | 'needs-phrase'
+            | 'wrong-phrase'
+            | 'new-phone-no-keys',
+        message: string,
+        public readonly phones: string[] = []
     ) {
         super(message);
         this.name = 'HolderError';
@@ -114,7 +142,24 @@ export async function ensureHolderDevice(): Promise<HolderDevice> {
         aliases
     };
     await saveHolderDevice(device);
+    await setHolderKeys({ approvalKey: device.approvalKey, receiveKey: device.receiveKey });
     return device;
+}
+
+/**
+ * At start-up: make this phone's approval and receive keys if it has none (no
+ * Face ID is needed to make them), and publish their public halves in its own
+ * registry entry, for the next sync to carry to the holder's other phones. A
+ * phone that cannot make them (no biometric or passcode set, or an Android
+ * before 12) publishes none. Quiet, and never throws.
+ */
+export async function publishHolderKeys(): Promise<void> {
+    try {
+        const d = await ensureHolderDevice();
+        await setHolderKeys({ approvalKey: d.approvalKey, receiveKey: d.receiveKey });
+    } catch (e: any) {
+        console.log('[holder] this phone publishes no approval keys:', e?.message ?? e);
+    }
 }
 
 function entryOf(device: { deviceId: string; approvalKey: string; receiveKey: string }): DeviceEntry {
@@ -154,10 +199,10 @@ async function enrolledHere(): Promise<{ holderId: string; state: RecordState; d
     return h && h.enrolled && h.device ? { holderId: h.holderId, state: h.state, device: h.device } : null;
 }
 
-/** Keep statements on this phone, and send them on. */
-async function commit(holderId: string, statements: SignedStatement[]): Promise<RecordState> {
+/** Keep statements on this phone, and send them on to the holder's other phones. */
+async function commit(holderId: string, statements: SignedStatement[], session?: string): Promise<RecordState> {
     const { state } = await addStatements(holderId, statements);
-    await publishStatements(holderId, statements);
+    await publishStatements(holderId, statements, session);
     return state;
 }
 
@@ -175,16 +220,56 @@ function header(state: RecordState, signer: string) {
 
 // ---------------------------------------------------------------- turning pinning on
 
+/** Whether a hex key is a SEC1 uncompressed point on P-256. */
+function isP256(hex: string): boolean {
+    try {
+        p256.Point.fromHex(hex).assertValidity();
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 /**
- * Turn pinning on, for a holder with no record: make this phone's keys, then a
- * new recovery phrase through the usual ceremony. Before that phrase is
- * registered, its root signs a genesis naming itself and this phone, and is
- * cleared. Returns the ceremony's result: the phrase to show, as every phrase
- * is shown.
+ * The phones a genesis enrols: every phone the registry lists, each by the
+ * keys it published, this one by its own; sorted by device_id as the record
+ * requires. Throws `phones-not-ready`, naming them, when any phone has not
+ * published keys that hold.
+ */
+export function genesisDevices(reg: Registry, here: HolderDevice, thisPhoneId: string): DeviceEntry[] {
+    const byId = new Map<string, DeviceEntry>([[here.deviceId, entryOf(here)]]);
+    const notReady: string[] = [];
+    for (const d of reg.devices) {
+        if (d.id === thisPhoneId || reg.revoked.includes(d.id)) continue;
+        const keys = cleanHolderKeys(d.holderKeys);
+        if (!keys || !isP256(keys.approvalKey) || !isP256(keys.receiveKey)) {
+            notReady.push(d.name);
+            continue;
+        }
+        const id = deviceIdOf(hexToBytes(keys.approvalKey));
+        byId.set(id, entryOf({ deviceId: id, ...keys }));
+    }
+    if (notReady.length > 0) {
+        throw new HolderError('phones-not-ready', 'every phone must open the updated wallet before pinning can be turned on', notReady);
+    }
+    return [...byId.values()].sort((a, b) => (a.deviceId < b.deviceId ? -1 : a.deviceId > b.deviceId ? 1 : 0));
+}
+
+/**
+ * Turn pinning on, for a holder with no record: make this phone's keys, read
+ * the registry for the keys every other phone published, then make a new
+ * recovery phrase through the usual ceremony. Before that phrase is
+ * registered, its root signs a genesis naming itself and every phone of the
+ * holder, and is cleared. When any phone has not published its keys, nothing
+ * is signed and no phrase is made: `phones-not-ready` names those phones.
+ * The genesis goes to the other phones through the registry. Returns the
+ * ceremony's result: the phrase to show, as every phrase is shown.
  */
 export async function turnOnPinning(sessionToken: string, pairwiseSeedHex: string | null): Promise<PhraseCeremony> {
     if (await loadHolderRecord()) throw new HolderError('has-record', 'pinning is already on');
     const device = await ensureHolderDevice();
+    const me = await ensureDevice();
+    const devices = genesisDevices(await syncRegistry(sessionToken), device, me.id);
     const step: PhraseStep = async (phrase) => {
         const root = deriveHolderRoot(phrase);
         let genesis: SignedStatement;
@@ -199,7 +284,7 @@ export async function turnOnPinning(sessionToken: string, pairwiseSeedHex: strin
                 rootEpoch: 0,
                 signer: 'root',
                 rootPub: bytesToHex(root.publicKey),
-                devices: [entryOf(device)],
+                devices,
                 issuedAt: now()
             });
             genesis = { text, signature: signAsRoot(text, root.secretKey) };
@@ -207,8 +292,9 @@ export async function turnOnPinning(sessionToken: string, pairwiseSeedHex: strin
             root.secretKey.fill(0);
         }
         return async () => {
-            await commit(holderId, [genesis]);
+            await addStatements(holderId, [genesis]);
             await setHolderDeviceId(device.deviceId);
+            await publishStatements(holderId, [genesis], sessionToken);
         };
     };
     return establishPhraseWithBackup(sessionToken, null, pairwiseSeedHex, step);
@@ -281,9 +367,10 @@ export interface HolderTransfer {
  * On the old phone, before it sends the wallet: when the holder has a record,
  * sign an add_device for the new phone's keys with this phone's approval key,
  * showing `reason`. Returns the record to send with it, and what to keep once
- * the send went through; null when the holder has no record. The new phone is
- * not pinned (the record goes without a statement) when it has no keys or
- * this phone is not enrolled.
+ * the send went through; null when the holder has no record. Every phone of
+ * a pinned holder is in the record, so when the add_device cannot be signed
+ * (the new phone has no keys, or this phone is not enrolled) this throws and
+ * nothing is sent.
  */
 export async function prepareAddDevice(
     keys: PairingHolderKeys | null | undefined,
@@ -291,11 +378,14 @@ export async function prepareAddDevice(
 ): Promise<{ transfer: HolderTransfer; commit: () => Promise<void> } | null> {
     const held = await loadHolderRecord();
     if (!held) return null;
-    const here = await enrolledHere();
-    if (!keys || !here) {
-        console.warn('[holder] the new phone is sent the record without being pinned in it');
-        return { transfer: { holderId: held.holderId, statements: held.statements }, commit: async () => undefined };
+    if (!keys) {
+        throw new HolderError(
+            'new-phone-no-keys',
+            'the new phone cannot make approval keys (it needs Face ID, a fingerprint or a passcode set), so it cannot join a wallet with pinned keys'
+        );
     }
+    const here = await enrolledHere();
+    if (!here) throw new HolderError('not-enrolled', 'this phone is not enrolled in the holder record, so it cannot add a phone');
     const approvalKey = bytesToHex(base64urlToBytes(keys.approvalKey));
     const added = entryOf({
         deviceId: deviceIdOf(hexToBytes(approvalKey)),
@@ -333,31 +423,65 @@ export async function adoptHolderRecord(transfer: HolderTransfer): Promise<void>
 // ---------------------------------------------------------------- removing a phone
 
 /**
- * Sign a remove_device for a phone of the record, with this phone's approval
- * key, showing `reason`, and keep it. `target` is the phone's device_id in the
- * record: another phone's, or this phone's own when it leaves. Returns whether
- * it signed: not when the holder has no record or the phone is not enrolled
- * in it. A removal this phone cannot sign (its device_id is not known here,
- * or this phone is not enrolled) is logged and left to another phone or the
- * phrase; the rest of the removal still runs. A dismissed Face ID throws.
+ * Sign a remove_device for a phone of the record and keep it. `target` is the
+ * phone's device_id in the record: another phone's, or this phone's own when
+ * it leaves. This phone signs with its approval key, showing `reason`; with
+ * `phrase`, the root derived from it signs instead ({@link removeWithPhrase}).
+ * Returns whether it signed: not when the holder has no record or the record
+ * does not hold that phone. When the record holds it and this phone cannot
+ * sign (it is not enrolled), this throws `needs-phrase`, so that no phone
+ * leaves the wallet while the record still names it. A dismissed Face ID
+ * throws.
  */
-export async function removeFromRecord(target: string | undefined, reason: string): Promise<boolean> {
+export async function removeFromRecord(target: string | undefined, reason: string, phrase?: string): Promise<boolean> {
     const held = await loadHolderRecord();
     if (!held) return false;
     if (!target || !HEX64.test(target)) {
-        console.warn('[holder] the phone removed has no device_id in the record known here; the record keeps it');
+        console.warn('[holder] the phone removed has no device_id in the record known here; the record does not hold it');
         return false;
     }
     const state = resolveRecord(held.holderId, held.statements).state;
     if (!state?.devices.has(target)) return false;
+    if (phrase !== undefined) return removeWithPhrase(target, phrase);
     const here = await enrolledHere();
     if (!here) {
-        console.warn('[holder] this phone is not enrolled, so it cannot remove a phone from the holder record');
-        return false;
+        throw new HolderError('needs-phrase', 'this phone is not enrolled in the holder record: the recovery phrase must sign the removal');
     }
     const text = statementText({ ...header(here.state, here.device.deviceId), kind: 'remove_device', deviceId: target });
     const signed = { text, signature: await signAsDevice(text, phoneSigner(here.device, reason)) };
     await commit(here.holderId, [signed]);
+    return true;
+}
+
+/**
+ * Sign a remove_device for a phone of the record with the root derived from a
+ * typed recovery phrase, for when no enrolled phone can. The root is cleared
+ * before this returns. A phrase that is not the record's current root signs
+ * nothing and throws `wrong-phrase`. Returns whether it signed: not when the
+ * holder has no record or the record does not hold that phone.
+ */
+export async function removeWithPhrase(target: string, phrase: string): Promise<boolean> {
+    const held = await loadHolderRecord();
+    if (!held || !HEX64.test(target)) return false;
+    const state = resolveRecord(held.holderId, held.statements).state;
+    if (!state?.devices.has(target)) return false;
+    let root: ReturnType<typeof deriveHolderRoot>;
+    try {
+        root = deriveHolderRoot(phrase);
+    } catch {
+        throw new HolderError('wrong-phrase', 'this is not a valid recovery phrase');
+    }
+    let signed: SignedStatement;
+    try {
+        if (bytesToHex(root.publicKey) !== state.rootPub) {
+            throw new HolderError('wrong-phrase', 'this phrase is not the current recovery phrase of the holder record');
+        }
+        const text = statementText({ ...header(state, 'root'), kind: 'remove_device', deviceId: target });
+        signed = { text, signature: signAsRoot(text, root.secretKey) };
+    } finally {
+        root.secretKey.fill(0);
+    }
+    await commit(held.holderId, [signed]);
     return true;
 }
 

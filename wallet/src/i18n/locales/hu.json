@@ -1504,6 +1504,10 @@
     "pinBody": "Ezután az eszközei maguk hagyják jóvá a széfkulcsait, mindegyik Face ID-val vagy ujjlenyomattal, és senki más nem hagyhat jóvá az Ön nevében. A bekapcsolás új helyreállítási kifejezést hoz létre, amelyet le kell írnia.",
     "pinAction": "Bekapcsolás",
     "pinOn": "Bekapcsolva. Az eszközei maguk hagyják jóvá a széfkulcsait.",
+    "pinPhonesNotReady": "Először nyissa meg a frissített tárcát ezeken: {{names}}, majd kapcsolja be újra ezt. Minden eszközének szerepelnie kell.",
+    "phraseTitle": "Adja meg a helyreállítási kifejezését",
+    "phraseBody": "Ez az eszköz maga nem tudja aláírni a széfkulcsai jóváhagyásának ezt a módosítását. Helyette a helyreállítási kifejezése aláírhatja.",
+    "phraseWrong": "Ez nem az aktuális helyreállítási kifejezése. Semmi sem változott.",
     "sendReadyTitle": "Eszköz hozzáadva",
     "sendReadyBody": "{{name}} készen áll. Mostantól ez is megkapja az értesítéseit."
   },

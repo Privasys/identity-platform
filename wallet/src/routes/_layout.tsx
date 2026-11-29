@@ -25,6 +25,7 @@ import { pullRelay, requestSync, sendIfPasskeysChanged, watchProfileForDevices }
 import { syncRegistry } from '@/services/devices';
 import { deletionStartup } from '@/services/account-deletion-events';
 import { runPendingSecure } from '@/services/device-flows';
+import { publishHolderKeys } from '@/services/holder';
 import { forgetRetiredSealKey } from '@/services/notify-seal';
 import { installPasskeyRoot } from '@/services/website-passkeys';
 import { restoreFromAutoBackupIfEmpty, watchProfileForBackup } from '@/services/profile-backup';
@@ -120,8 +121,11 @@ export default function RootLayout() {
             watchProfileForBackup();
             void restoreFromAutoBackupIfEmpty();
             // The holder's other phones: their changes, and this one's to them.
+            // This phone's approval keys are published first, so the sync
+            // carries them (pinned wallet keys enrol every phone by them).
             watchProfileForDevices();
-            void syncRegistry()
+            void (useProfileStore.getState().profile ? publishHolderKeys() : Promise.resolve())
+                .then(() => syncRegistry())
                 .then(() => pullRelay())
                 .then(() => requestSync())
                 .catch((e: any) => console.warn('[device-sync] start-up sync failed:', e?.message ?? e));

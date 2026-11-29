@@ -54,8 +54,8 @@ jest.mock('@/services/devices', () => ({
 jest.mock('@/services/holder', () => ({
     prepareAddDevice: jest.fn(),
     pairingHolderKeys: jest.fn(),
-    removeFromRecord: jest.fn(async (target: string | undefined, reason: string) => {
-        mockEvents.push(`remove ${target} (${reason})`);
+    removeFromRecord: jest.fn(async (target: string | undefined, reason: string, phrase?: string) => {
+        mockEvents.push(`remove ${target} (${reason})${phrase ? ' with the phrase' : ''}`);
         return true;
     }),
     ownHolderDeviceId: jest.fn(async () => 'cd'.repeat(32)),
@@ -120,7 +120,10 @@ import {
     sendToNewPhone,
     type ReceivedTransfer,
 } from '@/services/device-flows';
+import { syncRegistry } from '@/services/devices';
 import { adoptHolderRecord, pairingHolderKeys, prepareAddDevice, removeFromRecord } from '@/services/holder';
+import { deviceId } from '@/services/holder-record/ids';
+import { hexToBytes } from '@/utils/encoding';
 
 const KEYS = { approvalKey: 'A'.repeat(87), receiveKey: 'B'.repeat(87) };
 const RECORD = { holderId: OTHER_HOLDER_ID, statements: [{ text: 't', signature: 's' }] };
@@ -154,6 +157,13 @@ describe('adding a phone', () => {
         await sendToNewPhone({ slot: 'slot', key: 'k', holderKeys: KEYS }, 'Add a device');
         expect(mockSealed[0].holder).toEqual(RECORD);
         expect(commit).toHaveBeenCalledTimes(1);
+    });
+
+    it('sends nothing when the add cannot be signed into the record', async () => {
+        (prepareAddDevice as jest.Mock).mockRejectedValueOnce(Object.assign(new Error('no keys'), { reason: 'new-phone-no-keys' }));
+        await expect(sendToNewPhone({ slot: 'slot', key: 'k' }, 'Add a device')).rejects.toMatchObject({ reason: 'new-phone-no-keys' });
+        expect(mockSealed).toEqual([]);
+        expect(mockEvents.filter((e) => e.startsWith('idp /devices/pair/'))).toEqual([]);
     });
 
     it('keeps no add when the send failed', async () => {
@@ -215,6 +225,36 @@ describe('removing a phone', () => {
     it('removes this phone from the record first when it leaves', async () => {
         await removeThisPhone('Remove this device');
         expect(mockEvents[0]).toBe(`remove ${'cd'.repeat(32)} (Remove this device)`);
+        expect(mockEvents).toContain('registry');
+    });
+
+    it('names a phone in the record by the keys it published when it noted no device_id', async () => {
+        const approval = '04' + '5a'.repeat(64);
+        (syncRegistry as jest.Mock).mockResolvedValueOnce({
+            ...mockRegistry(),
+            devices: [
+                { id: 'me', name: 'Mine', createdAt: 1, secret: 'm' },
+                { id: 'third', name: 'Third', createdAt: 3, secret: 't', holderKeys: { approvalKey: approval, receiveKey: '04' + '6b'.repeat(64) } },
+            ],
+        });
+        await revokeDevice({ id: 'third', name: 'Third', createdAt: 3, secret: 't' }, undefined, 'Remove device');
+        expect(mockEvents[0]).toBe(`remove ${deviceId(hexToBytes(approval))} (Remove device)`);
+    });
+
+    it('changes nothing when the removal needs the phrase, and goes ahead once the phrase signs it', async () => {
+        const needsPhrase = Object.assign(new Error('needs the phrase'), { reason: 'needs-phrase' });
+        (removeFromRecord as jest.Mock).mockRejectedValueOnce(needsPhrase);
+        await expect(revokeDevice({ id: 'other', name: 'Other', createdAt: 2, secret: 'o' })).rejects.toMatchObject({ reason: 'needs-phrase' });
+        (removeFromRecord as jest.Mock).mockRejectedValueOnce(needsPhrase);
+        await expect(removeThisPhone('Remove this device')).rejects.toMatchObject({ reason: 'needs-phrase' });
+        expect(mockEvents.filter((e) => e.startsWith('idp') || e === 'registry')).toEqual([]);
+
+        await revokeDevice({ id: 'other', name: 'Other', createdAt: 2, secret: 'o' }, undefined, 'Remove device', 'the phrase');
+        expect(mockEvents[0]).toBe(`remove ${OTHER_HOLDER_ID} (Remove device) with the phrase`);
+        expect(mockEvents).toContain('idp /devices/revoke');
+        mockEvents.length = 0;
+        await removeThisPhone('Remove this device', 'the phrase');
+        expect(mockEvents[0]).toBe(`remove ${'cd'.repeat(32)} (Remove this device) with the phrase`);
         expect(mockEvents).toContain('registry');
     });
 });

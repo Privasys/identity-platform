@@ -1596,6 +1596,10 @@
     "pinBody": "Ceadóidh do ghléasanna eochracha do dhaingin iad féin ansin, gach ceann acu le Face ID nó méarlorg, agus ní féidir le haon duine eile ceadú ar do shon. Nuair a chasann tú air é, cruthaítear frása aisghabhála nua le scríobh síos.",
     "pinAction": "Cas air",
     "pinOn": "Ar siúl. Ceadaíonn do ghléasanna eochracha do dhaingin iad féin.",
+    "pinPhonesNotReady": "Oscail an sparán nuashonraithe ar {{names}} ar dtús, ansin cuir é seo ar siúl arís. Caithfear gach ceann de do ghléasanna a áireamh.",
+    "phraseTitle": "Cuir isteach do fhrása aisghabhála",
+    "phraseBody": "Ní féidir leis an ngléas seo an t-athrú seo ar cheadú eochracha do dhaingin a shíniú é féin. Is féidir le do fhrása aisghabhála é a shíniú ina áit.",
+    "phraseWrong": "Ní hé sin do fhrása aisghabhála reatha. Níor athraíodh aon rud.",
     "sendReadyTitle": "Gléas curtha leis",
     "sendReadyBody": "Tá {{name}} réidh. Faigheann sé d'fhógraí anois freisin."
   },

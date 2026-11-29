@@ -1531,6 +1531,10 @@
     "pinBody": "Os seus dispositivos passam a aprovar eles próprios as chaves do seu cofre, cada um com Face ID ou impressão digital, e mais ninguém pode aprovar por si. Ativar isto cria uma nova frase de recuperação para anotar.",
     "pinAction": "Ativar",
     "pinOn": "Ativado. Os seus dispositivos aprovam eles próprios as chaves do seu cofre.",
+    "pinPhonesNotReady": "Abra primeiro a carteira atualizada em {{names}} e depois volte a ativar esta opção. Todos os seus dispositivos têm de ser incluídos.",
+    "phraseTitle": "Introduza a sua frase de recuperação",
+    "phraseBody": "Este dispositivo não consegue assinar sozinho esta alteração à aprovação das chaves do seu cofre. A sua frase de recuperação pode assiná-la em vez dele.",
+    "phraseWrong": "Essa não é a sua frase de recuperação atual. Nada foi alterado.",
     "sendReadyTitle": "Dispositivo adicionado",
     "sendReadyBody": "{{name}} está pronto. Agora também recebe as suas notificações."
   },

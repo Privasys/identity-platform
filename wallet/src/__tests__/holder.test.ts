@@ -49,9 +49,27 @@ jest.mock('../../modules/native-keys/src/index', () => {
 });
 
 const mockPhone = { id: 'phone-a' };
+/** The holder's other phones as the registry lists them, and what each sync was given. */
+const mockRegistry = { others: [] as any[], syncs: [] as (string | undefined)[] };
 jest.mock('@/services/devices', () => ({
+    cleanHolderKeys: (k: any) =>
+        typeof k?.approvalKey === 'string' && /^04[0-9a-f]{128}$/.test(k.approvalKey) && /^04[0-9a-f]{128}$/.test(k.receiveKey) ? k : undefined,
     ensureDevice: jest.fn(async () => ({ id: mockPhone.id, secret: 's', name: 'Phone', createdAt: 1 })),
     setHolderDeviceId: jest.fn(async () => undefined),
+    setHolderKeys: jest.fn(async () => undefined),
+    registrySession: () => 'open-session',
+    syncRegistry: jest.fn(async (session?: string) => {
+        mockRegistry.syncs.push(session);
+        const { loadHolderRecord } = require('@/services/holder-store');
+        const holder = await loadHolderRecord();
+        return {
+            identities: [],
+            devices: [{ id: mockPhone.id, name: 'Phone', createdAt: 1, secret: 's' }, ...mockRegistry.others],
+            revoked: [],
+            epochs: [],
+            ...(holder ? { holder } : {}),
+        };
+    }),
 }));
 
 /** The phrase the next ceremony makes, and what it was asked to do. */
@@ -71,18 +89,21 @@ import { p256 } from '@noble/curves/nist.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 
 import { entropyToMnemonic } from '@/services/bip39';
-import { setHolderDeviceId } from '@/services/devices';
+import { setHolderDeviceId, setHolderKeys } from '@/services/devices';
 import {
     adoptHolderRecord,
     approveAsHolder,
     ensureHolderDevice,
+    HolderError,
     holderPhraseStep,
     isHolderApproval,
     pairingHolderKeys,
     pinnedHolder,
     prepareAddDevice,
+    publishHolderKeys,
     recoverHolder,
     removeFromRecord,
+    removeWithPhrase,
     turnOnPinning,
 } from '@/services/holder';
 import {
@@ -108,14 +129,22 @@ const phraseOf = (label: string) => entropyToMnemonic(sha256(utf8(`holder flows 
 const PHRASE_1 = phraseOf('1');
 const PHRASE_2 = phraseOf('2');
 
-/** A phone's keys made elsewhere, as its pairing code carries them. */
+/** A phone's keys made elsewhere, as its pairing code carries them, and as it publishes them in the registry. */
 function otherPhone(label: string) {
     const approval = p256.getPublicKey(sha256(utf8(`approval ${label}`)), false);
     const receive = p256.getPublicKey(sha256(utf8(`receive ${label}`)), false);
     return {
         keys: { approvalKey: bytesToBase64url(approval), receiveKey: bytesToBase64url(receive) },
+        published: { approvalKey: bytesToHex(approval), receiveKey: bytesToHex(receive) },
         deviceId: deviceId(approval),
     };
+}
+
+/** Another phone of the holder in the registry, with the keys it published or none. */
+function listed(label: string, published = true) {
+    const o = otherPhone(label);
+    mockRegistry.others.push({ id: `phone-${label}`, name: `Phone ${label.toUpperCase()}`, createdAt: 2, secret: 's', ...(published ? { holderKeys: o.published } : {}) });
+    return o;
 }
 
 /** Clear this phone, and make the next one. */
@@ -132,6 +161,8 @@ beforeEach(() => {
     mockHardware.reasons = [];
     mockCeremony.phrase = PHRASE_1;
     mockCeremony.registered = [];
+    mockRegistry.others = [];
+    mockRegistry.syncs = [];
     (setHolderDeviceId as jest.Mock).mockClear();
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     jest.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -153,6 +184,19 @@ describe('this phone', () => {
         expect(d.deviceId).toBe(deviceId(Buffer.from(d.approvalKey, 'hex')));
         expect(d.receiveKey).not.toBe(d.approvalKey);
         expect(await ensureHolderDevice()).toEqual(d);
+    });
+
+    it('publishes its keys in the registry at start-up, quietly, or none when it cannot make them', async () => {
+        (setHolderKeys as jest.Mock).mockClear();
+        await publishHolderKeys();
+        const d = await ensureHolderDevice();
+        expect(setHolderKeys).toHaveBeenLastCalledWith({ approvalKey: d.approvalKey, receiveKey: d.receiveKey });
+        expect(mockHardware.reasons).toEqual([]);
+        newPhone('phone-b');
+        mockHardware.fail = true;
+        (setHolderKeys as jest.Mock).mockClear();
+        await expect(publishHolderKeys()).resolves.toBeUndefined();
+        expect(setHolderKeys).not.toHaveBeenCalled();
     });
 
     it('offers its keys for the pairing code, or none when it cannot make them', async () => {
@@ -184,6 +228,32 @@ describe('turning pinning on', () => {
     it('refuses a holder who already has a record', async () => {
         await pinOn();
         await expect(turnOnPinning('session', 'seed')).rejects.toMatchObject({ reason: 'has-record' });
+    });
+
+    it('refuses, naming them, while any phone has not published its keys, and signs nothing', async () => {
+        listed('b');
+        listed('c', false);
+        mockRegistry.others.push({ id: 'phone-d', name: 'Phone D', createdAt: 3, secret: 's', holderKeys: { approvalKey: '04' + '00'.repeat(64), receiveKey: '04' + '11'.repeat(64) } });
+        const err = await turnOnPinning('session', 'seed').catch((e) => e);
+        expect(err).toBeInstanceOf(HolderError);
+        expect(err).toMatchObject({ reason: 'phones-not-ready', phones: ['Phone C', 'Phone D'] });
+        expect(mockCeremony.registered).toEqual([]);
+        expect(await loadHolderRecord()).toBeNull();
+        expect(mockRegistry.syncs).toEqual(['session']);
+    });
+
+    it('enrols every phone the registry lists, by the keys each published, and sends the genesis to them', async () => {
+        const b = listed('b');
+        const c = listed('c');
+        const { held } = await pinOn();
+        const ids = [held.device!.deviceId, b.deviceId, c.deviceId].sort();
+        expect([...held.state.devices.keys()].sort()).toEqual(ids);
+        const genesis = parseStatement((await loadHolderRecord())!.statements[0].text);
+        expect(genesis.kind === 'genesis' && genesis.devices.map((d) => d.deviceId)).toEqual(ids);
+        expect(held.state.devices.get(b.deviceId)).toMatchObject({ approvalKey: b.published.approvalKey, receiveKey: b.published.receiveKey });
+        // Read before the ceremony, then the genesis goes out with the session given.
+        expect(mockRegistry.syncs).toEqual(['session', 'session']);
+        expect(mockHardware.reasons).toEqual([]);
     });
 });
 
@@ -235,10 +305,13 @@ describe('adding a phone', () => {
         expect(mockHardware.reasons).toEqual([]);
     });
 
-    it('sends the record unchanged for a new phone without keys', async () => {
+    it('refuses a new phone without keys, and a phone that is not enrolled cannot add one', async () => {
         await pinOn();
-        const add = await prepareAddDevice(undefined, 'Add a device');
-        expect(add?.transfer.statements).toHaveLength(1);
+        await expect(prepareAddDevice(undefined, 'Add a device')).rejects.toMatchObject({ reason: 'new-phone-no-keys' });
+        expect(mockHardware.reasons).toEqual([]);
+        await removeFromRecord((await pinnedHolder())!.device!.deviceId, 'Remove this device');
+        mockHardware.reasons = [];
+        await expect(prepareAddDevice(otherPhone('b').keys, 'Add a device')).rejects.toMatchObject({ reason: 'not-enrolled' });
         expect(mockHardware.reasons).toEqual([]);
     });
 
@@ -290,6 +363,35 @@ describe('removing a phone', () => {
         expect(await removeFromRecord(undefined, 'Remove device')).toBe(false);
         expect(await removeFromRecord('ab'.repeat(32), 'Remove device')).toBe(false);
         expect(mockHardware.reasons).toEqual([]);
+    });
+
+    it('asks for the phrase when this phone cannot sign the removal, and the phrase root signs it', async () => {
+        const b = listed('b');
+        const { held } = await pinOn();
+        // This phone leaves the record, so it can no longer sign for it.
+        await removeFromRecord(held.device!.deviceId, 'Remove this device');
+        const before = (await loadHolderRecord())!.statements.length;
+        mockHardware.reasons = [];
+        await expect(removeFromRecord(b.deviceId, 'Remove device')).rejects.toMatchObject({ reason: 'needs-phrase' });
+        expect((await loadHolderRecord())!.statements).toHaveLength(before);
+
+        // A phrase that is not the record's root, or not a phrase at all, signs nothing.
+        await expect(removeFromRecord(b.deviceId, 'Remove device', PHRASE_2)).rejects.toMatchObject({ reason: 'wrong-phrase' });
+        await expect(removeWithPhrase(b.deviceId, 'not a phrase')).rejects.toMatchObject({ reason: 'wrong-phrase' });
+        expect((await loadHolderRecord())!.statements).toHaveLength(before);
+
+        // The current phrase, typed loosely, does; no Face ID is asked.
+        const syncs = mockRegistry.syncs.length;
+        expect(await removeFromRecord(b.deviceId, 'Remove device', `  ${PHRASE_1.toUpperCase()}  `)).toBe(true);
+        const after = await pinnedHolder();
+        expect(after?.state.removed.has(b.deviceId)).toBe(true);
+        const last = (await loadHolderRecord())!.statements.at(-1)!;
+        expect(parseStatement(last.text)).toMatchObject({ kind: 'remove_device', signer: 'root', deviceId: b.deviceId });
+        expect(mockHardware.reasons).toEqual([]);
+        // The removal goes to the other phones.
+        expect(mockRegistry.syncs.length).toBe(syncs + 1);
+        // Nothing of the phrase is kept.
+        expect([...mockStorage.values()].join('\n')).not.toContain(PHRASE_1.split(' ').slice(0, 2).join(' '));
     });
 });
 

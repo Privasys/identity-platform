@@ -10,7 +10,10 @@
  *
  * It is also where the holder turns on pinned wallet keys (services/holder):
  * their devices then approve their vault keys themselves. Turning it on makes
- * a new recovery phrase, shown here as every phrase is shown.
+ * a new recovery phrase, shown here as every phrase is shown. It turns on only
+ * once every phone of the holder has published its keys; until then the card
+ * names the phones that must first open the updated wallet. A removal this
+ * phone cannot sign into the holder record asks for the recovery phrase.
  */
 
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -20,13 +23,14 @@ import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressa
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
+import { HolderPhraseSheet } from '@/components/HolderPhraseSheet';
 import { RecoveryPhraseCard } from '@/components/RecoveryPhraseCard';
 import { SubPageHeader } from '@/components/SubPageHeader';
 import { Text, usePalette, type Palette } from '@/components/Themed';
 import { useRemoveThisDevice } from '@/hooks/useRemoveThisDevice';
 import { revokeDevice, type InstallProgress } from '@/services/device-flows';
 import { MAX_DEVICES, deviceIcon, listDevices, renameDevice, syncRegistry, type RegistryDevice } from '@/services/devices';
-import { isApprovalCancelled, pinnedHolder, turnOnPinning } from '@/services/holder';
+import { HolderError, isApprovalCancelled, pinnedHolder, turnOnPinning } from '@/services/holder';
 import { ensurePrivasysSession } from '@/services/privasys-id';
 import { useAuthStore } from '@/stores/auth';
 import { useProfileStore } from '@/stores/profile';
@@ -47,13 +51,19 @@ export default function DevicesScreen() {
     const [pinned, setPinned] = useState<boolean | null>(null);
     const [pinning, setPinning] = useState(false);
     const [newPhrase, setNewPhrase] = useState<string | null>(null);
+    // The phones that must open the updated wallet before pinning can turn on.
+    const [notReady, setNotReady] = useState<string[]>([]);
+    // The phone whose removal waits for the recovery phrase.
+    const [phraseFor, setPhraseFor] = useState<RegistryDevice | null>(null);
 
     const load = useCallback(async () => {
         setPinned(!!(await pinnedHolder().catch(() => null)));
         setRows(await listDevices());
         try {
+            // A sync may bring the holder record another phone signed.
             await syncRegistry();
             setRows(await listDevices());
+            setPinned(!!(await pinnedHolder().catch(() => null)));
         } catch {
             /* the list on this phone is shown */
         }
@@ -70,30 +80,34 @@ export default function DevicesScreen() {
             date: new Date(d.createdAt * 1000).toLocaleDateString(i18n.language, { day: 'numeric', month: 'long', year: 'numeric' }),
         });
 
+    // Revoke a phone. With pinned wallet keys, when this phone cannot sign the
+    // removal from the holder record, it waits for the recovery phrase.
+    const revoke = async (d: RegistryDevice, phrase?: string) => {
+        setBusy(d.id);
+        setProgress(null);
+        try {
+            const r = await revokeDevice(d, setProgress, t('devices.revokeConfirm'), phrase);
+            setPhraseFor(null);
+            Alert.alert(
+                r.failed > 0 ? t('devices.revokePartial', { name: d.name, count: r.failed }) : t('devices.revoked', { name: d.name }),
+            );
+        } catch (e: any) {
+            if (e instanceof HolderError && e.reason === 'needs-phrase') setPhraseFor(d);
+            else if (e instanceof HolderError && e.reason === 'wrong-phrase') Alert.alert(t('devices.phraseWrong'));
+            else {
+                setPhraseFor(null);
+                if (!isApprovalCancelled(e)) Alert.alert(t('devices.revokeFailed', { reason: e?.message ?? String(e) }));
+            }
+        } finally {
+            setBusy(null);
+            void load();
+        }
+    };
+
     const confirmRevoke = (d: RegistryDevice) =>
         Alert.alert(t('devices.revokeTitle', { name: d.name }), `${t('devices.revokeBody')}\n\n${t('devices.revokeOtherPasskeys')}`, [
             { text: t('common.cancel'), style: 'cancel' },
-            {
-                text: t('devices.revokeConfirm'),
-                style: 'destructive',
-                onPress: async () => {
-                    setBusy(d.id);
-                    setProgress(null);
-                    try {
-                        const r = await revokeDevice(d, setProgress, t('devices.revokeConfirm'));
-                        Alert.alert(
-                            r.failed > 0
-                                ? t('devices.revokePartial', { name: d.name, count: r.failed })
-                                : t('devices.revoked', { name: d.name }),
-                        );
-                    } catch (e: any) {
-                        if (!isApprovalCancelled(e)) Alert.alert(t('devices.revokeFailed', { reason: e?.message ?? String(e) }));
-                    } finally {
-                        setBusy(null);
-                        void load();
-                    }
-                },
-            },
+            { text: t('devices.revokeConfirm'), style: 'destructive', onPress: () => void revoke(d) },
         ]);
 
     const saveName = async () => {
@@ -117,6 +131,7 @@ export default function DevicesScreen() {
                 text: t('devices.pinAction'),
                 onPress: async () => {
                     setPinning(true);
+                    setNotReady([]);
                     try {
                         const sess = await ensurePrivasysSession();
                         const r = await turnOnPinning(sess.sessionToken, useProfileStore.getState().profile?.pairwiseSeed ?? null);
@@ -127,7 +142,8 @@ export default function DevicesScreen() {
                         }
                         if (r.stepError) Alert.alert(t('common.error'), r.stepError);
                     } catch (e: any) {
-                        if (!isApprovalCancelled(e)) Alert.alert(t('common.error'), e?.message ?? String(e));
+                        if (e instanceof HolderError && e.reason === 'phones-not-ready') setNotReady(e.phones);
+                        else if (!isApprovalCancelled(e)) Alert.alert(t('common.error'), e?.message ?? String(e));
                     } finally {
                         setPinning(false);
                         setPinned(!!(await pinnedHolder().catch(() => null)));
@@ -189,6 +205,11 @@ export default function DevicesScreen() {
                     <RNView style={styles.pinCard} testID="devices-pin">
                         <Text style={styles.name}>{t('devices.pinTitle')}</Text>
                         <Text style={styles.meta}>{pinned ? t('devices.pinOn') : t('devices.pinBody')}</Text>
+                        {!pinned && notReady.length > 0 ? (
+                            <Text style={styles.notReady} testID="devices-pin-not-ready">
+                                {t('devices.pinPhonesNotReady', { names: notReady.join(', ') })}
+                            </Text>
+                        ) : null}
                         {pinned ? null : (
                             <Pressable style={styles.pinButton} disabled={!!busy || pinning} onPress={turnOn}>
                                 {pinning ? <ActivityIndicator color={p.action} /> : <Text style={styles.pinButtonText}>{t('devices.pinAction')}</Text>}
@@ -238,6 +259,16 @@ export default function DevicesScreen() {
                     </RNView>
                 </KeyboardAvoidingView>
             </Modal>
+
+            <HolderPhraseSheet
+                visible={phraseFor !== null}
+                busy={!!busy}
+                onCancel={() => setPhraseFor(null)}
+                onSubmit={(phrase) => {
+                    if (phraseFor) void revoke(phraseFor, phrase);
+                }}
+            />
+            <HolderPhraseSheet {...removeThis.phrase} />
         </RNView>
     );
 }
@@ -299,4 +330,5 @@ const makeStyles = (p: Palette) =>
             alignItems: 'center',
         },
         pinButtonText: { color: p.action, fontSize: 15, fontWeight: '600' },
+        notReady: { fontSize: 12.5, lineHeight: 18, color: p.danger },
     });

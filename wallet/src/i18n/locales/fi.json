@@ -1504,6 +1504,10 @@
     "pinBody": "Laitteesi hyväksyvät silloin holviavaimesi itse, kukin Face ID:llä tai sormenjäljellä, eikä kukaan muu voi hyväksyä puolestasi. Kun otat tämän käyttöön, luodaan uusi palautuslause, joka sinun tulee kirjoittaa muistiin.",
     "pinAction": "Ota käyttöön",
     "pinOn": "Käytössä. Laitteesi hyväksyvät holviavaimesi itse.",
+    "pinPhonesNotReady": "Avaa ensin päivitetty lompakko laitteessa {{names}} ja ota tämä sitten uudelleen käyttöön. Kaikkien laitteidesi on oltava mukana.",
+    "phraseTitle": "Syötä palautuslauseesi",
+    "phraseBody": "Tämä laite ei voi itse allekirjoittaa tätä muutosta holviavaintesi hyväksyntään. Palautuslauseesi voi allekirjoittaa sen sen sijaan.",
+    "phraseWrong": "Tämä ei ole nykyinen palautuslauseesi. Mitään ei muutettu.",
     "sendReadyTitle": "Laite lisätty",
     "sendReadyBody": "{{name}} on valmis. Se saa nyt myös ilmoituksesi."
   },

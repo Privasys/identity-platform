@@ -1558,6 +1558,10 @@
     "pinBody": "Twoje urządzenia będą wtedy same zatwierdzać klucze Twojego sejfu, każde za pomocą Face ID lub odcisku palca, i nikt inny nie będzie mógł zatwierdzać w Twoim imieniu. Włączenie tworzy nową frazę odzyskiwania do zapisania.",
     "pinAction": "Włącz",
     "pinOn": "Włączone. Twoje urządzenia same zatwierdzają klucze Twojego sejfu.",
+    "pinPhonesNotReady": "Najpierw otwórz zaktualizowany portfel na {{names}}, a potem włącz to ponownie. Muszą zostać uwzględnione wszystkie Twoje urządzenia.",
+    "phraseTitle": "Wprowadź swoją frazę odzyskiwania",
+    "phraseBody": "To urządzenie nie może samo podpisać tej zmiany w zatwierdzaniu kluczy Twojego sejfu. Zamiast niego może ją podpisać Twoja fraza odzyskiwania.",
+    "phraseWrong": "To nie jest Twoja bieżąca fraza odzyskiwania. Nic nie zostało zmienione.",
     "sendReadyTitle": "Urządzenie dodane",
     "sendReadyBody": "Urządzenie {{name}} jest gotowe. Ono również otrzymuje teraz Twoje powiadomienia."
   },

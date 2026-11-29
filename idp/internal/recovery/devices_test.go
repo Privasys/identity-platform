@@ -107,11 +107,11 @@ func TestIdentityEnrolNeedsTheRecoveryKey(t *testing.T) {
 	}
 
 	_, c = begin(t, mux, "alice-drive")
-	// A recovery signature is not an enrolment signature.
-	wrongDomain := ed25519.Sign(key, IdentityRecoveryMessage("alice-drive", c))
+	// A revocation signature is not an enrolment signature.
+	wrongDomain := ed25519.Sign(key, IdentityRevokeMessage("alice-drive", c, tagA, ""))
 	rec = call(mux, "POST", "/recovery/identity/enrol", `{"user_id":"alice-drive","challenge":"`+b64(c)+`","signature":"`+b64(wrongDomain)+`"}`, "")
 	if rec.Code != http.StatusForbidden {
-		t.Fatalf("recovery signature accepted for enrolment: %d", rec.Code)
+		t.Fatalf("revocation signature accepted for enrolment: %d", rec.Code)
 	}
 
 	_, c = begin(t, mux, "alice-drive")
@@ -162,8 +162,9 @@ func TestRevokeIdentityDeviceRotatesTheKey(t *testing.T) {
 		t.Fatalf("the revoked phone's key still works: %s", *got)
 	}
 	_, c := begin(t, mux, "alice-drive")
-	if rec := complete(mux, "alice-drive", c, ed25519.Sign(old, IdentityRecoveryMessage("alice-drive", c))); rec.Code != http.StatusForbidden {
-		t.Fatalf("the revoked phone can still recover the identity: %d", rec.Code)
+	sig := ed25519.Sign(old, IdentityEnrolMessage("alice-drive", c))
+	if rec := call(mux, "POST", "/recovery/identity/enrol", `{"user_id":"alice-drive","challenge":"`+b64(c)+`","signature":"`+b64(sig)+`"}`, ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("the revoked phone can still enrol on the identity: %d", rec.Code)
 	}
 }
 

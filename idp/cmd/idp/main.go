@@ -663,7 +663,6 @@ func main() {
 	// derived on the wallet, so a recovery never names a set of identities.
 	mux.HandleFunc("PUT /recovery/identity-key", recoveryHandler.HandleSetIdentityKey)
 	mux.HandleFunc("POST /recovery/identity/begin", recoveryHandler.HandleBeginIdentityRecovery)
-	mux.HandleFunc("POST /recovery/identity/complete", recoveryHandler.HandleCompleteIdentityRecovery)
 	mux.HandleFunc("PUT /recovery/identity-index", recoveryHandler.HandlePutIdentityIndex)
 	mux.HandleFunc("GET /recovery/identity-index", recoveryHandler.HandleGetIdentityIndex)
 	mux.HandleFunc("GET /guardians", recoveryHandler.HandleListGuardians)

@@ -22,27 +22,22 @@ import (
 	"github.com/Privasys/idp/internal/store"
 )
 
-// Identity recovery: getting back ONE identity, by proving it is yours, without
-// saying which other identities are yours too.
+// Identity recovery keys: proving ONE identity is yours, without saying which
+// other identities are yours too.
 //
 // The wallet presents a different identity to each relying party, and only the
-// wallet knows they belong to one person. A phrase recovery restores the main
-// (canonical) account; the per-service identities used to be lost with the
-// phone, because their handles were random and nothing could prove ownership.
-//
-// Now each identity registers, once, an Ed25519 public key the wallet derives
-// from its seed and the relying party. On a new phone the wallet re-derives the
-// private key and signs a challenge for that identity; a valid signature
-// completes a recovery for that identity alone, which lets the new phone
-// register a passkey on it (the takeover gate in fido2/register/begin). The
-// server sees a sequence of unrelated recoveries: the keys are independent to
-// anyone without the seed, and nothing in a request names another identity.
+// wallet knows they belong to one person. Each identity registers, once, an
+// Ed25519 public key the wallet derives from its seed and the relying party.
+// The challenges issued here are signed with that key: to put a new phone's
+// passkey on the identity beside the others (enrolment), or to remove a phone
+// and move the key to a new epoch (revocation, devices.go). After a phrase
+// recovery the new phone revokes every other phone on every identity, so a
+// lost phone holding the old key is shut out. The server sees unrelated
+// requests: the keys are independent to anyone without the seed, and nothing
+// in a request names another identity.
 
 const (
 	identityChallengeTTL = 5 * time.Minute
-	// identityRecoveryDomain separates these signatures from any other use of
-	// the key. The signed message is domain ‖ 0 ‖ user_id ‖ 0 ‖ challenge.
-	identityRecoveryDomain = "privasys-identity-recovery/v1"
 
 	// Attempts per rolling day. A holder recovering after a lost phone brings
 	// back a handful of identities from one address, one at a time as they
@@ -90,17 +85,6 @@ func (s *identityChallengeStore) pop(challenge []byte) (string, bool) {
 		return "", false
 	}
 	return e.userID, true
-}
-
-// IdentityRecoveryMessage is the exact byte string an identity's recovery key
-// signs. Exported for tests and to document the contract with the wallet.
-func IdentityRecoveryMessage(userID string, challenge []byte) []byte {
-	msg := make([]byte, 0, len(identityRecoveryDomain)+len(userID)+len(challenge)+2)
-	msg = append(msg, identityRecoveryDomain...)
-	msg = append(msg, 0)
-	msg = append(msg, userID...)
-	msg = append(msg, 0)
-	return append(msg, challenge...)
 }
 
 func decodeB64URL(s string) ([]byte, error) {
@@ -183,59 +167,6 @@ func (h *Handler) HandleBeginIdentityRecovery(w http.ResponseWriter, r *http.Req
 		"challenge":  base64.RawURLEncoding.EncodeToString(challenge),
 		"expires_in": int(identityChallengeTTL.Seconds()),
 	})
-}
-
-// HandleCompleteIdentityRecovery verifies the signature and completes a
-// recovery for that identity: its old passkeys and sessions are revoked, and
-// for the next hour the caller may register a new passkey on it.
-// POST /recovery/identity/complete
-// {"user_id": "...", "challenge": "<base64url>", "signature": "<base64url>"}
-func (h *Handler) HandleCompleteIdentityRecovery(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		UserID    string `json:"user_id"`
-		Challenge string `json:"challenge"`
-		Signature string `json:"signature"`
-	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req); err != nil || req.UserID == "" {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "user_id, challenge and signature are required"})
-		return
-	}
-	challenge, err1 := decodeB64URL(req.Challenge)
-	sig, err2 := decodeB64URL(req.Signature)
-	if err1 != nil || err2 != nil || len(sig) != ed25519.SignatureSize {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "challenge and signature must be base64url"})
-		return
-	}
-	owner, ok := h.identityChallenges.pop(challenge)
-	if !ok || owner != req.UserID {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "challenge expired or not issued for this identity"})
-		return
-	}
-	pub, err := h.db.GetIdentityRecoveryKey(req.UserID)
-	if err != nil || pub == nil {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "this identity has no recovery key"})
-		return
-	}
-	if !ed25519.Verify(ed25519.PublicKey(pub), IdentityRecoveryMessage(req.UserID, challenge), sig) {
-		writeJSONStatus(w, http.StatusForbidden, map[string]string{"error": "signature does not match this identity's recovery key"})
-		return
-	}
-
-	requestID := GenerateID()
-	if err := h.db.CreateRecoveryRequest(requestID, req.UserID, 0, time.Now().Add(time.Hour)); err != nil {
-		log.Printf("[recovery] identity request: %v", err)
-		writeJSONStatus(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
-		return
-	}
-	if err := h.db.UpdateRecoveryCodeVerified(requestID); err != nil {
-		log.Printf("[recovery] identity request verify: %v", err)
-	}
-	if err := h.db.CompleteRecovery(requestID, req.UserID); err != nil {
-		log.Printf("[recovery] identity complete: %v", err)
-		writeJSONStatus(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
-		return
-	}
-	writeJSONStatus(w, http.StatusOK, map[string]any{"status": "completed", "user_id": req.UserID})
 }
 
 // allow counts an attempt against key and answers 429 once the day's limit is

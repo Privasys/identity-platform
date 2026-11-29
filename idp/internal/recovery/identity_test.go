@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/Privasys/idp/internal/store"
 )
@@ -35,7 +34,6 @@ func identityTestHandler(t *testing.T) (*Handler, *store.DB, *http.ServeMux) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("PUT /recovery/identity-key", h.HandleSetIdentityKey)
 	mux.HandleFunc("POST /recovery/identity/begin", h.HandleBeginIdentityRecovery)
-	mux.HandleFunc("POST /recovery/identity/complete", h.HandleCompleteIdentityRecovery)
 	return h, db, mux
 }
 
@@ -75,81 +73,11 @@ func begin(t *testing.T, mux *http.ServeMux, user string) (int, []byte) {
 	return rec.Code, c
 }
 
-func complete(mux *http.ServeMux, user string, challenge, sig []byte) *httptest.ResponseRecorder {
-	return call(mux, "POST", "/recovery/identity/complete",
-		`{"user_id":"`+user+`","challenge":"`+b64(challenge)+`","signature":"`+b64(sig)+`"}`, "")
-}
-
-func TestAnIdentityIsRecoveredByItsOwnKey(t *testing.T) {
-	_, db, mux := identityTestHandler(t)
-	priv := keyFor(1)
-	if rec := setKey(t, mux, "alice-drive", priv); rec.Code != http.StatusOK {
-		t.Fatalf("set key: %d %s", rec.Code, rec.Body.String())
-	}
-	// The old phone's passkey, which a recovery must revoke.
-	if _, err := db.Exec(
-		"INSERT INTO credentials (credential_id, user_id, public_key) VALUES ('old', 'alice-drive', x'00')",
-	); err != nil {
-		t.Fatal(err)
-	}
-
-	code, challenge := begin(t, mux, "alice-drive")
-	if code != http.StatusOK || len(challenge) != 32 {
-		t.Fatalf("begin: %d, challenge %d bytes", code, len(challenge))
-	}
-	sig := ed25519.Sign(priv, IdentityRecoveryMessage("alice-drive", challenge))
-	if rec := complete(mux, "alice-drive", challenge, sig); rec.Code != http.StatusOK {
-		t.Fatalf("complete: %d %s", rec.Code, rec.Body.String())
-	}
-
-	// The takeover gate in fido2/register/begin looks for exactly this row.
-	var recovered int
-	_ = db.QueryRow(`SELECT COUNT(*) FROM recovery_requests
-		WHERE user_id = 'alice-drive' AND status = 'completed' AND expires_at > ?`, time.Now()).Scan(&recovered)
-	if recovered != 1 {
-		t.Fatalf("completed recoveries for the identity: %d, want 1", recovered)
-	}
-	if n, _ := db.CountCredentials("alice-drive"); n != 0 {
-		t.Fatalf("old passkeys left on the recovered identity: %d", n)
-	}
-	// Nothing happened to any other identity.
-	_ = db.QueryRow(`SELECT COUNT(*) FROM recovery_requests WHERE user_id != 'alice-drive'`).Scan(&recovered)
-	if recovered != 0 {
-		t.Fatal("a recovery touched another identity")
-	}
-}
-
-func TestRecoveryRefusals(t *testing.T) {
+// An identity with no recovery key gives no challenge: nothing could answer it.
+func TestAKeylessIdentityGetsNoChallenge(t *testing.T) {
 	_, _, mux := identityTestHandler(t)
-	alice, bob := keyFor(1), keyFor(2)
-	setKey(t, mux, "alice-drive", alice)
-	setKey(t, mux, "bob", bob)
-
-	// An identity with no key cannot be recovered this way.
 	if code, _ := begin(t, mux, "alice-ai"); code != http.StatusNotFound {
 		t.Fatalf("keyless identity begin: %d, want 404", code)
-	}
-
-	// Another identity's key does not recover this one.
-	_, c := begin(t, mux, "alice-drive")
-	if rec := complete(mux, "alice-drive", c, ed25519.Sign(bob, IdentityRecoveryMessage("alice-drive", c))); rec.Code != http.StatusForbidden {
-		t.Fatalf("wrong key: %d, want 403", rec.Code)
-	}
-	// A challenge is single use, even after a failure.
-	if rec := complete(mux, "alice-drive", c, ed25519.Sign(alice, IdentityRecoveryMessage("alice-drive", c))); rec.Code != http.StatusBadRequest {
-		t.Fatalf("reused challenge: %d, want 400", rec.Code)
-	}
-
-	// A challenge issued for one identity cannot complete another.
-	_, c = begin(t, mux, "alice-drive")
-	if rec := complete(mux, "bob", c, ed25519.Sign(bob, IdentityRecoveryMessage("bob", c))); rec.Code != http.StatusBadRequest {
-		t.Fatalf("challenge moved to another identity: %d, want 400", rec.Code)
-	}
-
-	// A signature over another identity's message does not count.
-	_, c = begin(t, mux, "alice-drive")
-	if rec := complete(mux, "alice-drive", c, ed25519.Sign(alice, IdentityRecoveryMessage("bob", c))); rec.Code != http.StatusForbidden {
-		t.Fatalf("signature for another id: %d, want 403", rec.Code)
 	}
 }
 
@@ -208,13 +136,14 @@ func TestTheIdentityIndexRoundTrips(t *testing.T) {
 }
 
 // TestTheWalletVectorVerifies pins the contract with the wallet: the vector is
-// produced by wallet/src/__tests__/identities.test.ts (its snapshot). A wallet
-// that signs different bytes than this package verifies would fail here first.
+// produced by wallet/src/__tests__/identities.test.ts (its snapshot), an
+// enrolment signed by an identity's recovery key. A wallet that signs
+// different bytes than this package verifies would fail here first.
 func TestTheWalletVectorVerifies(t *testing.T) {
 	const (
 		userID = "XUz5Z1gsKjhFFhCeSjYvrgwfcxU-qFjnGLS_BByzxMA"
 		pubB64 = "z3DyB32X65KsSnPkidEPLc-laAdCLnS0-XJiH815ORs"
-		sigB64 = "awyQ8ZyD2TXrnKhWrTvr6Z6NBESAiMZ59_xm4lKXur0s6M88PAmHXfI12o0JD0pUCkOIqOp7amwB9kxgh7abAA"
+		sigB64 = "F-2ac7C5SXkhqETcO-QRbFDQlZv-1yqISP4XO6C-au18Tj8r2N2WKQLUcqJLBeH1XHb3mYccxqaWGe4qbOhjDw"
 	)
 	pub, _ := base64.RawURLEncoding.DecodeString(pubB64)
 	sig, _ := base64.RawURLEncoding.DecodeString(sigB64)
@@ -222,7 +151,7 @@ func TestTheWalletVectorVerifies(t *testing.T) {
 	for i := range challenge {
 		challenge[i] = byte(i)
 	}
-	if !ed25519.Verify(ed25519.PublicKey(pub), IdentityRecoveryMessage(userID, challenge), sig) {
+	if !ed25519.Verify(ed25519.PublicKey(pub), IdentityEnrolMessage(userID, challenge), sig) {
 		t.Fatal("the wallet's signature does not verify over the IdP's message")
 	}
 }

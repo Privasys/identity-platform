@@ -52,6 +52,7 @@ import { clearGrantsIndexLocalState } from '@/services/grants-index';
 import { clearDeviceFlowsLocalState } from '@/services/device-flows';
 import { clearDeviceSyncLocalState } from '@/services/device-sync';
 import { clearDevicesLocalState } from '@/services/devices';
+import { clearHolderLocalState, loadHolderAliases } from '@/services/holder-store';
 import { clearIdentitiesLocalState } from '@/services/identities';
 import { clearProfileBackupLocalState } from '@/services/profile-backup';
 import { clearKeptSetups } from '@/services/setup-keep';
@@ -104,6 +105,9 @@ export async function wipeWallet(): Promise<void> {
                 .filter(Boolean),
         ),
     ];
+    // This phone's approval and receive keys, pinned in the holder record:
+    // their aliases are kept beside the record, which the wipe clears too.
+    const holderAliases = await loadHolderAliases().catch(() => null);
 
     // In-memory stores first: they are synchronous, so the UI drops to its
     // empty state immediately rather than after the storage round-trips.
@@ -135,6 +139,9 @@ export async function wipeWallet(): Promise<void> {
         settle('grants index', clearGrantsIndexLocalState()),
         settle('identities', clearIdentitiesLocalState()),
         settle('devices', clearDevicesLocalState()),
+        // The holder record and this phone's place in it. Neither the phrase
+        // nor its root is ever stored, so there is nothing more of them here.
+        settle('holder record', clearHolderLocalState()),
         settle('device sync', clearDeviceSyncLocalState()),
         settle('device flows', clearDeviceFlowsLocalState()),
         settle('account deletion', clearAccountDeletionLocalState()),
@@ -160,6 +167,12 @@ export async function wipeWallet(): Promise<void> {
         ...credentialKeyAliases.map((alias) =>
             settle(`credential key ${alias}`, NativeKeys.deleteKey(alias)),
         ),
+        ...(holderAliases
+            ? [
+                  settle('approval key', NativeKeys.deleteKey(holderAliases.approval, 'approval')),
+                  settle('receive key', NativeKeys.deleteKey(holderAliases.receive, 'receive')),
+              ]
+            : []),
     ]);
 }
 

@@ -323,3 +323,17 @@ it('forgets the push-binding key, which the deleted device secret derived', asyn
     expect(spy).toHaveBeenCalledTimes(1);
     spy.mockRestore();
 });
+
+it('deletes the approval and receive keys and the holder record', async () => {
+    storage['privasys.holder.aliases'] = JSON.stringify({ approval: 'privasys-approval-x', receive: 'privasys-receive-x' });
+    storage['privasys.holder.id'] = 'ab'.repeat(32);
+    storage['privasys.holder.count'] = '1';
+    storage['privasys.holder.statement.0'] = '{"text":"t","signature":"s"}';
+    const NativeKeys = require('../../modules/native-keys/src/index');
+    NativeKeys.deleteKey.mockClear();
+    const { wipeWallet } = require('@/services/wipe');
+    await wipeWallet();
+    expect(NativeKeys.deleteKey).toHaveBeenCalledWith('privasys-approval-x', 'approval');
+    expect(NativeKeys.deleteKey).toHaveBeenCalledWith('privasys-receive-x', 'receive');
+    expect(Object.keys(storage).filter((k) => k.startsWith('privasys.holder'))).toEqual([]);
+});

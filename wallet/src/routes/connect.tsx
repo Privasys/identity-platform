@@ -19,7 +19,7 @@ import { useCameraPermissions } from 'expo-camera';
 import * as Clipboard from 'expo-clipboard';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useIsFocused } from '@react-navigation/native';
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useReducer, useRef } from 'react';
 import {
     StyleSheet,
     Pressable,
@@ -84,13 +84,20 @@ import {
     type SignInConsentItem,
 } from '@/services/sign-in-attributes';
 import { resolveRequestedAttributes } from '@/services/sign-in-disclosure';
+import {
+    flow,
+    flowReducer,
+    INITIAL_FLOW,
+    type AcquisitionResume,
+    type Continuation,
+    type PlainStep,
+} from '@/services/connect-flow';
 import type { QRPayload, SealedExtraApp } from '@/services/sign-in-payload';
 import {
     finishSignIn,
     recordCeremonyTrace,
     warmWalletAttestation,
     type NewCredential,
-    type SignInCeremonyResult,
     type SignInFinish,
 } from '@/services/sign-in-finish';
 import { snapshotDisclosed } from '@/services/consent';
@@ -158,23 +165,6 @@ const DEFAULT_SPEND_CAP = 5 * CREDITS_PER_GBP;
  *  privasys.id keeps an authorize session for five minutes. */
 const SIGN_IN_WINDOW_MS = 4 * 60 * 1000;
 
-type FlowStep =
-    | 'verifying'
-    | 'confirm'
-    /** One-time "how connecting works" cards, ahead of the FIRST approval. */
-    | 'explainer'
-    | 'attestation'
-    | 'attestation-changed'
-    | 'consent'
-    | 'selfie'
-    | 'biometric'
-    | 'authenticating'
-    | 'acquire-attributes'
-    | 'relaying'
-    | 'done'
-    | 'presence-failed'
-    | 'error';
-
 /**
  * Route wrapper: remount the flow whenever the connection payload changes.
  *
@@ -218,8 +208,11 @@ function ConnectFlow() {
     const trustedAppCount = useTrustedAppsStore((s) => s.apps.length);
     const profile = useProfileStore((s) => s.profile);
 
-    // State
-    const [step, setStep] = useState<FlowStep>('verifying');
+    // The flow's step, and what a step waiting on the holder resumes.
+    const [flowState, dispatch] = useReducer(flowReducer, INITIAL_FLOW);
+    const step = flowState.step;
+    const setStep = useCallback((next: PlainStep) => dispatch(flow.go(next)), []);
+    const fail = useCallback((message: string) => dispatch(flow.fail(message)), []);
 
     // Signed in: no page to say so. Home, with the message strip. Only while
     // this screen is the one in front: a notification may have opened another
@@ -236,7 +229,6 @@ function ConnectFlow() {
         if (focused) router.replace('/(tabs)');
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [step, focused]);
-    const [error, setError] = useState<string | null>(null);
     const [reportOpen, setReportOpen] = useState(false);
     // The attestation step: what was attested, how, and what the approval
     // screen shows about it. Sign-in steps take what they need of it as an
@@ -248,11 +240,8 @@ function ConnectFlow() {
     const [isTrusted, setIsTrusted] = useState(false);
     const hasStarted = useRef(false);
 
-    // Attribute acquisition state — holds FIDO2 result while user provides missing profile data
-    const [missingAttrs, setMissingAttrs] = useState<string[]>([]);
     // Sign-in consent: what the consent screen shows, which rows are on, and
-    // the approved set the disclosure step is filtered by. The continuation is
-    // the register/authenticate path stashed while the user decides.
+    // the approved set the disclosure step is filtered by.
     const [consentItems, setConsentItems] = useState<SignInConsentItem[]>([]);
     const [consentSelected, setConsentSelected] = useState<Set<string>>(new Set());
     const [consentRemember, setConsentRemember] = useState(true);
@@ -269,14 +258,10 @@ function ConnectFlow() {
             setSpendOn(false);
         }
     }, [qr]);
-    // Fresh-presence result, so the terminal screen can be honest rather than a
-    // blanket "Connected" when a live holder-presence check did not pass.
-    const [presenceFail, setPresenceFail] = useState<{ retryable: boolean } | null>(null);
     const approvedAttrsRef = useRef<Set<string> | null>(null);
-    const consentContinuation = useRef<(() => Promise<void>) | null>(null);
     /**
      * Set once the approval screen's own checklist has been committed. The
-     * approval screen now carries the disclosure decision, so asking again on
+     * approval screen carries the disclosure decision, so asking again on
      * a separate consent screen would put the same question twice and let the
      * SECOND answer be the one that counted.
      */
@@ -287,44 +272,11 @@ function ConnectFlow() {
     // matched in-enclave against the committed document portrait. The selfie
     // lives only in this ref for the duration of the ceremony.
     const selfieRef = useRef<string | null>(null);
-    const selfieContinuation = useRef<(() => Promise<void>) | null>(null);
     // Read from the start of the flow, so the status is known by the time the
     // selfie step shows.
     const [selfiePermission, requestSelfiePermission] = useCameraPermissions();
-    /**
-     * The sign-in itself, deferred until the holder has what the app asked
-     * for. Nothing reaches privasys.id before then: the passkey ceremony is
-     * what completes the browser's sign-in there, and the voucher is what
-     * opens its sealed session, so running either first handed the app a
-     * session while the holder was still verifying their ID.
-     */
-    const pendingCeremony = useRef<(() => Promise<void>) | null>(null);
     /** When the QR was read: its privasys.id session expires five minutes on. */
     const qrReadAt = useRef(0);
-    const pendingRelay = useRef<{
-        payload: QRPayload;
-        /** The finished ceremony, relayed once the attributes are in. */
-        ceremony: SignInCeremonyResult;
-        /** Only set for registration (not authentication) */
-        credential?: NewCredential;
-        /** The attestation the ceremony ran against. */
-        attestation: AttestationResult | null;
-        /**
-         * The primary enclave's voucher, and the companion enclaves', signed
-         * when the holder approved and still in flight or done. Signed then
-         * rather than at the relay because the key that signs them is
-         * biometric-gated: minutes later, after the holder has added details
-         * or scanned a document, the grace from that Face ID has gone and a
-         * second, unexplained prompt would appear. They do not depend on
-         * the details added since. Nothing can use them before the relay:
-         * the browser fetches a voucher with the access token the relay
-         * gives it, so an abandoned sign-in leaves one nobody can reach.
-         */
-        voucher: Promise<void>;
-        extraApps: Promise<SealedExtraApp[]>;
-        /** The spend consent, recorded only once the relay has succeeded. */
-        grantSpend: () => void;
-    } | null>(null);
 
     // Parse QR payload
     useEffect(() => {
@@ -336,13 +288,11 @@ function ConnectFlow() {
             if (params.payload) {
                 parsed = JSON.parse(params.payload);
             } else {
-                setError(t('connect.noPayload'));
-                setStep('error');
+                fail(t('connect.noPayload'));
                 return;
             }
         } catch {
-            setError(t('connect.invalidPayload'));
-            setStep('error');
+            fail(t('connect.invalidPayload'));
             return;
         }
 
@@ -508,8 +458,7 @@ function ConnectFlow() {
                 setStep('attestation');
             } catch (e: any) {
                 console.error(`[CONNECT] attestation FAILED:`, e.message, e);
-                setError(`Attestation verification failed: ${e.message}`);
-                setStep('error');
+                fail(`Attestation verification failed: ${e.message}`);
             }
         },
         [attestStep.attest, attestStep.reset, attestStep.markNonEnclave, getCredentialForRp, checkUnlocked, gracePeriodSec, trustedAppCount, seenFirstConnect]
@@ -535,8 +484,7 @@ function ConnectFlow() {
         async (approved: Set<string>, cont: () => Promise<void>) => {
             if (approved.has(PRESENCE_KEY)) {
                 selfieRef.current = null;
-                selfieContinuation.current = cont;
-                setStep('selfie');
+                dispatch(flow.askSelfie(cont));
                 return;
             }
             await cont();
@@ -555,8 +503,7 @@ function ConnectFlow() {
         (payload: QRPayload, attributes?: Record<string, string>): boolean => {
             const po = presenceOutcome(payload, attributes, !!selfieRef.current);
             if (po === 'failed-retryable' || po === 'failed-final') {
-                setPresenceFail({ retryable: po === 'failed-retryable' });
-                setStep('presence-failed');
+                dispatch(flow.presenceFailed(po === 'failed-retryable'));
                 return true;
             }
             setStep('done');
@@ -619,8 +566,7 @@ function ConnectFlow() {
             setConsentItems(plan);
             setConsentSelected(defaultConsentSelection(plan, payload, att));
             setConsentRemember(true);
-            consentContinuation.current = cont;
-            setStep('consent');
+            dispatch(flow.askConsent(cont));
         },
         [],
     );
@@ -741,12 +687,10 @@ function ConnectFlow() {
     }, [qr, attested]);
 
     /** User confirmed the standalone consent screen: commit, then run the
-     *  stashed continuation with the approved set gating every disclosure. */
-    const handleConsentApprove = useCallback(async () => {
+     *  step's continuation with the approved set gating every disclosure. */
+    const handleConsentApprove = useCallback(async (next: Continuation) => {
         commitConsent(consentItems, consentSelected, consentRemember);
-        const cont = consentContinuation.current;
-        consentContinuation.current = null;
-        if (cont) await runWithPresence(approvedAttrsRef.current ?? new Set(), cont);
+        await runWithPresence(approvedAttrsRef.current ?? new Set(), next);
     }, [commitConsent, consentItems, consentSelected, consentRemember, runWithPresence]);
 
     const toggleConsentAttr = useCallback((key: string) => {
@@ -759,21 +703,17 @@ function ConnectFlow() {
     }, []);
 
     /** The presence selfie is taken: resume the sign-in continuation. */
-    const handleSelfieCaptured = useCallback(async (selfieBase64: string) => {
+    const handleSelfieCaptured = useCallback(async (next: Continuation, selfieBase64: string) => {
         selfieRef.current = selfieBase64;
-        const cont = selfieContinuation.current;
-        selfieContinuation.current = null;
-        if (cont) await cont();
+        await next();
     }, []);
 
     /** User declined the live check: drop holder_present (the relying party
      *  sees the absence and applies its own policy) and continue signing in. */
-    const handleSelfieSkip = useCallback(async () => {
+    const handleSelfieSkip = useCallback(async (next: Continuation) => {
         approvedAttrsRef.current?.delete(PRESENCE_KEY);
         selfieRef.current = null;
-        const cont = selfieContinuation.current;
-        selfieContinuation.current = null;
-        if (cont) await cont();
+        await next();
     }, []);
 
     /** Attribute step-up entry: gate the DELTA through the consent screen,
@@ -792,8 +732,7 @@ function ConnectFlow() {
             // honestly approve — an empty consent plan must never stand in
             // for consent (the wallet-v1.3.68 rule). The browser falls back
             // to its ceremony when this approval never completes.
-            setError(t('connect.nothingToApprove'));
-            setStep('error');
+            fail(t('connect.nothingToApprove'));
             return;
         }
         // No enclave on this path: the ceremony host is the IdP.
@@ -842,8 +781,7 @@ function ConnectFlow() {
             setStep('done');
         } catch (e: any) {
             console.error('[CONNECT] step-up approval FAILED:', e?.message, e);
-            setError(`Approval failed: ${e?.message ?? e}`);
-            setStep('error');
+            fail(`Approval failed: ${e?.message ?? e}`);
         }
     };
 
@@ -874,8 +812,7 @@ function ConnectFlow() {
             });
         } catch (e: any) {
             console.error('[CONNECT] confirm FAILED:', e?.message, e);
-            setError(`Sign-in failed: ${e?.message ?? e}`);
-            setStep('error');
+            fail(`Sign-in failed: ${e?.message ?? e}`);
         }
     }, [qr, attested, ensureConsentThen]);
 
@@ -948,21 +885,18 @@ function ConnectFlow() {
                 };
                 // What the app asked for and the holder does not have yet is
                 // acquired FIRST (details, an ID check), and the sign-in runs
-                // after: see pendingCeremony.
+                // after: see AcquisitionResume.
                 const missing = getMissingAttributes(qr, useProfileStore.getState().profile);
                 if (missing.length > 0) {
                     console.log(`[CONNECT] missing attributes: ${missing.join(', ')}: acquiring before the sign-in`);
-                    pendingCeremony.current = ceremony;
-                    setMissingAttrs(missing);
-                    setStep('acquire-attributes');
+                    dispatch(flow.acquireThenSignIn(missing, ceremony));
                     return;
                 }
                 await ceremony();
             });
         } catch (e: any) {
             console.error('[CONNECT] approve FAILED:', e?.message, e);
-            setError(`Approval failed: ${e?.message ?? e}`);
-            setStep('error');
+            fail(`Approval failed: ${e?.message ?? e}`);
         }
         // consentItems/consentSelected are load-bearing deps, not decoration.
         // The checklist is seeded by an effect AFTER the step becomes
@@ -1025,19 +959,16 @@ function ConnectFlow() {
         // Every early guard must also switch to the error step — setError alone
         // leaves the approval screen up and the tap looks dead.
         if (!att) {
-            setError(t('connect.noVerifiedAttestation'));
-            setStep('error');
+            fail(t('connect.noVerifiedAttestation'));
             return;
         }
         if (!payload.appHost || !payload.clientId || !payload.sdkPub || !payload.sid) {
-            setError(t('connect.malformedApprovalRequest'));
-            setStep('error');
+            fail(t('connect.malformedApprovalRequest'));
             return;
         }
         const credential = getCredentialForRp(payload.rpId);
         if (!credential) {
-            setError(`No credential for ${payload.rpId}. Sign in first, then add the tool.`);
-            setStep('error');
+            fail(`No credential for ${payload.rpId}. Sign in first, then add the tool.`);
             return;
         }
         setStep('authenticating');
@@ -1095,8 +1026,7 @@ function ConnectFlow() {
             console.log(`[CONNECT] voucher-only: issued voucher for ${payload.appHost}`);
         } catch (e: any) {
             console.error('[CONNECT] voucher-only failed:', e?.message ?? e);
-            setError(`Could not add ${payload.appHost}: ${e?.message ?? e}`);
-            setStep('error');
+            fail(`Could not add ${payload.appHost}: ${e?.message ?? e}`);
         }
     };
 
@@ -1348,7 +1278,7 @@ function ConnectFlow() {
             const missing = getMissingAttributes(payload, currentProfile);
             if (missing.length > 0) {
                 console.log(`[CONNECT] missing attributes: ${missing.join(', ')} — prompting acquisition`);
-                pendingRelay.current = {
+                dispatch(flow.acquireThenRelay(missing, {
                     payload,
                     ceremony: result,
                     credential,
@@ -1357,9 +1287,7 @@ function ConnectFlow() {
                     voucher: maybeIssueEncAuth(payload, att, keyAlias, result, sessionRelayArg),
                     extraApps: issueExtraAppVouchers(payload, keyAlias, result),
                     grantSpend: spendGrantFor(payload, att, keyAlias, result, sessionRelayArg),
-                };
-                setMissingAttrs(missing);
-                setStep('acquire-attributes');
+                }));
                 return;
             }
 
@@ -1378,8 +1306,7 @@ function ConnectFlow() {
             });
         } catch (e: any) {
             console.error(`[CONNECT] registration FAILED:`, e.message, e);
-            setError(`Registration failed: ${e.message}`);
-            setStep('error');
+            fail(`Registration failed: ${e.message}`);
         }
     };
 
@@ -1420,7 +1347,7 @@ function ConnectFlow() {
             const missing = getMissingAttributes(payload, currentProfile);
             if (missing.length > 0) {
                 console.log(`[CONNECT] missing attributes: ${missing.join(', ')} — prompting acquisition`);
-                pendingRelay.current = {
+                dispatch(flow.acquireThenRelay(missing, {
                     payload,
                     ceremony: result,
                     attestation: att,
@@ -1428,9 +1355,7 @@ function ConnectFlow() {
                     voucher: maybeIssueEncAuth(payload, att, keyAlias, result, sessionRelayArg),
                     extraApps: issueExtraAppVouchers(payload, keyAlias, result),
                     grantSpend: spendGrantFor(payload, att, keyAlias, result, sessionRelayArg),
-                };
-                setMissingAttrs(missing);
-                setStep('acquire-attributes');
+                }));
                 return;
             }
 
@@ -1456,8 +1381,7 @@ function ConnectFlow() {
             });
         } catch (e: any) {
             console.error(`[CONNECT] authentication FAILED:`, e.message, e);
-            setError(`Authentication failed: ${e.message}`);
-            setStep('error');
+            fail(`Authentication failed: ${e.message}`);
         }
     };
 
@@ -1465,11 +1389,11 @@ function ConnectFlow() {
      * Relay a finished ceremony (see finishSignIn), then land on the terminal
      * screen, or on the error screen when an essential attribute did not
      * resolve. Throws when the relay itself fails; the caller names the
-     * failure. Resolves true once the browser has the sign-in.
+     * failure.
      */
     const relaySignIn = async (
         finish: Omit<SignInFinish, 'channel' | 'approved' | 'selfie' | 'pushToken' | 'onRelaying'>,
-    ): Promise<boolean> => {
+    ): Promise<void> => {
         const outcome = await finishSignIn({
             ...finish,
             channel: params.source === 'push' ? 'push' : 'qr',
@@ -1479,12 +1403,10 @@ function ConnectFlow() {
             onRelaying: () => setStep('relaying'),
         });
         if (!outcome.relayed) {
-            setError(t('connect.essentialNotShared', { attributes: outcome.undelivered.map((k) => attributeLabel(k)).join(', ') }));
-            setStep('error');
-            return false;
+            fail(t('connect.essentialNotShared', { attributes: outcome.undelivered.map((k) => attributeLabel(k)).join(', ') }));
+            return;
         }
         routeTerminal(finish.payload, outcome.attributes);
-        return true;
     };
 
     const handleReject = () => {
@@ -1494,12 +1416,12 @@ function ConnectFlow() {
     /**
      * Called when the user has finished providing missing attributes.
      * Re-reads the profile, then runs the sign-in, or completes the relay of
-     * one that already ran.
+     * one that already ran, as the step's `resume` says.
      */
-    const handleAttributesAcquired = useCallback(async () => {
-        // The usual case: the sign-in has not run yet (see pendingCeremony).
-        const ceremony = pendingCeremony.current;
-        if (ceremony && qr) {
+    const handleAttributesAcquired = useCallback(async (resume: AcquisitionResume) => {
+        // The usual case: the sign-in has not run yet.
+        if (resume.kind === 'ceremony') {
+            if (!qr) return;
             const requiredMissing = getRequiredMissing(
                 getMissingAttributes(qr, useProfileStore.getState().profile),
                 qr.attributeRequirements,
@@ -1513,25 +1435,21 @@ function ConnectFlow() {
                 );
                 return;
             }
-            pendingCeremony.current = null;
             if (Date.now() - qrReadAt.current > SIGN_IN_WINDOW_MS) {
                 // What the holder added is kept; this sign-in's session at
                 // privasys.id has expired, and a fresh code finishes at once.
-                setError(t('connect.detailsReadyScanAgain'));
-                setStep('error');
+                fail(t('connect.detailsReadyScanAgain'));
                 return;
             }
             try {
-                await ceremony();
+                await resume.run();
             } catch (e: any) {
                 console.error('[CONNECT] sign-in after acquiring attributes FAILED:', e?.message, e);
-                setError(`Approval failed: ${e?.message ?? e}`);
-                setStep('error');
+                fail(`Approval failed: ${e?.message ?? e}`);
             }
             return;
         }
-        const pending = pendingRelay.current;
-        if (!pending) return;
+        const { pending } = resume;
 
         // Re-check: are any *essential* attributes still missing? Optional ones
         // (per the IdP's attributeRequirements, or the email+name fallback) never block.
@@ -1555,7 +1473,7 @@ function ConnectFlow() {
             // no second Face ID; the sealed binding rides the relay, so a
             // first-time holder who had to add attributes still gets a sealed
             // channel.
-            const relayed = await relaySignIn({
+            await relaySignIn({
                 payload: pending.payload,
                 ceremony: pending.ceremony,
                 attestation: pending.attestation,
@@ -1568,11 +1486,9 @@ function ConnectFlow() {
                 // token, so a closure copy could be stale.
                 graceSec: useSettingsStore.getState().gracePeriodSec,
             });
-            if (relayed) pendingRelay.current = null;
         } catch (e: any) {
             console.error(`[CONNECT] relay after acquisition FAILED:`, e.message, e);
-            setError(`Failed to complete sign-in: ${e.message}`);
-            setStep('error');
+            fail(`Failed to complete sign-in: ${e.message}`);
         }
     }, [pushToken, qr]);
 
@@ -1718,7 +1634,7 @@ function ConnectFlow() {
                     />
                 )}
 
-                {step === 'consent' && qr && (
+                {flowState.step === 'consent' && qr && (
                     <SignInConsentStep
                         qr={qr}
                         items={consentItems}
@@ -1727,17 +1643,17 @@ function ConnectFlow() {
                         remember={consentRemember}
                         onRememberChange={setConsentRemember}
                         onDeny={handleReject}
-                        onApprove={handleConsentApprove}
+                        onApprove={() => handleConsentApprove(flowState.next)}
                     />
                 )}
 
-                {step === 'selfie' && (
+                {flowState.step === 'selfie' && (
                     <PresenceSelfieStep
                         appName={qr?.appName}
                         permission={selfiePermission}
                         requestPermission={requestSelfiePermission}
-                        onCaptured={handleSelfieCaptured}
-                        onSkip={handleSelfieSkip}
+                        onCaptured={(selfie) => handleSelfieCaptured(flowState.next, selfie)}
+                        onSkip={() => handleSelfieSkip(flowState.next)}
                     />
                 )}
 
@@ -1770,15 +1686,15 @@ function ConnectFlow() {
                     </View>
                 )}
 
-                {step === 'acquire-attributes' && qr && (
+                {flowState.step === 'acquire-attributes' && qr && (
                     <AttributeAcquisitionStep
                         rpId={qr.rpId}
                         appName={qr.appName}
                         privacyPolicyUrl={qr.privacyPolicyUrl}
-                        missingAttributes={missingAttrs}
+                        missingAttributes={flowState.missing}
                         attributeRequirements={qr.attributeRequirements}
                         attestation={attested.result}
-                        onComplete={handleAttributesAcquired}
+                        onComplete={() => handleAttributesAcquired(flowState.resume)}
                         onCancel={handleReject}
                     />
                 )}
@@ -1803,12 +1719,12 @@ function ConnectFlow() {
                     </View>
                 )}
 
-                {step === 'presence-failed' && (
+                {flowState.step === 'presence-failed' && (
                     <View style={styles.centered}>
                         <Text style={styles.errorIcon}>⚠</Text>
                         <Text style={styles.title}>{t('connect.presenceFailedTitle')}</Text>
                         <Text style={styles.subtitle}>
-                            {presenceFail?.retryable
+                            {flowState.retryable
                                 ? t('connect.presenceFailedRetryable')
                                 : t('connect.presenceFailedFinal')}
                         </Text>
@@ -1819,11 +1735,11 @@ function ConnectFlow() {
                     </View>
                 )}
 
-                {step === 'error' && (
+                {flowState.step === 'error' && (
                     <View style={styles.centered}>
                         <Text style={styles.errorIcon}>✕</Text>
                         <Text style={styles.title}>{t('connect.connectionFailed')}</Text>
-                        {error && <Text style={styles.errorText}>{error}</Text>}
+                        {flowState.message && <Text style={styles.errorText}>{flowState.message}</Text>}
                         <Pressable style={styles.secondaryButton} onPress={handleReject}>
                             <Text style={styles.secondaryButtonText}>{t('common.goBack')}</Text>
                         </Pressable>
@@ -1839,7 +1755,7 @@ function ConnectFlow() {
 
                 <ReportErrorModal
                     visible={reportOpen}
-                    errorMessage={error}
+                    errorMessage={flowState.step === 'error' ? flowState.message : null}
                     onClose={() => setReportOpen(false)}
                 />
             </View>

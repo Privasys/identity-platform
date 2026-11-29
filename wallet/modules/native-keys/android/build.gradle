@@ -34,6 +34,10 @@ dependencies {
     // the credential provider, which runs without the app's JavaScript.
     // Autolinking names the project after the package, @privasys/passkey-provider.
     implementation project(':privasys-passkey-provider')
+    // BiometricPrompt with a CryptoObject, for approval signatures. The same
+    // version expo-local-authentication brings into the app, so the app
+    // resolves one copy of the library.
+    implementation 'androidx.biometric:biometric:1.2.0-alpha04'
 }
 
 def safeExtGet(prop, fallback) {

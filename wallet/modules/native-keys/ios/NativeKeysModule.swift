@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import AuthenticationServices
+import CryptoTokenKit
 import ExpoModulesCore
 import Security
 import LocalAuthentication
@@ -28,8 +29,24 @@ internal final class KeyOperationException: GenericException<String>, @unchecked
     }
 }
 
+/// The holder dismissed the authentication asked for an approval signature.
+/// The code is the same on Android, so JavaScript tells a cancel from a failure.
+internal final class ApprovalCancelledException: Exception, @unchecked Sendable {
+    override var code: String {
+        "ERR_APPROVAL_CANCELLED"
+    }
+
+    override var reason: String {
+        "cancelled: the authentication for this approval was dismissed"
+    }
+}
+
 public class NativeKeysModule: Module {
     private static let keyTagPrefix = "org.privasys.wallet.key."
+    // Approval and receive keys have their own prefixes, so they never share
+    // a tag with a signing key of the same id, nor with each other.
+    private static let approvalKeyTagPrefix = "org.privasys.wallet.approvalkey."
+    private static let receiveKeyTagPrefix = "org.privasys.wallet.receivekey."
 
     // Shared biometric grace window. A single "connect" action signs several
     // times on the same Secure Enclave key back-to-back — the FIDO2 assertion,
@@ -170,13 +187,17 @@ public class NativeKeysModule: Module {
             }
         }
 
-        AsyncFunction("keyExists") { (keyId: String) -> Bool in
-            let tag = Self.tag(for: keyId)
+        // keyExists, deleteKey and getPublicKey take an optional key kind:
+        // omitted or "signing" is a key from generateKey, "approval" one from
+        // generateApprovalKey and "receive" one from generateReceiveKey.
+
+        AsyncFunction("keyExists") { (keyId: String, kind: String?) -> Bool in
+            let tag = try Self.tag(for: keyId, kind: kind)
             return Self.loadPublicKey(tag: tag) != nil
         }
 
-        AsyncFunction("deleteKey") { (keyId: String) in
-            let tag = Self.tag(for: keyId)
+        AsyncFunction("deleteKey") { (keyId: String, kind: String?) in
+            let tag = try Self.tag(for: keyId, kind: kind)
             let query: [String: Any] = [
                 kSecClass as String: kSecClassKey,
                 kSecAttrApplicationTag as String: tag,
@@ -185,12 +206,97 @@ public class NativeKeysModule: Module {
             SecItemDelete(query as CFDictionary)
         }
 
-        AsyncFunction("getPublicKey") { (keyId: String) -> String in
-            let tag = Self.tag(for: keyId)
+        AsyncFunction("getPublicKey") { (keyId: String, kind: String?) -> String in
+            let tag = try Self.tag(for: keyId, kind: kind)
             guard let pubData = Self.loadPublicKey(tag: tag) else {
                 throw KeyOperationException("key not found")
             }
-            return Self.keyInfoJson(keyId: keyId, publicKey: pubData, hardwareBacked: true)
+            return Self.keyInfoJson(keyId: keyId, tag: tag, publicKey: pubData, hardwareBacked: true)
+        }
+
+        // ── Approval and receive keys ────────────────────────────────────
+        // A phone's approval key signs the texts the wallet builds for an
+        // approval, and nothing else. Its receive key does key agreement only.
+        // The holder record pins both public keys.
+
+        // The approval key: P-256 in the Secure Enclave, usable only after the
+        // holder authenticates for each signature. With a biometric enrolled
+        // it is bound to that enrolment (a changed Face ID invalidates it, and
+        // the passcode does not stand in for it); on a phone with no usable
+        // biometric the device passcode gates it. The choice is remembered, as
+        // for generateKey, and reported as `protection`. An existing key is
+        // returned as it is.
+        AsyncFunction("generateApprovalKey") { (keyId: String) -> String in
+            let tag = try Self.tag(for: keyId, kind: "approval")
+            if let existingPub = Self.loadPublicKey(tag: tag) {
+                return Self.keyInfoJson(keyId: keyId, tag: tag, publicKey: existingPub, hardwareBacked: true)
+            }
+
+            var accessFlags: SecAccessControlCreateFlags = [.privateKeyUsage]
+            let protection: String
+            if Self.biometricsAvailable() {
+                accessFlags.insert(.biometryCurrentSet)
+                protection = "biometric"
+            } else {
+                accessFlags.insert(.devicePasscode)
+                protection = "passcode"
+            }
+            let pubData = try Self.createSecureEnclaveKey(tag: tag, flags: accessFlags)
+            Self.rememberProtection(tag: tag, protection: protection)
+            return Self.keyInfoJson(keyId: keyId, tag: tag, publicKey: pubData, hardwareBacked: true)
+        }
+
+        // One approval signature: ECDSA P-256 with SHA-256 over the given
+        // bytes, DER encoded. The signature runs on a brand-new LAContext that
+        // has never been evaluated and has no reuse window, so the Secure
+        // Enclave asks for the holder's authentication for this signature, with
+        // the given reason, and no earlier or later unlock ever covers it. A
+        // dismissed prompt rejects with ERR_APPROVAL_CANCELLED.
+        AsyncFunction("signApproval") { (keyId: String, textBase64url: String, reason: String) -> String in
+            let tag = try Self.tag(for: keyId, kind: "approval")
+            guard let data = Self.base64urlDecode(textBase64url) else {
+                throw KeyOperationException("invalid base64url data")
+            }
+
+            let context = LAContext()
+            context.localizedReason = reason
+            context.touchIDAuthenticationAllowableReuseDuration = 0
+            defer { context.invalidate() }
+
+            guard let privateKey = Self.loadPrivateKey(tag: tag, context: context) else {
+                throw KeyOperationException("approval key not found")
+            }
+            var error: Unmanaged<CFError>?
+            guard let signature = SecKeyCreateSignature(
+                privateKey,
+                .ecdsaSignatureMessageX962SHA256,
+                data as CFData,
+                &error
+            ) as Data? else {
+                let failure = error?.takeRetainedValue()
+                if let failure, Self.isCancellation(failure) {
+                    throw ApprovalCancelledException()
+                }
+                throw KeyOperationException(failure?.localizedDescription ?? "unknown")
+            }
+            return "{\"signature\":\"\(Self.base64urlEncode(signature))\"}"
+        }
+
+        // The receive key: P-256 in the Secure Enclave, for key agreement
+        // (.ecdhKeyExchangeStandard) only. It needs the phone unlocked but no
+        // authentication of its own: it can never sign, so it authorises
+        // nothing, and whatever it opens is used by a flow that asks for the
+        // holder's approval itself. The Secure Enclave gives a key no purpose,
+        // so this module keeps it apart: sign and signApproval look only under
+        // their own tags and never reach it. An existing key is returned as it is.
+        AsyncFunction("generateReceiveKey") { (keyId: String) -> String in
+            let tag = try Self.tag(for: keyId, kind: "receive")
+            if let existingPub = Self.loadPublicKey(tag: tag) {
+                return Self.keyInfoJson(keyId: keyId, tag: tag, publicKey: existingPub, hardwareBacked: true)
+            }
+            let pubData = try Self.createSecureEnclaveKey(tag: tag, flags: [.privateKeyUsage])
+            Self.rememberProtection(tag: tag, protection: "none")
+            return Self.keyInfoJson(keyId: keyId, tag: tag, publicKey: pubData, hardwareBacked: true)
         }
 
         // ── Website passkeys ─────────────────────────────────────────────
@@ -349,6 +455,75 @@ public class NativeKeysModule: Module {
         (keyTagPrefix + keyId).data(using: .utf8)!
     }
 
+    /// The tag of a key of the given kind: nil or "signing", "approval" or "receive".
+    private static func tag(for keyId: String, kind: String?) throws -> Data {
+        switch kind ?? "signing" {
+        case "signing":
+            return tag(for: keyId)
+        case "approval":
+            return (approvalKeyTagPrefix + keyId).data(using: .utf8)!
+        case "receive":
+            return (receiveKeyTagPrefix + keyId).data(using: .utf8)!
+        default:
+            throw KeyOperationException("unknown key kind: \(kind ?? "")")
+        }
+    }
+
+    /// Creates a permanent P-256 key in the Secure Enclave under the given
+    /// tag, usable only while the phone is unlocked, never leaving this
+    /// device, and gated by the given flags. Returns its SEC1 uncompressed
+    /// public key.
+    private static func createSecureEnclaveKey(tag: Data, flags: SecAccessControlCreateFlags) throws -> Data {
+        guard let access = SecAccessControlCreateWithFlags(
+            kCFAllocatorDefault,
+            kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+            flags,
+            nil
+        ) else {
+            throw KeyOperationException("failed to create access control")
+        }
+
+        let attributes: [String: Any] = [
+            kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
+            kSecAttrKeySizeInBits as String: 256,
+            kSecAttrTokenID as String: kSecAttrTokenIDSecureEnclave,
+            kSecPrivateKeyAttrs as String: [
+                kSecAttrIsPermanent as String: true,
+                kSecAttrApplicationTag as String: tag,
+                kSecAttrAccessControl as String: access
+            ] as [String: Any]
+        ]
+
+        var error: Unmanaged<CFError>?
+        guard let privateKey = SecKeyCreateRandomKey(attributes as CFDictionary, &error) else {
+            throw KeyOperationException(error?.takeRetainedValue().localizedDescription ?? "unknown")
+        }
+        guard let publicKey = SecKeyCopyPublicKey(privateKey),
+              let pubData = SecKeyCopyExternalRepresentation(publicKey, nil) as Data? else {
+            throw KeyOperationException("failed to export public key")
+        }
+        return pubData
+    }
+
+    /// Whether a failed Secure Enclave operation means the holder dismissed
+    /// the authentication, as opposed to it failing. The Keychain, Local
+    /// Authentication and CryptoTokenKit each report it in their own domain.
+    private static func isCancellation(_ error: CFError) -> Bool {
+        let nsError = (error as Error) as NSError
+        switch nsError.domain {
+        case NSOSStatusErrorDomain:
+            return nsError.code == Int(errSecUserCanceled)
+        case LAErrorDomain:
+            return nsError.code == LAError.Code.userCancel.rawValue
+                || nsError.code == LAError.Code.appCancel.rawValue
+                || nsError.code == LAError.Code.systemCancel.rawValue
+        case TKErrorDomain:
+            return nsError.code == TKError.Code.canceledByUser.rawValue
+        default:
+            return false
+        }
+    }
+
     private static func loadPrivateKey(tag: Data, context: LAContext? = nil) -> SecKey? {
         var query: [String: Any] = [
             kSecClass as String: kSecClassKey,
@@ -396,8 +571,12 @@ public class NativeKeysModule: Module {
     }
 
     private static func keyInfoJson(keyId: String, publicKey: Data, hardwareBacked: Bool) -> String {
+        keyInfoJson(keyId: keyId, tag: tag(for: keyId), publicKey: publicKey, hardwareBacked: hardwareBacked)
+    }
+
+    private static func keyInfoJson(keyId: String, tag: Data, publicKey: Data, hardwareBacked: Bool) -> String {
         let b64 = base64urlEncode(publicKey)
-        let prot = protection(tag: tag(for: keyId))
+        let prot = protection(tag: tag)
         return """
         {"keyId":"\(keyId)","publicKey":"\(b64)","hardwareBacked":\(hardwareBacked),"protection":"\(prot)"}
         """

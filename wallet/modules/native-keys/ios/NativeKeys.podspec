@@ -16,7 +16,7 @@ Pod::Spec.new do |s|
   s.source_files   = '*.swift'
   s.static_framework = true
 
-  s.frameworks     = 'Security', 'LocalAuthentication'
+  s.frameworks     = 'Security', 'LocalAuthentication', 'CryptoTokenKit'
 
   s.dependency 'ExpoModulesCore'
 end

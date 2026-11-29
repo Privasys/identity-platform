@@ -17,6 +17,14 @@ export interface KeyInfo {
     protection?: 'biometric' | 'passcode' | 'none';
 }
 
+/**
+ * Which key an id names: `signing` (from `generateKey`, the default),
+ * `approval` (from `generateApprovalKey`) or `receive` (from
+ * `generateReceiveKey`). Each kind has its own namespace on the device, so
+ * the same id can name one key of each kind.
+ */
+export type KeyKind = 'signing' | 'approval' | 'receive';
+
 export interface SignatureResult {
     /** Base64url-encoded DER ECDSA signature. */
     signature: string;

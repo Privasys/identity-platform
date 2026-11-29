@@ -6,14 +6,24 @@ package org.privasys.nativekeys
 import android.content.Context
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyInfo
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import expo.modules.kotlin.Promise
+import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import java.security.KeyFactory
+import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.security.KeyStore
+import java.security.PrivateKey
 import java.security.Signature
 import java.security.interfaces.ECPublicKey
 import java.security.spec.ECGenParameterSpec
@@ -23,6 +33,16 @@ import org.privasys.wallet.passkey.PasskeyRecord
 import org.privasys.wallet.passkey.PasskeyRootStore
 import org.privasys.wallet.passkey.PasskeyStore
 import org.privasys.wallet.passkey.SyncedPasskeyDerivation
+
+/**
+ * The holder dismissed the authentication asked for an approval signature.
+ * The code is the same on iOS, so JavaScript tells a cancel from a failure.
+ */
+internal class ApprovalCancelledException : CodedException(
+    "ERR_APPROVAL_CANCELLED",
+    "cancelled: the authentication for this approval was dismissed",
+    null
+)
 
 class NativeKeysModule : Module() {
     private val keyStore: KeyStore by lazy {
@@ -38,6 +58,11 @@ class NativeKeysModule : Module() {
         // biometric→signature delay. Not user-facing — it is the enforcement
         // ceiling, distinct from the user's re-prompt cadence.
         private const val AUTH_VALIDITY_SECONDS = 75
+
+        // Key kinds, as JavaScript names them. A missing kind is a signing key.
+        private const val KIND_SIGNING = "signing"
+        private const val KIND_APPROVAL = "approval"
+        private const val KIND_RECEIVE = "receive"
     }
 
     override fun definition() = ModuleDefinition {
@@ -51,17 +76,38 @@ class NativeKeysModule : Module() {
             runBlocking(Dispatchers.IO) { signImpl(keyId, dataBase64url) }
         }
 
-        AsyncFunction("keyExists") { keyId: String ->
-            keyStore.containsAlias(aliasFor(keyId))
+        // keyExists, deleteKey and getPublicKey take an optional key kind:
+        // omitted or "signing" is a key from generateKey, "approval" one from
+        // generateApprovalKey and "receive" one from generateReceiveKey.
+
+        AsyncFunction("keyExists") { keyId: String, kind: String? ->
+            keyStore.containsAlias(aliasFor(keyId, kind))
         }
 
-        AsyncFunction("deleteKey") { keyId: String ->
-            val alias = aliasFor(keyId)
+        AsyncFunction("deleteKey") { keyId: String, kind: String? ->
+            val alias = aliasFor(keyId, kind)
             if (keyStore.containsAlias(alias)) keyStore.deleteEntry(alias)
         }
 
-        AsyncFunction("getPublicKey") { keyId: String ->
-            runBlocking(Dispatchers.IO) { getPublicKeyImpl(keyId) }
+        AsyncFunction("getPublicKey") { keyId: String, kind: String? ->
+            runBlocking(Dispatchers.IO) { getPublicKeyImpl(keyId, aliasFor(keyId, kind)) }
+        }
+
+        // ── Approval and receive keys ────────────────────────────────────
+        // A phone's approval key signs the texts the wallet builds for an
+        // approval, and nothing else. Its receive key does key agreement only.
+        // The holder record pins both public keys.
+
+        AsyncFunction("generateApprovalKey") { keyId: String ->
+            runBlocking(Dispatchers.IO) { generateApprovalKeyImpl(keyId) }
+        }
+
+        AsyncFunction("signApproval") { keyId: String, textBase64url: String, reason: String, promise: Promise ->
+            signApprovalImpl(keyId, textBase64url, reason, promise)
+        }
+
+        AsyncFunction("generateReceiveKey") { keyId: String ->
+            runBlocking(Dispatchers.IO) { generateReceiveKeyImpl(keyId) }
         }
 
         // ── Website passkeys ─────────────────────────────────────────────
@@ -166,6 +212,215 @@ class NativeKeysModule : Module() {
 
     private fun aliasFor(keyId: String) = "org.privasys.wallet.key.$keyId"
 
+    // Approval and receive keys have their own prefixes, so they never share
+    // an alias with a signing key of the same id, nor with each other.
+    private fun aliasFor(keyId: String, kind: String?): String = when (kind ?: KIND_SIGNING) {
+        KIND_SIGNING -> aliasFor(keyId)
+        KIND_APPROVAL -> "org.privasys.wallet.approvalkey.$keyId"
+        KIND_RECEIVE -> "org.privasys.wallet.receivekey.$keyId"
+        else -> throw IllegalArgumentException("unknown key kind: $kind")
+    }
+
+    // ─── Approval keys ─────────────────────────────────────────────────
+
+    /**
+     * The approval key: P-256 for signing only, in StrongBox when the phone
+     * has it and the TEE otherwise, usable only after the holder authenticates
+     * for each signature. An existing key is returned as it is.
+     *
+     * Android 11 (API 30) and later: timeout 0 (each use) with a strong
+     * biometric or the device credential, so a phone without a biometric
+     * signs with its PIN. Such a key is not invalidated by a new biometric
+     * enrolment: the PIN unlocks it anyway, so someone who could enrol a
+     * finger could already sign, and keeping the key spares the holder a
+     * re-enrolment after adding or removing a fingerprint.
+     *
+     * Android 8 to 10: a per-use key can be unlocked only by a strong
+     * biometric through a CryptoObject, so the key is biometric only, it is
+     * invalidated by a new enrolment (there the enrolment is the only way in),
+     * and a phone with no biometric enrolled cannot create it.
+     */
+    private fun generateApprovalKeyImpl(keyId: String): String {
+        val alias = aliasFor(keyId, KIND_APPROVAL)
+        if (keyStore.containsAlias(alias)) {
+            return getPublicKeyImpl(keyId, alias)
+        }
+        return generateInSecureHardware(keyId, alias) { strongBox ->
+            val builder = KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN)
+                .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
+                .setDigests(KeyProperties.DIGEST_SHA256)
+                .setUserAuthenticationRequired(true)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                builder.setUserAuthenticationParameters(
+                    0,
+                    KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL
+                )
+                builder.setInvalidatedByBiometricEnrollment(false)
+            } else {
+                @Suppress("DEPRECATION")
+                builder.setUserAuthenticationValidityDurationSeconds(-1)
+                builder.setInvalidatedByBiometricEnrollment(true)
+            }
+            if (strongBox && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                builder.setIsStrongBoxBacked(true)
+            }
+            builder.build()
+        }
+    }
+
+    /**
+     * One approval signature: a BiometricPrompt bound by a CryptoObject to a
+     * Signature initialised for the approval key, so the authentication
+     * unlocks this one signature and nothing else, then ECDSA P-256 with
+     * SHA-256 over the given bytes, DER encoded. The prompt's title is the
+     * given reason. A dismissed prompt rejects with ERR_APPROVAL_CANCELLED;
+     * an unrecognised finger leaves the prompt open for another try.
+     */
+    private fun signApprovalImpl(keyId: String, textBase64url: String, reason: String, promise: Promise) {
+        val activity = appContext.currentActivity as? FragmentActivity
+            ?: throw IllegalStateException("no foreground activity to ask for the approval")
+        val entry = keyStore.getEntry(aliasFor(keyId, KIND_APPROVAL), null) as? KeyStore.PrivateKeyEntry
+            ?: throw IllegalStateException("approval key not found")
+        val data = base64urlDecode(textBase64url)
+
+        // Initialising needs no authentication; it throws here if the key can
+        // no longer be used (KeyPermanentlyInvalidatedException).
+        val signature = Signature.getInstance("SHA256withECDSA")
+        signature.initSign(entry.privateKey)
+
+        val promptInfo = BiometricPrompt.PromptInfo.Builder().setTitle(reason).apply {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                setAllowedAuthenticators(
+                    BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                )
+            } else {
+                // Below Android 11 the device credential cannot unlock a
+                // CryptoObject, so the prompt offers the biometric and a cancel.
+                setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                setNegativeButtonText(activity.getString(android.R.string.cancel))
+            }
+        }.build()
+
+        val callback = object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                val unlocked = result.cryptoObject?.signature
+                if (unlocked == null) {
+                    promise.reject(CodedException("ERR_KEY_OPERATION", "the authentication returned no signature", null))
+                    return
+                }
+                try {
+                    unlocked.update(data)
+                    promise.resolve("""{"signature":"${base64urlEncode(unlocked.sign())}"}""")
+                } catch (e: Exception) {
+                    promise.reject(CodedException("ERR_KEY_OPERATION", e.message ?: e.toString(), e))
+                }
+            }
+
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                when (errorCode) {
+                    BiometricPrompt.ERROR_USER_CANCELED,
+                    BiometricPrompt.ERROR_NEGATIVE_BUTTON,
+                    BiometricPrompt.ERROR_CANCELED -> promise.reject(ApprovalCancelledException())
+                    else -> promise.reject(
+                        CodedException("ERR_APPROVAL_AUTHENTICATION", "the authentication for this approval failed: $errString", null)
+                    )
+                }
+            }
+        }
+
+        // The prompt is a fragment of the activity, so it is shown from the
+        // main thread; the callback runs there too.
+        activity.runOnUiThread {
+            try {
+                BiometricPrompt(activity, ContextCompat.getMainExecutor(activity), callback)
+                    .authenticate(promptInfo, BiometricPrompt.CryptoObject(signature))
+            } catch (e: Exception) {
+                promise.reject(CodedException("ERR_APPROVAL_AUTHENTICATION", e.message ?: e.toString(), e))
+            }
+        }
+    }
+
+    // ─── Receive keys ──────────────────────────────────────────────────
+
+    /**
+     * The receive key: P-256 for key agreement (ECDH) only, in StrongBox when
+     * the phone has it and the TEE otherwise, usable while the phone is
+     * unlocked. It needs no authentication of its own: it can never sign, so
+     * it authorises nothing, and whatever it opens is used by a flow that asks
+     * for the holder's approval itself. An existing key is returned as it is.
+     *
+     * The Android Keystore does key agreement from Android 12 (API 31); on
+     * older phones this refuses rather than make a key of another purpose.
+     */
+    private fun generateReceiveKeyImpl(keyId: String): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            throw UnsupportedOperationException(
+                "a receive key needs Android 12 (API 31) or later: the Android Keystore does key agreement only from there"
+            )
+        }
+        val alias = aliasFor(keyId, KIND_RECEIVE)
+        if (keyStore.containsAlias(alias)) {
+            return getPublicKeyImpl(keyId, alias)
+        }
+        return generateInSecureHardware(keyId, alias) { strongBox ->
+            val builder = KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_AGREE_KEY)
+                .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
+                .setUnlockedDeviceRequired(true)
+            if (strongBox) builder.setIsStrongBoxBacked(true)
+            builder.build()
+        }
+    }
+
+    // ─── Secure hardware ───────────────────────────────────────────────
+
+    /**
+     * Generates a P-256 key pair from the spec that `spec` builds, first in
+     * StrongBox and, if that fails (no StrongBox, or StrongBox refuses the
+     * parameters), in the TEE. A key that ends up outside secure hardware is
+     * deleted and refused. Returns the key info JSON.
+     */
+    private fun generateInSecureHardware(
+        keyId: String,
+        alias: String,
+        spec: (strongBox: Boolean) -> KeyGenParameterSpec
+    ): String {
+        val keyPair = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            try {
+                generateEcKeyPair(spec(true))
+            } catch (_: Exception) {
+                generateEcKeyPair(spec(false))
+            }
+        } else {
+            generateEcKeyPair(spec(false))
+        }
+        if (!isInSecureHardware(keyPair.private)) {
+            keyStore.deleteEntry(alias)
+            throw IllegalStateException("this phone keeps keys outside secure hardware, so it cannot hold this key")
+        }
+        return keyInfoJson(keyId, encodeUncompressedPoint(keyPair.public as ECPublicKey), true)
+    }
+
+    private fun generateEcKeyPair(spec: KeyGenParameterSpec): KeyPair {
+        val kpg = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore")
+        kpg.initialize(spec)
+        return kpg.generateKeyPair()
+    }
+
+    /** Whether the Keystore holds this key in the TEE or StrongBox. */
+    private fun isInSecureHardware(key: PrivateKey): Boolean {
+        val info = KeyFactory.getInstance(key.algorithm, "AndroidKeyStore")
+            .getKeySpec(key, KeyInfo::class.java)
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            info.securityLevel == KeyProperties.SECURITY_LEVEL_TRUSTED_ENVIRONMENT ||
+                info.securityLevel == KeyProperties.SECURITY_LEVEL_STRONGBOX ||
+                info.securityLevel == KeyProperties.SECURITY_LEVEL_UNKNOWN_SECURE
+        } else {
+            @Suppress("DEPRECATION")
+            val inside = info.isInsideSecureHardware
+            inside
+        }
+    }
+
     private fun generateKeyImpl(keyId: String, requireBiometric: Boolean): String {
         val alias = aliasFor(keyId)
 
@@ -250,8 +505,7 @@ class NativeKeysModule : Module() {
         return """{"signature":"${base64urlEncode(signature)}"}"""
     }
 
-    private fun getPublicKeyImpl(keyId: String): String {
-        val alias = aliasFor(keyId)
+    private fun getPublicKeyImpl(keyId: String, alias: String = aliasFor(keyId)): String {
         val cert = keyStore.getCertificate(alias)
             ?: throw IllegalStateException("key not found")
         val ecPub = cert.publicKey as? ECPublicKey

@@ -3,7 +3,7 @@
 
 import { Platform } from 'react-native';
 import { requireNativeModule } from 'expo-modules-core';
-import type { KeyInfo, SignatureResult } from './NativeKeys.types.js';
+import type { KeyInfo, KeyKind, SignatureResult } from './NativeKeys.types.js';
 
 // On both platforms a failed key operation rejects, with the platform's
 // reason in the message; a result that resolves is always a success.
@@ -53,33 +53,145 @@ export async function sign(keyId: string, data: string): Promise<SignatureResult
  * Check whether a key exists in the secure hardware.
  *
  * @param keyId  Key identifier.
+ * @param kind   Which kind of key; a signing key when omitted.
  * @returns `true` if the key exists.
  */
-export async function keyExists(keyId: string): Promise<boolean> {
+export async function keyExists(keyId: string, kind?: KeyKind): Promise<boolean> {
     if (!NativeKeys) throw new Error('NativeKeys is not available on web');
-    return NativeKeys.keyExists(keyId);
+    return kind === undefined ? NativeKeys.keyExists(keyId) : NativeKeys.keyExists(keyId, kind);
 }
 
 /**
  * Delete a key from the secure hardware.
  *
  * @param keyId  Key identifier.
+ * @param kind   Which kind of key; a signing key when omitted.
  */
-export async function deleteKey(keyId: string): Promise<void> {
+export async function deleteKey(keyId: string, kind?: KeyKind): Promise<void> {
     if (!NativeKeys) throw new Error('NativeKeys is not available on web');
-    await NativeKeys.deleteKey(keyId);
+    await (kind === undefined ? NativeKeys.deleteKey(keyId) : NativeKeys.deleteKey(keyId, kind));
 }
 
 /**
  * Get the public key for an existing key.
  *
  * @param keyId  Key identifier.
+ * @param kind   Which kind of key; a signing key when omitted.
  * @returns Key metadata, or throws if the key doesn't exist.
  */
-export async function getPublicKey(keyId: string): Promise<KeyInfo> {
+export async function getPublicKey(keyId: string, kind?: KeyKind): Promise<KeyInfo> {
     if (!NativeKeys) throw new Error('NativeKeys is not available on web');
-    const json: string = await NativeKeys.getPublicKey(keyId);
+    const json: string =
+        kind === undefined ? await NativeKeys.getPublicKey(keyId) : await NativeKeys.getPublicKey(keyId, kind);
     return JSON.parse(json) as KeyInfo;
+}
+
+// ── Approval and receive keys ────────────────────────────────────────────
+// A phone's approval key signs the texts the wallet builds for an approval,
+// and nothing else; its receive key does key agreement only. The holder
+// record pins both public keys (SEC1 uncompressed, 65 bytes).
+
+/**
+ * The first lines an approval text may start with. The approval key signs
+ * nothing else, so no text chosen by anyone but the wallet, and no other
+ * form, can be passed off as an approval.
+ */
+export const APPROVAL_TEXT_DOMAINS: readonly string[] = [
+    'privasys-vault-approval/v2',
+    'privasys-vault-approval-batch/v2',
+    'privasys-holder-statement/v1',
+    'privasys-issuer-record/v1',
+];
+
+/** The code a rejection carries when the holder dismissed the authentication. */
+export const APPROVAL_CANCELLED = 'ERR_APPROVAL_CANCELLED';
+
+/** Whether an error from `signApproval` means the holder dismissed the authentication. */
+export function isApprovalCancelled(error: unknown): boolean {
+    return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === APPROVAL_CANCELLED;
+}
+
+/**
+ * Generate this phone's approval key: P-256 in the secure hardware (Secure
+ * Enclave; StrongBox, else the TEE), non-exportable, usable only after the
+ * holder authenticates for each signature, with a biometric or, on a phone
+ * without one, the device passcode or PIN. If a key with this id exists, it is
+ * returned as it is.
+ *
+ * iOS reports `protection` (`biometric` or `passcode`). On Android 11 and
+ * later either a strong biometric or the device credential unlocks it; on
+ * Android 8 to 10 only a strong biometric does, and a phone with none enrolled
+ * cannot create it.
+ */
+export async function generateApprovalKey(keyId: string): Promise<KeyInfo> {
+    if (!NativeKeys) throw new Error('NativeKeys is not available on web');
+    const json: string = await NativeKeys.generateApprovalKey(keyId);
+    return JSON.parse(json) as KeyInfo;
+}
+
+/**
+ * Sign one approval text with the approval key. The phone asks for the
+ * holder's authentication for this signature alone, showing `reason`, then
+ * signs with ECDSA P-256 and SHA-256 over the text's bytes. Not WebAuthn: no
+ * client data, origin or relying party.
+ *
+ * @param keyId       The approval key's id.
+ * @param textB64url  The text, base64url. Its first line must be one of
+ *                    `APPROVAL_TEXT_DOMAINS`, followed by a newline.
+ * @param reason      What the prompt says the authentication is for.
+ * @returns The base64url DER signature.
+ * @throws with code `ERR_APPROVAL_CANCELLED` (see `isApprovalCancelled`) when
+ *   the holder dismisses the prompt; with the platform's reason otherwise.
+ */
+export async function signApproval(keyId: string, textB64url: string, reason: string): Promise<SignatureResult> {
+    if (!NativeKeys) throw new Error('NativeKeys is not available on web');
+    if (reason.trim() === '') throw new Error('an approval needs a reason to show');
+    const domain = firstLine(textB64url);
+    if (domain === null || !APPROVAL_TEXT_DOMAINS.includes(domain)) {
+        throw new Error('refused: the approval key signs only approval texts');
+    }
+    const json: string = await NativeKeys.signApproval(keyId, textB64url, reason);
+    return JSON.parse(json) as SignatureResult;
+}
+
+/**
+ * Generate this phone's receive key: P-256 for key agreement (ECDH) only, in
+ * the same secure hardware, never used to sign. It is usable while the phone
+ * is unlocked, with no authentication of its own. If a key with this id
+ * exists, it is returned as it is.
+ *
+ * Android needs Android 12 (API 31) or later, where the Keystore does key
+ * agreement; on older phones this rejects.
+ */
+export async function generateReceiveKey(keyId: string): Promise<KeyInfo> {
+    if (!NativeKeys) throw new Error('NativeKeys is not available on web');
+    const json: string = await NativeKeys.generateReceiveKey(keyId);
+    return JSON.parse(json) as KeyInfo;
+}
+
+const B64URL_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+
+/**
+ * The first line of a base64url text, or null when the text is not
+ * base64url or has no newline. Domain lines are ASCII, so each byte is one
+ * character.
+ */
+function firstLine(textB64url: string): string | null {
+    if (!/^[A-Za-z0-9_-]*$/.test(textB64url) || textB64url.length % 4 === 1) return null;
+    let line = '';
+    let acc = 0;
+    let bits = 0;
+    for (const c of textB64url) {
+        acc = ((acc << 6) | B64URL_ALPHABET.indexOf(c)) & 0xffff;
+        bits += 6;
+        if (bits >= 8) {
+            bits -= 8;
+            const byte = (acc >> bits) & 0xff;
+            if (byte === 0x0a) return line;
+            line += String.fromCharCode(byte);
+        }
+    }
+    return null;
 }
 
 /**
@@ -133,4 +245,4 @@ export async function deleteWebsitePasskey(rpId: string, credentialIdB64url: str
     await NativeKeys.deleteWebsitePasskey(rpId, credentialIdB64url);
 }
 
-export type { KeyInfo, SignatureResult } from './NativeKeys.types.js';
+export type { KeyInfo, KeyKind, SignatureResult } from './NativeKeys.types.js';

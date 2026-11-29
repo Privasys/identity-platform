@@ -3,15 +3,13 @@
 
 jest.mock('../services/fido2', () => ({ signBoundApproval: jest.fn(async () => ({ id: 'cred' })) }));
 jest.mock('../services/devices', () => ({ myDeviceTag: jest.fn() }));
-jest.mock('../services/app-resolve', () => ({ resolveApp: jest.fn() }));
 jest.mock('../stores/auth', () => ({ useAuthStore: { getState: () => ({}) } }));
 
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { resolveApp } from '../services/app-resolve';
 import { signBoundApproval } from '../services/fido2';
-import { approveVaultBatch, fetchVaultBatch, lookupVaultBatchAppName } from '../services/vault-approval-api';
+import { approveVaultBatch, fetchVaultBatch } from '../services/vault-approval-api';
 import { computeVaultBatchId, computeVaultOp, verifyVaultBatch } from '../services/vault-approval-batch';
 import type { Credential } from '../stores/auth';
 
@@ -98,25 +96,5 @@ describe('approveVaultBatch', () => {
     it('fails when the answer does not cover the whole list', async () => {
         fetchMock.mockResolvedValue(respond(200, { status: 'approved', count: 1 }));
         await expect(approveVaultBatch(batch(), credential)).rejects.toThrow('whole list');
-    });
-});
-
-describe('lookupVaultBatchAppName', () => {
-    const hex = '0123456789abcdef0123456789abcdef';
-    const dashed = '01234567-89ab-cdef-0123-456789abcdef';
-
-    it('names the app the handle identifies', async () => {
-        (resolveApp as jest.Mock).mockResolvedValue({ app_id: dashed, name: 'drive', display_name: 'Drive' });
-        await expect(lookupVaultBatchAppName(hex)).resolves.toBe('Drive');
-    });
-
-    it('ignores an answer about another app', async () => {
-        (resolveApp as jest.Mock).mockResolvedValue({ app_id: 'ffffffff-89ab-cdef-0123-456789abcdef', name: 'other', display_name: 'Other' });
-        await expect(lookupVaultBatchAppName(hex)).resolves.toBeNull();
-    });
-
-    it('names nothing when the control plane cannot be reached', async () => {
-        (resolveApp as jest.Mock).mockRejectedValue(new Error('offline'));
-        await expect(lookupVaultBatchAppName(hex)).resolves.toBeNull();
     });
 });

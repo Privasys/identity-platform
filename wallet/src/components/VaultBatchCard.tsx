@@ -39,16 +39,8 @@ import { SubPageHeader } from '@/components/SubPageHeader';
 import { taskStyles } from '@/components/task-styles';
 import { Text, usePalette } from '@/components/Themed';
 import { freshBiometric } from '@/services/biometrics';
-import {
-    approveVaultBatch,
-    describeApprovalMismatch,
-    fetchVaultBatch,
-    lookupVaultBatchAppName,
-    lookupVaultBatchHost,
-    lookupVaultBatchVersion,
-    resolveApprovalCredential,
-    type VaultBatchHost,
-} from '@/services/vault-approval-api';
+import { useVaultBatch } from '@/hooks/useVaultBatch';
+import { approveVaultBatch, describeApprovalMismatch, resolveApprovalCredential } from '@/services/vault-approval-api';
 import {
     describeVaultHandle,
     groupVaultBatch,
@@ -56,20 +48,12 @@ import {
     vaultBatchRouteName,
     type VaultBatchGroup,
     type VaultBatchKeyKind,
-    type VerifiedVaultBatch,
 } from '@/services/vault-approval-batch';
-import { releaseVerdict, type ReleaseVerdict } from '@/services/vault-approval-v2';
+import type { VaultBatchHost } from '@/services/vault-batch-lookup';
 import { notify } from '@/stores/notice';
 import { useServiceSessionsStore } from '@/stores/service-sessions';
 import { useVaultApprovalsStore } from '@/stores/vaultApprovals';
 import { useActiveRoute } from '@/utils/active-route';
-
-type Phase =
-    | { kind: 'loading' }
-    | { kind: 'failed' }
-    | { kind: 'gone' }
-    | { kind: 'refused' }
-    | { kind: 'ready'; batch: VerifiedVaultBatch };
 
 const KIND_KEY: Record<VaultBatchKeyKind, string> = {
     storage: 'vaultApprovals.batchKindStorage',
@@ -92,92 +76,14 @@ export function VaultBatchCard({ batchId }: { batchId: string }) {
     const insets = useSafeAreaInsets();
     const forgetBatch = useVaultApprovalsStore((s) => s.forgetBatch);
 
-    const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
-    // An app's name by its id: a string once the control plane confirms it,
-    // null when it could not, absent while asking.
-    const [names, setNames] = useState<Record<string, string | null>>({});
-    // A host by its enclave id, and an app's version label by its app id: the
-    // control plane's answers, shown when they come and never waited for.
-    const [hosts, setHosts] = useState<Record<string, VaultBatchHost | null>>({});
-    const [versions, setVersions] = useState<Record<string, string | null>>({});
-    // A v2 batch names its vaults: their build, as a published Enclave Vault
-    // release on a named platform (releaseVerdict), before Approve is offered.
-    // Absent for a batch that names none.
-    const [release, setRelease] = useState<{ kind: 'checking' } | ReleaseVerdict | null>(null);
+    const { phase, load, release, names, hosts, versions } = useVaultBatch(batchId);
     const [readToEnd, setReadToEnd] = useState(false);
     const [busy, setBusy] = useState(false);
     const [now, setNow] = useState(() => Date.now());
     const layout = useRef({ offsetY: 0, viewportHeight: 0, contentHeight: 0 });
 
     const batch = phase.kind === 'ready' ? phase.batch : null;
-    useEffect(() => {
-        if (!batch?.builds) {
-            setRelease(null);
-            return;
-        }
-        let cancelled = false;
-        setRelease({ kind: 'checking' });
-        const ops = [...new Set(batch.entries.map((e) => e.operation))];
-        void releaseVerdict(batch.builds, ops, { billingIds: batch.billingIds ?? [] }).then((verdict) => {
-            if (!cancelled) setRelease(verdict);
-        });
-        return () => {
-            cancelled = true;
-        };
-    }, [batch]);
     const platform = release?.kind === 'ok' ? release.platform : undefined;
-
-    const load = useCallback(async () => {
-        setPhase({ kind: 'loading' });
-        try {
-            const found = await fetchVaultBatch(batchId);
-            if (found.kind === 'ok') {
-                // Verified, which includes having at least one entry.
-                setPhase({ kind: 'ready', batch: found.batch });
-                return;
-            }
-            if (found.kind === 'gone') forgetBatch(batchId);
-            setPhase({ kind: found.kind });
-        } catch {
-            setPhase({ kind: 'failed' });
-        }
-    }, [batchId, forgetBatch]);
-
-    useEffect(() => {
-        void load();
-    }, [load]);
-
-    useEffect(() => {
-        if (!batch) return;
-        let cancelled = false;
-        const ids = new Set(batch.entries.map((e) => describeVaultHandle(e.handle).appId).filter(Boolean));
-        for (const id of ids as Set<string>) {
-            void lookupVaultBatchAppName(id)
-                .catch(() => null)
-                .then((name) => {
-                    if (!cancelled) setNames((prev) => ({ ...prev, [id]: name || null }));
-                });
-        }
-        for (const group of groupVaultBatch(batch.entries)) {
-            const id = group.id;
-            if (!id) continue;
-            if (group.subject === 'host') {
-                void lookupVaultBatchHost(id)
-                    .catch(() => null)
-                    .then((host) => {
-                        if (!cancelled) setHosts((prev) => ({ ...prev, [id]: host }));
-                    });
-            } else if (group.subject === 'app' && group.versionIdHint) {
-                void lookupVaultBatchVersion(id, group.versionIdHint).then((prov) => {
-                    const label = prov?.workload_release?.label || prov?.version?.label || null;
-                    if (!cancelled) setVersions((prev) => ({ ...prev, [id]: label }));
-                });
-            }
-        }
-        return () => {
-            cancelled = true;
-        };
-    }, [batch]);
 
     useEffect(() => {
         const id = setInterval(() => setNow(Date.now()), 1000);

@@ -211,10 +211,13 @@ export default function AccountRecoveryScreen() {
             // stored under whichever phrase the user is shown.
             if (result.registered || result.recoveryPhrase) {
                 setRecoveryPhraseSaved(false);
+                // Pinning is the default: the first phrase starts the holder
+                // record, enrolling this phone.
                 const r = await establishPhraseWithBackup(
                     result.sessionToken,
                     result.recoveryPhrase ?? null,
                     profile?.pairwiseSeed ?? null,
+                    await holderPhraseStep(t('accountRecovery.regenerate'), result.sessionToken),
                 );
                 setNewPhrase(r.phrase);
                 setPhraseStatus({ has_phrase: true });
@@ -261,7 +264,7 @@ export default function AccountRecoveryScreen() {
                                 sess.sessionToken,
                                 null,
                                 profile?.pairwiseSeed ?? null,
-                                await holderPhraseStep(t('accountRecovery.regenerate')),
+                                await holderPhraseStep(t('accountRecovery.regenerate'), sess.sessionToken),
                             );
                             // A brand-new phrase is shown but not yet written
                             // down — un-confirm until the user taps "I've saved".

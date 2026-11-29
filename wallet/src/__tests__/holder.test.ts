@@ -258,8 +258,27 @@ describe('turning pinning on', () => {
 });
 
 describe('changing the phrase', () => {
-    it('changes nothing for a holder without a record', async () => {
+    it('changes nothing for a holder without a record when no session is given', async () => {
         expect(await holderPhraseStep('Regenerate')).toBeUndefined();
+    });
+
+    it('starts the record with the new phrase for a holder without one, pinning being the default', async () => {
+        const b = listed('b');
+        const step = await holderPhraseStep('Regenerate', 'session');
+        expect(step).toBeDefined();
+        const commit = await step!(PHRASE_1);
+        await commit();
+        const held = await pinnedHolder();
+        expect(held?.holderId).toBe(holderIdOf(deriveHolderRoot(PHRASE_1).publicKey));
+        expect([...held!.state.devices.keys()].sort()).toEqual([held!.device!.deviceId, b.deviceId].sort());
+        // The root signs the genesis; no Face ID is asked.
+        expect(mockHardware.reasons).toEqual([]);
+    });
+
+    it('leaves the phrase plain while a phone has not published its keys, for Home to offer later', async () => {
+        listed('c', false);
+        expect(await holderPhraseStep('Regenerate', 'session')).toBeUndefined();
+        expect(await loadHolderRecord()).toBeNull();
     });
 
     it('moves the root to the new phrase, signed by this phone with Face ID', async () => {

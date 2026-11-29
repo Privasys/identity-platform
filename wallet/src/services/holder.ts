@@ -267,6 +267,15 @@ export function genesisDevices(reg: Registry, here: HolderDevice, thisPhoneId: s
  */
 export async function turnOnPinning(sessionToken: string, pairwiseSeedHex: string | null): Promise<PhraseCeremony> {
     if (await loadHolderRecord()) throw new HolderError('has-record', 'pinning is already on');
+    return establishPhraseWithBackup(sessionToken, null, pairwiseSeedHex, await genesisStep(sessionToken));
+}
+
+/**
+ * The step that starts a holder record with a new phrase: its root signs a
+ * genesis naming itself and every phone of the holder, by the keys each one
+ * published. Throws `phones-not-ready` when a phone has published none.
+ */
+async function genesisStep(sessionToken: string): Promise<PhraseStep> {
     const device = await ensureHolderDevice();
     const me = await ensureDevice();
     const devices = genesisDevices(await syncRegistry(sessionToken), device, me.id);
@@ -297,23 +306,35 @@ export async function turnOnPinning(sessionToken: string, pairwiseSeedHex: strin
             await publishStatements(holderId, [genesis], sessionToken);
         };
     };
-    return establishPhraseWithBackup(sessionToken, null, pairwiseSeedHex, step);
+    return step;
 }
 
 // ---------------------------------------------------------------- changing the phrase
 
 /**
- * The step a phrase change takes when this phone holds a record: before the
- * new phrase is registered, this phone signs a move_root to its root with
- * its approval key, showing `reason`. Undefined when there is no record, so
- * the ceremony runs exactly as it does without pinning, and when this phone
- * is not enrolled, since only an enrolled phone or the root may move the root.
+ * The step every phrase ceremony takes. Pinning is the default: with a record,
+ * this phone signs a move_root to the new phrase's root with its approval key,
+ * showing `reason`; with none, the new phrase starts the record, enrolling
+ * every phone of the holder (genesisStep). Undefined, and the ceremony runs as
+ * it does without pinning, when this phone holds a record it is not enrolled
+ * in, or when a record cannot be started yet (a phone has not published its
+ * keys, this phone cannot make them, or no session is given): Home then offers
+ * to turn pinning on.
  */
-export async function holderPhraseStep(reason: string): Promise<PhraseStep | undefined> {
+export async function holderPhraseStep(reason: string, sessionToken?: string): Promise<PhraseStep | undefined> {
     const here = await enrolledHere();
     if (!here) {
-        if (await loadHolderRecord()) console.warn('[holder] this phone is not enrolled; the new phrase does not move the record');
-        return undefined;
+        if (await loadHolderRecord()) {
+            console.warn('[holder] this phone is not enrolled; the new phrase does not move the record');
+            return undefined;
+        }
+        if (!sessionToken) return undefined;
+        try {
+            return await genesisStep(sessionToken);
+        } catch (e: any) {
+            console.warn('[holder] the new phrase does not start a record yet:', e?.message ?? e);
+            return undefined;
+        }
     }
     return async (phrase) => {
         const root = deriveHolderRoot(phrase);

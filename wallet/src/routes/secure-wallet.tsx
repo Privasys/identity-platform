@@ -93,7 +93,7 @@ export default function SecureWalletScreen() {
                 sess.sessionToken,
                 sess.recoveryPhrase ?? null,
                 profile?.pairwiseSeed ?? null,
-                await holderPhraseStep(t('accountRecovery.regenerate')),
+                await holderPhraseStep(t('accountRecovery.regenerate'), sess.sessionToken),
             );
             useAuthStore.getState().setRecoveryPhraseSaved(false);
             setPhrase(r.phrase);

@@ -566,7 +566,7 @@ export default function RecoverAccountScreen() {
                             sessionToken,
                             result.recoveryPhrase ?? null,
                             seedHex,
-                            await holderPhraseStep(t('accountRecovery.regenerate')),
+                            await holderPhraseStep(t('accountRecovery.regenerate'), sessionToken),
                         );
                         nextPhrase = r.phrase;
                         backupError = r.backupError;

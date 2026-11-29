@@ -26,6 +26,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { AccountDeletionBanner } from '@/components/AccountDeletionBanner';
+import { PinningCard } from '@/components/PinningCard';
 import { SecuringBanner } from '@/components/SecuringBanner';
 import { sectionTitleStyle } from '@/components/section-title';
 import { Text, usePalette, type Palette } from '@/components/Themed';
@@ -357,6 +358,7 @@ export default function ProfileScreen() {
             >
                 <AccountDeletionBanner />
                 <SecuringBanner />
+                <PinningCard />
                 <IdentityCard
                     name={shownName}
                     email={primaryEmail(profile) ?? ''}

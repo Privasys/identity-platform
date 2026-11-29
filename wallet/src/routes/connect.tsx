@@ -40,7 +40,6 @@ import * as WebBrowser from 'expo-web-browser';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import * as Crypto from 'expo-crypto';
-import * as NativeKeys from '../../modules/native-keys/src/index';
 
 import { buildErrorReport } from '@/utils/logs';
 import { freshBiometric } from '@/services/biometrics';
@@ -59,8 +58,6 @@ import {
     resolveDependencyConsent,
     type DependencyConsentItem,
 } from '@/services/dependency-consent';
-import { relaySessionToken } from '@/services/broker';
-import { deviceLabel } from '@/services/devices';
 import { fetchStoreListing, type StoreListing } from '@/services/store-listing';
 import {
     completeAttributeApproval,
@@ -75,19 +72,16 @@ import {
     recoverIdentity,
     syncIdentityIndex,
 } from '@/services/identities';
-import { identitySealPub } from '@/services/notify-seal';
 import { isVerified } from '@/services/attribute-verified';
-import { registerPushTokenWithIdp } from '@/services/push-registration';
 import { ensureDeviceKey, generateDid, generatePairwiseSeed, generateCanonicalDid } from '@/services/did';
 import { takeRecoveredPairwiseSeed } from '@/services/sovereign';
 import { issueEncAuthForSignIn } from '@/services/encauth';
 import { CREDITS_PER_GBP, formatCap, grantSpendConsent } from '@/services/spend-api';
 import { bindSpendConsent } from '@/services/spend-binding';
-import { ensureWia } from '@/services/wia';
 import * as fido2 from '@/services/fido2';
 import { linkProviderViaIdP, PROVIDERS } from '@/services/identity';
 import { applyProviderImport } from '@/services/provider-import';
-import { selfAssertedValue, ATTRIBUTE_MAP, attributeLabel, getProfileValue, profileName, govValueKey, isEmailVerified, setProfileValue } from '@/services/attributes';
+import { selfAssertedValue, attributeLabel, getProfileValue, profileName, govValueKey, isEmailVerified, setProfileValue } from '@/services/attributes';
 import {
     assuranceFor,
     buildConsentPlan,
@@ -98,11 +92,18 @@ import {
     isEssential,
     presenceOutcome,
     PRESENCE_KEY,
-    undeliveredEssentials,
     type SignInConsentItem,
 } from '@/services/sign-in-attributes';
-import { patchSessionAttributesFirst, resolveRequestedAttributes } from '@/services/sign-in-disclosure';
+import { resolveRequestedAttributes } from '@/services/sign-in-disclosure';
 import type { AttributeRequirements, QRPayload, SealedExtraApp } from '@/services/sign-in-payload';
+import {
+    finishSignIn,
+    recordCeremonyTrace,
+    warmWalletAttestation,
+    type NewCredential,
+    type SignInCeremonyResult,
+    type SignInFinish,
+} from '@/services/sign-in-finish';
 import { isCodedAttribute } from '@/services/value-sets';
 import { ValueList } from '@/components/ValueList';
 import { BirthdateField } from '@/components/BirthdateField';
@@ -112,18 +113,9 @@ import { snapshotDisclosed } from '@/services/consent';
 import { useAuthStore } from '@/stores/auth';
 import { useConsentStore } from '@/stores/consent';
 import { useProfileStore } from '@/stores/profile';
-import {
-    serviceKeyFor,
-    useServiceSessionsStore,
-    type AttestationTrace,
-    type SessionTrace,
-    type SharedAttributeTrace,
-} from '@/stores/service-sessions';
-import { useSessionsStore } from '@/stores/sessions';
 import { notify } from '@/stores/notice';
 import { useSettingsStore } from '@/stores/settings';
 import { useTrustedAppsStore } from '@/stores/trusted-apps';
-import { trustAfterSignIn } from '@/services/trust-after-sign-in';
 
 import type { AttestationResult } from '../../modules/native-ratls/src/NativeRaTls.types';
 import { AttestationView, type AttestationVerificationLevel, type VerificationState } from '@/components/AttestationView';
@@ -182,113 +174,9 @@ function friendlyBrowser(ua?: string): string | null {
  *  one: £5 in credits (1 credit = £0.000001). */
 const DEFAULT_SPEND_CAP = 5 * CREDITS_PER_GBP;
 
-/**
- * Make sure this device holds a current Wallet Instance Attestation.
- *
- * The WIA is what later proves, per request, that a call to an app came
- * from the wallet app itself — the free_for:["wallet"] API-fee exemption
- * (see services/wallet-call.ts). Signing in is the right moment to enrol
- * or refresh it: enrolment needs a hardware-key signature, and here it
- * rides the biometric grace window the ceremony just opened, so the user
- * sees no extra prompt. Fire-and-forget: without a WIA the wallet's calls
- * still work, they are simply charged like any other caller.
- *
- * Note this deliberately does NOT mark the browser session as wallet-class.
- * A session the wallet approved is an ordinary paying caller; only calls
- * the wallet makes itself are exempt.
- */
-function warmWalletAttestation(): void {
-    void ensureWia().catch(() => undefined);
-}
-
 /** How long after the QR was read the sign-in it carries can still finish:
  *  privasys.id keeps an authorize session for five minutes. */
 const SIGN_IN_WINDOW_MS = 4 * 60 * 1000;
-
-/** Snapshot of one verified enclave attestation for the session trace. */
-function attestationTraceFrom(host: string, att: AttestationResult): AttestationTrace {
-    return {
-        host,
-        teeType:
-            att.tee_type === 'sgx' || att.tee_type === 'tdx' ||
-            att.tee_type === 'sev-snp' || att.tee_type === 'nvidia-gpu'
-                ? att.tee_type
-                : 'none',
-        mrenclave: att.mrenclave,
-        mrtd: att.mrtd,
-        codeHash: att.workload_code_hash,
-        configRoot: att.workload_config_merkle_root,
-        imageRef: att.workload_image_ref,
-        quoteStatus: att.quote_verification_status,
-        appId: appIdFromOids(att.custom_oids),
-        verifiedAt: Date.now(),
-    };
-}
-
-/** Record one completed authentication ceremony as a per-app session trace
- *  (the audit trail Home + Service Details render). Returns the trace id so
- *  multi-app ceremonies can attach companion-enclave attestations. */
-function recordCeremonyTrace(
-    payload: QRPayload,
-    opts: {
-        channel: 'qr' | 'push';
-        attestation?: AttestationResult | null;
-        /** Attribute values as actually sent (gov attrs are disclosure tokens). */
-        sharedValues?: Record<string, string>;
-        /** The consent-approved set (null when no consent gate ran). */
-        approved?: Set<string> | null;
-        relay?: { sessionId: string; expiresAt: number };
-    },
-): string {
-    const requested = (payload.requestedAttributes ?? []).filter(
-        (k) => k !== 'sub' && ATTRIBUTE_MAP[k],
-    );
-    const shared: SharedAttributeTrace[] = [];
-    for (const key of Object.keys(opts.sharedValues ?? {})) {
-        if (key === 'sub') continue; // the sign-in itself, never listed
-        const gov = assuranceFor(key, payload.attributeRequirements) === 'gov';
-        // Gov attributes leave as enclave-signed proofs — never snapshot the
-        // token (or the raw value); the marker is the honest record.
-        shared.push(gov ? { key, gov: true } : { key, value: opts.sharedValues![key] });
-    }
-    const sharedKeys = new Set(shared.map((s) => s.key));
-    const denied = opts.approved
-        ? requested.filter((k) => !opts.approved!.has(k) && !sharedKeys.has(k))
-        : [];
-    const kind: SessionTrace['kind'] = payload.requestedBy
-        ? 'device-auth'
-        : payload.mode === 'session-relay' || payload.mode === 'voucher-only'
-            ? 'relayed'
-            : opts.attestation
-                ? 'enclave'
-                : 'sign-in';
-    const att = opts.attestation
-        ? [attestationTraceFrom(payload.appHost ?? payload.rpId, opts.attestation)]
-        : undefined;
-    return useServiceSessionsStore.getState().record({
-        serviceKey: serviceKeyFor(payload),
-        displayName: payload.appName,
-        kind,
-        // An OIDC client_id means the sign-in was brokered by our IdP; a bare
-        // privasys.id RP likewise. Everything else is a plain passkey RP.
-        identity:
-            payload.clientId || payload.rpId.includes('privasys.id') ? 'privasys-id' : 'passkey',
-        clientId: payload.clientId,
-        rpId: payload.rpId,
-        origin: payload.origin,
-        appHost: payload.appHost,
-        channel: opts.channel,
-        requestedBy: payload.requestedBy,
-        startedAt: Date.now(),
-        expiresAt: opts.relay?.expiresAt,
-        oneShot: kind === 'device-auth' || undefined,
-        requestedAttributes: requested.length > 0 ? requested : undefined,
-        sharedAttributes: shared.length > 0 ? shared : undefined,
-        deniedAttributes: denied.length > 0 ? denied : undefined,
-        attestations: att,
-        sessionId: opts.relay?.sessionId,
-    });
-}
 
 type FlowStep =
     | 'verifying'
@@ -372,7 +260,7 @@ function ConnectFlow() {
     const pushToken = useExpoPushToken();
 
     // Stores
-    const { addCredential, removeCredential, getCredentialForRp, checkUnlocked, setUnlocked } = useAuthStore();
+    const { getCredentialForRp, checkUnlocked, setUnlocked } = useAuthStore();
     const { getApp, isAttestationMatch, addOrUpdate: addTrustedApp } = useTrustedAppsStore();
     const { gracePeriodSec } = useSettingsStore();
     const verificationMode = useSettingsStore((s) => s.verificationMode);
@@ -383,7 +271,6 @@ function ConnectFlow() {
     // inferred from the flag alone: a wallet restored onto a new device has
     // apps but no settings, and re-explaining to that user is harmless.
     const trustedAppCount = useTrustedAppsStore((s) => s.apps.length);
-    const addRelaySession = useSessionsStore((s) => s.add);
     const profile = useProfileStore((s) => s.profile);
 
     // State
@@ -501,23 +388,12 @@ function ConnectFlow() {
     const qrReadAt = useRef(0);
     const pendingRelay = useRef<{
         payload: QRPayload;
-        sessionToken: string;
-        /** The IdP's id for this identity, for its push target's sealing key. */
-        userId?: string;
-        /** The subject this site knows the holder by, for the late attributes. */
-        subject?: string;
+        /** The finished ceremony, relayed once the attributes are in. */
+        ceremony: SignInCeremonyResult;
         /** Only set for registration (not authentication) */
-        credential?: {
-            credentialId: string;
-            keyAlias: string;
-            userHandle?: string;
-            userName?: string;
-            serverRpId?: string;
-        };
-        /** The sealed binding the ceremony produced, relayed once the
-         *  attributes are in: without it the browser gets a token but no
-         *  sealed channel, and a session-relay app cannot use it. */
-        sessionRelay?: fido2.SessionRelayBinding;
+        credential?: NewCredential;
+        /** The attestation the ceremony ran against. */
+        attestation: AttestationResult | null;
         /**
          * The primary enclave's voucher, and the companion enclaves', signed
          * when the holder approved and still in flight or done. Signed then
@@ -1444,21 +1320,6 @@ function ConnectFlow() {
      *  and the verified attestation, or return undefined when the QR did
      *  not opt in. Shared by doRegister and doAuthenticate so first-time
      *  users get the same sealed-transport binding as returning users. */
-    /** Defensive: ensure the value we hand to the sessions store is an
-     *  epoch-ms in the future. The enclave currently returns ms, but if
-     *  it ever returns 0/undefined or seconds the Home tab would show
-     *  the session as already expired and silently drop it. Fall back
-     *  to a 5-minute window so the user still sees the session card. */
-    const sanitizeRelayExpiresAt = (raw: unknown): number => {
-        const fallbackMs = Date.now() + 5 * 60 * 1000;
-        if (typeof raw !== 'number' || !Number.isFinite(raw)) return fallbackMs;
-        // < 1e12 means the value can't be a sane epoch-ms after Sep 2001
-        // — almost certainly seconds. Treat it as such.
-        const asMs = raw < 1e12 ? raw * 1000 : raw;
-        if (asMs <= Date.now() + 1000) return fallbackMs;
-        return asMs;
-    };
-
     const buildSessionRelayArg = (
         payload: QRPayload,
     ): { sdkPub: string; appHost: string; quoteHash: string; nonce: string } | undefined => {
@@ -1648,25 +1509,6 @@ function ConnectFlow() {
         };
     };
 
-    /** Upper bound on how long the relay waits for the voucher upload: a
-     *  slow network must not hold the sign-in hostage, and the browser's
-     *  own voucher window covers an upload that lands a little later. */
-    const VOUCHER_BEFORE_RELAY_MS = 8_000;
-
-    const issueVoucherBeforeRelay = (
-        payload: QRPayload,
-        keyAlias: string,
-        result: { sessionToken: string; userId?: string; sessionRelay?: fido2.SessionRelayBinding },
-        relayArg: { quoteHash: string } | undefined,
-    ): Promise<void> => withinVoucherWait(maybeIssueEncAuth(payload, keyAlias, result, relayArg));
-
-    /** Wait for a voucher upload, but never longer than VOUCHER_BEFORE_RELAY_MS. */
-    const withinVoucherWait = (upload: Promise<void>): Promise<void> =>
-        Promise.race([
-            upload,
-            new Promise<void>((resolve) => setTimeout(resolve, VOUCHER_BEFORE_RELAY_MS)),
-        ]);
-
     /** Record the spend consent the approval screen carried, once the sign-in
      *  succeeded. Keyed by the app's ATTESTED id (OID 3.6 from the verified
      *  certificate), so a payload cannot name another app as the spender. A
@@ -1773,37 +1615,6 @@ function ConnectFlow() {
     };
 
     /**
-     * Record the companion enclaves sealed in this ceremony, once the sign-in
-     * has reached the browser: a voucher-only trusted-app row for each, and
-     * their attestations on the primary trace. One ceremony = one trace: they
-     * attach to it rather than fabricating a second "session" the user never
-     * separately approved. Separate from issuing, because on the path through
-     * attribute acquisition the vouchers are signed before the holder has
-     * finished, and nothing may be saved for a sign-in that is then abandoned.
-     */
-    const recordExtraApps = (payload: QRPayload, ceremonyTraceId: string | undefined, sealed: SealedExtraApp[]) => {
-        for (const { host, att } of sealed) {
-            useTrustedAppsStore.getState().addOrUpdate({
-                rpId: host,
-                origin: host,
-                appName: payload.appName,
-                mrenclave: att.mrenclave,
-                mrtd: att.mrtd,
-                rtmr1: att.rtmr1,
-                rtmr2: att.rtmr2,
-                codeHash: att.workload_code_hash,
-                configRoot: att.workload_config_merkle_root,
-                teeType: att.tee_type || 'sgx',
-                lastVerified: Math.floor(Date.now() / 1000),
-                credentialId: '', // voucher-only trust row (no passkey on this host)
-            });
-            if (ceremonyTraceId) {
-                useServiceSessionsStore.getState().attachAttestation(ceremonyTraceId, attestationTraceFrom(host, att));
-            }
-        }
-    };
-
-    /**
      * Register a fresh credential for the payload's RP. The hardware key gets a
      * UNIQUE per-credential alias — never the shared `fido2-<rpId>` name — so a
      * re-registration can never overwrite (and irreversibly destroy) the
@@ -1860,22 +1671,22 @@ function ConnectFlow() {
             }
 
             // Check for missing attributes before relaying
+            const credential: NewCredential = {
+                credentialId: result.credentialId,
+                keyAlias,
+                userHandle: result.userHandle,
+                userName: result.userName,
+                serverRpId: result.serverRpId,
+            };
+            const att = attestationRef.current ?? attestation;
             const missing = getMissingAttributes(payload, currentProfile);
             if (missing.length > 0) {
                 console.log(`[CONNECT] missing attributes: ${missing.join(', ')} — prompting acquisition`);
                 pendingRelay.current = {
                     payload,
-                    sessionToken: result.sessionToken,
-                    userId: result.userId,
-                    subject: result.subject,
-                    credential: {
-                        credentialId: result.credentialId,
-                        keyAlias,
-                        userHandle: result.userHandle,
-                        userName: result.userName,
-                        serverRpId: result.serverRpId,
-                    },
-                    sessionRelay: result.sessionRelay,
+                    ceremony: result,
+                    credential,
+                    attestation: att,
                     // Signed now, inside this Face ID's grace (see the type).
                     voucher: maybeIssueEncAuth(payload, keyAlias, result, sessionRelayArg),
                     extraApps: issueExtraAppVouchers(payload, keyAlias, result),
@@ -1886,124 +1697,19 @@ function ConnectFlow() {
                 return;
             }
 
-            // Relay to browser BEFORE persisting — if relay fails the
+            // Relay to browser BEFORE persisting: if the relay fails the
             // credential must not appear in "Connected Services".
-            setStep('relaying');
-
-            // Resolve only the attributes the app actually requested.
-            // Read now, not from this render: the sign-in may run after the
-            // holder added what was missing (an ID check), and the closure
-            // still holds the profile from before.
-            const attributes = await resolveRequestedAttributes(payload, useProfileStore.getState().profile, approvedAttrsRef.current, selfieRef.current, result.subject);
-            const undelivered = undeliveredEssentials(payload, attributes);
-            if (undelivered.length > 0) {
-                console.warn(`[CONNECT] not relaying: essential attributes not shared: ${undelivered.join(', ')}`);
-                setError(t('connect.essentialNotShared', { attributes: undelivered.map((k) => attributeLabel(k)).join(', ') }));
-                setStep('error');
-                return;
-            }
-
-            // The silent-rebind voucher goes up BEFORE the browser learns the
-            // ceremony is done: the SDK establishes the app's sealed session
-            // from it (the only bootstrap that carries the holder's identity),
-            // so relaying first would leave the browser waiting on an upload
-            // that has not started. Also keeps the extra hardware signature
-            // inside the keystore's biometric grace where supported.
-            await issueVoucherBeforeRelay(payload, keyAlias, result, sessionRelayArg);
-
-            // Device-flow attribute delivery, ahead of the relay.
-            await patchSessionAttributesFirst(payload, attributes, result.subject);
-
-            await relaySessionToken(
-                payload.brokerUrl,
-                payload.sessionId,
-                result.sessionToken,
-                pushToken,
-                attributes,
-                result.sessionRelay,
-                await deviceLabel(),
-            );
-            warmWalletAttestation();
-
-            // Relay succeeded — now persist locally.
-            persistCredentialAndTrust(payload, result.credentialId, keyAlias, result.userHandle, result.userName, result.serverRpId);
-
-            // Two-phase swap, phase 2: the replacement is registered and
-            // persisted, so the superseded credential can be retired. Its
-            // hardware key is deleted only if no other credential references
-            // the alias (legacy shared `fido2-<rpId>` aliases may) —
-            // INCLUDING the canonical meta-account slot, which lives outside
-            // credentials[] and historically shared the fixed
-            // 'privasys-id-account' alias: deleting its key here bricked the
-            // canonical credential (2026-08-22, the new-phone incident).
-            if (replace && replace.credentialId !== result.credentialId) {
-                removeCredential(replace.credentialId);
-                const authState = useAuthStore.getState();
-                const aliasStillUsed =
-                    authState.credentials.some((c) => c.keyAlias === replace.keyAlias) ||
-                    authState.privasysId?.keyAlias === replace.keyAlias;
-                if (!aliasStillUsed && replace.keyAlias !== keyAlias) {
-                    try {
-                        await NativeKeys.deleteKey(replace.keyAlias);
-                    } catch (e: any) {
-                        console.warn('[CONNECT] superseded key cleanup failed:', e?.message);
-                    }
-                }
-            }
-
-            // Register the push token under THIS pairwise identity's session so
-            // the IdP can push vault approvals for keys this identity owns. The
-            // IdP learns no linkage it doesn't already have (it sees each
-            // pairwise sub independently). Best-effort.
-            if (pushToken && result.sessionToken && result.userId) {
-                registerPushTokenWithIdp(result.sessionToken, pushToken, identitySealPub(result.userId), result.userId).catch((e) =>
-                    console.warn('[CONNECT] push-token registration (pairwise) failed', e),
-                );
-            }
-
-            // Surface the live sealed session on the Home screen so the
-            // user sees the relay countdown next to the connected service.
-            let relayInfo: { sessionId: string; expiresAt: number } | undefined;
-            if (result.sessionRelay) {
-                const safeExpiresAt = sanitizeRelayExpiresAt(result.sessionRelay.expiresAt);
-                console.log(
-                    `[CONNECT] registering relay session on Home: sessionId=${result.sessionRelay.sessionId.substring(0, 8)}... rawExpiresAt=${result.sessionRelay.expiresAt} safeExpiresAt=${safeExpiresAt} (in ${Math.round((safeExpiresAt - Date.now()) / 1000)}s)`
-                );
-                relayInfo = { sessionId: result.sessionRelay.sessionId, expiresAt: safeExpiresAt };
-                addRelaySession({
-                    sessionId: result.sessionRelay.sessionId,
-                    rpId: payload.rpId,
-                    origin: payload.origin,
-                    appName: payload.appName,
-                    expiresAt: safeExpiresAt,
-                    startedAt: Date.now(),
-                });
-            } else {
-                console.warn('[CONNECT] registration result has no sessionRelay binding — Home tab will not show this session');
-            }
-
-            // Audit trail: one trace per ceremony, keyed by the APP (client),
-            // carrying what was requested/shared and the verified attestation.
-            const traceId = recordCeremonyTrace(payload, {
-                channel: params.source === 'push' ? 'push' : 'qr',
-                attestation: attestationRef.current ?? attestation,
-                sharedValues: attributes,
-                approved: approvedAttrsRef.current,
-                relay: relayInfo,
+            await relaySignIn({
+                payload,
+                ceremony: result,
+                attestation: att,
+                voucher: () => maybeIssueEncAuth(payload, keyAlias, result, sessionRelayArg),
+                extraApps: () => issueExtraAppVouchers(payload, keyAlias, result),
+                grantSpend: spendGrantFor(payload, keyAlias, result, sessionRelayArg),
+                trust: { kind: 'persist', credential, replace },
+                homeKey: 'rp-id',
+                graceSec: gracePeriodSec,
             });
-
-            // Multi-app attestation: seal any extra enclave hosts in the same
-            // ceremony (back-to-back, under the one biometric grace window;
-            // the primary host's voucher went up before the relay).
-            void issueExtraAppVouchers(payload, keyAlias, result).then((sealed) => recordExtraApps(payload, traceId, sealed));
-
-            // The spend consent, now that the sign-in has reached the browser.
-            spendGrantFor(payload, keyAlias, result, sessionRelayArg)();
-
-            // Start biometric grace period (skips push confirmation for subsequent auths).
-            if (gracePeriodSec > 0) setUnlocked(gracePeriodSec * 1000);
-
-            routeTerminal(payload, attributes);
         } catch (e: any) {
             console.error(`[CONNECT] registration FAILED:`, e.message, e);
             setError(`Registration failed: ${e.message}`);
@@ -2043,15 +1749,14 @@ function ConnectFlow() {
 
             // Check for missing attributes before relaying
             const currentProfile = useProfileStore.getState().profile;
+            const att = attestationRef.current ?? attestation;
             const missing = getMissingAttributes(payload, currentProfile);
             if (missing.length > 0) {
                 console.log(`[CONNECT] missing attributes: ${missing.join(', ')} — prompting acquisition`);
                 pendingRelay.current = {
                     payload,
-                    sessionToken: result.sessionToken,
-                    userId: result.userId,
-                    subject: result.subject,
-                    sessionRelay: result.sessionRelay,
+                    ceremony: result,
+                    attestation: att,
                     // Signed now, inside this Face ID's grace (see the type).
                     voucher: maybeIssueEncAuth(payload, keyAlias, result, sessionRelayArg),
                     extraApps: issueExtraAppVouchers(payload, keyAlias, result),
@@ -2062,135 +1767,26 @@ function ConnectFlow() {
                 return;
             }
 
-            setStep('relaying');
-
-            // Resolve only the attributes the app actually requested.
-            // Read now, not from this render: the sign-in may run after the
-            // holder added what was missing (an ID check), and the closure
-            // still holds the profile from before.
-            const attributes = await resolveRequestedAttributes(payload, useProfileStore.getState().profile, approvedAttrsRef.current, selfieRef.current, result.subject);
-            const undelivered = undeliveredEssentials(payload, attributes);
-            if (undelivered.length > 0) {
-                console.warn(`[CONNECT] not relaying: essential attributes not shared: ${undelivered.join(', ')}`);
-                setError(t('connect.essentialNotShared', { attributes: undelivered.map((k) => attributeLabel(k)).join(', ') }));
-                setStep('error');
-                return;
-            }
-
-            // The silent-rebind voucher goes up BEFORE the browser learns the
-            // ceremony is done: the SDK establishes the app's sealed session
-            // from it (the only bootstrap that carries the holder's identity),
-            // so relaying first would leave the browser waiting on an upload
-            // that has not started. Also keeps the extra hardware signature
-            // inside the keystore's biometric grace where supported.
-            await issueVoucherBeforeRelay(payload, keyAlias, result, sessionRelayArg);
-
-            // Device-flow attribute delivery, ahead of the relay.
-            await patchSessionAttributesFirst(payload, attributes, result.subject);
-
-            await relaySessionToken(
-                payload.brokerUrl,
-                payload.sessionId,
-                result.sessionToken,
-                pushToken,
-                attributes,
-                result.sessionRelay,
-                await deviceLabel(),
-            );
-
-            warmWalletAttestation();
-
-            // Keep the IdP's push target fresh for this pairwise identity
-            // (vault approvals for keys it owns). Best-effort.
-            if (pushToken && result.sessionToken && result.userId) {
-                registerPushTokenWithIdp(result.sessionToken, pushToken, identitySealPub(result.userId), result.userId).catch((e) =>
-                    console.warn('[CONNECT] push-token registration (pairwise) failed', e),
-                );
-            }
-
-            // Refresh the trusted-app row so the Home tab reflects the
-            // most-recent sign-in. Look the row up under the same key
-            // we attested in `startFlow` (appHost in session-relay
-            // mode, otherwise rpId) — `payload.rpId` alone would miss
-            // the row in session-relay flows where rpId is the IdP
-            // (`privasys.id`) and the trust row lives under the AI
-            // enclave appHost. Federated rpIds reuse a single row, so
-            // we also overwrite `appName` with the friendliest label
-            // currently in flight — without this the row stays frozen
-            // on whatever the very first sign-in surfaced.
-            const trustKey =
-                payload.mode === 'session-relay' && payload.appHost
-                    ? payload.appHost
-                    : payload.rpId;
-            const existingTrust = getApp(trustKey);
-            if (existingTrust) {
-                // What was just attested is what the holder now trusts: either
-                // it matched the record, or they approved the change on the
-                // way here. Recording only the time left the old measurements
-                // in place after an approved change, so every later sign-in
-                // showed the same "measurement has changed" warning again.
-                // Only what the attestation service verified in this flow: a
-                // flow continued past an unreachable or invalid verification
-                // records no measurement (see trustAfterSignIn).
-                addTrustedApp(
-                    trustAfterSignIn(existingTrust, {
-                        attested: attestationRef.current,
-                        verified: attestationVerifiedRef.current,
-                        sameHost: attestationTargetRef.current === trustKey,
-                        appName: payload.appName,
-                        nowSeconds: Math.floor(Date.now() / 1000),
-                    }),
-                );
-            }
-
-            // Phase E: when the SDK opted into the sealed session-relay
-            // bootstrap, surface the live session on the Home screen
-            // until the enclave-side binding expires.
-            let relayInfo: { sessionId: string; expiresAt: number } | undefined;
-            if (result.sessionRelay) {
-                const safeExpiresAt = sanitizeRelayExpiresAt(result.sessionRelay.expiresAt);
-                console.log(
-                    `[CONNECT] registering relay session on Home: sessionId=${result.sessionRelay.sessionId.substring(0, 8)}... rawExpiresAt=${result.sessionRelay.expiresAt} safeExpiresAt=${safeExpiresAt} (in ${Math.round((safeExpiresAt - Date.now()) / 1000)}s)`
-                );
-                relayInfo = { sessionId: result.sessionRelay.sessionId, expiresAt: safeExpiresAt };
-                addRelaySession({
-                    sessionId: result.sessionRelay.sessionId,
-                    // Key the relay session by the same identity as the
-                    // trusted-app row (appHost in session-relay mode,
-                    // otherwise rpId). Without this, the Home tab
-                    // shows two separate cards for the same app — a
-                    // sealed "Relaying…" tile keyed by the IdP rpId
-                    // and a duplicate trusted-app tile keyed by the
-                    // enclave appHost.
-                    rpId: trustKey,
-                    origin: payload.origin,
-                    appName: payload.appName,
-                    expiresAt: safeExpiresAt,
-                    startedAt: Date.now(),
-                });
-            }
-
-            // Audit trail: one trace per ceremony, keyed by the APP (client).
-            const traceId = recordCeremonyTrace(payload, {
-                channel: params.source === 'push' ? 'push' : 'qr',
-                attestation: attestationRef.current ?? attestation,
-                sharedValues: attributes,
-                approved: approvedAttrsRef.current,
-                relay: relayInfo,
+            await relaySignIn({
+                payload,
+                ceremony: result,
+                attestation: att,
+                voucher: () => maybeIssueEncAuth(payload, keyAlias, result, sessionRelayArg),
+                extraApps: () => issueExtraAppVouchers(payload, keyAlias, result),
+                grantSpend: spendGrantFor(payload, keyAlias, result, sessionRelayArg),
+                // The row is looked up under the key attested in startFlow, and
+                // records only what the attestation service verified in this
+                // flow: a flow continued past an unreachable or invalid
+                // verification records no measurement (see trustAfterSignIn).
+                trust: {
+                    kind: 'refresh',
+                    attested: attestationRef.current,
+                    verified: attestationVerifiedRef.current,
+                    target: attestationTargetRef.current,
+                },
+                homeKey: 'trust-key',
+                graceSec: gracePeriodSec,
             });
-
-            // Multi-app attestation: seal any extra enclave hosts in the same
-            // ceremony (back-to-back, under the one biometric grace window;
-            // the primary host's voucher went up before the relay).
-            void issueExtraAppVouchers(payload, keyAlias, result).then((sealed) => recordExtraApps(payload, traceId, sealed));
-
-            // The spend consent, now that the sign-in has reached the browser.
-            spendGrantFor(payload, keyAlias, result, sessionRelayArg)();
-
-            // Start biometric grace period (skips push confirmation for subsequent auths).
-            if (gracePeriodSec > 0) setUnlocked(gracePeriodSec * 1000);
-
-            routeTerminal(payload, attributes);
         } catch (e: any) {
             console.error(`[CONNECT] authentication FAILED:`, e.message, e);
             setError(`Authentication failed: ${e.message}`);
@@ -2198,73 +1794,40 @@ function ConnectFlow() {
         }
     };
 
+    /**
+     * Relay a finished ceremony (see finishSignIn), then land on the terminal
+     * screen, or on the error screen when an essential attribute did not
+     * resolve. Throws when the relay itself fails; the caller names the
+     * failure. Resolves true once the browser has the sign-in.
+     */
+    const relaySignIn = async (
+        finish: Omit<SignInFinish, 'channel' | 'approved' | 'selfie' | 'pushToken' | 'onRelaying'>,
+    ): Promise<boolean> => {
+        const outcome = await finishSignIn({
+            ...finish,
+            channel: params.source === 'push' ? 'push' : 'qr',
+            approved: approvedAttrsRef.current,
+            selfie: selfieRef.current,
+            pushToken,
+            onRelaying: () => setStep('relaying'),
+        });
+        if (!outcome.relayed) {
+            setError(t('connect.essentialNotShared', { attributes: outcome.undelivered.map((k) => attributeLabel(k)).join(', ') }));
+            setStep('error');
+            return false;
+        }
+        routeTerminal(finish.payload, outcome.attributes);
+        return true;
+    };
+
     const handleReject = () => {
         router.replace('/(tabs)');
     };
 
-    /** Persist credential and trusted app after a successful relay. */
-    const persistCredentialAndTrust = (
-        payload: QRPayload,
-        credentialId: string,
-        keyAlias: string,
-        userHandle = '',
-        userName = '',
-        serverRpId?: string,
-    ) => {
-        addCredential({
-            credentialId,
-            rpId: payload.rpId,
-            origin: payload.origin,
-            keyAlias,
-            userHandle,
-            userName,
-            registeredAt: Math.floor(Date.now() / 1000),
-            serverRpId,
-        });
-
-        // Store the trust record under the entity that was actually
-        // attested in `startFlow` — appHost in session-relay mode,
-        // otherwise rpId. `payload.origin` is the FIDO2 ceremony host
-        // (the IdP at privasys.id) and is shared across every adopter,
-        // so keying the trust row on it would conflate every relying
-        // party into a single row that always shows the IdP's
-        // measurements (i.e. none — privasys.id is not an enclave) and
-        // overwrite the per-RP enclave data we just verified.
-        const trustKey =
-            payload.mode === 'session-relay' && payload.appHost
-                ? payload.appHost
-                : payload.rpId;
-
-        if (attestation) {
-            addTrustedApp({
-                rpId: trustKey,
-                origin: trustKey,
-                appName: payload.appName,
-                mrenclave: attestation.mrenclave,
-                mrtd: attestation.mrtd,
-                rtmr1: attestation.rtmr1,
-                rtmr2: attestation.rtmr2,
-                codeHash: attestation.workload_code_hash,
-                configRoot: attestation.workload_config_merkle_root,
-                teeType: attestation.tee_type || 'sgx',
-                lastVerified: Math.floor(Date.now() / 1000),
-                credentialId,
-            });
-        } else {
-            addTrustedApp({
-                rpId: trustKey,
-                origin: trustKey,
-                appName: payload.appName,
-                teeType: 'none',
-                lastVerified: Math.floor(Date.now() / 1000),
-                credentialId,
-            });
-        }
-    };
-
     /**
      * Called when the user has finished providing missing attributes.
-     * Re-reads the profile, resolves attributes, and completes the relay.
+     * Re-reads the profile, then runs the sign-in, or completes the relay of
+     * one that already ran.
      */
     const handleAttributesAcquired = useCallback(async () => {
         // The usual case: the sign-in has not run yet (see pendingCeremony).
@@ -2305,9 +1868,8 @@ function ConnectFlow() {
 
         // Re-check: are any *essential* attributes still missing? Optional ones
         // (per the IdP's attributeRequirements, or the email+name fallback) never block.
-        const updatedProfile = useProfileStore.getState().profile;
         const requiredMissing = getRequiredMissing(
-            getMissingAttributes(pending.payload, updatedProfile),
+            getMissingAttributes(pending.payload, useProfileStore.getState().profile),
             pending.payload.attributeRequirements,
         );
         if (requiredMissing.length > 0) {
@@ -2320,102 +1882,26 @@ function ConnectFlow() {
             return;
         }
 
-        setStep('relaying');
         try {
-            const attributes = await resolveRequestedAttributes(pending.payload, updatedProfile, approvedAttrsRef.current, selfieRef.current, pending.subject);
-            const undelivered = undeliveredEssentials(pending.payload, attributes);
-            if (undelivered.length > 0) {
-                console.warn(`[CONNECT] not relaying: essential attributes not shared: ${undelivered.join(', ')}`);
-                setError(t('connect.essentialNotShared', { attributes: undelivered.map((k) => attributeLabel(k)).join(', ') }));
-                setStep('error');
-                return;
-            }
-
-            // Same order as the direct path: voucher first, then the relay,
-            // and the sealed binding rides the relay so a first-time holder
-            // who had to add attributes still gets a sealed channel. The
-            // voucher was signed when the holder approved, so this is
-            // normally already settled and asks for no second Face ID.
-            await withinVoucherWait(pending.voucher);
-
-            // Device-flow attribute delivery, ahead of the relay.
-            await patchSessionAttributesFirst(pending.payload, attributes, pending.subject);
-
-            await relaySessionToken(
-                pending.payload.brokerUrl,
-                pending.payload.sessionId,
-                pending.sessionToken,
-                pushToken,
-                attributes,
-                pending.sessionRelay,
-                await deviceLabel(),
-            );
-
-            warmWalletAttestation();
-
-            // For registration, persist the credential now
-            if (pending.credential) {
-                persistCredentialAndTrust(
-                    pending.payload,
-                    pending.credential.credentialId,
-                    pending.credential.keyAlias,
-                    pending.credential.userHandle,
-                    pending.credential.userName,
-                    pending.credential.serverRpId,
-                );
-            }
-
-            // From here, everything the direct path does after its relay.
-
-            // The spend consent, now that the sign-in has reached the browser.
-            pending.grantSpend();
-
-            // This identity's push target, so vault approvals and app
-            // notifications for it reach this phone (see the direct path).
-            if (pushToken && pending.sessionToken && pending.userId) {
-                registerPushTokenWithIdp(pending.sessionToken, pushToken, identitySealPub(pending.userId), pending.userId).catch((e) =>
-                    console.warn('[CONNECT] push-token registration (pairwise) failed', e),
-                );
-            }
-
-            // The live sealed session on Access, keyed as the direct
-            // authentication path keys it (the app host in session-relay
-            // mode), so it shares a card with the app's trusted-app row.
-            let relayInfo: { sessionId: string; expiresAt: number } | undefined;
-            if (pending.sessionRelay) {
-                const safeExpiresAt = sanitizeRelayExpiresAt(pending.sessionRelay.expiresAt);
-                relayInfo = { sessionId: pending.sessionRelay.sessionId, expiresAt: safeExpiresAt };
-                addRelaySession({
-                    sessionId: pending.sessionRelay.sessionId,
-                    rpId:
-                        pending.payload.mode === 'session-relay' && pending.payload.appHost
-                            ? pending.payload.appHost
-                            : pending.payload.rpId,
-                    origin: pending.payload.origin,
-                    appName: pending.payload.appName,
-                    expiresAt: safeExpiresAt,
-                    startedAt: Date.now(),
-                });
-            }
-
-            // Audit trail, with the companion enclaves sealed in the same
-            // ceremony attached once their vouchers are in.
-            const traceId = recordCeremonyTrace(pending.payload, {
-                channel: params.source === 'push' ? 'push' : 'qr',
-                attestation: attestationRef.current ?? attestation,
-                sharedValues: attributes,
-                approved: approvedAttrsRef.current,
-                relay: relayInfo,
+            // Same finish as the direct paths. The voucher was signed when the
+            // holder approved, so it is normally already settled and asks for
+            // no second Face ID; the sealed binding rides the relay, so a
+            // first-time holder who had to add attributes still gets a sealed
+            // channel.
+            const relayed = await relaySignIn({
+                payload: pending.payload,
+                ceremony: pending.ceremony,
+                attestation: pending.attestation,
+                voucher: () => pending.voucher,
+                extraApps: () => pending.extraApps,
+                grantSpend: pending.grantSpend,
+                trust: pending.credential ? { kind: 'persist', credential: pending.credential } : { kind: 'keep' },
+                homeKey: 'trust-key',
+                // Read at call time: this callback is memoised on the push
+                // token, so a closure copy could be stale.
+                graceSec: useSettingsStore.getState().gracePeriodSec,
             });
-            void pending.extraApps.then((sealed) => recordExtraApps(pending.payload, traceId, sealed));
-
-            // Start biometric grace period, read at call time: this callback is
-            // memoised on the push token, so a closure copy could be stale.
-            const graceSec = useSettingsStore.getState().gracePeriodSec;
-            if (graceSec > 0) setUnlocked(graceSec * 1000);
-
-            pendingRelay.current = null;
-            routeTerminal(pending.payload, attributes);
+            if (relayed) pendingRelay.current = null;
         } catch (e: any) {
             console.error(`[CONNECT] relay after acquisition FAILED:`, e.message, e);
             setError(`Failed to complete sign-in: ${e.message}`);

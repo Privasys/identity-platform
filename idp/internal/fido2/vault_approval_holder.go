@@ -12,7 +12,7 @@ package fido2
 //	POST /fido2/vault-approval/begin     with holder_id and holder_head (binding v2)
 //	POST /fido2/vault-approval/holder-complete?challenge=<vault_op>  (the proof)
 //	GET  /fido2/vault-approval/token?challenge=<vault_op>
-//	    -> { holder_proof: {device_id, holder_head, nonce, exp, signature, statements} }
+//	    -> { holder_proof: {device_id, holder_head, nonce, exp, signature, statements: [{text, signature}]} }
 //
 // The challenge is the capability, as for a decline: whoever holds it can
 // answer, and a wrong answer only fails at the vaults.
@@ -37,17 +37,27 @@ const (
 	holderMaxStatementBytes = 8 << 10
 	// A DER ECDSA P-256 signature is at most 72 bytes.
 	holderMaxSignatureBytes = 80
+	// A statement is signed by a phone (DER ECDSA) or the root (64-byte
+	// Ed25519), b64u.
+	holderMaxStatementSigChars = 128
 )
+
+// holderStatement is one statement of the record tail a proof carries: its
+// exact text and its signer's signature over it, b64u.
+type holderStatement struct {
+	Text      string `json:"text"`
+	Signature string `json:"signature"`
+}
 
 // holderProof is what the phone answers and the caller hands to the vaults
 // (formats §13.3).
 type holderProof struct {
-	DeviceID   string   `json:"device_id"`
-	HolderHead string   `json:"holder_head"`
-	Nonce      string   `json:"nonce"`
-	Exp        int64    `json:"exp"`
-	Signature  string   `json:"signature"`
-	Statements []string `json:"statements,omitempty"`
+	DeviceID   string            `json:"device_id"`
+	HolderHead string            `json:"holder_head"`
+	Nonce      string            `json:"nonce"`
+	Exp        int64             `json:"exp"`
+	Signature  string            `json:"signature"`
+	Statements []holderStatement `json:"statements,omitempty"`
 }
 
 // VaultApprovalHolderComplete handles POST
@@ -60,9 +70,9 @@ func (h *Handler) VaultApprovalHolderComplete() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		vaultOp := r.URL.Query().Get("challenge")
 		var req struct {
-			DeviceID   string   `json:"device_id"`
-			Signature  string   `json:"signature"`
-			Statements []string `json:"statements"`
+			DeviceID   string            `json:"device_id"`
+			Signature  string            `json:"signature"`
+			Statements []holderStatement `json:"statements"`
 		}
 		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil {
 			errorJSON(w, http.StatusBadRequest, "a JSON proof is required")
@@ -82,8 +92,9 @@ func (h *Handler) VaultApprovalHolderComplete() http.HandlerFunc {
 			return
 		}
 		for _, s := range req.Statements {
-			if len(s) > holderMaxStatementBytes || !strings.HasPrefix(s, holderStatementDomain) {
-				errorJSON(w, http.StatusBadRequest, "a statement is not a holder record statement")
+			if len(s.Text) > holderMaxStatementBytes || !strings.HasPrefix(s.Text, holderStatementDomain) ||
+				s.Signature == "" || len(s.Signature) > holderMaxStatementSigChars {
+				errorJSON(w, http.StatusBadRequest, "a statement is not a signed holder record statement")
 				return
 			}
 		}

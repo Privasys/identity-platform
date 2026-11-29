@@ -82,7 +82,7 @@ func TestAHolderProofIsHandedToTheCaller(t *testing.T) {
 	pendingHolder(h, "op1", exp)
 
 	stmt := "privasys-holder-statement/v1\n" + testHolderID + "\n1"
-	body := `{"device_id":"` + testDeviceID + `","signature":"MEUCIQ","statements":[` + strconvQuote(stmt) + `]}`
+	body := `{"device_id":"` + testDeviceID + `","signature":"MEUCIQ","statements":[{"text":` + strconvQuote(stmt) + `,"signature":"c2ln"}]}`
 	if rec := holderComplete(h, "op1", body); rec.Code != http.StatusOK {
 		t.Fatalf("complete: %d %s", rec.Code, rec.Body.String())
 	}
@@ -95,7 +95,7 @@ func TestAHolderProofIsHandedToTheCaller(t *testing.T) {
 		t.Fatal(err)
 	}
 	if p.DeviceID != testDeviceID || p.HolderHead != testHolderHead || p.Nonce != "n1" || p.Exp != exp.Unix() ||
-		p.Signature != "MEUCIQ" || len(p.Statements) != 1 || p.Statements[0] != stmt {
+		p.Signature != "MEUCIQ" || len(p.Statements) != 1 || p.Statements[0].Text != stmt || p.Statements[0].Signature != "c2ln" {
 		t.Fatalf("proof: %+v", p)
 	}
 	// Answered once.
@@ -133,11 +133,12 @@ func TestAHolderProofIsRefusedWhenMalformed(t *testing.T) {
 	pendingHolder(h, "op", exp)
 	long := strings.Repeat("A", 200)
 	for name, body := range map[string]string{
-		"not JSON":          `nope`,
-		"device id":         `{"device_id":"xyz","signature":"MEUCIQ"}`,
-		"no signature":      `{"device_id":"` + testDeviceID + `","signature":""}`,
-		"long signature":    `{"device_id":"` + testDeviceID + `","signature":"` + long + `"}`,
-		"foreign statement": `{"device_id":"` + testDeviceID + `","signature":"MEUCIQ","statements":["privasys-vault-approval/v2\nx"]}`,
+		"not JSON":           `nope`,
+		"device id":          `{"device_id":"xyz","signature":"MEUCIQ"}`,
+		"no signature":       `{"device_id":"` + testDeviceID + `","signature":""}`,
+		"long signature":     `{"device_id":"` + testDeviceID + `","signature":"` + long + `"}`,
+		"foreign statement":  `{"device_id":"` + testDeviceID + `","signature":"MEUCIQ","statements":[{"text":"privasys-vault-approval/v2\nx","signature":"c2ln"}]}`,
+		"unsigned statement": `{"device_id":"` + testDeviceID + `","signature":"MEUCIQ","statements":[{"text":"privasys-holder-statement/v1\nx"}]}`,
 	} {
 		if rec := holderComplete(h, "op", body); rec.Code != http.StatusBadRequest {
 			t.Fatalf("%s: %d", name, rec.Code)

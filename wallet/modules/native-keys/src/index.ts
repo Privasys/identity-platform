@@ -5,25 +5,9 @@ import { Platform } from 'react-native';
 import { requireNativeModule } from 'expo-modules-core';
 import type { KeyInfo, SignatureResult } from './NativeKeys.types.js';
 
+// On both platforms a failed key operation rejects, with the platform's
+// reason in the message; a result that resolves is always a success.
 const NativeKeys = Platform.OS !== 'web' ? requireNativeModule('NativeKeys') : null;
-
-/**
- * Parse a native result, THROWING when the native side reported a failure.
- *
- * The iOS module signals failure by RETURNING `{"error":"..."}` rather than
- * rejecting (Android throws instead). Parsing that blindly handed callers an
- * object whose fields were all `undefined`, and `JSON.stringify` then dropped
- * them from request bodies entirely — so a keychain refusal on iOS travelled to
- * the server as a MISSING signature and came back as "holder proof-of-possession
- * signature is invalid" (403). The wallet reported that verbatim, which blamed
- * the cryptography for what was actually a local key-access failure, and the
- * real reason was never logged at all (2026-08-26).
- */
-function parseNativeResult<T>(json: string, operation: string): T {
-    const parsed = JSON.parse(json) as T & { error?: string };
-    if (parsed?.error) throw new Error(`NativeKeys.${operation}: ${parsed.error}`);
-    return parsed;
-}
 
 /**
  * Generate a P-256 key pair in the platform's secure hardware.
@@ -43,7 +27,7 @@ function parseNativeResult<T>(json: string, operation: string): T {
 export async function generateKey(keyId: string, requireBiometric = true): Promise<KeyInfo> {
     if (!NativeKeys) throw new Error('NativeKeys is not available on web');
     const json: string = await NativeKeys.generateKey(keyId, requireBiometric);
-    return parseNativeResult<KeyInfo>(json, 'generateKey');
+    return JSON.parse(json) as KeyInfo;
 }
 
 /**
@@ -62,7 +46,7 @@ export async function generateKey(keyId: string, requireBiometric = true): Promi
 export async function sign(keyId: string, data: string): Promise<SignatureResult> {
     if (!NativeKeys) throw new Error('NativeKeys is not available on web');
     const json: string = await NativeKeys.sign(keyId, data);
-    return parseNativeResult<SignatureResult>(json, 'sign');
+    return JSON.parse(json) as SignatureResult;
 }
 
 /**
@@ -95,7 +79,7 @@ export async function deleteKey(keyId: string): Promise<void> {
 export async function getPublicKey(keyId: string): Promise<KeyInfo> {
     if (!NativeKeys) throw new Error('NativeKeys is not available on web');
     const json: string = await NativeKeys.getPublicKey(keyId);
-    return parseNativeResult<KeyInfo>(json, 'getPublicKey');
+    return JSON.parse(json) as KeyInfo;
 }
 
 /**
@@ -116,8 +100,8 @@ export async function authenticateForSigning(reason: string): Promise<boolean> {
 
 // ── Website passkeys (modules/passkey-provider) ──────────────────────────
 // The passkey provider derives "synced" website passkeys from a root the
-// wallet gives it (services/website-passkeys); these read and write what it
-// shares with the wallet.
+// wallet gives it (services/website-passkeys); these read and write the one
+// store of passkey records and root that the provider uses too.
 
 /** Hand the passkey provider its root (base64url, 32 bytes). */
 export async function setPasskeyRoot(rootB64url: string): Promise<void> {

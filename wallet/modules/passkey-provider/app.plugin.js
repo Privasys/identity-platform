@@ -24,6 +24,19 @@ const SERVICE_CLASS =
 const EXTENSION_NAME = 'PasskeyProvider';
 const EXTENSION_BUNDLE_ID_SUFFIX = '.PasskeyProvider';
 
+// The extension's files, from modules/ to the extension's folder.
+// PasskeyStore.swift is the NativeKeys module's own source: an app extension
+// cannot link the app's modules, so the one store is compiled into both.
+const EXTENSION_FILES = [
+    ['passkey-provider/ios/CredentialProviderViewController.swift', 'CredentialProviderViewController.swift'],
+    ['native-keys/ios/PasskeyStore.swift', 'PasskeyStore.swift'],
+    ['passkey-provider/ios/PasskeyProvider-Info.plist', 'Info.plist'],
+    ['passkey-provider/ios/PasskeyProvider.entitlements', `${EXTENSION_NAME}.entitlements`],
+];
+
+// The Swift files of the extension's Sources build phase.
+const EXTENSION_SOURCES = EXTENSION_FILES.map(([, dst]) => dst).filter((dst) => dst.endsWith('.swift'));
+
 // ── iOS: main app entitlements ────────────────────────────────────────
 
 function withIosMainAppEntitlements(config) {
@@ -95,25 +108,16 @@ function withIosExtensionFiles(config) {
                 fs.mkdirSync(extensionDir, { recursive: true });
             }
 
-            const srcDir = path.join(
-                config.modRequest.projectRoot,
-                'modules',
-                'passkey-provider',
-                'ios',
-            );
+            const modulesDir = path.join(config.modRequest.projectRoot, 'modules');
 
-            // Copy Swift source, Info.plist, and entitlements
-            const files = [
-                ['CredentialProviderViewController.swift', 'CredentialProviderViewController.swift'],
-                ['PasskeyProvider-Info.plist', 'Info.plist'],
-                ['PasskeyProvider.entitlements', `${EXTENSION_NAME}.entitlements`],
-            ];
-
-            for (const [src, dst] of files) {
-                const srcFile = path.join(srcDir, src);
-                if (fs.existsSync(srcFile)) {
-                    fs.copyFileSync(srcFile, path.join(extensionDir, dst));
+            for (const [src, dst] of EXTENSION_FILES) {
+                const srcFile = path.join(modulesDir, ...src.split('/'));
+                // Every file is needed: a missing one would build an extension
+                // that cannot read the store or derive a passkey.
+                if (!fs.existsSync(srcFile)) {
+                    throw new Error(`[passkey-provider] missing extension source ${srcFile}`);
                 }
+                fs.copyFileSync(srcFile, path.join(extensionDir, dst));
             }
 
             return config;
@@ -163,7 +167,7 @@ function withIosExtensionTarget(config) {
 
         // Add source build phase — use full path from project root
         project.addBuildPhase(
-            [`${EXTENSION_NAME}/CredentialProviderViewController.swift`],
+            EXTENSION_SOURCES.map((file) => `${EXTENSION_NAME}/${file}`),
             'PBXSourcesBuildPhase',
             'Sources',
             target.uuid,

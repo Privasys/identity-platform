@@ -3,12 +3,9 @@
 
 package org.privasys.wallet.passkey
 
-import android.content.Context
-import android.content.SharedPreferences
 import android.os.Build
 import android.os.CancellationSignal
 import android.os.OutcomeReceiver
-import android.util.Base64
 import androidx.annotation.RequiresApi
 import androidx.credentials.exceptions.ClearCredentialException
 import androidx.credentials.exceptions.CreateCredentialException
@@ -25,53 +22,6 @@ import androidx.credentials.provider.CredentialProviderService
 import androidx.credentials.provider.PublicKeyCredentialEntry
 import androidx.credentials.provider.ProviderClearCredentialStateRequest
 import org.json.JSONObject
-import java.security.KeyStore
-import javax.crypto.Cipher
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
-
-/**
- * Reads the website passkey root the wallet stored with
- * NativeKeysModule.setPasskeyRoot.
- *
- * This is a deliberate duplicate of the reading half of the store in
- * modules/native-keys (NativeKeysModule.kt, "Website passkey root"): the two
- * are separate Gradle libraries with no dependency between them, and the
- * credential provider runs in the app's own process, so reading the same
- * private SharedPreferences and the same Keystore key is enough. The names
- * and the blob layout below MUST stay identical to that file.
- *
- * Layout: prefs [ROOT_PREFS], key [ROOT_PREF_KEY], value base64(iv(12) || AES-GCM(root) || tag).
- */
-internal object PasskeyRootStore {
-    const val ROOT_PREFS = "org.privasys.wallet.passkey-root"
-    const val ROOT_PREF_KEY = "root"
-    const val WRAP_KEY_ALIAS = "org.privasys.wallet.passkey-root-wrap"
-    private const val GCM_IV_BYTES = 12
-    private const val GCM_TAG_BITS = 128
-
-    fun exists(context: Context): Boolean =
-        context.getSharedPreferences(ROOT_PREFS, Context.MODE_PRIVATE).contains(ROOT_PREF_KEY)
-
-    /** The 32-byte root, or null when the wallet has none (no seed yet, or wiped). The caller wipes it after use. */
-    fun read(context: Context): ByteArray? = try {
-        val blob = context.getSharedPreferences(ROOT_PREFS, Context.MODE_PRIVATE)
-            .getString(ROOT_PREF_KEY, null)
-            ?.let { Base64.decode(it, Base64.NO_WRAP) }
-        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        val key = keyStore.getKey(WRAP_KEY_ALIAS, null) as? SecretKey
-        if (blob == null || key == null || blob.size <= GCM_IV_BYTES) {
-            null
-        } else {
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, blob, 0, GCM_IV_BYTES))
-            cipher.doFinal(blob, GCM_IV_BYTES, blob.size - GCM_IV_BYTES).takeIf { it.size == 32 }
-        }
-    } catch (_: Exception) {
-        // A missing or unreadable root means "no synced passkeys here", never a crash in the picker.
-        null
-    }
-}
 
 /**
  * Privasys Wallet Credential Provider Service.
@@ -84,13 +34,6 @@ internal object PasskeyRootStore {
  */
 @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE) // API 34 (Android 14)
 class PrivasysCredentialProviderService : CredentialProviderService() {
-
-    companion object {
-        private const val PREFS_NAME = "org.privasys.wallet.credentials"
-    }
-
-    private fun getPrefs(): SharedPreferences =
-        applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     // ─── Registration ──────────────────────────────────────────────────
 
@@ -133,10 +76,9 @@ class PrivasysCredentialProviderService : CredentialProviderService() {
         callback: OutcomeReceiver<BeginGetCredentialResponse, GetCredentialException>
     ) {
         try {
-            val prefs = getPrefs()
-            val allCredentials = prefs.all
+            val records = PasskeyStore.list(applicationContext)
 
-            if (allCredentials.isEmpty()) {
+            if (records.isEmpty()) {
                 callback.onError(
                     GetCredentialUnknownException("No stored credentials")
                 )
@@ -148,14 +90,10 @@ class PrivasysCredentialProviderService : CredentialProviderService() {
             val hasRoot = PasskeyRootStore.exists(applicationContext)
 
             val entries = mutableListOf<CredentialEntry>()
-            for ((key, value) in allCredentials) {
-                if (value !is String) continue
+            for (record in records) {
                 try {
-                    val entry = JSONObject(value)
-                    val rpId = entry.getString("rpId")
-                    val kind = entry.optString("kind", "")
-                    if (kind != "local" && kind != "synced") continue
-                    if (kind == "synced" && !hasRoot) continue
+                    val rpId = record.rpId
+                    if (record.kind == PasskeyRecord.KIND_SYNCED && !hasRoot) continue
                     val beginOption = request.beginGetCredentialOptions
                         .filterIsInstance<androidx.credentials.provider.BeginGetPublicKeyCredentialOption>()
                         .firstOrNull() ?: continue
@@ -173,13 +111,13 @@ class PrivasysCredentialProviderService : CredentialProviderService() {
                         PublicKeyCredentialEntry.Builder(
                             applicationContext,
                             // The account name tells two passkeys for one site apart; a site may send none.
-                            entry.optString("userName", "").ifEmpty { rpId },
+                            record.userName.ifEmpty { rpId },
                             android.app.PendingIntent.getActivity(
                                 applicationContext, entries.size,
                                 android.content.Intent(applicationContext, PasskeyActivity::class.java).apply {
                                     putExtra(PasskeyActivity.EXTRA_ACTION, PasskeyActivity.ACTION_GET)
                                     putExtra("rpId", rpId)
-                                    putExtra("credentialId", entry.getString("credentialId"))
+                                    putExtra("credentialId", record.credentialId)
                                 },
                                 android.app.PendingIntent.FLAG_MUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
                             ),

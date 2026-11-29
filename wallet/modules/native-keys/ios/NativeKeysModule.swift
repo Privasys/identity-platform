@@ -20,6 +20,14 @@ internal final class InvalidPasskeyListException: Exception, @unchecked Sendable
     }
 }
 
+/// A key operation failed. The JavaScript promise rejects with the reason,
+/// as it does on Android.
+internal final class KeyOperationException: GenericException<String>, @unchecked Sendable {
+    override var reason: String {
+        param
+    }
+}
+
 public class NativeKeysModule: Module {
     private static let keyTagPrefix = "org.privasys.wallet.key."
 
@@ -76,7 +84,7 @@ public class NativeKeysModule: Module {
                 accessFlags,
                 nil
             ) else {
-                return "{\"error\":\"failed to create access control\"}"
+                throw KeyOperationException("failed to create access control")
             }
 
             let attributes: [String: Any] = [
@@ -92,17 +100,16 @@ public class NativeKeysModule: Module {
 
             var error: Unmanaged<CFError>?
             guard let privateKey = SecKeyCreateRandomKey(attributes as CFDictionary, &error) else {
-                let msg = error?.takeRetainedValue().localizedDescription ?? "unknown"
-                return "{\"error\":\"\(msg)\"}"
+                throw KeyOperationException(error?.takeRetainedValue().localizedDescription ?? "unknown")
             }
             Self.rememberProtection(tag: tag, protection: protection)
 
             guard let publicKey = SecKeyCopyPublicKey(privateKey) else {
-                return "{\"error\":\"failed to get public key\"}"
+                throw KeyOperationException("failed to get public key")
             }
 
             guard let pubData = SecKeyCopyExternalRepresentation(publicKey, nil) as Data? else {
-                return "{\"error\":\"failed to export public key\"}"
+                throw KeyOperationException("failed to export public key")
             }
 
             return Self.keyInfoJson(keyId: keyId, publicKey: pubData, hardwareBacked: true)
@@ -112,7 +119,7 @@ public class NativeKeysModule: Module {
             let tag = Self.tag(for: keyId)
 
             guard let data = Self.base64urlDecode(dataBase64url) else {
-                return "{\"error\":\"invalid base64url data\"}"
+                throw KeyOperationException("invalid base64url data")
             }
 
             // Sign with the shared biometric context so a burst of signatures
@@ -139,7 +146,7 @@ public class NativeKeysModule: Module {
             if let sig = Self.trySign(tag: tag, data: data, context: fresh) {
                 return "{\"signature\":\"\(Self.base64urlEncode(sig))\"}"
             }
-            return "{\"error\":\"\(Self.lastSignError)\"}"
+            throw KeyOperationException(Self.lastSignError)
         }
 
         // Force a fresh biometric bound to the signing context for a sensitive
@@ -181,48 +188,41 @@ public class NativeKeysModule: Module {
         AsyncFunction("getPublicKey") { (keyId: String) -> String in
             let tag = Self.tag(for: keyId)
             guard let pubData = Self.loadPublicKey(tag: tag) else {
-                return "{\"error\":\"key not found\"}"
+                throw KeyOperationException("key not found")
             }
             return Self.keyInfoJson(keyId: keyId, publicKey: pubData, hardwareBacked: true)
         }
 
         // ── Website passkeys ─────────────────────────────────────────────
         // The passkey provider extension (modules/passkey-provider) keeps one
-        // record per passkey in the shared keychain group, and derives the
-        // keys of "synced" ones from a root the wallet gives it. These read
-        // and write the same items, in the same layout.
+        // record per passkey and derives the keys of "synced" ones from a root
+        // the wallet gives it. PasskeyStore.swift, compiled into this module
+        // and into the extension, is the only store of both.
 
         AsyncFunction("setPasskeyRoot") { (rootB64url: String) in
-            guard let root = Self.base64urlDecode(rootB64url), root.count == 32 else {
+            guard let root = PasskeyStore.base64urlDecode(rootB64url), root.count == 32 else {
                 throw InvalidPasskeyRootException()
             }
-            Self.writePasskeyRoot(root)
+            guard PasskeyStore.writeRoot(root) else {
+                throw KeyOperationException("the passkey root could not be saved")
+            }
         }
 
         AsyncFunction("clearPasskeyRoot") {
-            let query: [String: Any] = [
-                kSecClass as String: kSecClassGenericPassword,
-                kSecAttrService as String: Self.passkeyRootService,
-                kSecAttrAccount as String: Self.passkeyRootAccount,
-                kSecAttrAccessGroup as String: Self.sharedKeychainGroup,
-            ]
-            SecItemDelete(query as CFDictionary)
+            PasskeyStore.clearRoot()
         }
 
+        // What JavaScript sees of a record: every field but keyRef, which
+        // names a key on this device and means nothing anywhere else.
         AsyncFunction("listWebsitePasskeys") { () -> String in
-            let list: [[String: Any]] = Self.loadPasskeyRecords().compactMap { record -> [String: Any]? in
-                guard let rpId = record["rpId"] as? String,
-                      let credentialId = (record["credentialId"] as? String).flatMap({ Data(base64Encoded: $0) }),
-                      let kind = record["kind"] as? String, kind == Self.kindLocal || kind == Self.kindSynced
-                else { return nil }
-                let userHandle = (record["userHandle"] as? String).flatMap { Data(base64Encoded: $0) } ?? Data()
-                return [
-                    "rpId": rpId,
-                    "credentialId": Self.base64urlEncode(credentialId),
-                    "userName": record["userName"] as? String ?? "",
-                    "userHandle": Self.base64urlEncode(userHandle),
-                    "kind": kind,
-                    "createdAt": (record["createdAt"] as? NSNumber)?.int64Value ?? 0,
+            let list: [[String: Any]] = PasskeyStore.list().map { record -> [String: Any] in
+                [
+                    "rpId": record.rpId,
+                    "credentialId": record.credentialId,
+                    "userName": record.userName,
+                    "userHandle": record.userHandle,
+                    "kind": record.kind,
+                    "createdAt": record.createdAt,
                 ]
             }
             guard let data = try? JSONSerialization.data(withJSONObject: list),
@@ -239,57 +239,44 @@ public class NativeKeysModule: Module {
                 throw InvalidPasskeyListException()
             }
 
-            var added: [(rpId: String, userName: String, credentialId: Data, userHandle: Data)] = []
+            var added: [PasskeyRecord] = []
             for entry in entries {
                 // Synced passkeys only: a local one's key stays on the device
                 // that made it, so its record would be useless anywhere else.
-                guard (entry["kind"] as? String) == Self.kindSynced,
+                guard (entry["kind"] as? String) == PasskeyRecord.kindSynced,
                       let rpId = entry["rpId"] as? String, !rpId.isEmpty,
-                      let credentialId = (entry["credentialId"] as? String).flatMap({ Self.base64urlDecode($0) }),
+                      let credentialId = (entry["credentialId"] as? String).flatMap({ PasskeyStore.base64urlDecode($0) }),
                       Self.isSyncedCredentialId(credentialId)
                 else { continue }
-                let userName = entry["userName"] as? String ?? ""
-                let userHandle = (entry["userHandle"] as? String).flatMap { Self.base64urlDecode($0) } ?? Data()
+                if PasskeyStore.contains(rpId: rpId, credentialId: credentialId) { continue }
 
-                if Self.passkeyRecordExists(rpId: rpId, credentialId: credentialId) { continue }
-
-                // The same shape the extension writes (standard base64 inside
-                // the record and in the account name, which is what it looks
-                // up), so it cannot tell an imported record from its own.
                 var createdAt = Int64(Date().timeIntervalSince1970 * 1000)
                 if let given = (entry["createdAt"] as? NSNumber)?.int64Value, given > 0 {
                     createdAt = given
                 }
-                let record: [String: Any] = [
-                    "rpId": rpId,
-                    "credentialId": credentialId.base64EncodedString(),
-                    "kind": Self.kindSynced,
-                    "userName": userName,
-                    "userHandle": userHandle.base64EncodedString(),
-                    "createdAt": createdAt,
-                ]
-                guard let recordData = try? JSONSerialization.data(withJSONObject: record) else { continue }
-                let query: [String: Any] = [
-                    kSecClass as String: kSecClassGenericPassword,
-                    kSecAttrService as String: Self.credentialService,
-                    kSecAttrAccount as String: Self.passkeyAccount(rpId: rpId, credentialId: credentialId),
-                    kSecAttrAccessGroup as String: Self.sharedKeychainGroup,
-                    kSecValueData as String: recordData,
-                ]
-                if SecItemAdd(query as CFDictionary, nil) == errSecSuccess {
-                    added.append((rpId: rpId, userName: userName, credentialId: credentialId, userHandle: userHandle))
+                let record = PasskeyRecord(
+                    rpId: rpId,
+                    credentialId: credentialId,
+                    kind: PasskeyRecord.kindSynced,
+                    keyRef: "",
+                    userHandle: (entry["userHandle"] as? String).flatMap { PasskeyStore.base64urlDecode($0) } ?? Data(),
+                    userName: entry["userName"] as? String ?? "",
+                    createdAt: createdAt
+                )
+                if PasskeyStore.save(record) {
+                    added.append(record)
                 }
             }
 
             // Tell the OS about them, or AutoFill never offers them. Passkey
             // identities need iOS 17, as does the extension that serves them.
             if #available(iOS 17.0, *), !added.isEmpty {
-                let identities: [ASCredentialIdentity] = added.map { item -> ASCredentialIdentity in
+                let identities: [ASCredentialIdentity] = added.map { record -> ASCredentialIdentity in
                     ASPasskeyCredentialIdentity(
-                        relyingPartyIdentifier: item.rpId,
-                        userName: item.userName,
-                        credentialID: item.credentialId,
-                        userHandle: item.userHandle
+                        relyingPartyIdentifier: record.rpId,
+                        userName: record.userName,
+                        credentialID: record.credentialIdData,
+                        userHandle: record.userHandleData
                     )
                 }
                 ASCredentialIdentityStore.shared.saveCredentialIdentities(identities) { _, error in
@@ -304,38 +291,16 @@ public class NativeKeysModule: Module {
         }
 
         AsyncFunction("deleteWebsitePasskey") { (rpId: String, credentialIdB64url: String) in
-            guard let credentialId = Self.base64urlDecode(credentialIdB64url) else { return }
-            let account = Self.passkeyAccount(rpId: rpId, credentialId: credentialId)
-            let record = Self.loadPasskeyRecord(account: account)
-
-            // A local passkey's Secure Enclave key goes with it. The extension
-            // made it without naming a group, and its only group is the shared
-            // one, so a search by tag across this app's groups finds it.
-            if let keyTag = record?["keyTag"] as? String, let tag = keyTag.data(using: .utf8) {
-                let keyQuery: [String: Any] = [
-                    kSecClass as String: kSecClassKey,
-                    kSecAttrApplicationTag as String: tag,
-                    kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
-                ]
-                SecItemDelete(keyQuery as CFDictionary)
-            }
-
-            let recordQuery: [String: Any] = [
-                kSecClass as String: kSecClassGenericPassword,
-                kSecAttrService as String: Self.credentialService,
-                kSecAttrAccount as String: account,
-                kSecAttrAccessGroup as String: Self.sharedKeychainGroup,
-            ]
-            SecItemDelete(recordQuery as CFDictionary)
+            guard let credentialId = PasskeyStore.base64urlDecode(credentialIdB64url) else { return }
+            // A local passkey's Secure Enclave key goes with it; a synced one has none.
+            let record = PasskeyStore.delete(rpId: rpId, credentialId: credentialId)
 
             if #available(iOS 17.0, *) {
-                let userName = record?["userName"] as? String ?? ""
-                let userHandle = (record?["userHandle"] as? String).flatMap { Data(base64Encoded: $0) } ?? Data()
                 let identity = ASPasskeyCredentialIdentity(
                     relyingPartyIdentifier: rpId,
-                    userName: userName,
+                    userName: record?.userName ?? "",
                     credentialID: credentialId,
-                    userHandle: userHandle
+                    userHandle: record?.userHandleData ?? Data()
                 )
                 ASCredentialIdentityStore.shared.removeCredentialIdentities([identity]) { _, error in
                     if let error {
@@ -348,92 +313,9 @@ public class NativeKeysModule: Module {
 
     // MARK: - Website Passkeys
 
-    /// The keychain access group the passkey provider extension shares with
-    /// the app (unprefixed, as the extension and the notification service use
-    /// it: iOS resolves it against the entitled list).
-    private static let sharedKeychainGroup = "org.privasys.shared"
-    /// One record per website passkey, written by the extension.
-    private static let credentialService = "org.privasys.wallet.credentials"
-    /// The passkey root the extension derives synced passkeys from.
-    private static let passkeyRootService = "org.privasys.wallet.passkey-root"
-    private static let passkeyRootAccount = "root"
-
-    private static let kindLocal = "local"
-    private static let kindSynced = "synced"
-
-    /// Writes the root as 32 raw bytes, on this device only: never in a
-    /// backup, never in iCloud Keychain. A new device gets its own from the
-    /// seed when the wallet is set up there.
-    private static func writePasskeyRoot(_ root: Data) {
-        let match: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: passkeyRootService,
-            kSecAttrAccount as String: passkeyRootAccount,
-            kSecAttrAccessGroup as String: sharedKeychainGroup,
-        ]
-        let update: [String: Any] = [
-            kSecValueData as String: root,
-            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
-        ]
-        let status = SecItemUpdate(match as CFDictionary, update as CFDictionary)
-        if status == errSecItemNotFound {
-            var add = match
-            add[kSecValueData as String] = root
-            add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-            add[kSecAttrSynchronizable as String] = false
-            SecItemAdd(add as CFDictionary, nil)
-        }
-    }
-
-    /// The extension's account name for a record: rpId, a colon, and the
-    /// credential id in standard base64.
-    private static func passkeyAccount(rpId: String, credentialId: Data) -> String {
-        "\(rpId):\(credentialId.base64EncodedString())"
-    }
-
     /// 0x01 followed by 16 random bytes: the shape of a synced credential id.
     private static func isSyncedCredentialId(_ credentialId: Data) -> Bool {
         credentialId.count == 17 && credentialId.first == 0x01
-    }
-
-    private static func loadPasskeyRecords() -> [[String: Any]] {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: credentialService,
-            kSecAttrAccessGroup as String: sharedKeychainGroup,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitAll,
-        ]
-        var items: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &items)
-        guard status == errSecSuccess, let dataArray = items as? [Data] else { return [] }
-        return dataArray.compactMap {
-            try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
-        }
-    }
-
-    private static func loadPasskeyRecord(account: String) -> [String: Any]? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: credentialService,
-            kSecAttrAccount as String: account,
-            kSecAttrAccessGroup as String: sharedKeychainGroup,
-            kSecReturnData as String: true,
-        ]
-        var item: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &item)
-        guard status == errSecSuccess, let data = item as? Data else { return nil }
-        return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-    }
-
-    private static func passkeyRecordExists(rpId: String, credentialId: Data) -> Bool {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: credentialService,
-            kSecAttrAccount as String: passkeyAccount(rpId: rpId, credentialId: credentialId),
-            kSecAttrAccessGroup as String: sharedKeychainGroup,
-        ]
-        return SecItemCopyMatching(query as CFDictionary, nil) == errSecSuccess
     }
 
     // MARK: - Helpers
@@ -456,8 +338,7 @@ public class NativeKeysModule: Module {
             data as CFData,
             &error
         ) as Data? else {
-            lastSignError = (error?.takeRetainedValue().localizedDescription ?? "unknown")
-                .replacingOccurrences(of: "\"", with: "'")
+            lastSignError = error?.takeRetainedValue().localizedDescription ?? "unknown"
             return nil
         }
         return signature

@@ -50,11 +50,10 @@ class PasskeyActivity : Activity() {
         const val ACTION_CREATE = "create"
         const val ACTION_GET = "get"
 
-        private const val PREFS_NAME = "org.privasys.wallet.credentials"
         private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
 
-        const val KIND_LOCAL = "local"
-        const val KIND_SYNCED = "synced"
+        const val KIND_LOCAL = PasskeyRecord.KIND_LOCAL
+        const val KIND_SYNCED = PasskeyRecord.KIND_SYNCED
 
         // Authenticator data flags. BE (backup eligible) and BS (backed up)
         // tell the site a synced passkey survives the loss of this device.
@@ -226,6 +225,12 @@ class PasskeyActivity : Activity() {
         }
 
         val rpId = intent.getStringExtra("rpId") ?: ""
+        val credentialIdB64 = intent.getStringExtra("credentialId") ?: ""
+        val credentialId = PasskeyStore.decodeB64url(credentialIdB64)
+        if (credentialId == null || credentialId.isEmpty()) {
+            cancel()
+            return
+        }
 
         showVerifying(rpId)
         verifyAndPrompt(
@@ -235,8 +240,6 @@ class PasskeyActivity : Activity() {
                 approveButton.visibility = View.VISIBLE
                 approveButton.setOnClickListener {
                     approveButton.isEnabled = false
-                    val credentialIdB64 = intent.getStringExtra("credentialId") ?: ""
-                    val credentialId = Base64.decode(credentialIdB64, Base64.URL_SAFE or Base64.NO_WRAP)
 
                     // Privileged caller: sign its hash, the system supplies the
                     // clientDataJSON. Ordinary app: build clientDataJSON
@@ -250,7 +253,7 @@ class PasskeyActivity : Activity() {
                         ?: MessageDigest.getInstance("SHA-256").digest(builtClientData!!)
 
                     signAssertion(rpId, credentialId, clientDataHash) { assertion ->
-                        finishGet(credentialIdB64, assertion, builtClientData)
+                        finishGet(PasskeyStore.encodeB64url(credentialId), assertion, builtClientData)
                     }
                 }
             },
@@ -504,15 +507,17 @@ class PasskeyActivity : Activity() {
 
         val rawPublicKey = extractRawECPublicKey(publicKeyEncoded) ?: return null
         val credentialId = MessageDigest.getInstance("SHA-256").digest(publicKeyEncoded)
-        val credentialIdB64 = Base64.encodeToString(credentialId, Base64.URL_SAFE or Base64.NO_WRAP)
 
         val rpIdHash = MessageDigest.getInstance("SHA-256").digest(rpId.toByteArray())
         val authData = buildRegistrationAuthData(rpIdHash, FLAGS_REGISTER_LOCAL, credentialId, rawPublicKey)
         val attestationObject = buildAttestationObjectCBOR(authData)
 
-        storeCredential(rpId, credentialId, KIND_LOCAL, keyAlias, userId, userName)
+        if (!storeCredential(rpId, credentialId, KIND_LOCAL, keyAlias, userId, userName)) {
+            keyStore.deleteEntry(keyAlias)
+            return null
+        }
 
-        return CreatedCredential(credentialIdB64, attestationObject)
+        return CreatedCredential(PasskeyStore.encodeB64url(credentialId), attestationObject)
     }
 
     /**
@@ -535,14 +540,13 @@ class PasskeyActivity : Activity() {
         // Registration needs only the public key; the scalar goes at once.
         key.wipe()
 
-        val credentialIdB64 = Base64.encodeToString(credentialId, Base64.URL_SAFE or Base64.NO_WRAP)
         val rpIdHash = MessageDigest.getInstance("SHA-256").digest(rpId.toByteArray())
         val authData = buildRegistrationAuthData(rpIdHash, FLAGS_REGISTER_SYNCED, credentialId, key.rawPublicKey)
         val attestationObject = buildAttestationObjectCBOR(authData)
 
-        storeCredential(rpId, credentialId, KIND_SYNCED, null, userId, userName)
+        if (!storeCredential(rpId, credentialId, KIND_SYNCED, "", userId, userName)) return null
 
-        return CreatedCredential(credentialIdB64, attestationObject)
+        return CreatedCredential(PasskeyStore.encodeB64url(credentialId), attestationObject)
     }
 
     // ─── Assertion Signing ─────────────────────────────────────────────
@@ -559,27 +563,18 @@ class PasskeyActivity : Activity() {
         clientDataHash: ByteArray,
         onSigned: (SignedAssertion?) -> Unit
     ) {
-        val credIdB64 = Base64.encodeToString(credentialId, Base64.URL_SAFE or Base64.NO_WRAP)
-        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-        val entry = prefs.getString("$rpId:$credIdB64", null)
-            ?.let { try { JSONObject(it) } catch (_: Exception) { null } }
+        val entry = PasskeyStore.get(this, rpId, credentialId)
         if (entry == null) {
             onSigned(null)
             return
         }
 
-        // user.id was stored as the site sent it, base64url, which is what the
-        // response's userHandle wants. Re-encoding it would hand the site a
-        // userHandle it never issued.
-        val userHandle = entry.optString("userHandle", "")
+        // The record holds the site's user.id in unpadded base64url, the
+        // encoding the response's userHandle wants.
+        val userHandle = entry.userHandle
         val rpIdHash = MessageDigest.getInstance("SHA-256").digest(rpId.toByteArray())
 
-        val kind = entry.optString("kind", "")
-        if (kind != KIND_LOCAL && kind != KIND_SYNCED) {
-            onSigned(null)
-            return
-        }
-        if (kind == KIND_SYNCED) {
+        if (entry.kind == KIND_SYNCED) {
             if (!SyncedPasskeyDerivation.isSyncedCredentialId(credentialId)) {
                 onSigned(null)
                 return
@@ -596,9 +591,7 @@ class PasskeyActivity : Activity() {
             return
         }
 
-        val keyAlias = entry.optString("keyAlias", "")
-        val privateKeyEntry = (if (keyAlias.isEmpty()) null else keyStore.getEntry(keyAlias, null))
-            as? KeyStore.PrivateKeyEntry
+        val privateKeyEntry = keyStore.getEntry(entry.keyRef, null) as? KeyStore.PrivateKeyEntry
         if (privateKeyEntry == null) {
             onSigned(null)
             return
@@ -660,34 +653,33 @@ class PasskeyActivity : Activity() {
     // ─── Credential Storage ────────────────────────────────────────────
 
     /**
-     * Record shape shared with NativeKeysModule (listWebsitePasskeys,
-     * importWebsitePasskeys, deleteWebsitePasskey): keyed "$rpId:$credIdB64"
-     * with the id in URL_SAFE | NO_WRAP Base64 (padded). userHandle is the
-     * site's user.id as it sent it (base64url).
+     * Records the new passkey in [PasskeyStore], which the wallet reads too.
+     * keyRef is the Keystore alias of a local passkey, empty for a synced one.
+     * userHandle is the site's user.id (base64url). False when the record
+     * could not be written, so the site is not told of a passkey this device
+     * would not find again.
      */
     private fun storeCredential(
         rpId: String,
         credentialId: ByteArray,
         kind: String,
-        keyAlias: String?,
+        keyRef: String,
         userHandle: String,
         userName: String,
-    ) {
-        val credIdB64 = Base64.encodeToString(credentialId, Base64.URL_SAFE or Base64.NO_WRAP)
-        val stored = JSONObject().apply {
-            put("rpId", rpId)
-            put("credentialId", credIdB64)
-            put("kind", kind)
-            if (keyAlias != null) put("keyAlias", keyAlias)
-            put("userHandle", userHandle)
-            put("userName", userName)
-            put("createdAt", System.currentTimeMillis())
-        }
-        getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-            .edit()
-            .putString("$rpId:$credIdB64", stored.toString())
-            .apply()
-    }
+    ): Boolean = PasskeyStore.put(
+        this,
+        listOf(
+            PasskeyRecord(
+                rpId = rpId,
+                credentialId = PasskeyStore.encodeB64url(credentialId),
+                kind = kind,
+                keyRef = keyRef,
+                userHandle = PasskeyStore.normaliseB64url(userHandle),
+                userName = userName,
+                createdAt = System.currentTimeMillis(),
+            )
+        )
+    )
 
     // ─── Auth Data & CBOR ──────────────────────────────────────────────
 
@@ -767,8 +759,8 @@ class PasskeyActivity : Activity() {
         return encoded.sliceArray(offset + 1 until encoded.size)
     }
 
-    private fun base64UrlEncode(data: ByteArray): String =
-        Base64.encodeToString(data, Base64.URL_SAFE or Base64.NO_WRAP)
+    /** Unpadded base64url, as WebAuthn's JSON encodes binary fields. */
+    private fun base64UrlEncode(data: ByteArray): String = PasskeyStore.encodeB64url(data)
 
     // ─── UI ────────────────────────────────────────────────────────────
 

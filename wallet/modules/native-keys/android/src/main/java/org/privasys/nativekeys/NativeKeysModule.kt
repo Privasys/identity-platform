@@ -4,7 +4,6 @@
 package org.privasys.nativekeys
 
 import android.content.Context
-import android.content.SharedPreferences
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -18,11 +17,12 @@ import java.security.KeyStore
 import java.security.Signature
 import java.security.interfaces.ECPublicKey
 import java.security.spec.ECGenParameterSpec
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
 import org.json.JSONArray
 import org.json.JSONObject
+import org.privasys.wallet.passkey.PasskeyRecord
+import org.privasys.wallet.passkey.PasskeyRootStore
+import org.privasys.wallet.passkey.PasskeyStore
+import org.privasys.wallet.passkey.SyncedPasskeyDerivation
 
 class NativeKeysModule : Module() {
     private val keyStore: KeyStore by lazy {
@@ -38,15 +38,6 @@ class NativeKeysModule : Module() {
         // biometric→signature delay. Not user-facing — it is the enforcement
         // ceiling, distinct from the user's re-prompt cadence.
         private const val AUTH_VALIDITY_SECONDS = 75
-
-        // Website passkeys: names shared with modules/passkey-provider.
-        private const val CREDENTIAL_PREFS = "org.privasys.wallet.credentials"
-        private const val ROOT_PREFS = "org.privasys.wallet.passkey-root"
-        private const val ROOT_PREF_KEY = "root"
-        private const val ROOT_WRAP_KEY_ALIAS = "org.privasys.wallet.passkey-root-wrap"
-        private const val ROOT_GCM_IV_BYTES = 12
-        private const val KIND_LOCAL = "local"
-        private const val KIND_SYNCED = "synced"
     }
 
     override fun definition() = ModuleDefinition {
@@ -75,26 +66,25 @@ class NativeKeysModule : Module() {
 
         // ── Website passkeys ─────────────────────────────────────────────
         // The credential provider (modules/passkey-provider) keeps one record
-        // per passkey in the "org.privasys.wallet.credentials" prefs and
-        // derives the keys of "synced" ones from a root the wallet gives it.
-        // These read and write the same prefs, in the same layout. The
-        // provider runs in this app's process.
+        // per passkey and derives the keys of "synced" ones from a root the
+        // wallet gives it. Its PasskeyStore and PasskeyRootStore are the only
+        // store of both; these functions go through them. The provider runs
+        // in this app's process.
 
         AsyncFunction("setPasskeyRoot") { rootB64url: String ->
-            val root = try { base64urlDecodeLenient(rootB64url) } catch (_: Exception) { null }
+            val root = PasskeyStore.decodeB64url(rootB64url)
             if (root == null || root.size != 32) {
                 throw IllegalArgumentException("the passkey root must be 32 bytes, base64url")
             }
             try {
-                writePasskeyRoot(root)
+                PasskeyRootStore.write(hostContext, root)
             } finally {
                 root.fill(0)
             }
         }
 
         AsyncFunction("clearPasskeyRoot") {
-            rootPrefs().edit().remove(ROOT_PREF_KEY).commit()
-            if (keyStore.containsAlias(ROOT_WRAP_KEY_ALIAS)) keyStore.deleteEntry(ROOT_WRAP_KEY_ALIAS)
+            PasskeyRootStore.clear(hostContext)
         }
 
         AsyncFunction("listWebsitePasskeys") {
@@ -110,80 +100,24 @@ class NativeKeysModule : Module() {
         }
     }
 
-    // ─── Website passkey root ──────────────────────────────────────────
-    //
-    // Stored wrapped by a non-exportable Keystore AES-GCM key with no user
-    // authentication: the provider must read it before it shows its own
-    // biometric prompt, and the wrap is there so the root never sits in the
-    // prefs file in the clear. The credential provider's PasskeyRootStore
-    // (PrivasysCredentialProviderService.kt) reads it; the two modules are
-    // separate Gradle libraries, so that reader is a duplicate of the layout
-    // here. Names and layout MUST stay identical:
-    // prefs ROOT_PREFS, key ROOT_PREF_KEY, value base64(iv(12) || AES-GCM(root) || tag).
-
     private val hostContext: Context
         get() = appContext.reactContext ?: throw IllegalStateException("no React context")
 
-    private fun rootPrefs(): SharedPreferences =
-        hostContext.getSharedPreferences(ROOT_PREFS, Context.MODE_PRIVATE)
-
-    private fun credentialPrefs(): SharedPreferences =
-        hostContext.getSharedPreferences(CREDENTIAL_PREFS, Context.MODE_PRIVATE)
-
-    private fun rootWrapKey(): SecretKey {
-        (keyStore.getKey(ROOT_WRAP_KEY_ALIAS, null) as? SecretKey)?.let { return it }
-        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-        generator.init(
-            KeyGenParameterSpec.Builder(
-                ROOT_WRAP_KEY_ALIAS,
-                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-            )
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256)
-                .build()
-        )
-        return generator.generateKey()
-    }
-
-    private fun writePasskeyRoot(root: ByteArray) {
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        // The Keystore picks the IV (randomised encryption), so it is read back from the cipher.
-        cipher.init(Cipher.ENCRYPT_MODE, rootWrapKey())
-        val iv = cipher.iv
-        check(iv.size == ROOT_GCM_IV_BYTES) { "unexpected GCM IV length" }
-        val blob = iv + cipher.doFinal(root)
-        // commit, not apply: the wallet may hand off to the provider straight after.
-        rootPrefs().edit().putString(ROOT_PREF_KEY, Base64.encodeToString(blob, Base64.NO_WRAP)).commit()
-    }
-
     // ─── Website passkey records ───────────────────────────────────────
     //
-    // A record is keyed "$rpId:$credIdB64" where credIdB64 is the id in
-    // URL_SAFE | NO_WRAP Base64 (padded), as the provider has always written
-    // it; the outside world (and iOS) uses unpadded base64url, so ids are
-    // normalised on the way in and out.
+    // What JavaScript sees of a record: every field but keyRef, which names a
+    // key on this device and means nothing anywhere else.
 
     private fun listWebsitePasskeysImpl(): String {
         val out = JSONArray()
-        for ((_, value) in credentialPrefs().all) {
-            if (value !is String) continue
-            val record = try { JSONObject(value) } catch (_: Exception) { continue }
-            val rpId = record.optString("rpId", "")
-            val credentialId = try {
-                base64urlDecodeLenient(record.optString("credentialId", ""))
-            } catch (_: Exception) {
-                continue
-            }
-            val kind = record.optString("kind", "")
-            if (rpId.isEmpty() || credentialId.isEmpty() || (kind != KIND_LOCAL && kind != KIND_SYNCED)) continue
+        for (record in PasskeyStore.list(hostContext)) {
             out.put(JSONObject().apply {
-                put("rpId", rpId)
-                put("credentialId", base64urlEncode(credentialId))
-                put("userName", record.optString("userName", ""))
-                put("userHandle", normaliseB64url(record.optString("userHandle", "")))
-                put("kind", kind)
-                put("createdAt", record.optLong("createdAt", 0L))
+                put("rpId", record.rpId)
+                put("credentialId", record.credentialId)
+                put("userName", record.userName)
+                put("userHandle", record.userHandle)
+                put("kind", record.kind)
+                put("createdAt", record.createdAt)
             })
         }
         return out.toString()
@@ -195,70 +129,40 @@ class NativeKeysModule : Module() {
         } catch (_: Exception) {
             throw IllegalArgumentException("the website passkey list must be a JSON array")
         }
-        val prefs = credentialPrefs()
-        val editor = prefs.edit()
-        var added = 0
+        val context = hostContext
+        val added = mutableListOf<PasskeyRecord>()
         for (i in 0 until entries.length()) {
             val entry = entries.optJSONObject(i) ?: continue
             // Synced passkeys only: a local one's key stays on the device that
             // made it, so its record would be useless anywhere else.
-            if (entry.optString("kind", "") != KIND_SYNCED) continue
+            if (entry.optString("kind", "") != PasskeyRecord.KIND_SYNCED) continue
             val rpId = entry.optString("rpId", "")
-            val credentialId = try {
-                base64urlDecodeLenient(entry.optString("credentialId", ""))
-            } catch (_: Exception) {
-                continue
-            }
-            if (rpId.isEmpty() || !isSyncedCredentialId(credentialId)) continue
+            val credentialId = PasskeyStore.decodeB64url(entry.optString("credentialId", "")) ?: continue
+            if (rpId.isEmpty() || !SyncedPasskeyDerivation.isSyncedCredentialId(credentialId)) continue
+            if (PasskeyStore.contains(context, rpId, credentialId)) continue
+            if (added.any { it.rpId == rpId && it.credentialId == PasskeyStore.encodeB64url(credentialId) }) continue
 
-            val credIdB64 = Base64.encodeToString(credentialId, Base64.URL_SAFE or Base64.NO_WRAP)
-            val prefKey = "$rpId:$credIdB64"
-            if (prefs.contains(prefKey)) continue
-
-            val userHandle = normaliseB64url(entry.optString("userHandle", ""))
-            val createdAt = entry.optLong("createdAt", 0L).takeIf { it > 0 } ?: System.currentTimeMillis()
-            // The same shape PasskeyActivity writes, so the provider cannot
-            // tell an imported record from one it made. Android has no identity
-            // store to register with: the provider lists these prefs each time
-            // the system asks.
-            val record = JSONObject().apply {
-                put("rpId", rpId)
-                put("credentialId", credIdB64)
-                put("kind", KIND_SYNCED)
-                put("userHandle", userHandle)
-                put("userName", entry.optString("userName", ""))
-                put("createdAt", createdAt)
-            }
-            editor.putString(prefKey, record.toString())
-            added++
+            // Android has no identity store to register with: the provider
+            // lists the store each time the system asks.
+            added += PasskeyRecord(
+                rpId = rpId,
+                credentialId = PasskeyStore.encodeB64url(credentialId),
+                kind = PasskeyRecord.KIND_SYNCED,
+                keyRef = "",
+                userHandle = PasskeyStore.normaliseB64url(entry.optString("userHandle", "")),
+                userName = entry.optString("userName", ""),
+                createdAt = entry.optLong("createdAt", 0L).takeIf { it > 0 } ?: System.currentTimeMillis(),
+            )
         }
-        if (added > 0) editor.commit()
-        return added
+        if (!PasskeyStore.put(context, added)) throw IllegalStateException("the website passkeys could not be saved")
+        return added.size
     }
 
     private fun deleteWebsitePasskeyImpl(rpId: String, credentialIdB64url: String) {
-        val credentialId = try { base64urlDecodeLenient(credentialIdB64url) } catch (_: Exception) { return }
-        val prefKey = "$rpId:" + Base64.encodeToString(credentialId, Base64.URL_SAFE or Base64.NO_WRAP)
-        val prefs = credentialPrefs()
-        val record = prefs.getString(prefKey, null)?.let { try { JSONObject(it) } catch (_: Exception) { null } }
+        val credentialId = PasskeyStore.decodeB64url(credentialIdB64url) ?: return
         // A local passkey's Keystore key goes with it; a synced one has none.
-        val keyAlias = record?.optString("keyAlias", "") ?: ""
-        if (keyAlias.isNotEmpty() && keyStore.containsAlias(keyAlias)) keyStore.deleteEntry(keyAlias)
-        prefs.edit().remove(prefKey).commit()
+        PasskeyStore.delete(hostContext, rpId, credentialId)
     }
-
-    private fun isSyncedCredentialId(credentialId: ByteArray) =
-        credentialId.size == 17 && credentialId[0] == 0x01.toByte()
-
-    /** Accepts base64url with or without padding, or standard base64, as the wallet and iOS may send either. */
-    private fun base64urlDecodeLenient(str: String): ByteArray =
-        Base64.decode(
-            str.trim().replace('+', '-').replace('/', '_').trimEnd('='),
-            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
-        )
-
-    private fun normaliseB64url(str: String): String =
-        if (str.isEmpty()) "" else try { base64urlEncode(base64urlDecodeLenient(str)) } catch (_: Exception) { str }
 
     private fun aliasFor(keyId: String) = "org.privasys.wallet.key.$keyId"
 
@@ -327,14 +231,16 @@ class NativeKeysModule : Module() {
                 val pubBytes = encodeUncompressedPoint(keyPair.public as ECPublicKey)
                 return keyInfoJson(keyId, pubBytes, hardwareBacked)
             }
-            return """{"error":"${e.message?.replace("\"", "\\\"")}"}"""
+            throw e
         }
     }
+
+    // Failures throw, so the JavaScript promise rejects with the reason.
 
     private fun signImpl(keyId: String, dataBase64url: String): String {
         val alias = aliasFor(keyId)
         val entry = keyStore.getEntry(alias, null) as? KeyStore.PrivateKeyEntry
-            ?: return """{"error":"key not found"}"""
+            ?: throw IllegalStateException("key not found")
 
         val data = base64urlDecode(dataBase64url)
         val sig = Signature.getInstance("SHA256withECDSA")
@@ -347,9 +253,9 @@ class NativeKeysModule : Module() {
     private fun getPublicKeyImpl(keyId: String): String {
         val alias = aliasFor(keyId)
         val cert = keyStore.getCertificate(alias)
-            ?: return """{"error":"key not found"}"""
+            ?: throw IllegalStateException("key not found")
         val ecPub = cert.publicKey as? ECPublicKey
-            ?: return """{"error":"not an EC key"}"""
+            ?: throw IllegalStateException("not an EC key")
         val pubBytes = encodeUncompressedPoint(ecPub)
         return keyInfoJson(keyId, pubBytes, true)
     }

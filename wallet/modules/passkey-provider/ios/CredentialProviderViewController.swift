@@ -7,21 +7,9 @@ import LocalAuthentication
 import Security
 import UIKit
 
-/// Shared keychain access group, matching the extension entitlement
-/// `$(AppIdentifierPrefix)org.privasys.shared`.
-///
-/// This read "group.org.privasys.wallet", which is an APP GROUP identifier, not
-/// a keychain access group, and no app group is entitled anywhere in the
-/// project. Every SecItem call therefore failed with errSecMissingEntitlement:
-/// lookupKeyTag found nothing, the assertion path cancelled with
-/// credentialIdentityNotFound, and picking Privasys Wallet in the OS passkey
-/// sheet did visibly nothing at all (2026-09-08).
-///
-/// No team prefix: iOS resolves an unprefixed group against the entitled list.
-private let kKeychainGroupId = "org.privasys.shared"
-
-/// Service name for stored credentials in the shared keychain.
-private let kCredentialService = "org.privasys.wallet.credentials"
+// The passkey records and the passkey root live in PasskeyStore.swift, which
+// app.plugin.js copies here from modules/native-keys/ios: the wallet's
+// NativeKeys module compiles the same file, so both read one store.
 
 /// AAGUID for Privasys Wallet (matches the value in fido2.ts).
 private let kAAGUID: [UInt8] = [
@@ -31,23 +19,11 @@ private let kAAGUID: [UInt8] = [
 
 // MARK: - Synced Website Passkeys
 
-/// The passkey root: the one secret the wallet hands this extension so it can
-/// derive "synced" website passkeys. The extension never sees the seed. The
-/// wallet (NativeKeysModule.setPasskeyRoot) writes it as 32 raw bytes in the
-/// shared group, this device only.
-private let kPasskeyRootService = "org.privasys.wallet.passkey-root"
-private let kPasskeyRootAccount = "root"
-
 /// First byte of a synced credential id ("synced v1"). A synced id is this
 /// byte followed by 16 random bytes; a local id is SHA-256 of the public key,
 /// 32 bytes, so the length and first byte tell them apart.
 private let kSyncedCredentialVersion: UInt8 = 0x01
 private let kSyncedCredentialIdLength = 17
-
-/// The record `kind` values. A record without a kind predates synced passkeys
-/// and is local.
-private let kKindLocal = "local"
-private let kKindSynced = "synced"
 
 /// Authenticator data flags. Local keys cannot be backed up (no BE/BS); a
 /// synced key is backup eligible and backed up from the moment it is made,
@@ -175,22 +151,6 @@ private func syncedPrivateKey(root: [UInt8], r: [UInt8], rpId: String) throws ->
     var scalar = derivePasskeyScalar(root: root, r: r, rpId: rpId)
     defer { wipe(&scalar) }
     return try P256.Signing.PrivateKey(rawRepresentation: scalar)
-}
-
-/// The passkey root from the shared keychain, or nil when the wallet has not
-/// installed one (no profile yet, or a wallet older than synced passkeys).
-private func loadPasskeyRoot() -> [UInt8]? {
-    let query: [String: Any] = [
-        kSecClass as String: kSecClassGenericPassword,
-        kSecAttrService as String: kPasskeyRootService,
-        kSecAttrAccount as String: kPasskeyRootAccount,
-        kSecAttrAccessGroup as String: kKeychainGroupId,
-        kSecReturnData as String: true
-    ]
-    var item: CFTypeRef?
-    let status = SecItemCopyMatching(query as CFDictionary, &item)
-    guard status == errSecSuccess, let data = item as? Data, data.count == 32 else { return nil }
-    return [UInt8](data)
 }
 
 /// Fresh random bytes from the system generator, or nil if it refuses.
@@ -347,9 +307,9 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
         let rpId = identity.relyingPartyIdentifier
         let credentialIdData = identity.credentialID
 
-        // Any record will do here: a synced one has no key tag, its key is
-        // derived when it signs.
-        guard lookupRecord(rpId: rpId, credentialId: [UInt8](credentialIdData)) != nil else {
+        // Any record will do here: a synced one has no key, it is derived
+        // when it signs.
+        guard PasskeyStore.contains(rpId: rpId, credentialId: credentialIdData) else {
             extensionContext.cancelRequest(withError: ASExtensionError(.credentialIdentityNotFound))
             return
         }
@@ -387,13 +347,9 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
     ) {
         let rpId = requestParameters.relyingPartyIdentifier
         let allowed = requestParameters.allowedCredentials
-        let matching = loadAllCredentials()
-            .filter { ($0["rpId"] as? String) == rpId }
-            .compactMap { entry -> Data? in
-                guard let b64 = entry["credentialId"] as? String,
-                      let id = Data(base64Encoded: b64) else { return nil }
-                return id
-            }
+        let matching = PasskeyStore.list()
+            .filter { $0.rpId == rpId }
+            .map { $0.credentialIdData }
             .filter { allowed.isEmpty || allowed.contains($0) }
         guard let credentialId = matching.first else {
             extensionContext.cancelRequest(withError: ASExtensionError(.credentialIdentityNotFound))
@@ -597,7 +553,7 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
         // iOS does not hand a provider the site's attestation preference (only
         // the site's own request carries it), so on iOS the holder's choice
         // stands for every site. The attestation format is "none" either way.
-        if loadPasskeyRoot() == nil {
+        if PasskeyStore.readRoot() == nil {
             statusLabel.text = "Save a passkey on this \(device)"
             detailLabel.text = "\(rpId)\nTo back up new passkeys to your devices, open Privasys Wallet first."
             syncedButton.isHidden = true
@@ -666,14 +622,18 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
             return
         }
 
-        storeCredential(
+        guard storeCredential(
             rpId: rpId,
             credentialId: keyPair.credentialId,
-            keyTag: keyPair.keyTag,
-            kind: kKindLocal,
+            keyRef: keyPair.keyTag,
+            kind: PasskeyRecord.kindLocal,
             userName: identity.userName,
             userHandle: identity.userHandle
-        )
+        ) else {
+            deleteSecureEnclaveKey(keyTag: keyPair.keyTag)
+            extensionContext.cancelRequest(withError: ASExtensionError(.failed))
+            return
+        }
         finishRegistration(
             identity: identity,
             clientDataHash: passkeyRequest.clientDataHash,
@@ -701,7 +661,7 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
                 self.extensionContext.cancelRequest(withError: ASExtensionError(.userCanceled))
                 return
             }
-            guard var root = loadPasskeyRoot(), let r = randomBytes(16) else {
+            guard var root = PasskeyStore.readRoot(), let r = randomBytes(16) else {
                 self.extensionContext.cancelRequest(withError: ASExtensionError(.failed))
                 return
             }
@@ -716,14 +676,17 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
             // gives for a Secure Enclave key, so buildCoseKey serves both.
             let publicKeyData = privateKey.publicKey.x963Representation
 
-            self.storeCredential(
+            guard self.storeCredential(
                 rpId: rpId,
                 credentialId: credentialId,
-                keyTag: nil,
-                kind: kKindSynced,
+                keyRef: "",
+                kind: PasskeyRecord.kindSynced,
                 userName: identity.userName,
                 userHandle: identity.userHandle
-            )
+            ) else {
+                self.extensionContext.cancelRequest(withError: ASExtensionError(.failed))
+                return
+            }
             self.finishRegistration(
                 identity: identity,
                 clientDataHash: passkeyRequest.clientDataHash,
@@ -807,24 +770,23 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
     /// identity-routed path and the credential-list path. The record decides
     /// the kind; a local one signs in the Secure Enclave exactly as before.
     private func completeAssertionRaw(rpId: String, credentialId: [UInt8], clientDataHash: Data) {
-        guard let record = lookupRecord(rpId: rpId, credentialId: credentialId),
-              let kind = record["kind"] as? String, kind == kKindLocal || kind == kKindSynced
-        else {
+        guard let record = PasskeyStore.get(rpId: rpId, credentialId: Data(credentialId)) else {
             extensionContext.cancelRequest(withError: ASExtensionError(.credentialIdentityNotFound))
             return
         }
 
-        if kind == kKindSynced {
-            completeSyncedAssertion(rpId: rpId, credentialId: credentialId, clientDataHash: clientDataHash)
+        if record.kind == PasskeyRecord.kindSynced {
+            completeSyncedAssertion(
+                rpId: rpId,
+                credentialId: credentialId,
+                clientDataHash: clientDataHash,
+                userHandle: record.userHandleData
+            )
             return
         }
 
-        guard let keyTag = record["keyTag"] as? String else {
-            extensionContext.cancelRequest(withError: ASExtensionError(.credentialIdentityNotFound))
-            return
-        }
-
-        guard let privateKey = loadSecureEnclaveKey(keyTag: keyTag) else {
+        // A local record always names its key (PasskeyRecord refuses one that does not).
+        guard let privateKey = loadSecureEnclaveKey(keyTag: record.keyRef) else {
             extensionContext.cancelRequest(withError: ASExtensionError(.failed))
             return
         }
@@ -844,6 +806,7 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
             rpId: rpId,
             credentialId: credentialId,
             clientDataHash: clientDataHash,
+            userHandle: record.userHandleData,
             authData: authData,
             signature: signature
         )
@@ -851,7 +814,12 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
 
     /// A synced passkey signs with a key derived for this one signature,
     /// after the holder check the extension makes itself.
-    private func completeSyncedAssertion(rpId: String, credentialId: [UInt8], clientDataHash: Data) {
+    private func completeSyncedAssertion(
+        rpId: String,
+        credentialId: [UInt8],
+        clientDataHash: Data,
+        userHandle: Data
+    ) {
         guard isSyncedCredentialId(credentialId) else {
             // A record that says synced but whose id has another shape cannot
             // be derived; refuse rather than guess.
@@ -866,7 +834,7 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
                 self.extensionContext.cancelRequest(withError: ASExtensionError(.userCanceled))
                 return
             }
-            guard var root = loadPasskeyRoot() else {
+            guard var root = PasskeyStore.readRoot() else {
                 self.extensionContext.cancelRequest(withError: ASExtensionError(.failed))
                 return
             }
@@ -888,6 +856,7 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
                 rpId: rpId,
                 credentialId: credentialId,
                 clientDataHash: clientDataHash,
+                userHandle: userHandle,
                 authData: authData,
                 signature: signature
             )
@@ -909,11 +878,10 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
         rpId: String,
         credentialId: [UInt8],
         clientDataHash: Data,
+        userHandle: Data,
         authData: Data,
         signature: Data
     ) {
-        let userHandle = lookupUserHandle(rpId: rpId, credentialId: credentialId)
-
         let credential = ASPasskeyAssertionCredential(
             userHandle: userHandle,
             relyingParty: rpId,
@@ -991,6 +959,15 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
         return (item as! SecKey)
     }
 
+    private func deleteSecureEnclaveKey(keyTag: String) {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassKey,
+            kSecAttrApplicationTag as String: keyTag.data(using: .utf8)!,
+            kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom
+        ]
+        SecItemDelete(query as CFDictionary)
+    }
+
     private func signWithSecureEnclave(privateKey: SecKey, data: Data) -> Data? {
         var error: Unmanaged<CFError>?
         let signature = SecKeyCreateSignature(
@@ -1002,63 +979,29 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
         return signature as Data?
     }
 
-    // MARK: - Shared Keychain Credential Storage
+    // MARK: - Credential Storage
 
-    /// One record per passkey. A local record names its Secure Enclave key;
-    /// a synced one has no key tag, its key is derived on use. createdAt is in
-    /// milliseconds, as on Android, because synced records travel between the
-    /// holder's devices; records from before this change hold seconds, and
-    /// NativeKeysModule.listWebsitePasskeys tells the two apart.
+    /// Records the new passkey in PasskeyStore, which the wallet reads too.
+    /// keyRef is the Secure Enclave key's tag for a local passkey, empty for a
+    /// synced one. False when the keychain refused, so the site is not told of
+    /// a passkey this device would not find again.
     private func storeCredential(
         rpId: String,
         credentialId: [UInt8],
-        keyTag: String?,
+        keyRef: String,
         kind: String,
         userName: String,
         userHandle: Data
-    ) {
-        var entry: [String: Any] = [
-            "rpId": rpId,
-            "credentialId": Data(credentialId).base64EncodedString(),
-            "kind": kind,
-            "userName": userName,
-            "userHandle": userHandle.base64EncodedString(),
-            "createdAt": Int64(Date().timeIntervalSince1970 * 1000)
-        ]
-        if let keyTag {
-            entry["keyTag"] = keyTag
-        }
-
-        guard let data = try? JSONSerialization.data(withJSONObject: entry) else { return }
-
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: kCredentialService,
-            kSecAttrAccount as String: "\(rpId):\(Data(credentialId).base64EncodedString())",
-            kSecAttrAccessGroup as String: kKeychainGroupId,
-            kSecValueData as String: data
-        ]
-
-        SecItemAdd(query as CFDictionary, nil)
-    }
-
-    /// The stored record for one passkey, or nil when this device holds none.
-    private func lookupRecord(rpId: String, credentialId: [UInt8]) -> [String: Any]? {
-        let account = "\(rpId):\(Data(credentialId).base64EncodedString())"
-
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: kCredentialService,
-            kSecAttrAccount as String: account,
-            kSecAttrAccessGroup as String: kKeychainGroupId,
-            kSecReturnData as String: true
-        ]
-
-        var item: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &item)
-        guard status == errSecSuccess, let data = item as? Data else { return nil }
-
-        return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    ) -> Bool {
+        PasskeyStore.save(PasskeyRecord(
+            rpId: rpId,
+            credentialId: Data(credentialId),
+            kind: kind,
+            keyRef: keyRef,
+            userHandle: userHandle,
+            userName: userName,
+            createdAt: Int64(Date().timeIntervalSince1970 * 1000)
+        ))
     }
 
     // MARK: - CBOR / COSE Helpers
@@ -1109,49 +1052,5 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
         cbor.append(authData)
 
         return cbor
-    }
-
-    // MARK: - Credential Query
-
-    private func loadAllCredentials() -> [[String: Any]] {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: kCredentialService,
-            kSecAttrAccessGroup as String: kKeychainGroupId,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitAll
-        ]
-
-        var items: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &items)
-        guard status == errSecSuccess, let dataArray = items as? [Data] else { return [] }
-
-        return dataArray.compactMap {
-            try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
-        }
-    }
-
-    private func lookupUserHandle(rpId: String, credentialId: [UInt8]) -> Data {
-        let account = "\(rpId):\(Data(credentialId).base64EncodedString())"
-
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: kCredentialService,
-            kSecAttrAccount as String: account,
-            kSecAttrAccessGroup as String: kKeychainGroupId,
-            kSecReturnData as String: true
-        ]
-
-        var item: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &item)
-        guard status == errSecSuccess,
-              let data = item as? Data,
-              let entry = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let userHandleB64 = entry["userHandle"] as? String,
-              let userHandleData = Data(base64Encoded: userHandleB64) else {
-            return Data()
-        }
-
-        return userHandleData
     }
 }

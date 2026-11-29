@@ -30,6 +30,10 @@ android {
 
 dependencies {
     implementation project(':expo-modules-core')
+    // The website passkey store (PasskeyStore, PasskeyRootStore) lives with
+    // the credential provider, which runs without the app's JavaScript.
+    // Autolinking names the project after the package, @privasys/passkey-provider.
+    implementation project(':privasys-passkey-provider')
 }
 
 def safeExtGet(prop, fallback) {

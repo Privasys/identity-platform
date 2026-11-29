@@ -34,8 +34,6 @@ func TestOnlyAccessTokensAreBearers(t *testing.T) {
 	others := map[string]string{
 		"spend": must(iss.IssueSpendToken(SpendTokenClaims{
 			Subject: "acct-1", AppID: "app-1", SID: "sid-1", Cap: 100, Cnf: jwk})),
-		"email receipt": must(iss.IssueEmailVerification(EmailVerificationClaims{
-			Subject: "acct-1", Email: "a@example.com"})),
 		"disclosure": must(iss.IssueDisclosure(DisclosureClaims{
 			Subject: "acct-1", AppID: "app-1"})),
 		"form answer": must(iss.IssueAppFormAnswer(AppFormAnswerClaims{

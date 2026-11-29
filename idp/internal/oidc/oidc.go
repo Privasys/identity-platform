@@ -63,16 +63,11 @@ var acrValuesSupported = []string{"wallet", "gov-fresh", "gov-presence"}
 // identity-scope request); the wallet runs a live selfie ceremony for it.
 const presenceAttribute = "holder_present"
 
-// emailReceiptAttribute is how the wallet hands over the receipt this IdP
-// signed when it mailed a code to the holder's address. It rides in the
-// attributes map because that is the channel the wallet already has, and it is
-// not a canonical attribute, so filterAttributesRequested drops it: it decides
-// `email_verified` and is never disclosed to anyone.
-const emailReceiptAttribute = "email_receipt"
-
 // emailProofAttribute carries an Attribute Verifier disclosure of the
-// address, addressed to the relying party. Reserved like email_receipt: not
-// canonical, so it decides `email_verified` and is never disclosed itself.
+// address, addressed to the relying party. It rides in the attributes map
+// because that is the channel the wallet already has, and it is not a
+// canonical attribute, so filterAttributesRequested drops it: it decides
+// `email_verified` and is never disclosed itself.
 const emailProofAttribute = "email_proof"
 
 // presenceMarketplaceKey is how the registry spells the ceremony (seeded by
@@ -1369,23 +1364,16 @@ func issueTokensForCode(w http.ResponseWriter, ac *AuthCode,
 		}
 	}
 
-	// Whether the address was ever checked, rather than merely typed. The
-	// wallet carries the receipt this IdP signed when it mailed a code, under
-	// a reserved key that is not a canonical attribute, so it is dropped by
-	// filterAttributesRequested above and never reaches a relying party as a
-	// value of its own.
-	//
-	// Or the Attribute Verifier proved it: from the provider's own signed ID
-	// token at import (Google, Microsoft under the same xms_edov rule as a
-	// direct sign-in, any OIDC provider), or by a code it mailed itself. The
-	// wallet hands over a fresh disclosure addressed to this client, under
-	// another reserved key; this server checks only the verifier's
-	// signature, never the evidence behind it.
+	// Whether the address was ever checked, rather than merely typed: the
+	// sign-in's provider said so, or the Attribute Verifier proved it (from
+	// the provider's own signed ID token at import, or by a code it mailed
+	// itself). The wallet hands over a fresh disclosure addressed to this
+	// client, under a reserved key that filterAttributesRequested drops; this
+	// server checks only the verifier's signature, never the evidence behind it.
 	emailVerified := false
 	if addr := filteredAttrs["email"]; addr != "" {
 		emailVerified = ac.EmailVerified ||
-			tokens.AttributeDisclosureProves(attrs[emailProofAttribute], ac.ClientID, "email", addr) ||
-			issuer.EmailReceiptProves(attrs[emailReceiptAttribute], ac.UserID, addr)
+			tokens.AttributeDisclosureProves(attrs[emailProofAttribute], ac.ClientID, "email", addr)
 	}
 
 	idToken, err := issuer.IssueIDToken(tokens.IDTokenClaims{

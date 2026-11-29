@@ -25,7 +25,7 @@ export type EmailVerifyFailure =
     | 'too-soon'        // a code was just sent
     | 'no-mail'         // this server cannot send mail at all
     | 'send-failed'     // the mail did not go
-    | 'offline';        // the wallet could not reach privasys.id
+    | 'offline';        // the wallet could not reach the verifier
 
 export class EmailVerifyError extends Error {
     readonly reason: EmailVerifyFailure;

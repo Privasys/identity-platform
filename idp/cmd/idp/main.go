@@ -43,7 +43,6 @@ import (
 	"github.com/Privasys/idp/internal/capasks"
 	"github.com/Privasys/idp/internal/clients"
 	"github.com/Privasys/idp/internal/config"
-	"github.com/Privasys/idp/internal/emailverify"
 	"github.com/Privasys/idp/internal/federation"
 	"github.com/Privasys/idp/internal/fido2"
 	"github.com/Privasys/idp/internal/notifymute"
@@ -547,11 +546,6 @@ func main() {
 	mux.HandleFunc("POST /wallet/report", supportHandler.HandleReport)
 
 	recoveryHandler := recovery.NewHandler(db, recoveryMailer, issuer)
-	// Proving an address: the IdP mails a code and signs a receipt for the
-	// wallet to keep. It stores nothing; see internal/emailverify.
-	emailVerify := emailverify.New(recoveryMailer, issuer, recoveryHandler.AuthenticateBearer)
-	mux.HandleFunc("POST /wallet/email/verify/begin", emailVerify.HandleBegin)
-	mux.HandleFunc("POST /wallet/email/verify/complete", emailVerify.HandleComplete)
 	recoveryHandler.SetWalletSessionResolver(fido2Handler.WalletSessionResolver())
 	recoveryHandler.SetTombstoneKey(issuer.DeriveSecret("credential-tombstone"))
 	recoveryHandler.SetWalletSessionEnder(fido2Handler.WalletSessionEnder())

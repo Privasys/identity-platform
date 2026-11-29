@@ -86,9 +86,39 @@ struct PasskeyRecord {
 /// [accountKey] ("rpId:credentialId", the id in unpadded base64url), data the
 /// record's JSON. Android keeps the same records under the same account key.
 enum PasskeyStore {
-    /// Unprefixed: iOS resolves it against the entitled list
-    /// (`$(AppIdentifierPrefix)org.privasys.shared` in both targets).
-    static let keychainGroup = "org.privasys.shared"
+    /// The group both targets are entitled to, as
+    /// `$(AppIdentifierPrefix)org.privasys.shared`.
+    static let keychainGroupSuffix = "org.privasys.shared"
+
+    /// The group as the keychain names it, with the team prefix. The prefix is
+    /// read back from an item this target writes to its default group, so the
+    /// same code works in the app and in the extension without a build
+    /// setting. Without it (no keychain at all) the bare suffix is used, and
+    /// every call then fails with the keychain's own status.
+    static let keychainGroup: String = teamPrefix().map { "\($0).\(keychainGroupSuffix)" } ?? keychainGroupSuffix
+
+    private static func teamPrefix() -> String? {
+        let probe: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "org.privasys.wallet.team-prefix",
+            kSecAttrAccount as String: "probe",
+            kSecReturnAttributes as String: true,
+        ]
+        var item: CFTypeRef?
+        var status = SecItemCopyMatching(probe as CFDictionary, &item)
+        if status == errSecItemNotFound {
+            var add = probe
+            add[kSecValueData as String] = Data()
+            add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            status = SecItemAdd(add as CFDictionary, &item)
+        }
+        guard status == errSecSuccess,
+              let attributes = item as? [String: Any],
+              let group = attributes[kSecAttrAccessGroup as String] as? String,
+              let dot = group.firstIndex(of: ".")
+        else { return nil }
+        return String(group[..<dot])
+    }
     static let service = "org.privasys.wallet.passkeys"
     static let rootService = "org.privasys.wallet.passkey-root"
     static let rootAccount = "root"
@@ -236,21 +266,21 @@ enum PasskeyStore {
 
     /// Writes the root as 32 raw bytes, on this device only: never in a
     /// backup, never in iCloud Keychain. A new device gets its own from the
-    /// seed when the wallet is set up there.
+    /// seed when the wallet is set up there. Returns the keychain's status:
+    /// errSecSuccess when saved.
     @discardableResult
-    static func writeRoot(_ root: Data) -> Bool {
+    static func writeRoot(_ root: Data) -> OSStatus {
         let update: [String: Any] = [
             kSecValueData as String: root,
             kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
         ]
         let status = SecItemUpdate(rootQuery as CFDictionary, update as CFDictionary)
-        if status == errSecSuccess { return true }
-        guard status == errSecItemNotFound else { return false }
+        guard status == errSecItemNotFound else { return status }
         var add = rootQuery
         add[kSecValueData as String] = root
         add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         add[kSecAttrSynchronizable as String] = false
-        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+        return SecItemAdd(add as CFDictionary, nil)
     }
 
     static func clearRoot() {

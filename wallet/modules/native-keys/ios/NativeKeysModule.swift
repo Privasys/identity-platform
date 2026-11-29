@@ -203,8 +203,9 @@ public class NativeKeysModule: Module {
             guard let root = PasskeyStore.base64urlDecode(rootB64url), root.count == 32 else {
                 throw InvalidPasskeyRootException()
             }
-            guard PasskeyStore.writeRoot(root) else {
-                throw KeyOperationException("the passkey root could not be saved")
+            let status = PasskeyStore.writeRoot(root)
+            guard status == errSecSuccess else {
+                throw KeyOperationException("the passkey root could not be saved (keychain status \(status), group \(PasskeyStore.keychainGroup))")
             }
         }
 

@@ -1097,6 +1097,7 @@
     "recoveredTitle": "Račun oporavljen",
     "recoveredBody": "Ostaje jedan korak: registrirajte ovaj uređaj na oporavljeni račun. Time se stvara novi pristupni ključ vezan uz vaš oporavljeni identitet, a s njim se vraćaju i vaše uloge i vlasništvo nad aplikacijama.",
     "registerDevice": "Registriraj ovaj uređaj",
+    "holderWrongPhrase": "Ova fraza više ne upravlja ključevima trezora koje odobravaju vaši uređaji, pa su ostali nepromijenjeni. Za njihov oporavak upotrijebite svoju najnoviju frazu.",
     "registrationFailedTitle": "Registracija nije uspjela",
     "registrationFailedBody": "Ovaj uređaj nije bilo moguće registrirati na oporavljeni račun: {{reason}}. Vaše postojeće prijave ostaju nepromijenjene pa možete pokušati ponovno.",
     "restoredTitle": "Uređaj vraćen",
@@ -1537,6 +1538,10 @@
     "sendItemKeys": "Ključevi vašeg novčanika",
     "sendSealed": "Kopija je na ovom uređaju zapečaćena samo za novi uređaj. privasys.id je prosljeđuje, ali je ne može otvoriti.",
     "sendWaiting": "Čeka se novi uređaj",
+    "pinTitle": "Odobravanje ključeva trezora na vašim uređajima",
+    "pinBody": "Vaši uređaji tada sami odobravaju ključeve vašeg trezora, svaki uz Face ID ili otisak prsta, i nitko drugi ne može odobravati umjesto vas. Uključivanjem se izrađuje nova fraza za oporavak koju trebate zapisati.",
+    "pinAction": "Uključi",
+    "pinOn": "Uključeno. Vaši uređaji sami odobravaju ključeve vašeg trezora.",
     "sendReadyTitle": "Uređaj je dodan",
     "sendReadyBody": "Uređaj {{name}} je spreman. Sada i on prima vaše obavijesti."
   },

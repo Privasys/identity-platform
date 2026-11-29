@@ -1148,6 +1148,7 @@
     "recoveredTitle": "Adferwyd y cyfrif",
     "recoveredBody": "Un cam ar ôl: cofrestrwch y ddyfais hon i'r cyfrif a adferwyd. Mae hyn yn creu allwedd fynediad newydd wedi'i rhwymo i'ch hunaniaeth adferedig, ac mae eich rolau a'ch perchnogaeth apiau'n dod yn ôl gyda hi.",
     "registerDevice": "Cofrestru'r ddyfais hon",
+    "holderWrongPhrase": "Nid yw'r ymadrodd hwn yn rheoli'r allweddi cell y mae eich dyfeisiau'n eu cymeradwyo mwyach, felly cawsant eu gadael fel yr oeddent. Defnyddiwch eich ymadrodd diweddaraf i'w hadfer.",
     "registrationFailedTitle": "Methodd y cofrestru",
     "registrationFailedBody": "Methwyd â chofrestru'r ddyfais hon i'r cyfrif a adferwyd: {{reason}}. Nid yw eich mewngofnodion presennol wedi newid, felly gallwch geisio eto.",
     "restoredTitle": "Adferwyd y ddyfais",
@@ -1618,6 +1619,10 @@
     "sendItemKeys": "Allweddi eich waled",
     "sendSealed": "Mae wedi'i selio ar y ddyfais hon ar gyfer yr un newydd yn unig. Mae privasys.id yn ei drosglwyddo ond nid yw'n gallu ei agor.",
     "sendWaiting": "Yn aros am y ddyfais newydd",
+    "pinTitle": "Cymeradwyo allweddi cell ar eich dyfeisiau",
+    "pinBody": "Bydd eich dyfeisiau wedyn yn cymeradwyo allweddi eich cell eu hunain, pob un gyda Face ID neu ôl bys, ac ni all neb arall gymeradwyo ar eich rhan. Mae troi hyn ymlaen yn creu ymadrodd adfer newydd i'w ysgrifennu.",
+    "pinAction": "Troi ymlaen",
+    "pinOn": "Ymlaen. Mae eich dyfeisiau'n cymeradwyo allweddi eich cell eu hunain.",
     "sendReadyTitle": "Dyfais wedi'i hychwanegu",
     "sendReadyBody": "Mae {{name}} yn barod. Mae bellach yn cael eich hysbysiadau hefyd."
   },

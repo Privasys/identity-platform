@@ -1077,6 +1077,7 @@
     "recoveredTitle": "Conta recuperada",
     "recoveredBody": "Falta um passo: registe este dispositivo na conta recuperada. Isto cria uma nova chave de acesso associada à sua identidade recuperada, e as suas funções e a propriedade das aplicações voltam com ela.",
     "registerDevice": "Registar este dispositivo",
+    "holderWrongPhrase": "Esta frase já não controla as chaves do cofre que os seus dispositivos aprovam, por isso ficaram como estavam. Use a sua frase mais recente para as recuperar.",
     "registrationFailedTitle": "Falha no registo",
     "registrationFailedBody": "Não foi possível registar este dispositivo na conta recuperada: {{reason}}. Os seus inícios de sessão existentes mantêm-se, pelo que pode tentar de novo.",
     "restoredTitle": "Dispositivo restaurado",
@@ -1526,6 +1527,10 @@
     "sendItemKeys": "As chaves da sua carteira",
     "sendSealed": "A cópia é selada neste dispositivo apenas para o novo. O privasys.id reencaminha-a, mas não a consegue abrir.",
     "sendWaiting": "A aguardar o novo dispositivo",
+    "pinTitle": "Aprovar as chaves do cofre nos seus dispositivos",
+    "pinBody": "Os seus dispositivos passam a aprovar eles próprios as chaves do seu cofre, cada um com Face ID ou impressão digital, e mais ninguém pode aprovar por si. Ativar isto cria uma nova frase de recuperação para anotar.",
+    "pinAction": "Ativar",
+    "pinOn": "Ativado. Os seus dispositivos aprovam eles próprios as chaves do seu cofre.",
     "sendReadyTitle": "Dispositivo adicionado",
     "sendReadyBody": "{{name}} está pronto. Agora também recebe as suas notificações."
   },

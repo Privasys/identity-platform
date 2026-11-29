@@ -1060,6 +1060,7 @@
     "recoveredTitle": "A fiók helyreállt",
     "recoveredBody": "Egy lépés maradt: regisztrálja ezt az eszközt a helyreállított fiókhoz. Ezzel új hozzáférési kulcs jön létre, amely a helyreállított azonosságához kötődik, és vele együtt visszatérnek a szerepkörei és alkalmazástulajdonai is.",
     "registerDevice": "Eszköz regisztrálása",
+    "holderWrongPhrase": "Ez a kifejezés már nem irányítja azokat a széfkulcsokat, amelyeket az eszközei jóváhagynak, ezért változatlanok maradtak. A helyreállításukhoz használja a legújabb kifejezését.",
     "registrationFailedTitle": "A regisztráció sikertelen",
     "registrationFailedBody": "Ezt az eszközt nem sikerült regisztrálni a helyreállított fiókhoz: {{reason}}. A meglévő bejelentkezései változatlanok, így újrapróbálkozhat.",
     "restoredTitle": "Az eszköz helyreállt",
@@ -1499,6 +1500,10 @@
     "sendItemKeys": "A tárcája kulcsai",
     "sendSealed": "A másolat ezen az eszközön le van pecsételve, csak az új eszköz számára. A privasys.id továbbítja, de nem tudja megnyitni.",
     "sendWaiting": "Várakozás az új eszközre",
+    "pinTitle": "Széfkulcsok jóváhagyása az eszközein",
+    "pinBody": "Ezután az eszközei maguk hagyják jóvá a széfkulcsait, mindegyik Face ID-val vagy ujjlenyomattal, és senki más nem hagyhat jóvá az Ön nevében. A bekapcsolás új helyreállítási kifejezést hoz létre, amelyet le kell írnia.",
+    "pinAction": "Bekapcsolás",
+    "pinOn": "Bekapcsolva. Az eszközei maguk hagyják jóvá a széfkulcsait.",
     "sendReadyTitle": "Eszköz hozzáadva",
     "sendReadyBody": "{{name}} készen áll. Mostantól ez is megkapja az értesítéseit."
   },

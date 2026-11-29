@@ -7,6 +7,10 @@
  * it signs in to. Any phone can remove another at any time (a lost phone
  * included), and a phone can remove itself (services/device-flows), but not
  * when it is the only one: that would clear the only copy of the wallet.
+ *
+ * It is also where the holder turns on pinned wallet keys (services/holder):
+ * their devices then approve their vault keys themselves. Turning it on makes
+ * a new recovery phrase, shown here as every phrase is shown.
  */
 
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -16,11 +20,16 @@ import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressa
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
+import { RecoveryPhraseCard } from '@/components/RecoveryPhraseCard';
 import { SubPageHeader } from '@/components/SubPageHeader';
 import { Text, usePalette, type Palette } from '@/components/Themed';
 import { useRemoveThisDevice } from '@/hooks/useRemoveThisDevice';
 import { revokeDevice, type InstallProgress } from '@/services/device-flows';
 import { MAX_DEVICES, deviceIcon, listDevices, renameDevice, syncRegistry, type RegistryDevice } from '@/services/devices';
+import { isApprovalCancelled, pinnedHolder, turnOnPinning } from '@/services/holder';
+import { ensurePrivasysSession } from '@/services/privasys-id';
+import { useAuthStore } from '@/stores/auth';
+import { useProfileStore } from '@/stores/profile';
 
 type Row = { device: RegistryDevice; isThis: boolean };
 
@@ -35,8 +44,12 @@ export default function DevicesScreen() {
     const [busy, setBusy] = useState<string | null>(null);
     const [progress, setProgress] = useState<InstallProgress | null>(null);
     const [renaming, setRenaming] = useState<string | null>(null);
+    const [pinned, setPinned] = useState<boolean | null>(null);
+    const [pinning, setPinning] = useState(false);
+    const [newPhrase, setNewPhrase] = useState<string | null>(null);
 
     const load = useCallback(async () => {
+        setPinned(!!(await pinnedHolder().catch(() => null)));
         setRows(await listDevices());
         try {
             await syncRegistry();
@@ -67,14 +80,14 @@ export default function DevicesScreen() {
                     setBusy(d.id);
                     setProgress(null);
                     try {
-                        const r = await revokeDevice(d, setProgress);
+                        const r = await revokeDevice(d, setProgress, t('devices.revokeConfirm'));
                         Alert.alert(
                             r.failed > 0
                                 ? t('devices.revokePartial', { name: d.name, count: r.failed })
                                 : t('devices.revoked', { name: d.name }),
                         );
                     } catch (e: any) {
-                        Alert.alert(t('devices.revokeFailed', { reason: e?.message ?? String(e) }));
+                        if (!isApprovalCancelled(e)) Alert.alert(t('devices.revokeFailed', { reason: e?.message ?? String(e) }));
                     } finally {
                         setBusy(null);
                         void load();
@@ -95,6 +108,34 @@ export default function DevicesScreen() {
         }
     };
 
+    // Pinned wallet keys, for a holder with no holder record yet. It replaces
+    // the recovery phrase, so it asks as replacing a phrase asks.
+    const turnOn = () =>
+        Alert.alert(t('secureWallet.replaceTitle'), t('secureWallet.replaceBody'), [
+            { text: t('common.cancel'), style: 'cancel' },
+            {
+                text: t('devices.pinAction'),
+                onPress: async () => {
+                    setPinning(true);
+                    try {
+                        const sess = await ensurePrivasysSession();
+                        const r = await turnOnPinning(sess.sessionToken, useProfileStore.getState().profile?.pairwiseSeed ?? null);
+                        useAuthStore.getState().setRecoveryPhraseSaved(false);
+                        setNewPhrase(r.phrase);
+                        if (r.backupError) {
+                            Alert.alert(t('accountRecovery.backupIncompleteTitle'), t('accountRecovery.backupIncompleteAgain', { reason: r.backupError }));
+                        }
+                        if (r.stepError) Alert.alert(t('common.error'), r.stepError);
+                    } catch (e: any) {
+                        if (!isApprovalCancelled(e)) Alert.alert(t('common.error'), e?.message ?? String(e));
+                    } finally {
+                        setPinning(false);
+                        setPinned(!!(await pinnedHolder().catch(() => null)));
+                    }
+                },
+            },
+        ]);
+
     // The same as Settings' Remove this device, offline fallback included.
     const removeThis = useRemoveThisDevice();
 
@@ -102,6 +143,16 @@ export default function DevicesScreen() {
         <RNView style={styles.screen} testID="devices-screen">
             <SubPageHeader title={t('devices.title')} />
             <ScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 32 }]}>
+                {newPhrase ? (
+                    <RecoveryPhraseCard
+                        phrase={newPhrase}
+                        onSaved={() => {
+                            useAuthStore.getState().setRecoveryPhraseSaved(true);
+                            setNewPhrase(null);
+                        }}
+                        style={styles.phraseCard}
+                    />
+                ) : null}
                 <Text style={styles.lede}>{t('devices.lede')}</Text>
                 {rows.map(({ device, isThis }) => (
                     <RNView key={device.id} style={styles.card}>
@@ -133,6 +184,18 @@ export default function DevicesScreen() {
                             ))}
                     </RNView>
                 ))}
+
+                {pinned !== null ? (
+                    <RNView style={styles.pinCard} testID="devices-pin">
+                        <Text style={styles.name}>{t('devices.pinTitle')}</Text>
+                        <Text style={styles.meta}>{pinned ? t('devices.pinOn') : t('devices.pinBody')}</Text>
+                        {pinned ? null : (
+                            <Pressable style={styles.pinButton} disabled={!!busy || pinning} onPress={turnOn}>
+                                {pinning ? <ActivityIndicator color={p.action} /> : <Text style={styles.pinButtonText}>{t('devices.pinAction')}</Text>}
+                            </Pressable>
+                        )}
+                    </RNView>
+                ) : null}
 
                 <Text style={styles.note}>{t('devices.addHint')}</Text>
                 <Text style={styles.note}>{t('devices.limitNote', { max: MAX_DEVICES })}</Text>
@@ -225,4 +288,15 @@ const makeStyles = (p: Palette) =>
             alignItems: 'center',
         },
         removeThisText: { color: p.danger, fontSize: 15, fontWeight: '600' },
+        phraseCard: { marginBottom: 20 },
+        pinCard: { backgroundColor: p.card, borderRadius: 12, padding: 16, marginTop: 16, gap: 6 },
+        pinButton: {
+            marginTop: 8,
+            borderRadius: 10,
+            borderWidth: 1,
+            borderColor: p.action,
+            paddingVertical: 10,
+            alignItems: 'center',
+        },
+        pinButtonText: { color: p.action, fontSize: 15, fontWeight: '600' },
     });

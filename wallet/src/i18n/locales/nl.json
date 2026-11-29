@@ -1060,6 +1060,7 @@
     "recoveredTitle": "Account hersteld",
     "recoveredBody": "Nog één stap: registreer dit apparaat op het herstelde account. Daarmee ontstaat een nieuwe passkey die aan je herstelde identiteit is gebonden, en je rollen en app-eigendom komen mee terug.",
     "registerDevice": "Dit apparaat registreren",
+    "holderWrongPhrase": "Deze zin bepaalt niet langer de kluissleutels die je apparaten goedkeuren, dus die zijn gelaten zoals ze waren. Gebruik je nieuwste zin om ze te herstellen.",
     "registrationFailedTitle": "Registratie mislukt",
     "registrationFailedBody": "Dit apparaat kon niet op het herstelde account worden geregistreerd: {{reason}}. Je bestaande aanmeldingen blijven ongewijzigd, dus je kunt het opnieuw proberen.",
     "restoredTitle": "Apparaat hersteld",
@@ -1499,6 +1500,10 @@
     "sendItemKeys": "De sleutels van je wallet",
     "sendSealed": "De kopie wordt op dit apparaat verzegeld, alleen voor het nieuwe. privasys.id geeft hem door, maar kan hem niet openen.",
     "sendWaiting": "Wachten op het nieuwe apparaat",
+    "pinTitle": "Kluissleutels goedkeuren op je apparaten",
+    "pinBody": "Je apparaten keuren je kluissleutels dan zelf goed, elk met Face ID of een vingerafdruk, en niemand anders kan namens jou goedkeuren. Als je dit aanzet, wordt er een nieuwe herstelzin gemaakt om op te schrijven.",
+    "pinAction": "Aanzetten",
+    "pinOn": "Aan. Je apparaten keuren je kluissleutels zelf goed.",
     "sendReadyTitle": "Apparaat toegevoegd",
     "sendReadyBody": "{{name}} is klaar. Het ontvangt nu ook je meldingen."
   },

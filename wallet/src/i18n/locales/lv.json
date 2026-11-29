@@ -1097,6 +1097,7 @@
     "recoveredTitle": "Konts atkopts",
     "recoveredBody": "Palicis viens solis: reģistrējiet šo ierīci atkoptajā kontā. Tas izveido jaunu piekļuves atslēgu, kas piesaistīta jūsu atkoptajai identitātei, un līdz ar to atgriežas arī jūsu lomas un lietotņu īpašumtiesības.",
     "registerDevice": "Reģistrēt šo ierīci",
+    "holderWrongPhrase": "Šī frāze vairs nepārvalda seifa atslēgas, ko apstiprina jūsu ierīces, tāpēc tās netika mainītas. To atkopšanai izmantojiet savu jaunāko frāzi.",
     "registrationFailedTitle": "Reģistrācija neizdevās",
     "registrationFailedBody": "Neizdevās reģistrēt šo ierīci atkoptajā kontā: {{reason}}. Jūsu esošās pieteikšanās paliek nemainīgas, tāpēc varat mēģināt vēlreiz.",
     "restoredTitle": "Ierīce atjaunota",
@@ -1537,6 +1538,10 @@
     "sendItemKeys": "Jūsu maka atslēgas",
     "sendSealed": "Kopija šajā ierīcē tiek aizzīmogota tikai jaunajai ierīcei. privasys.id to nodod tālāk, bet nevar to atvērt.",
     "sendWaiting": "Gaida jauno ierīci",
+    "pinTitle": "Seifa atslēgu apstiprināšana jūsu ierīcēs",
+    "pinBody": "Tad jūsu ierīces pašas apstiprinās jūsu seifa atslēgas, katra ar Face ID vai pirksta nospiedumu, un neviens cits nevarēs apstiprināt jūsu vietā. Ieslēdzot tiek izveidota jauna atkopšanas frāze, kas jums jāpieraksta.",
+    "pinAction": "Ieslēgt",
+    "pinOn": "Ieslēgts. Jūsu ierīces pašas apstiprina jūsu seifa atslēgas.",
     "sendReadyTitle": "Ierīce pievienota",
     "sendReadyBody": "Ierīce {{name}} ir gatava. Tagad arī tā saņem jūsu paziņojumus."
   },

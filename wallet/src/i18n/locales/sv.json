@@ -1060,6 +1060,7 @@
     "recoveredTitle": "Kontot är återställt",
     "recoveredBody": "Ett steg återstår: registrera den här enheten på det återställda kontot. Det skapar en ny passkey bunden till din återställda identitet, och dina roller och appägande följer med tillbaka.",
     "registerDevice": "Registrera den här enheten",
+    "holderWrongPhrase": "Den här frasen styr inte längre de valvnycklar som dina enheter godkänner, så de lämnades som de var. Använd din senaste fras för att återställa dem.",
     "registrationFailedTitle": "Registreringen misslyckades",
     "registrationFailedBody": "Den här enheten kunde inte registreras på det återställda kontot: {{reason}}. Dina befintliga inloggningar är oförändrade, så du kan försöka igen.",
     "restoredTitle": "Enheten är återställd",
@@ -1499,6 +1500,10 @@
     "sendItemKeys": "Din plånboks nycklar",
     "sendSealed": "Kopian förseglas på den här enheten enbart för den nya. privasys.id skickar den vidare men kan inte öppna den.",
     "sendWaiting": "Väntar på den nya enheten",
+    "pinTitle": "Godkänn valvnycklar på dina enheter",
+    "pinBody": "Dina enheter godkänner då själva dina valvnycklar, var och en med Face ID eller ett fingeravtryck, och ingen annan kan godkänna åt dig. När du slår på det skapas en ny återställningsfras som du skriver ned.",
+    "pinAction": "Slå på",
+    "pinOn": "På. Dina enheter godkänner själva dina valvnycklar.",
     "sendReadyTitle": "Enheten har lagts till",
     "sendReadyBody": "{{name}} är klar. Den får nu också dina aviseringar."
   },

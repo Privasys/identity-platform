@@ -36,6 +36,7 @@ import { bip39ChecksumValid } from '@/services/bip39';
 import { useTranslation } from 'react-i18next';
 import { BIP39_WORDLIST, BIP39_WORDSET } from '@/services/bip39-wordlist';
 import { markSecurePending, runPendingSecure } from '@/services/device-flows';
+import { holderPhraseStep, recoverHolder } from '@/services/holder';
 import { canonicalHandle as identityCanonicalHandle, restoreIdentityIndex } from '@/services/identities';
 import {
     establishPhraseWithBackup,
@@ -478,7 +479,7 @@ export default function RecoverAccountScreen() {
             // dropped the phrase; neither should fail the registration.
             const phrase = enteredPhraseRef.current;
             const sessionToken = result.sessionToken ?? '';
-            let restored: { pairwiseSeedHex: string | null } | null = null;
+            let restored: { pairwiseSeedHex: string | null; holderId: string | null } | null = null;
             if (phrase && sessionToken) {
                 try {
                     restored = await restoreSovereignSecrets(phrase, sessionToken);
@@ -499,6 +500,17 @@ export default function RecoverAccountScreen() {
                     }
                 } catch (e: any) {
                     console.warn('[recover-account] sovereign restore failed:', e?.message);
+                }
+            }
+            // The holder record, when the holder has one: the phrase's root
+            // removes every other phone and enrols this one. A phrase that is
+            // no longer the record's root signs nothing, and the holder is told.
+            if (phrase) {
+                try {
+                    const outcome = await recoverHolder(phrase, restored?.holderId ?? null);
+                    if (outcome === 'wrong-phrase') Alert.alert(t('recover.holderWrongPhrase'));
+                } catch (e: any) {
+                    console.warn('[recover-account] holder record not recovered:', e?.message);
                 }
             }
             enteredPhraseRef.current = null;
@@ -550,7 +562,12 @@ export default function RecoverAccountScreen() {
             if (sessionToken) {
                 try {
                     if (restored) {
-                        const r = await establishPhraseWithBackup(sessionToken, result.recoveryPhrase ?? null, seedHex);
+                        const r = await establishPhraseWithBackup(
+                            sessionToken,
+                            result.recoveryPhrase ?? null,
+                            seedHex,
+                            await holderPhraseStep(t('accountRecovery.regenerate')),
+                        );
                         nextPhrase = r.phrase;
                         backupError = r.backupError;
                     } else {

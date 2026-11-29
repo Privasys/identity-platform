@@ -1060,6 +1060,7 @@
     "recoveredTitle": "Tili palautettu",
     "recoveredBody": "Yksi vaihe jäljellä: rekisteröi tämä laite palautetulle tilille. Tämä luo uuden pääsyavaimen, joka on sidottu palautettuun identiteettiisi, ja roolisi sekä sovellusten omistus palaavat sen mukana.",
     "registerDevice": "Rekisteröi tämä laite",
+    "holderWrongPhrase": "Tämä lause ei enää hallitse holviavaimia, jotka laitteesi hyväksyvät, joten niihin ei koskettu. Palauta ne uusimmalla lauseellasi.",
     "registrationFailedTitle": "Rekisteröinti epäonnistui",
     "registrationFailedBody": "Tätä laitetta ei voitu rekisteröidä palautetulle tilille: {{reason}}. Nykyiset kirjautumisesi ovat ennallaan, joten voit yrittää uudelleen.",
     "restoredTitle": "Laite palautettu",
@@ -1499,6 +1500,10 @@
     "sendItemKeys": "Lompakkosi avaimet",
     "sendSealed": "Kopio sinetöidään tässä laitteessa vain uutta laitetta varten. privasys.id välittää sen eteenpäin, mutta ei voi avata sitä.",
     "sendWaiting": "Odotetaan uutta laitetta",
+    "pinTitle": "Hyväksy holvin avaimet laitteillasi",
+    "pinBody": "Laitteesi hyväksyvät silloin holviavaimesi itse, kukin Face ID:llä tai sormenjäljellä, eikä kukaan muu voi hyväksyä puolestasi. Kun otat tämän käyttöön, luodaan uusi palautuslause, joka sinun tulee kirjoittaa muistiin.",
+    "pinAction": "Ota käyttöön",
+    "pinOn": "Käytössä. Laitteesi hyväksyvät holviavaimesi itse.",
     "sendReadyTitle": "Laite lisätty",
     "sendReadyBody": "{{name}} on valmis. Se saa nyt myös ilmoituksesi."
   },

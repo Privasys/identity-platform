@@ -1080,6 +1080,7 @@
     "recoveredTitle": "Konto taastatud",
     "recoveredBody": "Jäänud on üks samm: registreerige see seade taastatud kontole. See loob uue pääsuvõtme, mis on seotud teie taastatud identiteediga, ning koos sellega tulevad tagasi ka teie rollid ja rakenduste omand.",
     "registerDevice": "Registreeri see seade",
+    "holderWrongPhrase": "See fraas ei juhi enam hoidla võtmeid, mida teie seadmed heaks kiidavad, seega jäeti need muutmata. Kasutage nende taastamiseks oma uusimat fraasi.",
     "registrationFailedTitle": "Registreerimine ebaõnnestus",
     "registrationFailedBody": "Seda seadet ei õnnestunud taastatud kontole registreerida: {{reason}}. Teie olemasolevad sisselogimised jäävad muutumatuks, seega võite uuesti proovida.",
     "restoredTitle": "Seade taastatud",
@@ -1510,6 +1511,10 @@
     "sendItemKeys": "Teie rahakoti võtmed",
     "sendSealed": "Koopia pitseeritakse selles seadmes ainult uue seadme jaoks. privasys.id edastab selle, kuid ei saa seda avada.",
     "sendWaiting": "Uue seadme ootamine",
+    "pinTitle": "Kiida hoidla võtmed heaks oma seadmetes",
+    "pinBody": "Teie seadmed kiidavad siis teie hoidla võtmed ise heaks, igaüks Face ID või sõrmejäljega, ja keegi teine ei saa teie eest heaks kiita. Sisselülitamisel luuakse uus taastefraas, mille peate üles kirjutama.",
+    "pinAction": "Lülita sisse",
+    "pinOn": "Sees. Teie seadmed kiidavad teie hoidla võtmed ise heaks.",
     "sendReadyTitle": "Seade lisatud",
     "sendReadyBody": "{{name}} on valmis. See saab nüüd ka teie teavitusi."
   },

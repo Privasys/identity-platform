@@ -1077,6 +1077,7 @@
     "recoveredTitle": "Cuenta recuperada",
     "recoveredBody": "Queda un paso: registra este dispositivo en la cuenta recuperada. Esto crea una nueva clave de acceso vinculada a tu identidad recuperada, y tus roles y la propiedad de tus aplicaciones vuelven con ella.",
     "registerDevice": "Registrar este dispositivo",
+    "holderWrongPhrase": "Esta frase ya no controla las claves de bóveda que aprueban tus dispositivos, así que se han dejado como estaban. Usa tu frase más reciente para recuperarlas.",
     "registrationFailedTitle": "Error de registro",
     "registrationFailedBody": "No se ha podido registrar este dispositivo en la cuenta recuperada: {{reason}}. Tus inicios de sesión actuales no han cambiado, así que puedes reintentarlo.",
     "restoredTitle": "Dispositivo restaurado",
@@ -1526,6 +1527,10 @@
     "sendItemKeys": "Las claves de tu monedero",
     "sendSealed": "La copia está sellada en este dispositivo solo para el nuevo. privasys.id la reenvía, pero no puede abrirla.",
     "sendWaiting": "Esperando al nuevo dispositivo",
+    "pinTitle": "Aprobar las claves de bóveda en tus dispositivos",
+    "pinBody": "Tus dispositivos aprobarán entonces ellos mismos tus claves de bóveda, cada uno con Face ID o una huella dactilar, y nadie más podrá aprobar por ti. Al activarlo se crea una nueva frase de recuperación que deberás anotar.",
+    "pinAction": "Activar",
+    "pinOn": "Activado. Tus dispositivos aprueban ellos mismos tus claves de bóveda.",
     "sendReadyTitle": "Dispositivo añadido",
     "sendReadyBody": "{{name}} está listo. Ahora también recibe tus notificaciones."
   },

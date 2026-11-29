@@ -81,6 +81,8 @@ jest.mock('@/services/device-locale', () => ({}));
 jest.mock('@/services/notify-seal', () => ({ identitySealPub: () => 'pub' }));
 jest.mock('@/services/profile-backup', () => ({}));
 jest.mock('@/services/sovereign', () => ({}));
+// The holder record is not this securing's: it changes in the recovery itself.
+jest.mock('@/services/holder', () => ({}));
 jest.mock('@/services/push-registration', () => ({ registerPushTokenWithIdp: jest.fn() }));
 jest.mock('@/services/push-token', () => ({ getPushToken: () => null }));
 

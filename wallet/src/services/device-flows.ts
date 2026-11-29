@@ -24,6 +24,12 @@
  * epoch; then the main account, with this phone's session; then the registry
  * records the phone as revoked, with the new epoch, which the revoked phone
  * never receives.
+ *
+ * When the holder has a holder record (services/holder), each of these also
+ * changes it: the new phone's pairing code carries its approval and receive
+ * keys, and the old phone signs an add_device for them and sends the record
+ * in the transfer; revoking a phone, or removing this one, first signs a
+ * remove_device. Without a record, all of it runs as before.
  */
 
 import * as Crypto from 'expo-crypto';
@@ -47,11 +53,20 @@ import {
     signWith,
     storeRegistry,
     syncRegistry,
+    type PairingHolderKeys,
     type RecoveryEpoch,
     type Registry,
     type RegistryDevice,
     type RegistryIdentity,
 } from '@/services/devices';
+import {
+    adoptHolderRecord,
+    ownHolderDeviceId,
+    pairingHolderKeys,
+    prepareAddDevice,
+    removeFromRecord,
+    type HolderTransfer,
+} from '@/services/holder';
 import { generateCanonicalDid, generateDid, ensureDeviceKey } from '@/services/did';
 import { getDeviceLocale } from '@/services/device-locale';
 import * as fido2 from '@/services/fido2';
@@ -102,6 +117,8 @@ interface Transfer {
     contents: BackupContents;
     ticket: string;
     from: string;
+    /** The holder record, with the new phone added when it could be: only when the holder has one. */
+    holder?: HolderTransfer;
 }
 
 /** A privasys.id call; a fetch that fails is a DeviceError('network'). */
@@ -135,10 +152,15 @@ export interface SentTransfer {
 
 /**
  * Send this wallet to a new device whose QR code was scanned. Asks for the
- * holder's biometric (the main account's session). Returns the six digits the
- * holder types on the new device.
+ * holder's biometric (the main account's session), and, when the holder has a
+ * holder record, for this phone's approval key too, showing `reason`, to add
+ * the new device to it. Returns the six digits the holder types on the new
+ * device.
  */
-export async function sendToNewPhone(link: { slot: string; key: string }): Promise<SentTransfer> {
+export async function sendToNewPhone(
+    link: { slot: string; key: string; holderKeys?: PairingHolderKeys },
+    reason = 'Add a device',
+): Promise<SentTransfer> {
     const profile = useProfileStore.getState().profile;
     if (!profile?.pairwiseSeed) throw new DeviceError('no-seed', 'this wallet is not set up');
     const { sessionToken } = await ensurePrivasysSession();
@@ -154,6 +176,7 @@ export async function sendToNewPhone(link: { slot: string; key: string }): Promi
         throw new DeviceError('network', ticket.body?.error ?? `could not prepare the new phone (HTTP ${ticket.status})`);
     }
     const me = await ensureDevice();
+    const holder = await prepareAddDevice(link.holderKeys, reason);
     const payload: Transfer = {
         v: 1,
         seed: profile.pairwiseSeed,
@@ -163,6 +186,7 @@ export async function sendToNewPhone(link: { slot: string; key: string }): Promi
         contents: await collectContents(),
         ticket: ticket.body.ticket,
         from: me.name,
+        ...(holder ? { holder: holder.transfer } : {}),
     };
     const { senderPub, blob } = sealTransfer(link.key, payload);
     const put = await idp<{ error?: string }>(`/devices/pair/${encodeURIComponent(link.slot)}`, {
@@ -173,6 +197,8 @@ export async function sendToNewPhone(link: { slot: string; key: string }): Promi
     if (put.status === 404) throw new DeviceError('expired', 'the code on the new phone has expired');
     if (put.status === 409) throw new DeviceError('used', 'that code was already used');
     if (put.status !== 200) throw new DeviceError('network', put.body?.error ?? `could not send (HTTP ${put.status})`);
+    // Kept only once it was sent: a send that failed added no phone.
+    await holder?.commit();
     return { code: pairingCode(link.key, senderPub), session: sessionToken, known: reg.devices.map((d) => d.id) };
 }
 
@@ -209,11 +235,18 @@ export interface PairingSession {
     publicKey: string;
     secretKey: Uint8Array;
     expiresAt: number;
+    /** This phone's approval and receive keys, for the QR code; null when it could not make them. */
+    holderKeys: PairingHolderKeys | null;
 }
 
-/** Open a slot and make the key the QR code carries. */
+/**
+ * Open a slot and make the key the QR code carries, with this phone's
+ * approval and receive keys, which the old phone pins in the holder record
+ * when the holder has one.
+ */
 export async function openPairing(): Promise<PairingSession> {
     const keys = pairingKeys();
+    const holderKeys = await pairingHolderKeys();
     const publicKey = bytesToBase64url(keys.publicKey);
     const res = await idp<{ slot?: string; expires_in?: number; error?: string }>('/devices/pair', {
         method: 'POST',
@@ -228,6 +261,7 @@ export async function openPairing(): Promise<PairingSession> {
         publicKey,
         secretKey: keys.secretKey,
         expiresAt: Date.now() + (res.body.expires_in ?? 600) * 1000,
+        holderKeys,
     };
 }
 
@@ -294,6 +328,13 @@ export async function installTransfer(
     await saveLocalRegistry(mergeRegistries(t.registry, { ...emptyRegistry(), epochs: t.epochs }));
     await restoreContents(t.contents);
     await ensureDevice();
+    if (t.holder) {
+        // A record that does not hold leaves this phone unpinned; the rest of
+        // the wallet is still the holder's.
+        await adoptHolderRecord(t.holder).catch((e: any) =>
+            console.warn('[devices] the holder record was not kept:', e?.message ?? e),
+        );
+    }
 
     // 2. A passkey on the main account, with the old phone's ticket.
     const redeemed = await idp<{ user_id?: string; error?: string }>('/devices/enrol', {
@@ -464,12 +505,24 @@ async function revokeEverywhere(
     return { reg: working, failed, moved: movedHandles };
 }
 
-/** Revoke another phone of the holder. Asks for Face ID. */
-export async function revokeDevice(target: RegistryDevice, onProgress?: (p: InstallProgress) => void): Promise<RevokeOutcome> {
+/**
+ * Revoke another phone of the holder. Asks for Face ID, and when the holder
+ * has a holder record, for this phone's approval key too, showing `reason`,
+ * to remove that phone from it first.
+ */
+export async function revokeDevice(
+    target: RegistryDevice,
+    onProgress?: (p: InstallProgress) => void,
+    reason = 'Remove device',
+): Promise<RevokeOutcome> {
     const me = await ensureDevice();
     if (target.id === me.id) throw new DeviceError('not-ours', 'use Remove this phone');
     const { sessionToken, userId } = await ensurePrivasysSession();
     const reg = await syncRegistry(sessionToken);
+    // The record first: a phone the holder is removing must stop approving
+    // whatever happens to the requests below.
+    const known = reg.devices.find((d) => d.id === target.id)?.holderDeviceId ?? target.holderDeviceId;
+    await removeFromRecord(known, reason);
     const { reg: moved, failed } = await revokeEverywhere(reg, (h) => [deviceTagFor(target.secret, h)], onProgress);
 
     // The main account: the session's own passkey is always kept.
@@ -492,12 +545,14 @@ export async function revokeDevice(target: RegistryDevice, onProgress?: (p: Inst
  * Take this phone off the holder's account: its passkeys and push targets on
  * every identity and on the main account. The caller then clears the wallet.
  * The other phones keep everything, so no epoch moves: a phone leaving of its
- * own accord is not one the holder lost.
+ * own accord is not one the holder lost. When the holder has a holder record,
+ * this phone first signs its own removal from it, showing `reason`.
  */
-export async function removeThisPhone(): Promise<void> {
+export async function removeThisPhone(reason = 'Remove this device'): Promise<void> {
     const me = await ensureDevice();
     const { sessionToken } = await ensurePrivasysSession();
     const reg = await syncRegistry(sessionToken);
+    await removeFromRecord(await ownHolderDeviceId(), reason);
     const seed = useProfileStore.getState().profile?.pairwiseSeed;
     if (!seed) throw new DeviceError('no-seed', 'this wallet is not set up');
     for (const entry of reg.identities) {

@@ -1114,6 +1114,7 @@
     "recoveredTitle": "Račun obnovljen",
     "recoveredBody": "Ostaja en korak: registrirajte to napravo v obnovljeni račun. S tem se ustvari novo geslo za dostop, vezano na vašo obnovljeno identiteto, z njim pa se vrnejo tudi vaše vloge in lastništvo aplikacij.",
     "registerDevice": "Registriraj to napravo",
+    "holderWrongPhrase": "Ta fraza ne upravlja več ključev trezorja, ki jih odobravajo vaše naprave, zato so ostali nespremenjeni. Za njihovo obnovitev uporabite svojo najnovejšo frazo.",
     "registrationFailedTitle": "Registracija ni uspela",
     "registrationFailedBody": "Te naprave ni bilo mogoče registrirati v obnovljeni račun: {{reason}}. Vaše obstoječe prijave ostajajo nespremenjene, zato lahko poskusite znova.",
     "restoredTitle": "Naprava obnovljena",
@@ -1564,6 +1565,10 @@
     "sendItemKeys": "Ključi vaše denarnice",
     "sendSealed": "Kopija je v tej napravi zapečatena samo za novo napravo. privasys.id jo posreduje, vendar je ne more odpreti.",
     "sendWaiting": "Čakanje na novo napravo",
+    "pinTitle": "Odobritev ključev trezorja v vaših napravah",
+    "pinBody": "Vaše naprave bodo nato same odobravale ključe vašega trezorja, vsaka s Face ID ali prstnim odtisom, in nihče drug ne bo mogel odobriti namesto vas. Ob vklopu se ustvari nova obnovitvena fraza, ki si jo zapišete.",
+    "pinAction": "Vklopi",
+    "pinOn": "Vklopljeno. Vaše naprave same odobravajo ključe vašega trezorja.",
     "sendReadyTitle": "Naprava dodana",
     "sendReadyBody": "Naprava {{name}} je pripravljena. Zdaj tudi ona prejema vaša obvestila."
   },

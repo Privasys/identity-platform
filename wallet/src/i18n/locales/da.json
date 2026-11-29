@@ -1060,6 +1060,7 @@
     "recoveredTitle": "Kontoen er gendannet",
     "recoveredBody": "Ét trin mangler: registrer denne enhed på den gendannede konto. Det opretter en ny adgangsnøgle bundet til din gendannede identitet, og dine roller og appejerskaber følger med tilbage.",
     "registerDevice": "Registrer denne enhed",
+    "holderWrongPhrase": "Denne sætning styrer ikke længere de hvælvingsnøgler, dine enheder godkender, så de er ikke ændret. Brug din nyeste sætning til at gendanne dem.",
     "registrationFailedTitle": "Registreringen mislykkedes",
     "registrationFailedBody": "Denne enhed kunne ikke registreres på den gendannede konto: {{reason}}. Dine eksisterende logins er uændrede, så du kan prøve igen.",
     "restoredTitle": "Enheden er gendannet",
@@ -1499,6 +1500,10 @@
     "sendItemKeys": "Din wallets nøgler",
     "sendSealed": "Den forsegles på denne enhed, kun til den nye. privasys.id sender den videre, men kan ikke åbne den.",
     "sendWaiting": "Venter på den nye enhed",
+    "pinTitle": "Godkend hvælvingsnøgler på dine enheder",
+    "pinBody": "Dine enheder godkender så selv dine hvælvingsnøgler, hver med Face ID eller et fingeraftryk, og ingen andre kan godkende for dig. Når du slår det til, oprettes en ny gendannelsessætning, som du skal skrive ned.",
+    "pinAction": "Slå til",
+    "pinOn": "Slået til. Dine enheder godkender selv dine hvælvingsnøgler.",
     "sendReadyTitle": "Enheden er tilføjet",
     "sendReadyBody": "{{name}} er klar. Den modtager nu også dine notifikationer."
   },

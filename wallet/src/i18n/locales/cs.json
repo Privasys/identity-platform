@@ -1077,6 +1077,7 @@
     "recoveredTitle": "Účet obnoven",
     "recoveredBody": "Zbývá jeden krok: zaregistrujte toto zařízení k obnovenému účtu. Vytvoří se nový přístupový klíč navázaný na vaši obnovenou identitu a spolu s ním se vrátí i vaše role a vlastnictví aplikací.",
     "registerDevice": "Zaregistrovat toto zařízení",
+    "holderWrongPhrase": "Tato fráze už neovládá klíče trezoru, které schvalují vaše zařízení, proto zůstaly beze změny. K jejich obnovení použijte svou nejnovější frázi.",
     "registrationFailedTitle": "Registrace se nezdařila",
     "registrationFailedBody": "Toto zařízení se nepodařilo zaregistrovat k obnovenému účtu: {{reason}}. Vaše stávající přihlášení zůstávají beze změny, takže to můžete zkusit znovu.",
     "restoredTitle": "Zařízení obnoveno",
@@ -1528,6 +1529,10 @@
     "sendItemKeys": "Klíče vaší peněženky",
     "sendSealed": "Kopie je na tomto zařízení zapečetěná jen pro nové zařízení. privasys.id ji předá dál, ale nemůže ji otevřít.",
     "sendWaiting": "Čeká se na nové zařízení",
+    "pinTitle": "Schvalování klíčů trezoru na vašich zařízeních",
+    "pinBody": "Vaše zařízení pak klíče trezoru schvalují sama, každé pomocí Face ID nebo otisku prstu, a nikdo jiný je za vás schválit nemůže. Zapnutím se vytvoří nová obnovovací fráze, kterou si zapíšete.",
+    "pinAction": "Zapnout",
+    "pinOn": "Zapnuto. Vaše zařízení schvalují klíče trezoru sama.",
     "sendReadyTitle": "Zařízení přidáno",
     "sendReadyBody": "Zařízení {{name}} je připraveno. Nyní také dostává vaše oznámení."
   },

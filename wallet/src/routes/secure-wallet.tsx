@@ -32,6 +32,7 @@ import { RecoveryPhraseCard } from '@/components/RecoveryPhraseCard';
 import { useTranslation } from 'react-i18next';
 import { ensurePrivasysSession } from '@/services/privasys-id';
 import { getRecoveryPhraseStatus } from '@/services/recovery-api';
+import { holderPhraseStep, isApprovalCancelled } from '@/services/holder';
 import { establishPhraseWithBackup } from '@/services/sovereign';
 import { useAuthStore } from '@/stores/auth';
 import { useProfileStore } from '@/stores/profile';
@@ -86,15 +87,21 @@ export default function SecureWalletScreen() {
                 setCreating(false);
                 return;
             }
+            // With a holder record, this phone also moves the record's root
+            // to the new phrase (Face ID) before the phrase is registered.
             const r = await establishPhraseWithBackup(
                 sess.sessionToken,
                 sess.recoveryPhrase ?? null,
                 profile?.pairwiseSeed ?? null,
+                await holderPhraseStep(t('accountRecovery.regenerate')),
             );
             useAuthStore.getState().setRecoveryPhraseSaved(false);
             setPhrase(r.phrase);
             setBackupError(r.backupError ?? null);
+            if (r.stepError) Alert.alert(t('common.error'), r.stepError);
         } catch (e: any) {
+            // Face ID dismissed: no phrase was made.
+            if (isApprovalCancelled(e)) return;
             Alert.alert(t('secureWallet.createFailed'), e?.message ?? String(e));
         } finally {
             setCreating(false);

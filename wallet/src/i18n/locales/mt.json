@@ -1131,6 +1131,7 @@
     "recoveredTitle": "Il-kont ġie rkuprat",
     "recoveredBody": "Fadal pass wieħed: irreġistra dan l-apparat mal-kont irkuprat. Dan joħloq passkey ġdid marbut mal-identità rkuprata tiegħek, u r-rwoli u s-sjieda tal-apps jiġu lura miegħu.",
     "registerDevice": "Irreġistra dan l-apparat",
+    "holderWrongPhrase": "Din il-frażi m'għadhiex tikkontrolla ċ-ċwievet tas-safe li japprovaw l-apparati tiegħek, għalhekk tħallew kif kienu. Uża l-frażi l-aktar ġdida tiegħek biex tirkuprahom.",
     "registrationFailedTitle": "Ir-reġistrazzjoni falliet",
     "registrationFailedBody": "Ma stajniex nirreġistraw dan l-apparat mal-kont irkuprat: {{reason}}. Il-logins eżistenti tiegħek għadhom l-istess, allura tista' terġa' tipprova.",
     "restoredTitle": "L-apparat ġie rrestawrat",
@@ -1591,6 +1592,10 @@
     "sendItemKeys": "Iċ-ċwievet tal-kartiera tiegħek",
     "sendSealed": "Il-kopja hija ssiġillata fuq dan l-apparat għall-apparat il-ġdid biss. privasys.id jgħaddiha, iżda ma jistax jiftaħha.",
     "sendWaiting": "Qed nistennew l-apparat il-ġdid",
+    "pinTitle": "Approva ċ-ċwievet tas-safe fuq l-apparati tiegħek",
+    "pinBody": "L-apparati tiegħek imbagħad japprovaw huma stess iċ-ċwievet tas-safe tiegħek, kull wieħed b'Face ID jew b'marka tas-swaba', u ħadd ieħor ma jista' japprova minflokek. Meta tixgħelha tinħoloq frażi ta' rkupru ġdida biex tiktibha.",
+    "pinAction": "Ixgħel",
+    "pinOn": "Mixgħul. L-apparati tiegħek japprovaw huma stess iċ-ċwievet tas-safe tiegħek.",
     "sendReadyTitle": "Apparat miżjud",
     "sendReadyBody": "{{name}} lest. Issa jirċievi n-notifiki tiegħek ukoll."
   },

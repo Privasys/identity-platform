@@ -1077,6 +1077,7 @@
     "recoveredTitle": "Compte récupéré",
     "recoveredBody": "Une dernière étape : enregistrez cet appareil sur le compte récupéré. Cela crée une nouvelle clé d'accès liée à votre identité récupérée, et vos rôles et propriétés d'applications reviennent avec elle.",
     "registerDevice": "Enregistrer cet appareil",
+    "holderWrongPhrase": "Cette phrase ne contrôle plus les clés de coffre que vos appareils approuvent : elles sont restées telles quelles. Utilisez votre phrase la plus récente pour les récupérer.",
     "registrationFailedTitle": "Échec de l'enregistrement",
     "registrationFailedBody": "Impossible d'enregistrer cet appareil sur le compte récupéré : {{reason}}. Vos connexions existantes sont inchangées, vous pouvez donc réessayer.",
     "restoredTitle": "Appareil restauré",
@@ -1526,6 +1527,10 @@
     "sendItemKeys": "Les clés de votre portefeuille",
     "sendSealed": "La copie est scellée sur cet appareil pour le nouveau uniquement. privasys.id la transmet mais ne peut pas l'ouvrir.",
     "sendWaiting": "En attente du nouvel appareil",
+    "pinTitle": "Approuver les clés de coffre sur vos appareils",
+    "pinBody": "Vos appareils approuvent alors eux-mêmes vos clés de coffre, chacun avec Face ID ou une empreinte digitale, et personne d'autre ne peut approuver à votre place. L'activation crée une nouvelle phrase de récupération à noter.",
+    "pinAction": "Activer",
+    "pinOn": "Activé. Vos appareils approuvent eux-mêmes vos clés de coffre.",
     "sendReadyTitle": "Appareil ajouté",
     "sendReadyBody": "{{name}} est prêt. Il reçoit désormais lui aussi vos notifications."
   },

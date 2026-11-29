@@ -1097,6 +1097,7 @@
     "recoveredTitle": "Cont recuperat",
     "recoveredBody": "A mai rămas un pas: înregistrează acest dispozitiv la contul recuperat. Astfel se creează o cheie de acces nouă, legată de identitatea ta recuperată, iar rolurile și aplicațiile deținute revin odată cu ea.",
     "registerDevice": "Înregistrează acest dispozitiv",
+    "holderWrongPhrase": "Această frază nu mai controlează cheile seifului pe care le aprobă dispozitivele tale, așa că au rămas neschimbate. Folosește cea mai nouă frază a ta pentru a le recupera.",
     "registrationFailedTitle": "Înregistrarea a eșuat",
     "registrationFailedBody": "Nu am putut înregistra acest dispozitiv la contul recuperat: {{reason}}. Autentificările tale existente rămân neschimbate, deci poți reîncerca.",
     "restoredTitle": "Dispozitiv restaurat",
@@ -1537,6 +1538,10 @@
     "sendItemKeys": "Cheile portofelului tău",
     "sendSealed": "Copia este sigilată pe acest dispozitiv doar pentru cel nou. privasys.id o transmite mai departe, dar nu o poate deschide.",
     "sendWaiting": "Se așteaptă noul dispozitiv",
+    "pinTitle": "Aprobă cheile seifului pe dispozitivele tale",
+    "pinBody": "Dispozitivele tale vor aproba apoi singure cheile seifului tău, fiecare cu Face ID sau amprentă, și nimeni altcineva nu va putea aproba în locul tău. Activarea creează o nouă frază de recuperare, pe care trebuie să o notezi.",
+    "pinAction": "Activează",
+    "pinOn": "Activat. Dispozitivele tale aprobă singure cheile seifului tău.",
     "sendReadyTitle": "Dispozitiv adăugat",
     "sendReadyBody": "{{name}} este gata. Acum primește și el notificările tale."
   },

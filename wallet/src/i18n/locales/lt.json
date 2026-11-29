@@ -1097,6 +1097,7 @@
     "recoveredTitle": "Paskyra atkurta",
     "recoveredBody": "Liko vienas veiksmas: užregistruokite šį įrenginį atkurtai paskyrai. Taip sukuriamas naujas prieigos raktas, susietas su jūsų atkurta tapatybe, o kartu su juo sugrįžta ir jūsų vaidmenys bei programų nuosavybė.",
     "registerDevice": "Užregistruoti šį įrenginį",
+    "holderWrongPhrase": "Ši frazė nebevaldo seifo raktų, kuriuos tvirtina jūsų įrenginiai, todėl jie palikti nepakeisti. Jiems atkurti naudokite naujausią savo frazę.",
     "registrationFailedTitle": "Registracija nepavyko",
     "registrationFailedBody": "Nepavyko užregistruoti šio įrenginio atkurtai paskyrai: {{reason}}. Jūsų esami prisijungimai nepakito, tad galite bandyti dar kartą.",
     "restoredTitle": "Įrenginys atkurtas",
@@ -1539,6 +1540,10 @@
     "sendItemKeys": "Jūsų piniginės raktai",
     "sendSealed": "Kopija šiame įrenginyje užantspauduojama tik naujajam įrenginiui. privasys.id ją perduoda, bet negali jos atidaryti.",
     "sendWaiting": "Laukiama naujojo įrenginio",
+    "pinTitle": "Seifo raktų tvirtinimas jūsų įrenginiuose",
+    "pinBody": "Tada jūsų įrenginiai patys tvirtins jūsų seifo raktus, kiekvienas su Face ID arba piršto atspaudu, ir niekas kitas negalės patvirtinti už jus. Įjungus sukuriama nauja atkūrimo frazė, kurią reikia užsirašyti.",
+    "pinAction": "Įjungti",
+    "pinOn": "Įjungta. Jūsų įrenginiai patys tvirtina jūsų seifo raktus.",
     "sendReadyTitle": "Įrenginys pridėtas",
     "sendReadyBody": "Įrenginys {{name}} paruoštas. Dabar jis taip pat gauna jūsų pranešimus."
   },

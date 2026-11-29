@@ -1080,6 +1080,7 @@
     "recoveredTitle": "Account Recovered",
     "recoveredBody": "One step left: register this device to the recovered account. This creates a new passkey bound to your recovered identity, and your roles and app ownerships come back with it.",
     "registerDevice": "Register This Device",
+    "holderWrongPhrase": "This phrase no longer controls the vault keys your devices approve, so they were left as they are. Use your newest phrase to recover them.",
     "registrationFailedTitle": "Registration Failed",
     "registrationFailedBody": "Could not register this device to the recovered account: {{reason}}. Your existing sign-ins are unchanged, so you can retry.",
     "restoredTitle": "Device Restored",
@@ -1510,6 +1511,10 @@
     "sendItemKeys": "Your wallet's keys",
     "sendSealed": "It is sealed on this device for the new one only. privasys.id passes it on but cannot open it.",
     "sendWaiting": "Waiting for the new device",
+    "pinTitle": "Approve vault keys on your devices",
+    "pinBody": "Your devices then approve your vault keys themselves, each with Face ID or a fingerprint, and no one else can approve for you. Turning this on makes a new recovery phrase to write down.",
+    "pinAction": "Turn on",
+    "pinOn": "On. Your devices approve your vault keys themselves.",
     "sendReadyTitle": "Device added",
     "sendReadyBody": "{{name}} is ready. It now receives your notifications too."
   },

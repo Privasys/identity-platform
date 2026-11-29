@@ -52,6 +52,7 @@ import {
     type DeviceInfo,
 } from '@/services/recovery-api';
 import { ensurePrivasysSession, getPrivasysAccount } from '@/services/privasys-id';
+import { holderPhraseStep, isApprovalCancelled } from '@/services/holder';
 import { establishPhraseWithBackup } from '@/services/sovereign';
 import { useAuthStore } from '@/stores/auth';
 import { useGuardianRequestsStore } from '@/stores/guardian-requests';
@@ -254,10 +255,13 @@ export default function AccountRecoveryScreen() {
                             // phrase in the same breath (the old phrase stops
                             // recovering the account the instant the new hash
                             // lands). Shared ceremony: establishPhraseWithBackup.
+                            // With a holder record, this phone also moves the
+                            // record's root to the new phrase (Face ID) first.
                             const r = await establishPhraseWithBackup(
                                 sess.sessionToken,
                                 null,
                                 profile?.pairwiseSeed ?? null,
+                                await holderPhraseStep(t('accountRecovery.regenerate')),
                             );
                             // A brand-new phrase is shown but not yet written
                             // down — un-confirm until the user taps "I've saved".
@@ -270,7 +274,10 @@ export default function AccountRecoveryScreen() {
                                     t('accountRecovery.backupIncompleteAgain', { reason: r.backupError }),
                                 );
                             }
+                            if (r.stepError) Alert.alert(t('common.error'), r.stepError);
                         } catch (e: any) {
+                            // Face ID dismissed: the phrase was left as it was.
+                            if (isApprovalCancelled(e)) return;
                             Alert.alert(t('common.error'), e.message);
                         } finally {
                             setGeneratingPhrase(false);

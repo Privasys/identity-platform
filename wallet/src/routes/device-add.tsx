@@ -116,7 +116,7 @@ export default function DeviceAddScreen() {
                     <>
                         <Text style={styles.lede}>{t('devices.addLede')}</Text>
                         <RNView style={styles.qrWrap}>
-                            <QrCode value={pairingLink(session.slot, session.publicKey)} size={large ? 320 : 240} />
+                            <QrCode value={pairingLink(session.slot, session.publicKey, session.holderKeys)} size={large ? 320 : 240} />
                         </RNView>
                         <RNView style={styles.waiting}>
                             <ActivityIndicator color={p.textMuted} />

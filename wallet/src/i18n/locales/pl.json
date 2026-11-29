@@ -1094,6 +1094,7 @@
     "recoveredTitle": "Konto odzyskane",
     "recoveredBody": "Został jeden krok: zarejestruj to urządzenie na odzyskanym koncie. Utworzy to nowy klucz dostępu powiązany z Twoją odzyskaną tożsamością, a Twoje role i własność aplikacji wrócą razem z nim.",
     "registerDevice": "Zarejestruj to urządzenie",
+    "holderWrongPhrase": "Ta fraza nie kontroluje już kluczy sejfu zatwierdzanych przez Twoje urządzenia, więc pozostawiono je bez zmian. Aby je odzyskać, użyj swojej najnowszej frazy.",
     "registrationFailedTitle": "Rejestracja nie powiodła się",
     "registrationFailedBody": "Nie udało się zarejestrować tego urządzenia na odzyskanym koncie: {{reason}}. Twoje dotychczasowe logowania pozostają bez zmian, więc możesz spróbować ponownie.",
     "restoredTitle": "Urządzenie przywrócone",
@@ -1553,6 +1554,10 @@
     "sendItemKeys": "Klucze Twojego portfela",
     "sendSealed": "Kopia jest zapieczętowana na tym urządzeniu wyłącznie dla nowego. privasys.id ją przekazuje, ale nie może jej otworzyć.",
     "sendWaiting": "Oczekiwanie na nowe urządzenie",
+    "pinTitle": "Zatwierdzanie kluczy sejfu na Twoich urządzeniach",
+    "pinBody": "Twoje urządzenia będą wtedy same zatwierdzać klucze Twojego sejfu, każde za pomocą Face ID lub odcisku palca, i nikt inny nie będzie mógł zatwierdzać w Twoim imieniu. Włączenie tworzy nową frazę odzyskiwania do zapisania.",
+    "pinAction": "Włącz",
+    "pinOn": "Włączone. Twoje urządzenia same zatwierdzają klucze Twojego sejfu.",
     "sendReadyTitle": "Urządzenie dodane",
     "sendReadyBody": "Urządzenie {{name}} jest gotowe. Ono również otrzymuje teraz Twoje powiadomienia."
   },

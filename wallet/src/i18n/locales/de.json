@@ -1060,6 +1060,7 @@
     "recoveredTitle": "Konto wiederhergestellt",
     "recoveredBody": "Ein Schritt fehlt noch: Registrieren Sie dieses Gerät für das wiederhergestellte Konto. Dabei entsteht ein neuer Passkey, der an Ihre wiederhergestellte Identität gebunden ist, und Ihre Rollen und App-Eigentümerschaften kehren mit zurück.",
     "registerDevice": "Dieses Gerät registrieren",
+    "holderWrongPhrase": "Diese Phrase steuert die Tresor-Schlüssel, die Ihre Geräte freigeben, nicht mehr, deshalb blieben sie unverändert. Verwenden Sie Ihre neueste Phrase, um sie wiederherzustellen.",
     "registrationFailedTitle": "Registrierung fehlgeschlagen",
     "registrationFailedBody": "Dieses Gerät konnte nicht für das wiederhergestellte Konto registriert werden: {{reason}}. Ihre bestehenden Anmeldungen bleiben unverändert, Sie können es also erneut versuchen.",
     "restoredTitle": "Gerät wiederhergestellt",
@@ -1499,6 +1500,10 @@
     "sendItemKeys": "Die Schlüssel Ihres Wallets",
     "sendSealed": "Die Kopie wird auf diesem Gerät nur für das neue versiegelt. privasys.id leitet sie weiter, kann sie aber nicht öffnen.",
     "sendWaiting": "Warten auf das neue Gerät",
+    "pinTitle": "Tresor-Schlüssel auf Ihren Geräten freigeben",
+    "pinBody": "Ihre Geräte geben Ihre Tresor-Schlüssel dann selbst frei, jedes mit Face ID oder Fingerabdruck, und niemand sonst kann für Sie freigeben. Beim Einschalten wird eine neue Wiederherstellungsphrase erstellt, die Sie aufschreiben.",
+    "pinAction": "Einschalten",
+    "pinOn": "Eingeschaltet. Ihre Geräte geben Ihre Tresor-Schlüssel selbst frei.",
     "sendReadyTitle": "Gerät hinzugefügt",
     "sendReadyBody": "{{name}} ist bereit. Es erhält jetzt ebenfalls Ihre Benachrichtigungen."
   },

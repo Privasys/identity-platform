@@ -1077,6 +1077,7 @@
     "recoveredTitle": "Account recuperato",
     "recoveredBody": "Manca un passaggio: registra questo dispositivo sull'account recuperato. Questo crea una nuova passkey legata alla tua identità recuperata, e i tuoi ruoli e la proprietà delle app tornano con essa.",
     "registerDevice": "Registra questo dispositivo",
+    "holderWrongPhrase": "Questa frase non controlla più le chiavi del vault che i tuoi dispositivi approvano, quindi sono rimaste com'erano. Usa la tua frase più recente per recuperarle.",
     "registrationFailedTitle": "Registrazione non riuscita",
     "registrationFailedBody": "Non è stato possibile registrare questo dispositivo sull'account recuperato: {{reason}}. I tuoi accessi esistenti restano invariati, quindi puoi riprovare.",
     "restoredTitle": "Dispositivo ripristinato",
@@ -1526,6 +1527,10 @@
     "sendItemKeys": "Le chiavi del tuo portafoglio",
     "sendSealed": "La copia è sigillata su questo dispositivo solo per quello nuovo. privasys.id la inoltra ma non può aprirla.",
     "sendWaiting": "In attesa del nuovo dispositivo",
+    "pinTitle": "Approva le chiavi del vault sui tuoi dispositivi",
+    "pinBody": "I tuoi dispositivi approveranno da soli le chiavi del tuo vault, ognuno con Face ID o un'impronta digitale, e nessun altro potrà approvare al posto tuo. Attivandolo viene creata una nuova frase di recupero da trascrivere.",
+    "pinAction": "Attiva",
+    "pinOn": "Attivo. I tuoi dispositivi approvano da soli le chiavi del tuo vault.",
     "sendReadyTitle": "Dispositivo aggiunto",
     "sendReadyBody": "{{name}} è pronto. Ora riceve anche lui le tue notifiche."
   },

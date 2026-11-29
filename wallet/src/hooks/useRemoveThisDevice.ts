@@ -20,6 +20,7 @@ import { Alert } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { removeThisPhone } from '@/services/device-flows';
+import { isApprovalCancelled } from '@/services/holder';
 import { localWebsitePasskeyCount } from '@/services/website-passkeys';
 import { wipeWallet } from '@/services/wipe';
 
@@ -42,7 +43,7 @@ export function useRemoveThisDevice(): { confirm: () => void; busy: boolean } {
         setBusy(true);
         try {
             try {
-                await removeThisPhone();
+                await removeThisPhone(t('devices.removeThis'));
             } catch (e: any) {
                 if (!isOffline(e)) throw e;
                 setBusy(false);
@@ -61,6 +62,8 @@ export function useRemoveThisDevice(): { confirm: () => void; busy: boolean } {
             }
             await clear();
         } catch (e: any) {
+            // Face ID dismissed: nothing was removed, and nothing needs saying.
+            if (isApprovalCancelled(e)) return;
             Alert.alert(t('devices.revokeFailed', { reason: e?.message ?? String(e) }));
         } finally {
             setBusy(false);

@@ -10,7 +10,9 @@
  * learned by its capability (vault_op) from a push or the notification tray. The
  * wallet resolves which of its on-device pairwise credentials the request targets
  * and signs the operation-bound WebAuthn challenge after an explicit biometric
- * gate.
+ * gate. A request whose approver is the holder of this phone's holder record is
+ * signed instead with this phone's approval key, which asks for its own Face ID
+ * (services/holder).
  */
 
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -25,6 +27,7 @@ import { vaultApprovalStyles } from '@/components/vault-approval-styles';
 import { VaultApprovalCard } from '@/components/VaultApprovalCard';
 import { VaultBatchCard } from '@/components/VaultBatchCard';
 import { freshBiometric } from '@/services/biometrics';
+import { approveAsHolder, isApprovalCancelled, isHolderApproval } from '@/services/holder';
 import { fetchReleaseProvenance, type ReleaseProvenance } from '@/services/release-provenance';
 import {
     approveVaultApproval,
@@ -32,6 +35,7 @@ import {
     resolveApprovalCredential,
     type VaultApprovalRequest,
 } from '@/services/vault-approval-api';
+import { vaultApprovalCopy } from '@/services/vault-approval-copy';
 import { forgetPublishedReleases } from '@/services/vault-reshare';
 import {
     checkVaultRequest,
@@ -152,8 +156,11 @@ function VaultApprovalsScreen() {
 
     const approve = useCallback(
         async (req: VaultApprovalRequest) => {
-            const credential = resolveApprovalCredential(req);
-            if (!credential) {
+            // A holder approval: the approval key asks for its own Face ID, with
+            // the card's title, for this signature alone.
+            const holder = isHolderApproval(req);
+            const credential = holder ? undefined : resolveApprovalCredential(req);
+            if (!holder && !credential) {
                 Alert.alert(
                     t('vaultApprovals.wrongDeviceTitle'),
                     t('vaultApprovals.wrongDeviceBody', { detail: describeApprovalMismatch(req) }),
@@ -169,12 +176,15 @@ function VaultApprovalsScreen() {
             // biometric shown here is already the only one.
             // Strong on Android: the time-bound AUTH_BIOMETRIC_STRONG signing
             // key needs it for the signature that follows (freshBiometric).
-            const approved = await freshBiometric(t('vaultApprovals.biometricPrompt'), t('common.cancel'));
-            if (!approved) return;
+            if (credential) {
+                const approved = await freshBiometric(t('vaultApprovals.biometricPrompt'), t('common.cancel'));
+                if (!approved) return;
+            }
 
             setApprovingOp(req.vault_op);
             try {
-                await approveVaultApproval(req, credential);
+                if (credential) await approveVaultApproval(req, credential);
+                else await approveAsHolder(req, t(vaultApprovalCopy(req.summary).title));
                 // Audit trail: a one-shot, operation-bound authentication.
                 useServiceSessionsStore.getState().record({
                     serviceKey: 'privasys-enclave-vault',
@@ -198,6 +208,7 @@ function VaultApprovalsScreen() {
                 // deliberate action, and the terminal continues on its own.
                 forget(req.vault_op);
             } catch (e: any) {
+                if (isApprovalCancelled(e)) return;
                 Alert.alert(
                     t('vaultApprovals.approvalFailedTitle'),
                     e?.message ?? t('vaultApprovals.approvalFailedBody')

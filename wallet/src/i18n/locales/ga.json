@@ -1131,6 +1131,7 @@
     "recoveredTitle": "Cuntas aisghabhtha",
     "recoveredBody": "Céim amháin fágtha: cláraigh an gléas seo leis an gcuntas aisghabhtha. Cruthaíonn sé seo eochair rochtana nua atá ceangailte le do chéannacht aisghabhtha, agus tagann do róil agus úinéireacht aipeanna ar ais léi.",
     "registerDevice": "Cláraigh an gléas seo",
+    "holderWrongPhrase": "Ní rialaíonn an frása seo na heochracha daingin a cheadaíonn do ghléasanna a thuilleadh, mar sin fágadh mar a bhí siad. Úsáid an frása is nuaí atá agat chun iad a aisghabháil.",
     "registrationFailedTitle": "Theip ar an gclárú",
     "registrationFailedBody": "Níorbh fhéidir an gléas seo a chlárú leis an gcuntas aisghabhtha: {{reason}}. Tá do shínithe isteach atá ann cheana gan athrú, mar sin is féidir leat triail eile a bhaint as.",
     "restoredTitle": "Gléas athchóirithe",
@@ -1591,6 +1592,10 @@
     "sendItemKeys": "Eochracha do sparáin",
     "sendSealed": "Tá an chóip séalaithe ar an ngléas seo don ghléas nua amháin. Seolann privasys.id ar aghaidh í ach ní féidir leis í a oscailt.",
     "sendWaiting": "Ag fanacht leis an ngléas nua",
+    "pinTitle": "Ceadaigh eochracha daingin ar do ghléasanna",
+    "pinBody": "Ceadóidh do ghléasanna eochracha do dhaingin iad féin ansin, gach ceann acu le Face ID nó méarlorg, agus ní féidir le haon duine eile ceadú ar do shon. Nuair a chasann tú air é, cruthaítear frása aisghabhála nua le scríobh síos.",
+    "pinAction": "Cas air",
+    "pinOn": "Ar siúl. Ceadaíonn do ghléasanna eochracha do dhaingin iad féin.",
     "sendReadyTitle": "Gléas curtha leis",
     "sendReadyBody": "Tá {{name}} réidh. Faigheann sé d'fhógraí anois freisin."
   },

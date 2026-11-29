@@ -44,7 +44,7 @@ import * as NativeKeys from '../../modules/native-keys/src/index';
 
 import { base64urlToBytes } from '@/utils/encoding';
 import { buildErrorReport } from '@/utils/logs';
-import { freshBiometric } from '@/services/approval-answer';
+import { freshBiometric } from '@/services/biometrics';
 import { sendErrorReport, ReportSendError, REPORT_INBOX, type ReportFailure } from '@/services/error-report';
 
 import { DataRequestConsent } from '@/components/DataRequestConsent';

@@ -14,7 +14,7 @@ jest.mock('../services/platform-token', () => ({
 jest.mock('../services/attestation', () => ({ inspectAttestation: jest.fn(), attestEnclave: jest.fn() }));
 jest.mock('../services/app-attest', () => ({ getAttestationServerToken: jest.fn(async () => 'as') }));
 jest.mock('../stores/settings', () => ({ useSettingsStore: { getState: () => ({ verificationMode: 'deterministic' }) } }));
-jest.mock('../services/fido2', () => ({ signVaultAssertion: jest.fn(async () => ({ id: 'c' })) }));
+jest.mock('../services/fido2', () => ({ signBoundApproval: jest.fn(async () => ({ id: 'c' })) }));
 jest.mock('../services/attribute-approval-api', () => ({
     resolveStepUpCredential: jest.fn(() => ({ keyAlias: 'k', credentialId: 'c', serverRpId: 'privasys.id' })),
 }));
@@ -27,7 +27,7 @@ import { formDigest, parseForm } from '../services/app-form';
 import { answerForm, AnswerError, confirmFormSource, hostIsApp, removedWhenRefused } from '../services/app-form-answer';
 import { attestEnclave, inspectAttestation } from '../services/attestation';
 import { makeRaTlsFetch } from '../../modules/native-ratls/src/index';
-import { signVaultAssertion } from '../services/fido2';
+import { signBoundApproval } from '../services/fido2';
 import { readMessage } from '../stores/app-messages';
 
 const GOOD =
@@ -102,9 +102,9 @@ describe('answerForm', () => {
         ['a different app', { app_id: '99999999-2222-3333-4444-555555555555' }],
     ])('refuses to sign when the IdP would bind %s', async (_name, over) => {
         beginReturns(over);
-        (signVaultAssertion as jest.Mock).mockClear();
+        (signBoundApproval as jest.Mock).mockClear();
         await expect(answerForm({ messageId: 'm1', form, appId: APP, host: 'drive.apps.privasys.org', action: 'approve' })).rejects.toMatchObject({ reason: 'mismatch' });
-        expect(signVaultAssertion).not.toHaveBeenCalled();
+        expect(signBoundApproval).not.toHaveBeenCalled();
     });
 
     it('never offers an action the form does not have', async () => {

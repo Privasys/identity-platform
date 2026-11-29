@@ -38,7 +38,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SubPageHeader } from '@/components/SubPageHeader';
 import { taskStyles } from '@/components/task-styles';
 import { Text, usePalette } from '@/components/Themed';
-import { freshBiometric } from '@/services/approval-answer';
+import { freshBiometric } from '@/services/biometrics';
 import {
     approveVaultBatch,
     describeApprovalMismatch,

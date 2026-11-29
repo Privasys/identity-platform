@@ -22,7 +22,7 @@
 import { attestEnclave, inspectAttestation, type AttestationResult } from '@/services/attestation';
 import { resolveStepUpCredential, type StepUpAssertionOptions } from '@/services/attribute-approval-api';
 import { getAttestationServerToken } from '@/services/app-attest';
-import { signVaultAssertion } from '@/services/fido2';
+import { signBoundApproval } from '@/services/fido2';
 import { callWithPlatformToken } from '@/services/platform-token';
 import { demo, isDemo } from '@/services/demo/gate';
 import { appIdFromOids } from '@/services/release-provenance';
@@ -236,9 +236,9 @@ export async function answerForm(args: {
     // 2. The holder signs, behind the biometric, with this identity's passkey.
     const credential = resolveStepUpCredential(begin.options);
     if (!credential) throw new AnswerError('no-passkey');
-    let assertion: Awaited<ReturnType<typeof signVaultAssertion>>;
+    let assertion: Awaited<ReturnType<typeof signBoundApproval>>;
     try {
-        assertion = await signVaultAssertion(IDP_ORIGIN, credential.keyAlias, credential.credentialId, {
+        assertion = await signBoundApproval(IDP_ORIGIN, credential.keyAlias, credential.credentialId, {
             ...begin.options.publicKey,
             rpId: begin.options.publicKey.rpId || credential.serverRpId,
         });

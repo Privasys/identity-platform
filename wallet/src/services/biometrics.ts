@@ -12,6 +12,9 @@
 
 import * as LocalAuthentication from 'expo-local-authentication';
 import { Platform } from 'react-native';
+import { useAppLockStore } from '@/stores/app-lock';
+import * as NativeKeys from '../../modules/native-keys/src/index';
+import { withPrompt } from './app-lock';
 import { keyProtectionFor, type KeyProtection } from './key-protection';
 
 export { keyProtectionFor, type KeyProtection };
@@ -94,4 +97,21 @@ export async function holderVerificationAvailable(): Promise<boolean> {
     } catch {
         return false;
     }
+}
+
+/** A fresh biometric (or the phone's passcode where it has none), as vault
+ *  approvals ask: the act is approved now, not by an unlock a minute ago. */
+export async function freshBiometric(prompt: string, cancel: string): Promise<boolean> {
+    const ok = await withPrompt(async () => {
+        if (Platform.OS === 'ios') return NativeKeys.authenticateForSigning(prompt);
+        const r = await LocalAuthentication.authenticateAsync({
+            promptMessage: prompt,
+            biometricsSecurityLevel: 'strong',
+            cancelLabel: cancel,
+        });
+        return r.success;
+    });
+    // The holder was just verified: the app lock need not ask again.
+    if (ok) useAppLockStore.getState().unlock();
+    return ok;
 }

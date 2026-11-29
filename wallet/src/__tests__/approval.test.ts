@@ -14,7 +14,7 @@ jest.mock('../services/platform-token', () => ({
 jest.mock('../services/attestation', () => ({ inspectAttestation: jest.fn(), attestEnclave: jest.fn() }));
 jest.mock('../services/app-attest', () => ({ getAttestationServerToken: jest.fn(async () => 'as') }));
 jest.mock('../stores/settings', () => ({ useSettingsStore: { getState: () => ({ verificationMode: 'deterministic' }) } }));
-jest.mock('../services/fido2', () => ({ signVaultAssertion: jest.fn(async () => ({ id: 'c' })) }));
+jest.mock('../services/fido2', () => ({ signBoundApproval: jest.fn(async () => ({ id: 'c' })) }));
 jest.mock('../services/attribute-approval-api', () => ({
     resolveStepUpCredential: jest.fn(() => ({ keyAlias: 'k', credentialId: 'c', serverRpId: 'privasys.id' })),
 }));
@@ -27,7 +27,7 @@ import { formDigest } from '../services/app-form';
 import { parseApproval } from '../services/approval';
 import { answerApproval, confirmApprovalSource } from '../services/approval-answer';
 import { attestEnclave, inspectAttestation } from '../services/attestation';
-import { signVaultAssertion } from '../services/fido2';
+import { signBoundApproval } from '../services/fido2';
 import { readMessage } from '../stores/app-messages';
 import { makeRaTlsFetch } from '../../modules/native-ratls/src/index';
 import * as NativeKeys from '../../modules/native-keys/src/index';
@@ -121,18 +121,18 @@ describe('answerApproval', () => {
         ['another app', { app_id: '99999999-2222-3333-4444-555555555555' }],
     ])('refuses to sign when the IdP would bind %s', async (_n, over) => {
         beginReturns(over);
-        (signVaultAssertion as jest.Mock).mockClear();
+        (signBoundApproval as jest.Mock).mockClear();
         await expect(answerApproval(args)).rejects.toMatchObject({ reason: 'mismatch' });
-        expect(signVaultAssertion).not.toHaveBeenCalled();
+        expect(signBoundApproval).not.toHaveBeenCalled();
     });
 
     it('asks for a fresh biometric before signing, and stops when it is refused', async () => {
         beginReturns({});
         (NativeKeys.authenticateForSigning as jest.Mock).mockResolvedValueOnce(false);
-        (signVaultAssertion as jest.Mock).mockClear();
+        (signBoundApproval as jest.Mock).mockClear();
         await expect(answerApproval(args)).rejects.toMatchObject({ reason: 'cancelled' });
         expect(NativeKeys.authenticateForSigning).toHaveBeenCalledWith('p');
-        expect(signVaultAssertion).not.toHaveBeenCalled();
+        expect(signBoundApproval).not.toHaveBeenCalled();
     });
 
     it('does not answer a gov-presence approval it cannot check', async () => {

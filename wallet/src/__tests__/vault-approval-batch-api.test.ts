@@ -1,7 +1,7 @@
 // Copyright (c) Privasys. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-only
 
-jest.mock('../services/fido2', () => ({ signVaultAssertion: jest.fn(async () => ({ id: 'cred' })) }));
+jest.mock('../services/fido2', () => ({ signBoundApproval: jest.fn(async () => ({ id: 'cred' })) }));
 jest.mock('../services/devices', () => ({ myDeviceTag: jest.fn() }));
 jest.mock('../services/app-resolve', () => ({ resolveApp: jest.fn() }));
 jest.mock('../stores/auth', () => ({ useAuthStore: { getState: () => ({}) } }));
@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { resolveApp } from '../services/app-resolve';
-import { signVaultAssertion } from '../services/fido2';
+import { signBoundApproval } from '../services/fido2';
 import { approveVaultBatch, fetchVaultBatch, lookupVaultBatchAppName } from '../services/vault-approval-api';
 import { computeVaultBatchId, computeVaultOp, verifyVaultBatch } from '../services/vault-approval-batch';
 import type { Credential } from '../stores/auth';
@@ -43,7 +43,7 @@ const fetchMock = jest.fn();
 
 beforeEach(() => {
     fetchMock.mockReset();
-    (signVaultAssertion as jest.Mock).mockClear();
+    (signBoundApproval as jest.Mock).mockClear();
     global.fetch = fetchMock;
 });
 
@@ -82,7 +82,7 @@ describe('approveVaultBatch', () => {
     it('signs the recomputed binding and posts the assertion', async () => {
         fetchMock.mockResolvedValue(respond(200, { status: 'approved', count: vector.entries.length }));
         await approveVaultBatch(batch(), credential);
-        const options = (signVaultAssertion as jest.Mock).mock.calls[0][3];
+        const options = (signBoundApproval as jest.Mock).mock.calls[0][3];
         expect(options.challenge).toBe(vector.batch_id);
         const [url, init] = fetchMock.mock.calls[0];
         expect(String(url)).toContain(`/fido2/vault-approval/batch/complete?challenge=${vector.batch_id}`);

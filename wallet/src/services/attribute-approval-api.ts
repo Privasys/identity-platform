@@ -20,7 +20,7 @@
  *    sessions), while the consent screen showed only the delta.
  */
 
-import { signVaultAssertion } from './fido2';
+import { signBoundApproval } from './fido2';
 import { useAuthStore, type Credential } from '../stores/auth';
 
 const IDP_BASE = process.env['EXPO_PUBLIC_IDP_URL'] || 'https://privasys.id';
@@ -97,7 +97,7 @@ export async function completeAttributeApproval(
     credential: Credential,
     attributes: Record<string, string>,
 ): Promise<void> {
-    const assertion = await signVaultAssertion(
+    const assertion = await signBoundApproval(
         IDP_ORIGIN,
         credential.keyAlias,
         credential.credentialId,

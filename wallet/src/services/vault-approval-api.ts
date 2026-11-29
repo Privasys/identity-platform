@@ -20,7 +20,7 @@
  */
 
 import { resolveApp } from './app-resolve';
-import { signVaultAssertion } from './fido2';
+import { signBoundApproval } from './fido2';
 import { fetchReleaseProvenance, publicApiGet, type ReleaseProvenance } from './release-provenance';
 import {
     dashedAppId,
@@ -187,7 +187,7 @@ export function describeApprovalMismatch(req: Pick<VaultApprovalRequest, 'option
  * credential and stashes the operation-bound token for the CLI's poll.
  */
 export async function approveVaultApproval(req: VaultApprovalRequest, credential: Credential): Promise<void> {
-    const assertion = await signVaultAssertion(
+    const assertion = await signBoundApproval(
         IDP_ORIGIN,
         credential.keyAlias,
         credential.credentialId,
@@ -238,7 +238,7 @@ export async function fetchVaultBatch(batchId: string): Promise<VaultBatchFetch>
  */
 export async function approveVaultBatch(batch: VerifiedVaultBatch, credential: Credential): Promise<void> {
     const { publicKey } = batch.options;
-    const assertion = await signVaultAssertion(IDP_ORIGIN, credential.keyAlias, credential.credentialId, {
+    const assertion = await signBoundApproval(IDP_ORIGIN, credential.keyAlias, credential.credentialId, {
         ...publicKey,
         rpId: publicKey.rpId || credential.serverRpId,
     });

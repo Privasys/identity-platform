@@ -46,7 +46,7 @@ import { APP_POLICY, checkAppApproval, checkV2, isAppApproval, releaseVerdict, t
 import type { BillingPlatform } from '@/services/platforms';
 import { PERSON_OPS, policyDiff, policyFacts, type Gate, type PersonOp } from '@/services/vault-policy-view';
 import { notify } from '@/stores/notice';
-import { freshBiometric } from '@/services/approval-answer';
+import { freshBiometric } from '@/services/biometrics';
 import { useServiceSessionsStore } from '@/stores/service-sessions';
 import { useVaultApprovalsStore } from '@/stores/vaultApprovals';
 import { useActiveRoute } from '@/utils/active-route';

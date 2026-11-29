@@ -568,16 +568,17 @@ export async function authenticate(
 }
 
 /**
- * Sign a vault-approval WebAuthn assertion for the operation-bound challenge the
- * IdP already issued (options.challenge IS the vault_op). Returns the assertion
- * body to POST to /fido2/vault-approval/complete.
+ * Sign an approval: the WebAuthn assertion over a challenge the IdP already
+ * issued, where the challenge is the binding of the operation approved (for a
+ * vault operation, options.challenge IS the vault_op). Returns the assertion
+ * body to POST to the matching /complete route.
  *
- * Unlike authenticate(), this does NOT call /begin — the CLI drove begin and the
- * wallet fetched the resulting options from /fido2/vault-approval/pending, so the
- * wallet signs the identical challenge. The signing key is biometric-gated
- * natively in NativeKeys.sign. `origin` is the IdP host (privasys.id).
+ * Unlike authenticate(), this does NOT call /begin: whoever began the operation
+ * drove begin and the wallet fetched the resulting options, so the wallet signs
+ * the identical challenge. The signing key is biometric-gated natively in
+ * NativeKeys.sign. `origin` is the IdP host (privasys.id).
  */
-export async function signVaultAssertion(
+export async function signBoundApproval(
     origin: string,
     keyAlias: string,
     credentialId: string,

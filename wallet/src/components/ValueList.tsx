@@ -10,7 +10,7 @@
  * language, so the wallet carries none of it. Rows look like the Language
  * screen's (routes/language.tsx): a card of rows, the chosen one ticked.
  * Used full screen from Personal Data (routes/attribute-value.tsx) and inside
- * the sign-in form's picker sheet (routes/connect.tsx).
+ * the sign-in form's picker sheet (components/connect/AttributeAcquisitionStep.tsx).
  */
 
 import Ionicons from '@expo/vector-icons/Ionicons';

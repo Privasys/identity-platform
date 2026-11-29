@@ -58,6 +58,7 @@ import { clearKeptSetups } from '@/services/setup-keep';
 import { clearPushBindLocalState } from '@/services/push-bind';
 import { clearPlatformToken } from '@/services/platform-token';
 import { RECOVERY_STATE_KEY } from '@/services/recovery-api';
+import { forgetRetiredSealKey } from '@/services/notify-seal';
 import { clearSovereignLocalState } from '@/services/sovereign';
 import { clearWia } from '@/services/wia';
 import { useAuthStore } from '@/stores/auth';
@@ -147,6 +148,7 @@ export async function wipeWallet(): Promise<void> {
         settle('wallet instance attestation', clearWia()),
         settle('platform token', clearPlatformToken()),
         settle('recovery state', SecureStore.deleteItemAsync(RECOVERY_STATE_KEY)),
+        settle('retired notification key', forgetRetiredSealKey()),
         // The details the holder typed for resource services (a mailbox
         // password), kept for re-supply. The next identity must not inherit
         // them.

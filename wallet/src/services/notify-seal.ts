@@ -41,8 +41,19 @@ import { IDP_HOST, serverIdOf } from '@/services/identities';
 import { useAuthStore } from '@/stores/auth';
 import { useProfileStore } from '@/stores/profile';
 import { base64urlToBytes as b64urlDecode, bytesToBase64url as b64urlEncode, hexToBytes } from '@/utils/encoding';
+import * as SecureStore from '@/utils/storage';
 
 const INFO = 'privasys-notify-v1';
+
+/** Where a random main-account sealing key was kept before the key was
+ *  derived from the seed. Nothing reads it; it is deleted at start-up and by a
+ *  wipe so the private key does not outlive its use. */
+const RETIRED_KEY_STORE = 'v1-notify-seal-key';
+
+/** Delete the retired random sealing key, if this phone still holds one. */
+export async function forgetRetiredSealKey(): Promise<void> {
+    await SecureStore.deleteItemAsync(RETIRED_KEY_STORE);
+}
 
 const IDENTITY_INFO = 'privasys-notify-identity/v1';
 

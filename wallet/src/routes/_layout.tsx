@@ -25,6 +25,7 @@ import { pullRelay, requestSync, sendIfPasskeysChanged, watchProfileForDevices }
 import { syncRegistry } from '@/services/devices';
 import { deletionStartup } from '@/services/account-deletion-events';
 import { runPendingSecure } from '@/services/device-flows';
+import { forgetRetiredSealKey } from '@/services/notify-seal';
 import { installPasskeyRoot } from '@/services/website-passkeys';
 import { restoreFromAutoBackupIfEmpty, watchProfileForBackup } from '@/services/profile-backup';
 import { useServiceSessionsStore } from '@/stores/service-sessions';
@@ -130,6 +131,9 @@ export default function RootLayout() {
             // A phrase recovery not yet finished: shut the old phones out of
             // the identities still open to them.
             void runPendingSecure();
+            // The random notification key this phone may still hold from
+            // before the key was derived from the seed.
+            void forgetRetiredSealKey().catch(() => undefined);
             // The passkey provider's root, from the seed, and the backed-up
             // website passkeys this device made since it last told the others.
             void installPasskeyRoot(useProfileStore.getState().profile?.pairwiseSeed)

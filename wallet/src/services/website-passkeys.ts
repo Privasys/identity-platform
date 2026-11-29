@@ -26,7 +26,7 @@ import { p256 } from '@noble/curves/nist.js';
 import { hkdf } from '@noble/hashes/hkdf.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 
-import { bytesToBase64url } from '@/utils/encoding';
+import { bytesToBase64url, hexToBytesOrNull } from '@/utils/encoding';
 
 import * as NativeKeys from '../../modules/native-keys/src/index';
 
@@ -45,9 +45,8 @@ export interface WebsitePasskey {
 }
 
 function hexToBytes(hex: string): Uint8Array {
-    if (!/^[0-9a-fA-F]*$/.test(hex) || hex.length % 2 !== 0) throw new Error('website-passkeys: the seed is not hex');
-    const out = new Uint8Array(hex.length / 2);
-    for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+    const out = hexToBytesOrNull(hex);
+    if (!out) throw new Error('website-passkeys: the seed is not hex');
     return out;
 }
 

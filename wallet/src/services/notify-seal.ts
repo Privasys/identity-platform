@@ -40,30 +40,11 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { IDP_HOST, serverIdOf } from '@/services/identities';
 import { useAuthStore } from '@/stores/auth';
 import { useProfileStore } from '@/stores/profile';
+import { base64urlToBytes as b64urlDecode, bytesToBase64url as b64urlEncode, hexToBytes } from '@/utils/encoding';
 
 const INFO = 'privasys-notify-v1';
 
-function b64urlDecode(s: string): Uint8Array {
-    const pad = s.length % 4 === 0 ? '' : '='.repeat(4 - (s.length % 4));
-    const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/') + pad);
-    const out = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-    return out;
-}
-
-function b64urlEncode(b: Uint8Array): string {
-    let bin = '';
-    for (const x of b) bin += String.fromCharCode(x);
-    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
 const IDENTITY_INFO = 'privasys-notify-identity/v1';
-
-function hexToBytes(hex: string): Uint8Array {
-    const out = new Uint8Array(hex.length / 2);
-    for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
-    return out;
-}
 
 /** HKDF-SHA256(seed, info = IDENTITY_INFO ‖ 0 ‖ input, 32). */
 function sealSecret(seedHex: string, input: string): Uint8Array {

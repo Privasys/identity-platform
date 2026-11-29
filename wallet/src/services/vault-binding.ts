@@ -28,7 +28,7 @@
  */
 
 import { sha256 } from '@noble/hashes/sha2.js';
-import { bytesToBase64url } from '@/utils/encoding';
+import { bytesToBase64url, bytesToHex } from '@/utils/encoding';
 
 export const BINDING_DOMAIN = 'privasys-vault-approval/v2';
 
@@ -115,7 +115,7 @@ export function bindingVaultOp(b: VaultBinding): string {
  */
 export function deleteAfterTarget(successorHandle: string, successorTarget: string): string {
     const text = `privasys-delete-after-v1\n${successorHandle}\n${successorTarget === '' ? '-' : successorTarget}`;
-    return Array.from(sha256(new TextEncoder().encode(text)), (b) => b.toString(16).padStart(2, '0')).join('');
+    return bytesToHex(sha256(new TextEncoder().encode(text)));
 }
 
 /**
@@ -128,5 +128,5 @@ export function updatePolicyFromTarget(currentPd: string, newPd: string): string
         throw new Error('vault binding: a policy digest is not 64 lowercase hex digits');
     }
     const text = `privasys-update-policy-from-v1\n${currentPd}\n${newPd}`;
-    return Array.from(sha256(new TextEncoder().encode(text)), (b) => b.toString(16).padStart(2, '0')).join('');
+    return bytesToHex(sha256(new TextEncoder().encode(text)));
 }

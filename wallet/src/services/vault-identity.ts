@@ -23,7 +23,7 @@
  */
 
 import { sha256 } from '@noble/hashes/sha2.js';
-import { base64urlToBytes } from '@/utils/encoding';
+import { base64urlToBytes, bytesToHex as hex, hexToBytesOrNull } from '@/utils/encoding';
 
 /** A vault's identity, with the vault's own field names. */
 export interface VaultIdentity {
@@ -41,13 +41,10 @@ const QUOTE_MRENCLAVE = 48 + 64;
 const QUOTE_REPORT_DATA = 48 + 320;
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
-const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 
+/** Lowercase, non-empty hex only; anything else is null. */
 function fromHex(s: string): Uint8Array | null {
-    if (s.length % 2 !== 0 || !HEX.test(s)) return null;
-    const out = new Uint8Array(s.length / 2);
-    for (let i = 0; i < out.length; i++) out[i] = parseInt(s.slice(i * 2, i * 2 + 2), 16);
-    return out;
+    return HEX.test(s) ? hexToBytesOrNull(s) : null;
 }
 
 function concat(a: Uint8Array, b: Uint8Array): Uint8Array {

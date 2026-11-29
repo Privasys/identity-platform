@@ -16,6 +16,8 @@
  * useDependencyApprovalsStore.
  */
 
+import { bytesToHex, hexToBytes } from '@/utils/encoding';
+
 /** OID carrying a workload's direct attested-dependency set. */
 export const OID_ATTESTED_DEPENDENCY_SET = '1.3.6.1.4.1.65230.7.1';
 
@@ -65,19 +67,6 @@ class Reader {
     get done(): boolean {
         return this.off === this.buf.length;
     }
-}
-
-function hexToBytes(hex: string): Uint8Array {
-    const clean = hex.length % 2 === 0 ? hex : '0' + hex;
-    const out = new Uint8Array(clean.length / 2);
-    for (let i = 0; i < out.length; i++) out[i] = parseInt(clean.substr(i * 2, 2), 16);
-    return out;
-}
-
-function bytesToHex(b: Uint8Array): string {
-    let s = '';
-    for (let i = 0; i < b.length; i++) s += b[i].toString(16).padStart(2, '0');
-    return s;
 }
 
 /** Decode the canonical dependency-set bytes into declared dependencies. */

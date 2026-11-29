@@ -34,6 +34,7 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 
+import { undashedUuid } from '@/utils/encoding';
 import * as SecureStore from '@/utils/storage';
 
 /**
@@ -69,7 +70,7 @@ async function writeIndex(keys: string[]): Promise<void> {
 
 /** One spelling per app id, so a dashed and a bare id are the same service. */
 function normaliseId(appId: string): string {
-    const hex = appId.trim().toLowerCase().replace(/-/g, '');
+    const hex = undashedUuid(appId.trim());
     if (!/^[0-9a-f]{32}$/.test(hex)) {
         throw new Error('setup keep: not an app id');
     }

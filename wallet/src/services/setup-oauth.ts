@@ -29,13 +29,12 @@ import * as WebBrowser from 'expo-web-browser';
 
 import * as Crypto from 'expo-crypto';
 import type { SetupOAuth } from '@/services/capability-setup';
+import { bytesToHex } from '@/utils/encoding';
 
 /** A random correlation value the callback must echo. */
 async function generateNonce(): Promise<string> {
     const bytes = await Crypto.getRandomBytesAsync(16);
-    return Array.from(bytes)
-        .map((b) => b.toString(16).padStart(2, '0'))
-        .join('');
+    return bytesToHex(bytes);
 }
 
 export class SetupOAuthError extends Error {

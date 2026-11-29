@@ -32,6 +32,7 @@ import { register as fido2Register, authenticate as fido2Authenticate } from './
 import { syncIdentityIndex } from './identities';
 import { useAuthStore, type PrivasysIdAccount } from '@/stores/auth';
 import { useProfileStore } from '@/stores/profile';
+import { bytesToBase64url, bytesToHex } from '@/utils/encoding';
 
 const PRIVASYS_ORIGIN = 'privasys.id';
 /**
@@ -45,10 +46,7 @@ const PRIVASYS_ORIGIN = 'privasys.id';
  * whatever alias they recorded; only NEW registrations mint unique ones.
  */
 function freshCanonicalKeyAlias(): string {
-    const raw = Crypto.getRandomBytes(4);
-    let hex = '';
-    for (const b of raw) hex += b.toString(16).padStart(2, '0');
-    return `privasys-id-account-${hex}`;
+    return `privasys-id-account-${bytesToHex(Crypto.getRandomBytes(4))}`;
 }
 const SESSION_TTL_MS = 25 * 60 * 1000; // 25 min (server is 30, leave margin)
 
@@ -64,9 +62,9 @@ async function deriveCanonicalUserId(pairwiseSeed: string): Promise<string> {
     return hash.substring(0, 32);
 }
 
-/** base64url encoding (no padding). */
+/** base64url (no padding) of an ASCII id's characters. */
 function b64url(s: string): string {
-    return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return bytesToBase64url(new TextEncoder().encode(s));
 }
 
 /**

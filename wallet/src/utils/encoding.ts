@@ -2,10 +2,53 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Shared encoding helpers. base64url (RFC 4648 §5, no padding) and a canonical
- * JSON serialiser, consolidated here so the wallet ships one implementation
- * instead of a near-identical copy in every service.
+ * Shared encoding helpers: base64url (RFC 4648 §5, no padding), hex, the
+ * dashed and bare spellings of a 128-bit id, and a canonical JSON serialiser.
+ * The wallet ships one implementation of each.
  */
+
+const HEX_DIGITS = /^[0-9a-fA-F]*$/;
+
+/** Encode bytes as lowercase hex. */
+export function bytesToHex(bytes: Uint8Array): string {
+    let out = '';
+    for (let i = 0; i < bytes.length; i++) out += (bytes[i] ?? 0).toString(16).padStart(2, '0');
+    return out;
+}
+
+/**
+ * Decode hex (either case) to bytes, or null when the text is not hex: an odd
+ * length or any character outside 0-9, a-f, A-F. The empty string is zero bytes.
+ */
+export function hexToBytesOrNull(hex: string): Uint8Array | null {
+    if (hex.length % 2 !== 0 || !HEX_DIGITS.test(hex)) return null;
+    const out = new Uint8Array(hex.length / 2);
+    for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+    return out;
+}
+
+/** Decode hex (either case) to bytes. Throws when the text is not hex, as {@link hexToBytesOrNull} defines it. */
+export function hexToBytes(hex: string): Uint8Array {
+    const out = hexToBytesOrNull(hex);
+    if (!out) throw new Error('not hex');
+    return out;
+}
+
+/**
+ * The dashed 8-4-4-4-12 spelling of a 128-bit id given as 32 hex digits. It
+ * only inserts the dashes: the caller checks the input is 32 hex digits.
+ */
+export function dashedUuid(hex: string): string {
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+/**
+ * The bare spelling of an id: lower case, dashes removed. It does not check
+ * the result is an id: the caller does, where it matters.
+ */
+export function undashedUuid(id: string): string {
+    return id.toLowerCase().replace(/-/g, '');
+}
 
 /** Encode bytes as base64url (no padding). */
 export function bytesToBase64url(bytes: Uint8Array): string {

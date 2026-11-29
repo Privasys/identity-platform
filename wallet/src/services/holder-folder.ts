@@ -38,7 +38,7 @@ import { hkdf } from '@noble/hashes/hkdf.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 
 import { ensureDataRoot } from '@/services/sovereign';
-import { bytesToBase64 } from '@/utils/encoding';
+import { bytesToBase64, undashedUuid } from '@/utils/encoding';
 
 /** What the enclave OS expects, and refuses (400) at any other length. */
 export const HOLDER_FOLDER_KEY_BYTES = 64;
@@ -51,7 +51,7 @@ const FOLDER_INFO = 'privasys-holder-folder/v1';
  * the same app.
  */
 export function normaliseAppId(appId: string): string {
-    const hex = appId.trim().toLowerCase().replace(/-/g, '');
+    const hex = undashedUuid(appId.trim());
     if (!/^[0-9a-f]{32}$/.test(hex)) {
         throw new Error('holder folder: not an app id');
     }

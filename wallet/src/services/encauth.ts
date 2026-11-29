@@ -29,6 +29,7 @@ import type { AttestationResult } from '../../modules/native-ratls/src/NativeRaT
 
 import { encMeasHash, workloadDigestHash } from './oid-digest';
 import { appIdFromOids } from './release-provenance';
+import { hexToBytes } from '@/utils/encoding';
 
 const IDP_BASE_URL = process.env['EXPO_PUBLIC_IDP_URL'] || 'https://privasys.id';
 
@@ -196,19 +197,6 @@ export function derToRawEcdsa(der: Uint8Array): Uint8Array {
     const s = der.subarray(sStart, sEnd);
     out.set(r, 32 - r.length);
     out.set(s, 64 - s.length);
-    return out;
-}
-
-// ---- base64url helpers ----------------------------------------------
-
-function hexToBytes(hex: string): Uint8Array {
-    if (hex.length % 2 !== 0) throw new Error('hexToBytes: odd length');
-    const out = new Uint8Array(hex.length / 2);
-    for (let i = 0; i < out.length; i++) {
-        const byte = parseInt(hex.substring(i * 2, i * 2 + 2), 16);
-        if (Number.isNaN(byte)) throw new Error('hexToBytes: invalid hex');
-        out[i] = byte;
-    }
     return out;
 }
 

@@ -30,6 +30,7 @@ import * as Crypto from 'expo-crypto';
 import * as WebBrowser from 'expo-web-browser';
 
 import { attributeLabel } from '@/services/attributes';
+import { bytesToHex } from '@/utils/encoding';
 import type { LinkedProvider, ProfileAttribute } from '@/stores/profile';
 
 // Ensure web browser sessions are cleaned up on redirect
@@ -73,9 +74,7 @@ interface WalletLinkResult {
 /** Generate a cryptographically random nonce for CSRF correlation. */
 async function generateNonce(): Promise<string> {
     const bytes = await Crypto.getRandomBytesAsync(16);
-    return Array.from(bytes)
-        .map((b) => b.toString(16).padStart(2, '0'))
-        .join('');
+    return bytesToHex(bytes);
 }
 
 /** Generate a PKCE code verifier and S256 challenge. */

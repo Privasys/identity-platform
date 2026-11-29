@@ -32,6 +32,7 @@
 
 import { sha256 } from '@noble/hashes/sha2.js';
 
+import { bytesToHex as hex, hexToBytes } from '@/utils/encoding';
 import * as SecureStore from '@/utils/storage';
 import type { VaultApprovalSummary } from './vault-approval-api';
 
@@ -95,16 +96,6 @@ function u16(n: number): Uint8Array {
 
 function withLength(bytes: Uint8Array): Uint8Array[] {
     return [u64(bytes.length), bytes];
-}
-
-function hex(bytes: Uint8Array): string {
-    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-function fromHex(s: string): Uint8Array {
-    const out = new Uint8Array(s.length / 2);
-    for (let i = 0; i < out.length; i++) out[i] = parseInt(s.slice(i * 2, i * 2 + 2), 16);
-    return out;
 }
 
 function fromBase64url(s: string): Uint8Array | null {
@@ -180,7 +171,7 @@ export function checkReshare(s: ReshareSummaryFields): CheckedReshare | null {
         helpers: helpers as number[],
         threshold,
         vaults,
-        mrenclave: fromHex(mrenclave),
+        mrenclave: hexToBytes(mrenclave),
     });
     if (digest !== s.measurement.toLowerCase()) return null;
     return { mrenclave, vaults, threshold, helpers: helpers as number[] };

@@ -23,6 +23,7 @@
  */
 
 import { callWithPlatformToken } from './platform-token';
+import { undashedUuid } from '@/utils/encoding';
 import { fetchVaultApproval } from './vault-approval-api';
 import { useVaultApprovalsStore } from '../stores/vaultApprovals';
 
@@ -165,7 +166,7 @@ export function waitsForOperator(message: string): boolean {
     return /^\s*(approval_not_accepted_yet|move_needed|restage_needed)\s*:/.test(message);
 }
 
-const hex = (id: string) => id.toLowerCase().replace(/-/g, '');
+const hex = undashedUuid;
 
 /**
  * Why this approval must not be asked for, or null when it may.

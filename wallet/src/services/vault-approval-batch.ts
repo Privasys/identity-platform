@@ -29,6 +29,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 
 import { deleteAfterTarget } from './vault-binding';
 import { APPROVAL_MAX_SECONDS, verifyBoundEntry } from './vault-bound-check';
+import { bytesToBase64url as base64url, dashedUuid } from '@/utils/encoding';
 
 const BATCH_DOMAIN = 'privasys-vault-approval-batch-v1';
 const SINGLE_DOMAIN = 'privasys-vault-approval/v1';
@@ -123,20 +124,6 @@ export interface VerifiedVaultBatch {
 }
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
-
-function base64url(bytes: Uint8Array): string {
-    const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-    let out = '';
-    for (let i = 0; i < bytes.length; i += 3) {
-        const a = bytes[i];
-        const b = bytes[i + 1];
-        const c = bytes[i + 2];
-        out += abc[a >> 2] + abc[((a & 3) << 4) | ((b ?? 0) >> 4)];
-        if (b !== undefined) out += abc[((b & 15) << 2) | ((c ?? 0) >> 6)];
-        if (c !== undefined) out += abc[c & 63];
-    }
-    return out;
-}
 
 /** The binding of an app policy approval, as the app's enclave recomputes it. */
 export function computeVaultOp(
@@ -444,7 +431,7 @@ export function groupVaultBatch(entries: readonly VerifiedVaultBatchEntry[]): Va
 
 /** The dashed form of an app id, as the control plane reports it. */
 export function dashedAppId(hex: string): string {
-    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+    return dashedUuid(hex);
 }
 
 /**

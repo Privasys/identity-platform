@@ -53,7 +53,7 @@ import { callWithPlatformToken } from '@/services/platform-token';
 import { ensureDataRoot } from '@/services/sovereign';
 import { useCapabilitiesStore, type CapabilityRecord } from '@/stores/capabilities';
 import * as SecureStore from '@/utils/storage';
-import { base64urlToBytes, bytesToBase64url } from '@/utils/encoding';
+import { base64urlToBytes, bytesToBase64url, dashedUuid, undashedUuid } from '@/utils/encoding';
 
 const IDP_BASE = process.env['EXPO_PUBLIC_IDP_URL'] || 'https://privasys.id';
 const INDEX_INFO = 'privasys-grants-index/v1';
@@ -232,9 +232,9 @@ export function syncGrantsIndex(): Promise<void> {
 
 /** "app:<32 hex>", bare hex or dashed, to the dashed form the wallet keys on. */
 export function dashedAppId(raw: string | undefined): string {
-    const hex = (raw ?? '').replace(/^app:/, '').replace(/-/g, '').toLowerCase();
+    const hex = undashedUuid((raw ?? '').replace(/^app:/, ''));
     if (!/^[0-9a-f]{32}$/.test(hex)) return raw ?? '';
-    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+    return dashedUuid(hex);
 }
 
 /**

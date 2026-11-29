@@ -8,7 +8,7 @@
  * communicating with the FIDO2 server over an RA-TLS connection.
  */
 
-import { bytesToBase64url as base64urlEncode, base64urlToBytes as base64urlDecode } from '@/utils/encoding';
+import { bytesToBase64url as base64urlEncode, base64urlToBytes as base64urlDecode, hexToBytes } from '@/utils/encoding';
 import { sha256 } from '@noble/hashes/sha2.js';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { Platform } from 'react-native';
@@ -679,20 +679,11 @@ function computeSessionRelayBinding(
 ): Uint8Array {
     const nonce = base64urlDecode(nonceB64);
     const sdkPub = base64urlDecode(sdkPubB64);
-    const quoteHash = hexDecode(quoteHashHex);
+    const quoteHash = hexToBytes(quoteHashHex);
     const encPub = base64urlDecode(encPubB64);
     const sessionId = base64urlDecode(sessionIdB64);
     const domain = new TextEncoder().encode('privasys-session-relay/v1');
     return sha256(concat([domain, nonce, sdkPub, quoteHash, encPub, sessionId]));
-}
-
-function hexDecode(hex: string): Uint8Array {
-    if (hex.length % 2 !== 0) throw new Error('hex string has odd length');
-    const out = new Uint8Array(hex.length / 2);
-    for (let i = 0; i < out.length; i++) {
-        out[i] = parseInt(hex.substring(i * 2, i * 2 + 2), 16);
-    }
-    return out;
 }
 
 /** Build a COSE_Key for P-256 (ES256). */

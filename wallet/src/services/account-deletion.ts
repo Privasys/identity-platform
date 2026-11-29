@@ -24,6 +24,7 @@ import { ed25519 } from '@noble/curves/ed25519.js';
 
 import { currentLocale } from '@/i18n';
 import { localRegistry } from '@/services/devices';
+import { idpJson as idp } from '@/services/idp-json';
 import { deriveRecoveryKey, epochCandidates, identityChallenge } from '@/services/identities';
 import { ensurePrivasysSession } from '@/services/privasys-id';
 import { useAuthStore } from '@/stores/auth';
@@ -82,17 +83,6 @@ export function deletionMessage(userId: string, challenge: Uint8Array, action: D
     out.set(challenge, head.length);
     out.set(tail, head.length + challenge.length);
     return out;
-}
-
-async function idp<T>(path: string, init: RequestInit = {}): Promise<{ status: number; body: T | null }> {
-    const res = await fetch(`${IDP_BASE}${path}`, init);
-    let body: T | null = null;
-    try {
-        body = (await res.json()) as T;
-    } catch {
-        body = null;
-    }
-    return { status: res.status, body };
 }
 
 const headers = (session?: string): HeadersInit => ({

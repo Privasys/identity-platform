@@ -37,6 +37,7 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 
 import { canonicalPolicy } from './vault-identity';
+import { bytesToHex as hex } from '@/utils/encoding';
 
 /** How an act on the key is gated for a person. */
 export type Gate = 'approval' | 'open' | 'none';
@@ -65,8 +66,6 @@ export interface PolicyFacts {
     /** Digest of everything the facts above do not cover. */
     uncovered: string;
 }
-
-const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 

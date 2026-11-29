@@ -21,7 +21,7 @@
  *    always produces the same sub, but different apps get different subs.
  */
 
-import { base64urlToBytes } from '@/utils/encoding';
+import { base64urlToBytes, bytesToHex } from '@/utils/encoding';
 import * as Crypto from 'expo-crypto';
 
 import * as NativeKeys from '../../modules/native-keys/src/index';
@@ -253,9 +253,7 @@ export function resolveDidDocument(did: string) {
  */
 export async function generatePairwiseSeed(): Promise<string> {
     const bytes = await Crypto.getRandomBytesAsync(32);
-    return Array.from(bytes)
-        .map((b) => b.toString(16).padStart(2, '0'))
-        .join('');
+    return bytesToHex(bytes);
 }
 
 // --- Per-App Derived Identifiers ---

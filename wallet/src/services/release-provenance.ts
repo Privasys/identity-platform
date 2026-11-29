@@ -22,6 +22,8 @@
  * hardware-rooted anchor remains the attested quote / the vault binding.
  */
 
+import { dashedUuid } from '@/utils/encoding';
+
 const PROD_API_BASE = 'https://api.developer.privasys.org';
 const DEV_API_BASE = 'https://api.developer.test.privasys.org';
 const DEFAULT_API_BASE = process.env.EXPO_PUBLIC_PLATFORM_API_URL ?? DEV_API_BASE;
@@ -105,7 +107,7 @@ export function appIdFromOids(
 ): string | undefined {
     const hex = customOids?.find((o) => o.oid === OID_WORKLOAD_APP_ID)?.value_hex?.toLowerCase();
     if (!hex || !/^[0-9a-f]{32}$/.test(hex)) return undefined;
-    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+    return dashedUuid(hex);
 }
 
 async function getJSON<T>(url: string): Promise<T | null> {

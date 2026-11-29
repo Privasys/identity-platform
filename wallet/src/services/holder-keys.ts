@@ -32,7 +32,7 @@ import { p256 } from '@noble/curves/nist.js';
 import { hkdf } from '@noble/hashes/hkdf.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 
-import { base64urlToBytes, bytesToBase64url } from '@/utils/encoding';
+import { base64urlToBytes, bytesToBase64url, hexToBytesOrNull } from '@/utils/encoding';
 
 /** The verifiers the holder has a key for: the HKDF info of each. */
 export const HOLDER_KEY_INFO = {
@@ -50,9 +50,8 @@ export interface HolderKey {
 }
 
 function hexToBytes(hex: string): Uint8Array {
-    if (!/^[0-9a-fA-F]*$/.test(hex) || hex.length % 2 !== 0) throw new Error('holder-keys: the seed is not hex');
-    const out = new Uint8Array(hex.length / 2);
-    for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+    const out = hexToBytesOrNull(hex);
+    if (!out) throw new Error('holder-keys: the seed is not hex');
     return out;
 }
 

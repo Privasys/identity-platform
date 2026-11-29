@@ -69,10 +69,11 @@ import {
     syncRegistry,
     type RecoveryEpoch,
 } from '@/services/devices';
+import { idpJson } from '@/services/idp-json';
 import { ensureDataRoot } from '@/services/sovereign';
 import { useAuthStore, type Credential } from '@/stores/auth';
 import { useProfileStore } from '@/stores/profile';
-import { base64urlToBytes, bytesToBase64url } from '@/utils/encoding';
+import { base64urlToBytes, bytesToBase64url, bytesToHex, hexToBytesOrNull } from '@/utils/encoding';
 import * as SecureStore from '@/utils/storage';
 
 const IDP_BASE = process.env['EXPO_PUBLIC_IDP_URL'] || 'https://privasys.id';
@@ -107,9 +108,8 @@ function infoFor(label: string, value: string): Uint8Array {
 }
 
 function hexToBytes(hex: string): Uint8Array {
-    if (!/^[0-9a-fA-F]*$/.test(hex) || hex.length % 2 !== 0) throw new Error('identities: seed is not hex');
-    const out = new Uint8Array(hex.length / 2);
-    for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+    const out = hexToBytesOrNull(hex);
+    if (!out) throw new Error('identities: seed is not hex');
     return out;
 }
 
@@ -204,17 +204,6 @@ export async function handleForNewCredential(rpId: string): Promise<string | nul
 }
 
 // ---------------------------------------------------------------- IdP calls
-
-async function idpJson<T>(path: string, init: RequestInit): Promise<{ status: number; body: T | null }> {
-    const res = await fetch(`${IDP_BASE}${path}`, init);
-    let body: T | null = null;
-    try {
-        body = (await res.json()) as T;
-    } catch {
-        body = null;
-    }
-    return { status: res.status, body };
-}
 
 /** True when a registration was refused because the account already exists. */
 export function isRecoveryRequired(e: unknown): boolean {
@@ -336,9 +325,7 @@ export function serverIdOf(c: Pick<Credential, 'userHandle'>): string {
  * as text. It is recovered by the phrase, never listed as an identity.
  */
 export function canonicalHandle(seedHex: string): string {
-    const digest = sha256(utf8(`${seedHex}\x00privasys-canonical-v1`));
-    let hex = '';
-    for (const b of digest) hex += b.toString(16).padStart(2, '0');
+    const hex = bytesToHex(sha256(utf8(`${seedHex}\x00privasys-canonical-v1`)));
     return bytesToBase64url(utf8(hex.substring(0, 32)));
 }
 

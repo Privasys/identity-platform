@@ -24,6 +24,7 @@ import {
     type StandingConsent,
 } from '@/stores/consent';
 import { useProfileStore } from '@/stores/profile';
+import { bytesToHex } from '@/utils/encoding';
 
 /** A data request from an enclave app. */
 export interface DataRequest {
@@ -60,9 +61,7 @@ export interface ConsentResult {
 /** Generate a unique consent record ID. */
 async function generateConsentId(): Promise<string> {
     const bytes = await Crypto.getRandomBytesAsync(16);
-    return Array.from(bytes)
-        .map((b) => b.toString(16).padStart(2, '0'))
-        .join('');
+    return bytesToHex(bytes);
 }
 
 /**

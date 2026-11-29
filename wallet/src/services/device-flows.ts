@@ -64,6 +64,7 @@ import {
     restoreIdentityIndex,
     serverIdOf,
 } from '@/services/identities';
+import { idpJson } from '@/services/idp-json';
 import { identitySealPub, mainAccountSealPub } from '@/services/notify-seal';
 import { ensurePrivasysSession } from '@/services/privasys-id';
 import { cancelIdentityMarks } from '@/services/account-deletion';
@@ -73,10 +74,9 @@ import { registerPushTokenWithIdp } from '@/services/push-registration';
 import { getPushToken } from '@/services/push-token';
 import { useAuthStore } from '@/stores/auth';
 import { useProfileStore } from '@/stores/profile';
-import { base64urlToBytes, bytesToBase64url } from '@/utils/encoding';
+import { base64urlToBytes, bytesToBase64url, bytesToHex } from '@/utils/encoding';
 import * as SecureStore from '@/utils/storage';
 
-const IDP_BASE = process.env['EXPO_PUBLIC_IDP_URL'] || 'https://privasys.id';
 const PRIVASYS_ORIGIN = 'privasys.id';
 const SESSION_TTL_MS = 25 * 60 * 1000;
 const PAIRING_POLL_MS = 2000;
@@ -104,20 +104,13 @@ interface Transfer {
     from: string;
 }
 
+/** A privasys.id call; a fetch that fails is a DeviceError('network'). */
 async function idp<T>(path: string, init: RequestInit = {}): Promise<{ status: number; body: T | null }> {
-    let res: Response;
     try {
-        res = await fetch(`${IDP_BASE}${path}`, init);
+        return await idpJson<T>(path, init);
     } catch (e: any) {
         throw new DeviceError('network', e?.message ?? 'privasys.id could not be reached');
     }
-    let body: T | null = null;
-    try {
-        body = (await res.json()) as T;
-    } catch {
-        body = null;
-    }
-    return { status: res.status, body };
 }
 
 const json = (session?: string): HeadersInit => ({
@@ -126,10 +119,7 @@ const json = (session?: string): HeadersInit => ({
 });
 
 function aliasFor(rpId: string): string {
-    const raw = Crypto.getRandomBytes(4);
-    let hex = '';
-    for (const b of raw) hex += b.toString(16).padStart(2, '0');
-    return `fido2-${rpId}-${hex}`;
+    return `fido2-${rpId}-${bytesToHex(Crypto.getRandomBytes(4))}`;
 }
 
 // ---------------------------------------------------------------- the old phone

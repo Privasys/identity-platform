@@ -47,6 +47,7 @@ import { useTranslation } from 'react-i18next';
 
 import { SetupForm } from '@/components/SetupForm';
 import { SubPageHeader } from '@/components/SubPageHeader';
+import { taskStyles } from '@/components/task-styles';
 import { Text, usePalette, type Palette } from '@/components/Themed';
 import { inspectAttestation, isAttestableHost } from '@/services/attestation';
 import { attestationMatchesResolution, resolveApp, type ResolvedApp } from '@/services/app-resolve';
@@ -125,7 +126,7 @@ export default function CapabilityRequestScreen() {
     const p = usePalette();
     const router = useRouter();
     const insets = useSafeAreaInsets();
-    const styles = useMemo(() => makeStyles(p), [p]);
+    const styles = useMemo(() => ({ ...taskStyles(p), ...makeStyles(p) }), [p]);
     const params = useLocalSearchParams<{ app_host?: string; nonce?: string; chain?: string }>();
 
     const appHost = String(params.app_host ?? '');
@@ -783,7 +784,7 @@ export default function CapabilityRequestScreen() {
                 // Room for the last field to scroll clear of the keyboard, but
                 // only when there is a form; otherwise this is empty scroll.
                 contentContainerStyle={[
-                    styles.content,
+                    styles.body,
                     { paddingBottom: insets.bottom + (setup ? 120 : 24) },
                 ]}
                 showsVerticalScrollIndicator={false}
@@ -792,7 +793,7 @@ export default function CapabilityRequestScreen() {
                 {(phase === 'loading' || phase === 'prerequisite') && (
                     <RNView style={styles.centre}>
                         <ActivityIndicator size="large" color={p.blue} />
-                        <Text style={styles.muted}>
+                        <Text style={styles.meta}>
                             {t(phase === 'prerequisite' ? 'capability.setup.preparing' : 'capability.verifying')}
                         </Text>
                     </RNView>
@@ -807,9 +808,9 @@ export default function CapabilityRequestScreen() {
                         {/* No approve button, deliberately: durable authority
                             over data must not be approvable against a claimant
                             the wallet could not verify. */}
-                        <Text style={styles.body}>{refusal}</Text>
-                        <Pressable style={styles.secondary} onPress={() => router.back()}>
-                            <Text style={styles.secondaryText}>{t('common.close')}</Text>
+                        <Text style={styles.text}>{refusal}</Text>
+                        <Pressable style={styles.doneButton} onPress={() => router.back()}>
+                            <Text style={styles.doneButtonText}>{t('common.close')}</Text>
                         </Pressable>
                     </>
                 )}
@@ -820,14 +821,14 @@ export default function CapabilityRequestScreen() {
                             <Ionicons name="checkmark-circle" size={48} color={p.green} />
                         </RNView>
                         <Text style={styles.heading}>{t('capability.doneTitle')}</Text>
-                        <Text style={styles.body}>
+                        <Text style={styles.text}>
                             {t('capability.doneBody', { app: requesterName || requesterAppId.slice(0, 8) })}
                         </Text>
                         {offerEmails.map((email) => {
                             const added = addedEmails.includes(email);
                             return (
                                 <RNView key={email} style={styles.offer}>
-                                    <Text style={styles.body}>
+                                    <Text style={styles.text}>
                                         {added
                                             ? t('capability.setup.emailAdded', { email })
                                             : t('capability.setup.addEmailBody', { email })}
@@ -840,8 +841,8 @@ export default function CapabilityRequestScreen() {
                                 </RNView>
                             );
                         })}
-                        <Pressable style={styles.primary} onPress={() => router.back()}>
-                            <Text style={styles.primaryText}>{t('common.done')}</Text>
+                        <Pressable style={styles.doneButton} onPress={() => router.back()}>
+                            <Text style={styles.doneButtonText}>{t('common.done')}</Text>
                         </Pressable>
                     </>
                 )}
@@ -851,50 +852,54 @@ export default function CapabilityRequestScreen() {
                         <Text style={styles.heading}>{t('capability.heading')}</Text>
 
                         {/* Why a second screen appeared under the first one. */}
-                        {chained && <Text style={styles.body}>{t('capability.setup.chainNote')}</Text>}
+                        {chained && <Text style={styles.text}>{t('capability.setup.chainNote')}</Text>}
 
                         {/* Who is asking. Verified, never echoed from the request. */}
                         <RNView style={styles.card}>
-                            <Text style={styles.label}>{t('capability.whoLabel')}</Text>
-                            <Text style={styles.value}>
-                                {requesterName || t('capability.unnamedApp')}
-                            </Text>
-                            <Text style={styles.mono}>{requesterAppId}</Text>
-                            <Text style={styles.attested}>
-                                <Ionicons name="shield-checkmark" size={13} color={p.green} />{' '}
-                                {t('capability.attested')}
-                            </Text>
+                            <RNView style={styles.line}>
+                                <Text style={styles.lineLabel}>{t('capability.whoLabel')}</Text>
+                                <Text style={styles.lineValue}>
+                                    {requesterName || t('capability.unnamedApp')}
+                                </Text>
+                                <Text style={styles.mono}>{requesterAppId}</Text>
+                            </RNView>
+                            <RNView style={styles.metaRow}>
+                                <Ionicons name="shield-checkmark" size={16} color={p.green} />
+                                <Text style={styles.meta}>{t('capability.attested')}</Text>
+                            </RNView>
                         </RNView>
 
                         {/* What of yours. The second identity. */}
                         <RNView style={styles.card}>
-                            <Text style={styles.label}>{t('capability.whatLabel')}</Text>
-                            <Text style={styles.value}>
-                                {/* The generic line was written for a folder
-                                    ("Read and Create and change X in your Y")
-                                    and reads like storage for everything else.
-                                    A kind may therefore own its own line; the
-                                    generic one is the fallback, so adding a
-                                    kind never requires adding a sentence. */}
-                                {t(
-                                    [
-                                        `capability.resourceLineByKind.${pending.capability.kind}`,
-                                        'capability.resourceLine',
-                                    ],
-                                    {
-                                        permissions: permissionLine,
-                                        resource: pending.capability.resource_label,
-                                        service: serviceName,
-                                    },
-                                )}
-                            </Text>
-                            <Text style={styles.attested}>
-                                <Ionicons name="shield-checkmark" size={13} color={p.green} />{' '}
-                                {t('capability.resourceAttested', { service: serviceName })}
-                            </Text>
+                            <RNView style={styles.line}>
+                                <Text style={styles.lineLabel}>{t('capability.whatLabel')}</Text>
+                                <Text style={styles.lineValue}>
+                                    {/* The generic line was written for a folder
+                                        ("Read and Create and change X in your Y")
+                                        and reads like storage for everything else.
+                                        A kind may therefore own its own line; the
+                                        generic one is the fallback, so adding a
+                                        kind never requires adding a sentence. */}
+                                    {t(
+                                        [
+                                            `capability.resourceLineByKind.${pending.capability.kind}`,
+                                            'capability.resourceLine',
+                                        ],
+                                        {
+                                            permissions: permissionLine,
+                                            resource: pending.capability.resource_label,
+                                            service: serviceName,
+                                        },
+                                    )}
+                                </Text>
+                            </RNView>
+                            <RNView style={styles.metaRow}>
+                                <Ionicons name="shield-checkmark" size={16} color={p.green} />
+                                <Text style={styles.meta}>{t('capability.resourceAttested', { service: serviceName })}</Text>
+                            </RNView>
                         </RNView>
 
-                        <Text style={styles.body}>
+                        <Text style={styles.text}>
                             {t(`capability.explain.${pending.capability.kind}`, {
                                 app: requesterName || t('capability.unnamedApp'),
                             })}
@@ -905,23 +910,25 @@ export default function CapabilityRequestScreen() {
                             and the holder should see that it is. */}
                         {pending.capability.kind === 'app_storage' &&
                             pending.capability.options.unattended && (
-                            <Text style={styles.body}>{t('capability.appStorageUnattended')}</Text>
+                            <Text style={styles.text}>{t('capability.appStorageUnattended')}</Text>
                         )}
 
                         <RNView style={styles.card}>
-                            <Text style={styles.label}>{t('capability.howLongLabel')}</Text>
-                            <Text style={styles.value}>
-                                {/* 0 means it stands until revoked. Rendered as a
-                                    date it would read 1 January 1970. */}
-                                {expiryFor(pending.capability.kind) === 0
-                                    ? t('capability.untilRevoked')
-                                    : new Date(expiryFor(pending.capability.kind) * 1000).toLocaleDateString()}
-                            </Text>
+                            <RNView style={styles.line}>
+                                <Text style={styles.lineLabel}>{t('capability.howLongLabel')}</Text>
+                                <Text style={styles.lineValue}>
+                                    {/* 0 means it stands until revoked. Rendered as a
+                                        date it would read 1 January 1970. */}
+                                    {expiryFor(pending.capability.kind) === 0
+                                        ? t('capability.untilRevoked')
+                                        : new Date(expiryFor(pending.capability.kind) * 1000).toLocaleDateString()}
+                                </Text>
+                            </RNView>
                             {/* Name the service that holds the data, which is
                                 where the revoke button lives. Saying "the service
                                 that holds your data" sent someone to the app that
                                 was ASKING, which has no such option. */}
-                            <Text style={styles.muted}>
+                            <Text style={styles.meta}>
                                 {t('capability.revokeHint')}
                             </Text>
                         </RNView>
@@ -931,14 +938,14 @@ export default function CapabilityRequestScreen() {
                             holder wants to enter different details, in which
                             case the service asks with its form. */}
                         {!setup && kept && useKept && (
-                            <RNView style={styles.setup}>
-                                <Text style={styles.label}>{t('capability.setup.savedLabel')}</Text>
+                            <RNView style={styles.card}>
+                                <Text style={styles.lineLabel}>{t('capability.setup.savedLabel')}</Text>
                                 {/* Several accounts saved here: which one this
                                     app gets is the holder's pick, never a
                                     guess. */}
                                 {keptChoices.length > 1 && (
                                     <RNView style={styles.choices}>
-                                        <Text style={styles.muted}>{t('capability.setup.whichAccount')}</Text>
+                                        <Text style={styles.meta}>{t('capability.setup.whichAccount')}</Text>
                                         {keptChoices.map((choice) => {
                                             const on = choice === kept;
                                             return (
@@ -963,7 +970,7 @@ export default function CapabilityRequestScreen() {
                                         })}
                                     </RNView>
                                 )}
-                                <Text style={styles.body}>
+                                <Text style={styles.text}>
                                     {kept.label
                                         ? t('capability.setup.savedBody', {
                                             label: kept.label,
@@ -971,7 +978,7 @@ export default function CapabilityRequestScreen() {
                                         })
                                         : t('capability.setup.savedBodyNoLabel', { service: serviceName })}
                                 </Text>
-                                <Text style={styles.muted}>{t('capability.setup.keptNote')}</Text>
+                                <Text style={styles.meta}>{t('capability.setup.keptNote')}</Text>
                                 <Pressable
                                     onPress={() => setUseKept(false)}
                                     disabled={phase === 'working'}
@@ -986,9 +993,9 @@ export default function CapabilityRequestScreen() {
                             the schema it declared. Under the ask, so the grant
                             has been read before anything is typed. */}
                         {setup && setup.fields.length > 0 && (
-                            <RNView style={styles.setup}>
-                                <Text style={styles.label}>{t('capability.setup.formLabel')}</Text>
-                                {!!setup.message && <Text style={styles.body}>{setup.message}</Text>}
+                            <RNView style={styles.card}>
+                                <Text style={styles.lineLabel}>{t('capability.setup.formLabel')}</Text>
+                                {!!setup.message && <Text style={styles.text}>{setup.message}</Text>}
 
                                 <SetupForm
                                     fields={setup.fields}
@@ -1003,12 +1010,12 @@ export default function CapabilityRequestScreen() {
                                 {/* Where what is typed goes, and where it does
                                     not. The holder is entering a credential on
                                     a screen, and is owed that sentence. */}
-                                <Text style={styles.muted}>
+                                <Text style={styles.meta}>
                                     {t('capability.setup.privacyNote', { service: serviceName })}
                                 </Text>
 
                                 {missing.length > 0 && (
-                                    <Text style={styles.problem}>{t('capability.setup.incomplete')}</Text>
+                                    <Text style={styles.error}>{t('capability.setup.incomplete')}</Text>
                                 )}
 
                                 {/* The provider's own words about why it said
@@ -1030,29 +1037,31 @@ export default function CapabilityRequestScreen() {
                             while a sign-in at the provider is all that is
                             left, that sign-in is the action and this button
                             steps aside. */}
-                        {(phase === 'working' || !signInPending) && (
+                        <RNView style={styles.actions}>
+                            {/* Deny is a first-class action, not a dismissal. */}
                             <Pressable
-                                style={[styles.primary, (phase === 'working' || !canSubmit) && styles.busy]}
-                                onPress={onApprove}
-                                disabled={phase === 'working' || !canSubmit}
+                                style={styles.declineButton}
+                                onPress={denyAndLeave}
+                                disabled={phase === 'working'}
                             >
-                                {phase === 'working' ? (
-                                    <ActivityIndicator color="#FFFFFF" />
-                                ) : (
-                                    <Text style={styles.primaryText}>
-                                        {t(connecting ? 'capability.setup.connectAccount' : 'capability.approve')}
-                                    </Text>
-                                )}
+                                <Text style={styles.declineButtonText}>{t('capability.deny')}</Text>
                             </Pressable>
-                        )}
-                        {/* Deny is a first-class action, not a dismissal. */}
-                        <Pressable
-                            style={styles.secondary}
-                            onPress={denyAndLeave}
-                            disabled={phase === 'working'}
-                        >
-                            <Text style={styles.secondaryText}>{t('capability.deny')}</Text>
-                        </Pressable>
+                            {(phase === 'working' || !signInPending) && (
+                                <Pressable
+                                    style={[styles.affirmButton, (phase === 'working' || !canSubmit) && styles.buttonIdle]}
+                                    onPress={onApprove}
+                                    disabled={phase === 'working' || !canSubmit}
+                                >
+                                    {phase === 'working' ? (
+                                        <ActivityIndicator color={p.onGreen} />
+                                    ) : (
+                                        <Text style={styles.affirmButtonText}>
+                                            {t(connecting ? 'capability.setup.connectAccount' : 'capability.approve')}
+                                        </Text>
+                                    )}
+                                </Pressable>
+                            )}
+                        </RNView>
                     </>
                 )}
             </ScrollView>
@@ -1061,15 +1070,12 @@ export default function CapabilityRequestScreen() {
     );
 }
 
+// What only this screen has; the rest is the task look (components/task-styles).
 const makeStyles = (p: Palette) => StyleSheet.create({
-    screen: { flex: 1, backgroundColor: p.screenBg },
     fill: { flex: 1 },
-    // 20 to match credentials, personal-data and the other sub-pages; this sat
-    // at 8 and read as cramped under the header.
-    content: { paddingHorizontal: 20, paddingTop: 20 },
     centre: { alignItems: 'center', marginVertical: 24, gap: 12 },
-    offer: { marginBottom: 8 },
-    choices: { gap: 6, marginBottom: 12 },
+    offer: { gap: 10 },
+    choices: { gap: 6 },
     choice: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -1082,28 +1088,9 @@ const makeStyles = (p: Palette) => StyleSheet.create({
     },
     choiceOn: { borderColor: p.blue },
     choiceText: { fontSize: 14, color: p.textPrimary, flex: 1 },
-    heading: { fontSize: 20, fontWeight: '700', color: p.textPrimary, marginBottom: 12 },
-    body: { fontSize: 14, color: p.textSecondary, lineHeight: 21, marginBottom: 16 },
-    muted: { fontSize: 13, color: p.textMuted, lineHeight: 19 },
-    card: {
-        backgroundColor: p.card,
-        borderRadius: 12,
-        padding: 16,
-        marginBottom: 12,
-        gap: 4,
-    },
-    setup: {
-        backgroundColor: p.card,
-        borderRadius: 12,
-        padding: 16,
-        marginBottom: 12,
-        gap: 12,
-    },
-    label: { fontSize: 12, color: p.textSecondary, marginBottom: 2 },
-    value: { fontSize: 16, fontWeight: '600', color: p.textPrimary, lineHeight: 23 },
+    heading: { fontSize: 20, fontWeight: '700', color: p.textPrimary },
+    text: { fontSize: 14, color: p.textSecondary, lineHeight: 21 },
     mono: { fontSize: 12, fontFamily: MONO, color: p.textMuted },
-    attested: { fontSize: 12, color: p.textSecondary, marginTop: 4 },
-    problem: { fontSize: 13, color: p.dangerText, lineHeight: 19 },
     refusal: {
         backgroundColor: p.dangerBg,
         borderWidth: 1,
@@ -1114,16 +1101,8 @@ const makeStyles = (p: Palette) => StyleSheet.create({
     },
     refusalTitle: { fontSize: 13, fontWeight: '600', color: p.dangerText },
     refusalBody: { fontSize: 13, color: p.dangerText, lineHeight: 19 },
-    primary: {
-        backgroundColor: p.action,
-        borderRadius: 12,
-        paddingVertical: 14,
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginTop: 8,
-    },
-    primaryText: { fontSize: 16, fontWeight: '600', color: '#FFFFFF' },
-    busy: { opacity: 0.7 },
+    // Keeping an address the holder typed: an offer, quieter than the task's
+    // own buttons.
     secondary: {
         backgroundColor: p.card,
         borderWidth: 1,
@@ -1131,8 +1110,7 @@ const makeStyles = (p: Palette) => StyleSheet.create({
         borderRadius: 12,
         paddingVertical: 14,
         alignItems: 'center',
-        marginTop: 10,
     },
     secondaryText: { fontSize: 15, fontWeight: '600', color: p.textPrimary },
-    link: { fontSize: 15, fontWeight: '600', color: p.blue, marginTop: 8 },
+    link: { fontSize: 15, fontWeight: '600', color: p.blue },
 });

@@ -34,6 +34,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, View as RNView } from 'react-native';
 import { Trans, useTranslation } from 'react-i18next';
 
+import { taskStyles } from '@/components/task-styles';
 import { Text, usePalette, type Palette } from '@/components/Themed';
 import { useBandless } from '@/components/pane';
 import { SubPageHeader } from '@/components/SubPageHeader';
@@ -175,7 +176,7 @@ export function DataRequestConsent({
                     <Text style={styles.sectionDescription}>{sectionDescription}</Text>
                 ) : null}
 
-                <RNView style={styles.card}>
+                <RNView style={styles.list}>
                     {items.map((item, i) => {
                         const on = !item.toggle || item.toggle.value;
                         const locked = item.toggle?.disabled === true;
@@ -269,23 +270,23 @@ export function DataRequestConsent({
 
                 {footer}
 
-                {note ? <Text style={styles.note}>{note}</Text> : null}
+                {note ? <Text style={[styles.note, styles.noteSpaced]}>{note}</Text> : null}
             </ScrollView>
 
-            <RNView style={[styles.actions, { paddingBottom: actionsBottomInset }]}>
+            <RNView style={[styles.actions, styles.actionsBar, { paddingBottom: actionsBottomInset }]}>
                 <Pressable
-                    style={[styles.denyButton, submitting && styles.disabledButton]}
+                    style={[styles.declineButton, submitting && styles.buttonIdle]}
                     onPress={onDeny}
                     disabled={submitting}
                 >
-                    <Text style={styles.denyButtonText}>{denyText}</Text>
+                    <Text style={styles.declineButtonText}>{denyText}</Text>
                 </Pressable>
                 <Pressable
-                    style={[styles.approveButton, (submitting || approveDisabled) && styles.disabledButton]}
+                    style={[styles.affirmButton, (submitting || approveDisabled) && styles.buttonIdle]}
                     onPress={onApprove}
                     disabled={submitting || approveDisabled}
                 >
-                    <Text style={styles.approveButtonText}>
+                    <Text style={styles.affirmButtonText}>
                         {approveCount !== undefined
                             ? t('consent.approveWithCount', { label: approveText, count: approveCount })
                             : approveText}
@@ -296,7 +297,9 @@ export function DataRequestConsent({
     );
 }
 
-const makeStyles = (p: Palette) => StyleSheet.create({
+// The task look (components/task-styles) for the note and the buttons, with
+// what only this consent has.
+const makeStyles = (p: Palette) => ({ ...taskStyles(p), ...StyleSheet.create({
     flex: { flex: 1 },
     scrollContent: { paddingHorizontal: 20 },
 
@@ -333,7 +336,8 @@ const makeStyles = (p: Palette) => StyleSheet.create({
     },
     sectionDescription: { fontSize: 12.5, color: p.textSecondary, marginBottom: 10, lineHeight: 18 },
 
-    card: {
+    // The requested items, one row each.
+    list: {
         backgroundColor: p.card,
         borderRadius: 12,
         borderWidth: StyleSheet.hairlineWidth,
@@ -367,22 +371,12 @@ const makeStyles = (p: Palette) => StyleSheet.create({
     persistentLabel: { fontSize: 14, fontWeight: '600', color: p.textPrimary, marginBottom: 3 },
     persistentHint: { fontSize: 12, color: p.textMuted, lineHeight: 17 },
 
-    note: { fontSize: 12.5, color: p.textMuted, marginTop: 14, lineHeight: 18 },
+    noteSpaced: { marginTop: 14 },
 
-    actions: {
-        flexDirection: 'row', gap: 10, paddingHorizontal: 20, paddingTop: 12,
+    // The buttons sit in a bar of their own under the list.
+    actionsBar: {
+        paddingHorizontal: 20, paddingTop: 12,
         backgroundColor: p.screenBg,
         borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: p.border,
     },
-    denyButton: {
-        flex: 1, paddingVertical: 15, borderRadius: 12,
-        alignItems: 'center', backgroundColor: p.buttonNeutral,
-    },
-    denyButtonText: { fontSize: 16, fontWeight: '600', color: p.textPrimary },
-    approveButton: {
-        flex: 1.35, paddingVertical: 15, borderRadius: 12,
-        alignItems: 'center', backgroundColor: p.green,
-    },
-    approveButtonText: { fontSize: 16, fontWeight: '600', color: p.onGreen },
-    disabledButton: { opacity: 0.5 },
-});
+}) });

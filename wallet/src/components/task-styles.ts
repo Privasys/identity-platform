@@ -7,7 +7,8 @@ import type { Palette } from '@/components/Themed';
 
 /**
  * The one look for a task: a screen that asks the holder to decide one thing
- * (an app's form, an app's approval, a list of vault operations).
+ * (an app's form, an app's approval, a list of vault operations, an app's
+ * request for authority and the grant it became, a request for data).
  *
  * Shared because it drifted. The form and the approval screens each carried a
  * copy of these styles, and the first screen written without them (the vault

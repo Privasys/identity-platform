@@ -40,6 +40,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { ExternalLink } from '@/components/ExternalLink';
+import { taskStyles } from '@/components/task-styles';
 import { Text, View, usePalette, type Palette } from '@/components/Themed';
 import type { AttestationDiff } from '@/services/attestation-diff';
 import type { OsRelease, WorkloadRelease } from '@/services/release-provenance';
@@ -786,9 +787,9 @@ export function AttestationView({
                 an override buried behind Advanced. */}
             {reviewOnly ? (
                 <RNView style={[styles.bottomActions, { paddingBottom: Math.max(insets.bottom, 20) }]}>
-                    <RNView style={styles.buttonRow}>
-                        <Pressable style={styles.approveButton} onPress={onReject}>
-                            <Text style={styles.approveButtonText}>{t('common.close')}</Text>
+                    <RNView style={styles.actions}>
+                        <Pressable style={styles.affirmButton} onPress={onReject}>
+                            <Text style={styles.affirmButtonText}>{t('common.close')}</Text>
                         </Pressable>
                     </RNView>
                 </RNView>
@@ -810,19 +811,19 @@ export function AttestationView({
                         )}
                     </>
                 )}
-                <RNView style={styles.buttonRow}>
-                    <Pressable style={styles.rejectButton} onPress={onReject}>
-                        <Text style={styles.rejectButtonText}>
+                <RNView style={styles.actions}>
+                    <Pressable style={styles.declineButton} onPress={onReject}>
+                        <Text style={styles.declineButtonText}>
                             {isInvalid ? t('common.cancel') : t('attestation.reject')}
                         </Text>
                     </Pressable>
                     {isUnreachable ? (
-                        <Pressable style={styles.continueButton} onPress={onApprove}>
-                            <Text style={styles.continueButtonText}>{t('attestation.continueAnyway')}</Text>
+                        <Pressable style={[styles.affirmButton, styles.continueButton]} onPress={onApprove}>
+                            <Text style={styles.doneButtonText}>{t('attestation.continueAnyway')}</Text>
                         </Pressable>
                     ) : !isInvalid ? (
-                        <Pressable style={styles.approveButton} onPress={onApprove}>
-                            <Text style={styles.approveButtonText}>
+                        <Pressable style={styles.affirmButton} onPress={onApprove}>
+                            <Text style={styles.affirmButtonText}>
                                 {isChanged
                                     ? diff
                                         ? t('attestation.approveChanges')
@@ -901,9 +902,9 @@ function PropRow({
     );
 }
 
-const makeStyles = (p: Palette) => StyleSheet.create({
-    screen: { flex: 1, backgroundColor: p.screenBg },
-
+// The task look (components/task-styles) for the screen and its buttons,
+// with what only this view has.
+const makeStyles = (p: Palette) => ({ ...taskStyles(p), ...StyleSheet.create({
     header: {
         backgroundColor: p.green,
         paddingHorizontal: 20,
@@ -1035,35 +1036,9 @@ const makeStyles = (p: Palette) => StyleSheet.create({
         borderTopWidth: StyleSheet.hairlineWidth,
         borderTopColor: p.border,
     },
-    buttonRow: { flexDirection: 'row', gap: 10 },
-    rejectButton: {
-        flex: 1,
-        paddingVertical: 15,
-        borderRadius: 12,
-        alignItems: 'center',
-        backgroundColor: p.buttonNeutral,
-    },
-    rejectButtonText: { fontSize: 16, fontWeight: '600', color: p.textPrimary },
-    approveButton: {
-        flex: 1.35,
-        paddingVertical: 15,
-        borderRadius: 12,
-        alignItems: 'center',
-        // p.green, the brand colour the header and every other primary action
-        // in the wallet uses, NOT p.approve. Two greens a screen apart read as
-        // a mistake, and this is the one the rest of the product already
-        // speaks in.
-        backgroundColor: p.green,
-    },
-    continueButton: {
-        flex: 1.35,
-        paddingVertical: 15,
-        borderRadius: 12,
-        alignItems: 'center',
-        backgroundColor: p.warnText,
-    },
-    approveButtonText: { fontSize: 16, fontWeight: '600', color: p.onGreen },
-    continueButtonText: { fontSize: 16, fontWeight: '600', color: '#FFFFFF' },
+    // Continue when the service could not be reached: the affirm button in
+    // the warning colour, with white text.
+    continueButton: { backgroundColor: p.warnText },
 
     advancedToggle: {
         flexDirection: 'row',
@@ -1084,4 +1059,4 @@ const makeStyles = (p: Palette) => StyleSheet.create({
     advancedWarning: { fontSize: 12.5, lineHeight: 18, color: p.dangerText, backgroundColor: 'transparent' },
     dangerButton: { paddingVertical: 12, borderRadius: 10, alignItems: 'center', backgroundColor: p.danger },
     dangerButtonText: { fontSize: 14, fontWeight: '600', color: '#FFFFFF' },
-});
+}) });

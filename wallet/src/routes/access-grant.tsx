@@ -26,6 +26,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { SubPageHeader } from '@/components/SubPageHeader';
+import { taskStyles } from '@/components/task-styles';
 import { Text, usePalette, type Palette } from '@/components/Themed';
 import { revokeRecord } from '@/services/access-revoke';
 import { resolveApp } from '@/services/app-resolve';
@@ -187,9 +188,9 @@ export default function AccessGrantScreen() {
             <RNView style={styles.screen}>
                 <SubPageHeader title={t('access.grantTitle')} />
                 <RNView style={styles.centre}>
-                    <Text style={styles.body}>{t('access.grantGone')}</Text>
-                    <Pressable style={styles.secondary} onPress={() => router.back()}>
-                        <Text style={styles.secondaryText}>{t('common.close')}</Text>
+                    <Text style={styles.text}>{t('access.grantGone')}</Text>
+                    <Pressable style={styles.doneButton} onPress={() => router.back()}>
+                        <Text style={styles.doneButtonText}>{t('common.close')}</Text>
                     </Pressable>
                 </RNView>
             </RNView>
@@ -204,78 +205,86 @@ export default function AccessGrantScreen() {
         <RNView style={styles.screen}>
             <SubPageHeader title={t('access.grantTitle')} />
             <ScrollView
-                contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}
+                contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 32 }]}
                 showsVerticalScrollIndicator={false}
             >
                 <StateBanner checked={checked} record={record} styles={styles} p={p} />
 
                 <RNView style={styles.card}>
-                    <Text style={styles.label}>{t('capability.whoLabel')}</Text>
-                    <Text style={styles.value}>{record.appName || t('capability.unnamedApp')}</Text>
-                    <Text style={styles.mono}>{record.appId}</Text>
+                    <RNView style={styles.line}>
+                        <Text style={styles.lineLabel}>{t('capability.whoLabel')}</Text>
+                        <Text style={styles.lineValue}>{record.appName || t('capability.unnamedApp')}</Text>
+                        <Text style={styles.mono}>{record.appId}</Text>
+                    </RNView>
                 </RNView>
 
                 <RNView style={styles.card}>
-                    <Text style={styles.label}>{t('capability.whatLabel')}</Text>
-                    {/* The same sentence the approval screen used, from the same
-                        wallet-owned vocabulary, so the holder reads back what
-                        they agreed to rather than a paraphrase of it. */}
-                    <Text style={styles.value}>
-                        {t(
-                            [
-                                `capability.resourceLineByKind.${record.kind}`,
-                                'capability.resourceLine',
-                            ],
-                            {
-                                permissions,
-                                resource: record.resourceLabel,
-                                service: record.resourceAppName || t('capability.unnamedApp'),
-                            },
+                    <RNView style={styles.line}>
+                        <Text style={styles.lineLabel}>{t('capability.whatLabel')}</Text>
+                        {/* The same sentence the approval screen used, from the
+                            same wallet-owned vocabulary, so the holder reads
+                            back what they agreed to rather than a paraphrase. */}
+                        <Text style={styles.lineValue}>
+                            {t(
+                                [
+                                    `capability.resourceLineByKind.${record.kind}`,
+                                    'capability.resourceLine',
+                                ],
+                                {
+                                    permissions,
+                                    resource: record.resourceLabel,
+                                    service: record.resourceAppName || t('capability.unnamedApp'),
+                                },
+                            )}
+                        </Text>
+                        {/* Which account, at whose product, as the service
+                            declared it at the mint. */}
+                        {!!record.account && (
+                            <Text style={styles.lineValue}>
+                                {record.product ? `${record.product} · ${record.account}` : record.account}
+                            </Text>
                         )}
-                    </Text>
-                    {/* Which account, at whose product, as the service
-                        declared it at the mint. */}
-                    {!!record.account && (
-                        <Text style={styles.value}>
-                            {record.product ? `${record.product} · ${record.account}` : record.account}
+                    </RNView>
+                    <RNView style={styles.lines}>
+                        <Text style={styles.meta}>
+                            {t('access.grantedOn', { when: new Date(record.grantedAt * 1000) })}
                         </Text>
-                    )}
-                    <Text style={styles.muted}>
-                        {t('access.grantedOn', { when: new Date(record.grantedAt * 1000) })}
-                    </Text>
-                    {!!record.expiresAt && (
-                        <Text style={styles.muted}>
-                            {t('access.expiresOn', { when: new Date(record.expiresAt * 1000) })}
-                        </Text>
-                    )}
-                    {!!record.revokedAt && (
-                        <Text style={styles.muted}>
-                            {t('access.revokedOn', { when: new Date(record.revokedAt * 1000) })}
-                        </Text>
-                    )}
-                    {/* The part of a holder-folder approval most worth being
-                        reminded of: the app can carry on without the phone. */}
-                    {record.kind === 'app_storage' && record.unattended && (
-                        <Text style={styles.muted}>{t('capability.appStorageUnattended')}</Text>
-                    )}
+                        {!!record.expiresAt && (
+                            <Text style={styles.meta}>
+                                {t('access.expiresOn', { when: new Date(record.expiresAt * 1000) })}
+                            </Text>
+                        )}
+                        {!!record.revokedAt && (
+                            <Text style={styles.meta}>
+                                {t('access.revokedOn', { when: new Date(record.revokedAt * 1000) })}
+                            </Text>
+                        )}
+                        {/* The part of a holder-folder approval most worth being
+                            reminded of: the app can carry on without the phone. */}
+                        {record.kind === 'app_storage' && record.unattended && (
+                            <Text style={styles.meta}>{t('capability.appStorageUnattended')}</Text>
+                        )}
+                    </RNView>
                 </RNView>
 
                 {/* The credential, where there is one. Named, never shown: the
                     wallet held it for one request and never wrote it down. */}
                 {group === 'account' && (
                     <RNView style={styles.card}>
-                        <Text style={styles.label}>{t('access.credentialLabel')}</Text>
-                        <Text style={styles.value}>
-                            {record.secretLabels?.length
-                                ? t('access.credentialGiven', {
-                                    what: record.secretLabels.join(t('capability.permissionJoin')),
-                                })
-                                : t('access.credentialGivenGeneric')}
-                        </Text>
+                        <RNView style={styles.line}>
+                            <Text style={styles.lineLabel}>{t('access.credentialLabel')}</Text>
+                            <Text style={styles.lineValue}>
+                                {record.secretLabels?.length
+                                    ? t('access.credentialGiven', {
+                                        what: record.secretLabels.join(t('capability.permissionJoin')),
+                                    })
+                                    : t('access.credentialGivenGeneric')}
+                            </Text>
+                        </RNView>
                         {/* The asymmetry that matters: what was handed over is
                             wider than what was granted, and attestation is the
                             only thing narrowing it. */}
-                        <Text style={styles.muted}>{t('access.credentialWider')}</Text>
+                        <Text style={styles.meta}>{t('access.credentialWider')}</Text>
                     </RNView>
                 )}
 
@@ -290,7 +299,7 @@ export default function AccessGrantScreen() {
                     had not answered (2026-09-18). */}
                 {live && checked === 'held' && (
                     <Pressable
-                        style={[styles.danger, busy && styles.busy]}
+                        style={[styles.danger, busy && styles.buttonIdle]}
                         onPress={onRevoke}
                         disabled={busy}
                     >
@@ -305,13 +314,15 @@ export default function AccessGrantScreen() {
                 )}
                 {/* Could not ask: say so, and offer the one thing that can help. */}
                 {live && checked === 'unreachable' && (
-                    <Pressable style={styles.retry} onPress={() => void check()}>
-                        <Text style={styles.retryText}>{t('common.retry')}</Text>
-                    </Pressable>
+                    <RNView style={styles.actions}>
+                        <Pressable style={styles.retryButton} onPress={() => void check()}>
+                            <Text style={styles.doneButtonText}>{t('common.retry')}</Text>
+                        </Pressable>
+                    </RNView>
                 )}
 
                 {/* Said before the tap, not after it. */}
-                <Text style={styles.footnote}>
+                <Text style={styles.note}>
                     {t(group === 'account' ? 'access.disconnectNote' : 'access.removeNote')}
                 </Text>
             </ScrollView>
@@ -371,9 +382,8 @@ function Banner({
     );
 }
 
-const makeStyles = (p: Palette) => StyleSheet.create({
-    screen: { flex: 1, backgroundColor: p.screenBg },
-    content: { padding: 20 },
+// The task look (components/task-styles), with what only this screen has.
+const makeStyles = (p: Palette) => ({ ...taskStyles(p), ...StyleSheet.create({
     centre: { alignItems: 'center', padding: 40, gap: 16 },
     banner: {
         flexDirection: 'row',
@@ -382,50 +392,16 @@ const makeStyles = (p: Palette) => StyleSheet.create({
         borderRadius: 10,
         paddingHorizontal: 12,
         paddingVertical: 10,
-        marginBottom: 16,
     },
     bannerText: { fontSize: 13, flex: 1, lineHeight: 18 },
-    card: {
-        backgroundColor: p.card,
-        borderRadius: 12,
-        padding: 16,
-        marginBottom: 12,
-        gap: 4,
-    },
-    label: { fontSize: 12, color: p.textSecondary, marginBottom: 2 },
-    value: { fontSize: 16, fontWeight: '600', color: p.textPrimary, lineHeight: 23 },
     mono: { fontSize: 12, fontFamily: MONO, color: p.textMuted },
-    muted: { fontSize: 13, color: p.textMuted, lineHeight: 19 },
-    body: { fontSize: 14, color: p.textSecondary, lineHeight: 21, textAlign: 'center' },
-    footnote: { fontSize: 12, color: p.textMuted, lineHeight: 18, marginTop: 12 },
+    text: { fontSize: 14, color: p.textSecondary, lineHeight: 21, textAlign: 'center' },
     danger: {
         backgroundColor: p.danger,
         borderRadius: 12,
         paddingVertical: 14,
         alignItems: 'center',
         justifyContent: 'center',
-        marginTop: 8,
     },
     dangerText: { fontSize: 16, fontWeight: '600', color: '#FFFFFF' },
-    retry: {
-        backgroundColor: p.card,
-        borderWidth: 1,
-        borderColor: p.border,
-        borderRadius: 12,
-        paddingVertical: 14,
-        alignItems: 'center',
-        marginTop: 8,
-    },
-    retryText: { fontSize: 15, fontWeight: '600', color: p.textPrimary },
-    busy: { opacity: 0.7 },
-    secondary: {
-        backgroundColor: p.card,
-        borderWidth: 1,
-        borderColor: p.border,
-        borderRadius: 12,
-        paddingVertical: 14,
-        paddingHorizontal: 32,
-        alignItems: 'center',
-    },
-    secondaryText: { fontSize: 15, fontWeight: '600', color: p.textPrimary },
-});
+}) });

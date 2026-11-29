@@ -1,0 +1,342 @@
+// Copyright (c) Privasys. All rights reserved.
+// SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * One pending vault approval: what it is for, the vaults it runs on as their
+ * published release, what it binds, and Decline and Approve. Approve is offered
+ * only once the request has passed its check (services/vault-request-check);
+ * anything else is said plainly and leaves only Decline.
+ */
+
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
+import { ActivityIndicator, Linking, Pressable, View as RNView } from 'react-native';
+
+import { taskStyles } from '@/components/task-styles';
+import { Text, usePalette } from '@/components/Themed';
+import { vaultApprovalStyles } from '@/components/vault-approval-styles';
+import { VaultPolicyRows } from '@/components/VaultPolicyRows';
+import type { ReleaseProvenance } from '@/services/release-provenance';
+import type { VaultApprovalRequest } from '@/services/vault-approval-api';
+import { vaultApprovalCopy } from '@/services/vault-approval-copy';
+import { APP_POLICY } from '@/services/vault-approval-v2';
+import { checkAllowsApproval, type VaultCheck } from '@/services/vault-request-check';
+
+function shortHandle(handle: string): string {
+    const parts = handle.split('/');
+    return parts.length >= 2 ? `${parts[1].slice(0, 12)}…` : handle;
+}
+function shortHex(hex: string, t: TFunction): string {
+    if (!hex) return t('common.none');
+    return hex.length > 20 ? `${hex.slice(0, 10)}…${hex.slice(-6)}` : hex;
+}
+
+/** A key's own name within its app: its kind and generation, e.g. "storage-kek/v2". */
+function shortKeyName(handle: string): string {
+    const parts = handle.split('/').filter(Boolean);
+    return parts.length >= 2 ? parts.slice(-2).join('/') : handle;
+}
+
+/** Human countdown to expiry (expires_at is epoch seconds). */
+function formatRemaining(expiresAtSec: number, nowMs: number, t: TFunction): string {
+    const secs = Math.max(0, Math.round(expiresAtSec - nowMs / 1000));
+    if (secs <= 0) return t('vaultApprovals.expired');
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    // Two separate keys rather than an optional minutes clause: the unit
+    // order and spacing differ by language.
+    return m > 0
+        ? t('vaultApprovals.expiresInMinutes', { minutes: m, seconds: s })
+        : t('vaultApprovals.expiresInSeconds', { count: s });
+}
+
+/** A tappable row that opens a release / compare URL in the browser. */
+function ReleaseLinkRow({
+    icon,
+    label,
+    value,
+    url,
+}: {
+    icon: keyof typeof Ionicons.glyphMap;
+    label: string;
+    value: string;
+    url: string;
+}) {
+    const p = usePalette();
+    const styles = useMemo(() => vaultApprovalStyles(p), [p]);
+    return (
+        <Pressable style={styles.row} onPress={() => void Linking.openURL(url)}>
+            <Text style={styles.label}>{label}</Text>
+            <RNView style={styles.linkValueWrap}>
+                <Text style={styles.linkValue} numberOfLines={1}>
+                    {value}
+                </Text>
+                <Ionicons name={icon} size={13} color={p.infoText} />
+                <Ionicons name="open-outline" size={13} color={p.infoText} />
+            </RNView>
+        </Pressable>
+    );
+}
+
+export function VaultApprovalCard({
+    req,
+    check,
+    provenance,
+    now,
+    highlighted,
+    busy,
+    onDecline,
+    onApprove,
+}: {
+    req: VaultApprovalRequest;
+    /** The request's check; undefined for an app's own approval that holds. */
+    check: VaultCheck | undefined;
+    /** The published release and code changes of a promote, once fetched. */
+    provenance: ReleaseProvenance | undefined;
+    /** The time the countdown is shown at, in milliseconds. */
+    now: number;
+    highlighted: boolean;
+    busy: boolean;
+    onDecline: () => void;
+    onApprove: () => void;
+}) {
+    const { t } = useTranslation();
+    const p = usePalette();
+    const styles = useMemo(() => vaultApprovalStyles(p), [p]);
+    const task = useMemo(() => taskStyles(p), [p]);
+
+    const remaining = formatRemaining(req.expires_at, now, t);
+    const urgent = req.expires_at - now / 1000 < 60;
+    const s = req.summary;
+    const subject = s.app_name || shortHandle(s.handle);
+    const copy = vaultApprovalCopy(s);
+    // An app's own policy: its handle is a namespace, not a key, and its
+    // digest is the document's, not a measurement.
+    const isPolicy = s.operation === APP_POLICY;
+    const isReshare = s.operation === 'reshare';
+    const isKeyRules = s.operation === 'update_policy' || s.operation === 'update_policy_from';
+    const isKeyCreate = s.operation === 'create';
+    const isOldKeyDelete = s.operation === 'delete_after';
+    const canApprove = !busy && checkAllowsApproval(check);
+    return (
+        <RNView style={[styles.card, highlighted && styles.cardHighlighted]}>
+            <RNView style={styles.cardHeader}>
+                <RNView style={styles.cardTitleWrap}>
+                    <RNView style={styles.cardIcon}>
+                        <Ionicons name="key" size={16} color={p.infoText} />
+                    </RNView>
+                    <Text style={styles.cardTitle}>{t(copy.title)}</Text>
+                </RNView>
+                <RNView style={[styles.ttlPill, urgent && styles.ttlPillUrgent]}>
+                    <Ionicons name="time-outline" size={12} color={urgent ? p.warnText : p.infoText} />
+                    <Text style={[styles.ttlText, urgent && styles.ttlTextUrgent]}>{remaining}</Text>
+                </RNView>
+            </RNView>
+
+            {/* Subject: the app (friendly name if the initiator supplied it),
+                then the plain-language action. */}
+            <Text style={styles.subject}>{subject}</Text>
+            <Text style={styles.plain}>{t(copy.explain)}</Text>
+
+            {/* The vaults this approval is for, as their published release,
+                and for a key renewal the new vaults; anything else is said
+                plainly and leaves only Decline. */}
+            {check?.kind === 'ok' ? (
+                <>
+                    <ReleaseLinkRow
+                        icon='shield-checkmark-outline'
+                        label={t('vaultApprovals.vaultRelease')}
+                        value={t('vaultApprovals.vaultReleaseName', { version: check.release.version })}
+                        url={check.release.url}
+                    />
+                    {check.quorum ? (
+                        <RNView style={styles.row}>
+                            <Text style={styles.label}>{t('vaultApprovals.newVaults')}</Text>
+                            <Text style={styles.value}>
+                                {t('vaultApprovals.reshareQuorum', {
+                                    threshold: check.quorum.threshold,
+                                    vaults: check.quorum.vaults,
+                                })}
+                            </Text>
+                        </RNView>
+                    ) : null}
+                    {/* Which platform those vaults are on: a test vault and a
+                        production one may run the same release. */}
+                    {check.platform ? (
+                        <RNView style={styles.row} testID='vault-check-platform'>
+                            <Text style={styles.label}>{t('vaultApprovals.vaultPlatform')}</Text>
+                            <Text style={styles.value}>
+                                {check.platform.kind === 'default'
+                                    ? t('vaultApprovals.platformProduction')
+                                    : check.platform.kind === 'named'
+                                      ? check.platform.domain
+                                      : t('vaultApprovals.platformUnknown')}
+                            </Text>
+                        </RNView>
+                    ) : null}
+                </>
+            ) : check?.kind === 'checking' ? (
+                <RNView style={styles.row}>
+                    <Text style={styles.label}>{t('vaultApprovals.vaultRelease')}</Text>
+                    <ActivityIndicator size='small' color={p.infoText} />
+                </RNView>
+            ) : check ? (
+                <RNView style={styles.warnBox} testID='vault-check-refused'>
+                    <Text style={styles.warnText}>
+                        {check.kind === 'mismatch'
+                            ? t('vaultApprovals.reshareMismatch')
+                            : check.kind === 'unpublished'
+                              ? isReshare
+                                ? t('vaultApprovals.reshareUnpublished')
+                                : t('vaultApprovals.vaultsUnpublished')
+                              : t('vaultApprovals.reshareUnreachable')}
+                    </Text>
+                    {check.kind === 'unpublished' ? (
+                        <Text style={styles.warnMono} selectable>
+                            {check.build}
+                        </Text>
+                    ) : null}
+                </RNView>
+            ) : null}
+
+            {/* The delete of an old key: the key that replaces it, which the
+                delete waits for. */}
+            {check?.kind === 'ok' && check.successor ? (
+                <RNView style={styles.row} testID="vault-v2-successor">
+                    <Text style={styles.label}>{t('vaultApprovals.replacedBy')}</Text>
+                    <Text style={styles.value}>{shortKeyName(check.successor)}</Text>
+                </RNView>
+            ) : null}
+
+            {/* A change to a key's rules: the rules it installs, which are what
+                the approval binds. */}
+            {check?.kind === 'ok' && check.newPolicy !== undefined ? (
+                <VaultPolicyRows
+                    newPolicy={check.newPolicy}
+                    currentPolicy={check.currentPolicy}
+                    showFullRules={isKeyRules || isKeyCreate}
+                />
+            ) : null}
+
+            {s.summary ? (
+                <RNView style={styles.summaryBox}>
+                    <Text style={styles.summaryLabel}>
+                        {isPolicy ? t('vaultApprovals.policyContents') : t('vaultApprovals.operationContents')}
+                    </Text>
+                    <Text style={styles.summaryText}>{s.summary}</Text>
+                </RNView>
+            ) : null}
+
+            {s.version && !isPolicy ? (
+                <RNView style={styles.row}>
+                    <Text style={styles.label}>{t('vaultApprovals.version')}</Text>
+                    <Text style={styles.value}>{s.version}</Text>
+                </RNView>
+            ) : null}
+
+            {/* Published release and the exact code changes since the last
+                promoted version, from the control plane's catalogue (verified
+                by Privasys), so the holder can read the diff before approving
+                an upgrade. */}
+            {provenance ? <ProvenanceRows provenance={provenance} /> : null}
+            {s.key_type && !isPolicy ? (
+                <RNView style={styles.row}>
+                    <Text style={styles.label}>{t('vaultApprovals.keyType')}</Text>
+                    <Text style={styles.value}>{s.key_type}</Text>
+                </RNView>
+            ) : null}
+            {!isPolicy ? (
+                <RNView style={styles.row}>
+                    <Text style={styles.label}>{t('vaultApprovals.appKey')}</Text>
+                    <Text style={styles.value} numberOfLines={1} ellipsizeMode="middle">
+                        {shortHandle(s.handle)}
+                    </Text>
+                </RNView>
+            ) : null}
+            {typeof s.policy_version === 'number' ? (
+                <RNView style={styles.row}>
+                    <Text style={styles.label}>{t('vaultApprovals.policyVersion')}</Text>
+                    <Text style={styles.value}>{s.policy_version}</Text>
+                </RNView>
+            ) : null}
+            {/* A renewal's digest is its resharing context, not a measurement:
+                the release row above says what it binds. The delete of an old
+                key binds the key that replaces it, which the row above names. */}
+            {s.measurement && !isReshare && !isOldKeyDelete ? (
+                <RNView style={styles.row}>
+                    <Text style={styles.label}>
+                        {isPolicy
+                            ? t('vaultApprovals.policyDocument')
+                            : isKeyRules || isKeyCreate
+                              ? t('vaultApprovals.rulesFingerprint')
+                              : t('vaultApprovals.newMeasurement')}
+                    </Text>
+                    <Text style={styles.mono}>{shortHex(s.measurement, t)}</Text>
+                </RNView>
+            ) : null}
+            <RNView style={[task.actions, styles.cardActions]}>
+                <Pressable
+                    style={[task.declineButton, busy && task.buttonIdle]}
+                    disabled={busy}
+                    onPress={onDecline}
+                    accessibilityRole="button"
+                    testID="vault-approval-decline"
+                >
+                    <Text style={task.declineButtonText}>{t('appForm.action.decline')}</Text>
+                </Pressable>
+                <Pressable
+                    style={[task.affirmButton, styles.affirmRow, !canApprove && task.buttonIdle]}
+                    disabled={!canApprove}
+                    onPress={() => {
+                        if (canApprove) onApprove();
+                    }}
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: !canApprove }}
+                    testID="vault-approval-approve"
+                >
+                    {busy ? (
+                        <ActivityIndicator color={p.onGreen} />
+                    ) : (
+                        <>
+                            <Ionicons name="finger-print" size={18} color={p.onGreen} />
+                            <Text style={task.affirmButtonText}>{t('attestation.approve')}</Text>
+                        </>
+                    )}
+                </Pressable>
+            </RNView>
+        </RNView>
+    );
+}
+
+/** A promote's published release, and the code changes since the version before it. */
+function ProvenanceRows({ provenance }: { provenance: ReleaseProvenance }) {
+    const { t } = useTranslation();
+    const rel = provenance.workload_release;
+    const relLabel = provenance.version?.label ?? rel?.label;
+    return (
+        <>
+            {rel?.url ? (
+                <ReleaseLinkRow
+                    icon="cube-outline"
+                    label={t('vaultApprovals.publishedRelease')}
+                    value={relLabel ?? t('serviceDetail.view')}
+                    url={rel.url}
+                />
+            ) : null}
+            {provenance.previous?.compare_url ? (
+                <ReleaseLinkRow
+                    icon="git-compare-outline"
+                    label={t('vaultApprovals.codeChanges')}
+                    value={
+                        provenance.previous.label && relLabel
+                            ? `${provenance.previous.label} → ${relLabel}`
+                            : t('vaultApprovals.viewDiff')
+                    }
+                    url={provenance.previous.compare_url}
+                />
+            ) : null}
+        </>
+    );
+}

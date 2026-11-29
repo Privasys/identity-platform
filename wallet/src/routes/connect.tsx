@@ -131,12 +131,7 @@ function deriveQuoteHash(att: AttestationResult): string {
         att.workload_config_merkle_root ?? '',
         att.attestation_servers_hash ?? '',
     ];
-    const bytes = sha256(new TextEncoder().encode(fields.join(':')));
-    let hex = '';
-    for (let i = 0; i < bytes.length; i++) {
-        hex += bytes[i]!.toString(16).padStart(2, '0');
-    }
-    return hex;
+    return bytesToHex(sha256(new TextEncoder().encode(fields.join(':'))));
 }
 
 function friendlyBrowser(ua?: string): string | null {

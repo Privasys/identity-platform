@@ -10,11 +10,12 @@
 
 import { Redirect, useLocalSearchParams } from 'expo-router';
 
-import { pairingLink, parsePairingLink } from '@/services/devices';
+import { holderKeyParams, pairingLink, parsePairingLink } from '@/services/devices';
 
 export default function PairLink() {
-    const params = useLocalSearchParams<{ s?: string; k?: string }>();
-    const pair = parsePairingLink(pairingLink(String(params.s ?? ''), String(params.k ?? '')));
+    const params = useLocalSearchParams<{ s?: string; k?: string; a?: string; r?: string }>();
+    const holderKeys = params.a && params.r ? { approvalKey: String(params.a), receiveKey: String(params.r) } : null;
+    const pair = parsePairingLink(pairingLink(String(params.s ?? ''), String(params.k ?? ''), holderKeys));
     if (!pair) return <Redirect href="/(tabs)" />;
-    return <Redirect href={{ pathname: '/device-send', params: { s: pair.slot, k: pair.key } }} />;
+    return <Redirect href={{ pathname: '/device-send', params: { s: pair.slot, k: pair.key, ...holderKeyParams(pair.holderKeys) } }} />;
 }

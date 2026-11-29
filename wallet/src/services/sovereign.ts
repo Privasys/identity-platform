@@ -41,6 +41,10 @@
  * momentarily holds the phrase: first registration, regeneration, and
  * recovery (the entered phrase unwraps the old blob; the user is then
  * prompted to generate a new phrase, which re-wraps).
+ *
+ * When this phone holds a holder record (services/holder), the backup also
+ * carries the record's holder_id, so a recovery with the phrase knows which
+ * record to look for. A wallet without a record writes the payload without it.
  */
 
 import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
@@ -52,6 +56,7 @@ import { bytesToBase64url, base64urlToBytes } from '@/utils/encoding';
 import { generateMnemonic, mnemonicToEntropy, normaliseMnemonic, phraseHashHex } from '@/services/bip39';
 import { regenerateRecoveryPhrase, registerPhraseHash } from '@/services/recovery-api';
 import { getSovereignBackup, putSovereignBackup } from '@/services/sovereign-api';
+import { holderIdOnPhone } from '@/services/holder-store';
 
 const ROOT_KEY = 'privasys.sovereign-root';
 const W_INFO = 'privasys-sovereign/w/v1';
@@ -154,7 +159,11 @@ export async function sovereignKeyForAttestedApp(
 export interface SovereignBackupPayload {
     dataRootB64: string;
     pairwiseSeedHex: string | null;
+    /** The holder record this wallet holds, when it holds one. */
+    holderId?: string | null;
 }
+
+const HOLDER_ID = /^[0-9a-f]{64}$/;
 
 /** Wrap the payload under phrase-derived material. Throws on an invalid phrase. */
 export function wrapSovereignBackup(phrase: string, payload: SovereignBackupPayload): string {
@@ -170,6 +179,7 @@ export function wrapSovereignBackup(phrase: string, payload: SovereignBackupPayl
             v: 1,
             data_root: payload.dataRootB64,
             pairwise_seed: payload.pairwiseSeedHex,
+            ...(payload.holderId ? { holder_id: payload.holderId } : {}),
         })
     );
     const ct = xchacha20poly1305(kek, nonce, utf8(BACKUP_AAD)).encrypt(pt);
@@ -197,9 +207,11 @@ export function unwrapSovereignBackup(phrase: string, blobB64: string): Sovereig
             v: number;
             data_root: string;
             pairwise_seed: string | null;
+            holder_id?: unknown;
         };
         if (parsed.v !== 1 || !parsed.data_root) return null;
-        return { dataRootB64: parsed.data_root, pairwiseSeedHex: parsed.pairwise_seed ?? null };
+        const holderId = typeof parsed.holder_id === 'string' && HOLDER_ID.test(parsed.holder_id) ? parsed.holder_id : null;
+        return { dataRootB64: parsed.data_root, pairwiseSeedHex: parsed.pairwise_seed ?? null, ...(holderId ? { holderId } : {}) };
     } catch {
         return null;
     }
@@ -220,8 +232,41 @@ export async function backupSovereignSecrets(
     const blob = wrapSovereignBackup(phrase, {
         dataRootB64: bytesToBase64url(root),
         pairwiseSeedHex,
+        holderId: await holderIdOnPhone(),
     });
     await putSovereignBackup(walletSessionToken, blob);
+}
+
+/**
+ * A step the phrase ceremony runs with the new phrase: it prepares what the
+ * new phrase needs (a holder record statement naming its root) and returns
+ * what to do once the phrase is live. When it throws, the ceremony stops and
+ * nothing is registered.
+ */
+export type PhraseStep = (phrase: string) => Promise<() => Promise<void>>;
+
+/** The phrase step threw before anything was registered. */
+class PhraseStepFailed extends Error {
+    constructor(readonly reason: unknown) {
+        super(reason instanceof Error ? reason.message : String(reason));
+    }
+}
+
+/** What a ceremony returns: the phrase to show, and the errors to surface once it is shown. */
+export interface PhraseCeremony {
+    phrase: string;
+    backupError?: string;
+    /** The step's work once the phrase was live failed. */
+    stepError?: string;
+}
+
+async function finishStep(commit: () => Promise<void>): Promise<string | undefined> {
+    try {
+        await commit();
+        return undefined;
+    } catch (e: any) {
+        return e?.message ?? String(e);
+    }
 }
 
 /**
@@ -232,20 +277,32 @@ export async function backupSovereignSecrets(
  * to the legacy server-minted phrase). A backup failure AFTER the hash
  * registered does NOT throw: the phrase is live server-side at that
  * point and must still be shown to the user, so the error is returned
- * for the caller to surface.
+ * for the caller to surface. A `step` runs before the hash is registered,
+ * and its work is finished before the backup is wrapped.
  */
 export async function mintPhraseWithBackup(
     walletSessionToken: string,
-    pairwiseSeedHex: string | null
-): Promise<{ phrase: string; backupError?: string }> {
+    pairwiseSeedHex: string | null,
+    step?: PhraseStep
+): Promise<PhraseCeremony> {
     const words = await generateMnemonic();
-    await registerPhraseHash(walletSessionToken, phraseHashHex(words));
     const phrase = words.join(' ');
+    let commit: (() => Promise<void>) | null = null;
+    if (step) {
+        try {
+            commit = await step(phrase);
+        } catch (e) {
+            throw new PhraseStepFailed(e);
+        }
+    }
+    await registerPhraseHash(walletSessionToken, phraseHashHex(words));
+    const stepError = commit ? await finishStep(commit) : undefined;
+    const errors = stepError ? { stepError } : {};
     try {
         await backupSovereignSecrets(phrase, pairwiseSeedHex, walletSessionToken);
-        return { phrase };
+        return { phrase, ...errors };
     } catch (e: any) {
-        return { phrase, backupError: e?.message ?? String(e) };
+        return { phrase, backupError: e?.message ?? String(e), ...errors };
     }
 }
 
@@ -269,39 +326,52 @@ export async function mintPhraseOnly(walletSessionToken: string): Promise<string
  * every branch store the sovereign backup under whichever phrase the
  * user will be shown. Returns the phrase plus a backup error to surface
  * (never thrown once a phrase is live server-side: it must be shown).
+ *
+ * A `step` (services/holder) runs with the new phrase. On the client-side
+ * path it runs before anything is registered, and an error from it stops the
+ * ceremony with nothing changed. A server-minted phrase is live before the
+ * wallet sees it, so there the step runs again for that phrase, after, and
+ * its error is returned as `stepError` for the caller to surface; what it
+ * prepared for the client-side phrase that was never registered is dropped.
  */
 export async function establishPhraseWithBackup(
     sessionToken: string,
     serverMintedPhrase: string | null,
-    pairwiseSeedHex: string | null
-): Promise<{ phrase: string; backupError?: string }> {
+    pairwiseSeedHex: string | null,
+    step?: PhraseStep
+): Promise<PhraseCeremony> {
     try {
-        return await mintPhraseWithBackup(sessionToken, pairwiseSeedHex);
-    } catch {
+        return await mintPhraseWithBackup(sessionToken, pairwiseSeedHex, step);
+    } catch (e) {
+        if (e instanceof PhraseStepFailed) throw e.reason;
         let phrase = serverMintedPhrase;
         if (!phrase) {
             const res = await regenerateRecoveryPhrase(sessionToken);
             phrase = res.phrase;
         }
+        const live = phrase;
+        const stepError = step ? await finishStep(async () => (await step(live))()) : undefined;
+        const errors = stepError ? { stepError } : {};
         try {
             await backupSovereignSecrets(phrase, pairwiseSeedHex, sessionToken);
-            return { phrase };
+            return { phrase, ...errors };
         } catch (be: any) {
-            return { phrase, backupError: be?.message ?? String(be) };
+            return { phrase, backupError: be?.message ?? String(be), ...errors };
         }
     }
 }
 
 /**
  * Fetch and unwrap the backup after account recovery. Returns the
- * recovered pairwise seed for the caller to apply to the profile store
+ * recovered pairwise seed (and the holder_id, when the wallet held a
+ * holder record) for the caller to apply to the profile store
  * (this service stays store-free), or null when no blob exists (a
  * pre-framework account) or the phrase does not open it.
  */
 export async function restoreSovereignSecrets(
     phrase: string,
     walletSessionToken: string
-): Promise<{ pairwiseSeedHex: string | null } | null> {
+): Promise<{ pairwiseSeedHex: string | null; holderId: string | null } | null> {
     const blob = await getSovereignBackup(walletSessionToken);
     if (!blob) return null;
     const payload = unwrapSovereignBackup(phrase, blob);
@@ -310,7 +380,7 @@ export async function restoreSovereignSecrets(
         return null;
     }
     await installDataRoot(base64urlToBytes(payload.dataRootB64));
-    return { pairwiseSeedHex: payload.pairwiseSeedHex };
+    return { pairwiseSeedHex: payload.pairwiseSeedHex, holderId: payload.holderId ?? null };
 }
 
 // ── Recovered pairwise-seed hand-off ────────────────────────────────

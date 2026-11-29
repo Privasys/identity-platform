@@ -41,6 +41,7 @@ import { openMessage, sealMessage } from '@/services/device-sync';
 import {
     deviceTagFor,
     emptyRegistry,
+    holderKeyParams,
     enrolMessage,
     mergeRegistries,
     openRegistry,
@@ -115,6 +116,16 @@ describe('registry', () => {
         expect(m.epochs.map((e) => e.n)).toEqual([1, 3]);
         expect(mergeRegistries(b, a).identities[0].epoch).toBe(3);
     });
+
+    it("carries a phone's device_id in the holder record, and never loses it to a copy without one", () => {
+        const phone = { id: 'p', name: 'Phone', createdAt: 1, secret: SECRET_A };
+        const pinned = reg({ devices: [{ ...phone, holderDeviceId: 'ab'.repeat(32) }] });
+        const plain = reg({ devices: [phone] });
+        expect(mergeRegistries(pinned, plain).devices[0].holderDeviceId).toBe('ab'.repeat(32));
+        expect(mergeRegistries(plain, pinned).devices[0].holderDeviceId).toBe('ab'.repeat(32));
+        // A copy without any keeps the shape it had.
+        expect(mergeRegistries(plain, plain).devices[0]).toEqual(phone);
+    });
 });
 
 describe('pairing', () => {
@@ -143,6 +154,19 @@ describe('pairing', () => {
         expect(parsePairingLink(pairingLink(slot, pub))).toEqual({ slot, key: pub });
         expect(parsePairingLink('privasys-wallet://account-recovery?guardian=x')).toBeNull();
         expect(parsePairingLink('privasys-wallet://pair?s=short&k=' + pub)).toBeNull();
+    });
+
+    it("carries the new phone's approval and receive keys when it has them, and only well-formed ones", () => {
+        const pub = bytesToBase64url(pairingKeys().publicKey);
+        const slot = 'slot-slot-slot-slot-slot-slot-12';
+        const holderKeys = { approvalKey: 'A'.repeat(87), receiveKey: 'B'.repeat(87) };
+        expect(parsePairingLink(pairingLink(slot, pub, holderKeys))).toEqual({ slot, key: pub, holderKeys });
+        expect(holderKeyParams(holderKeys)).toEqual({ a: holderKeys.approvalKey, r: holderKeys.receiveKey });
+        expect(holderKeyParams(undefined)).toEqual({});
+        // One key alone, a malformed one, or the same key twice: none at all.
+        expect(parsePairingLink(`${pairingLink(slot, pub)}&a=${'A'.repeat(87)}`)).toEqual({ slot, key: pub });
+        expect(parsePairingLink(pairingLink(slot, pub, { ...holderKeys, receiveKey: 'short' }))).toEqual({ slot, key: pub });
+        expect(parsePairingLink(pairingLink(slot, pub, { ...holderKeys, receiveKey: holderKeys.approvalKey }))).toEqual({ slot, key: pub });
     });
 });
 

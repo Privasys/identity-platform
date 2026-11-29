@@ -89,6 +89,8 @@ export interface LocalDevice {
     createdAt: number;
     /** Set once the holder names this phone in the wallet; until then the name follows the OS. */
     renamed?: boolean;
+    /** This phone's device_id in the holder record, once it is enrolled there (services/holder). */
+    holderDeviceId?: string;
 }
 
 /**
@@ -162,6 +164,19 @@ export async function renameDevice(name: string): Promise<void> {
     await saveLocalRegistry(upsertDevice(reg, cachedDevice));
 }
 
+/**
+ * Note this phone's device_id in the holder record. The registry carries it to
+ * the holder's other phones, which is how a phone that removes this one knows
+ * which phone of the record to remove.
+ */
+export async function setHolderDeviceId(holderDeviceId: string): Promise<void> {
+    const d = await ensureDevice();
+    if (d.holderDeviceId === holderDeviceId) return;
+    cachedDevice = { ...d, holderDeviceId };
+    await SecureStore.setItemAsync(DEVICE_KEY, JSON.stringify(cachedDevice));
+    await saveLocalRegistry(upsertDevice(await localRegistry(), cachedDevice));
+}
+
 /** A phone's tag on one identity. */
 export function deviceTagFor(secretB64: string, userId: string): string {
     return bytesToBase64url(hmac(sha256, base64urlToBytes(secretB64), labelled(TAG_INFO, userId)).slice(0, 16));
@@ -220,6 +235,8 @@ export interface RegistryDevice {
     name: string;
     createdAt: number;
     secret: string;
+    /** Its device_id in the holder record, when it is enrolled there. */
+    holderDeviceId?: string;
 }
 
 export interface Registry {
@@ -244,7 +261,8 @@ export function mergeRegistries(a: Registry, b: Registry): Registry {
     for (const d of [...a.devices, ...b.devices]) {
         if (revoked.includes(d.id)) continue;
         const prev = devices.get(d.id);
-        devices.set(d.id, prev ? { ...prev, name: d.name || prev.name } : d);
+        const holderDeviceId = d.holderDeviceId ?? prev?.holderDeviceId;
+        devices.set(d.id, prev ? { ...prev, name: d.name || prev.name, ...(holderDeviceId ? { holderDeviceId } : {}) } : d);
     }
     return {
         identities: [...identities.values()],
@@ -266,7 +284,9 @@ function sameRegistry(a: Registry, b: Registry): boolean {
 }
 
 function upsertDevice(reg: Registry, d: LocalDevice): Registry {
-    return mergeRegistries(reg, { ...emptyRegistry(), devices: [{ id: d.id, name: d.name, createdAt: d.createdAt, secret: d.secret }] });
+    const entry: RegistryDevice = { id: d.id, name: d.name, createdAt: d.createdAt, secret: d.secret };
+    if (d.holderDeviceId) entry.holderDeviceId = d.holderDeviceId;
+    return mergeRegistries(reg, { ...emptyRegistry(), devices: [entry] });
 }
 
 export async function localRegistry(): Promise<Registry> {
@@ -479,19 +499,42 @@ export function pairingCode(receiverPubB64: string, senderPubB64: string): strin
     return String(n % 1_000_000).padStart(6, '0').replace(/^(\d{3})(\d{3})$/, '$1 $2');
 }
 
-/** The link the new phone's QR code carries. */
-export function pairingLink(slot: string, receiverPubB64: string): string {
-    return `privasys-wallet://pair?s=${encodeURIComponent(slot)}&k=${encodeURIComponent(receiverPubB64)}`;
+/**
+ * The new phone's approval and receive public keys (base64url, SEC1
+ * uncompressed P-256), which the old phone pins in the holder record when the
+ * holder has one.
+ */
+export interface PairingHolderKeys {
+    approvalKey: string;
+    receiveKey: string;
 }
 
-/** Parse a pairing link, or null. */
-export function parsePairingLink(text: string): { slot: string; key: string } | null {
+const SEC1_P256_B64U = /^[A-Za-z0-9_-]{87}$/;
+
+/** The link the new phone's QR code carries; with its holder keys when it could make them. */
+export function pairingLink(slot: string, receiverPubB64: string, holderKeys?: PairingHolderKeys | null): string {
+    const base = `privasys-wallet://pair?s=${encodeURIComponent(slot)}&k=${encodeURIComponent(receiverPubB64)}`;
+    return holderKeys ? `${base}&a=${encodeURIComponent(holderKeys.approvalKey)}&r=${encodeURIComponent(holderKeys.receiveKey)}` : base;
+}
+
+/** The holder keys as route parameters, when there are any. */
+export function holderKeyParams(keys: PairingHolderKeys | undefined): { a?: string; r?: string } {
+    return keys ? { a: keys.approvalKey, r: keys.receiveKey } : {};
+}
+
+/** Parse a pairing link, or null. Holder keys that are not both well formed are left out. */
+export function parsePairingLink(text: string): { slot: string; key: string; holderKeys?: PairingHolderKeys } | null {
     const m = /^privasys-wallet:\/\/pair\?(.*)$/.exec(text.trim());
     if (!m) return null;
     const q = new URLSearchParams(m[1]);
     const slot = q.get('s');
     const key = q.get('k');
     if (!slot || !key || !/^[A-Za-z0-9_-]{16,64}$/.test(slot) || !/^[A-Za-z0-9_-]{43}$/.test(key)) return null;
+    const a = q.get('a');
+    const r = q.get('r');
+    if (a && r && SEC1_P256_B64U.test(a) && SEC1_P256_B64U.test(r) && a !== r) {
+        return { slot, key, holderKeys: { approvalKey: a, receiveKey: r } };
+    }
     return { slot, key };
 }
 

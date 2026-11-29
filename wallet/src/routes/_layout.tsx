@@ -24,6 +24,7 @@ import { useProfileStore } from '@/stores/profile';
 import { pullRelay, requestSync, sendIfPasskeysChanged, watchProfileForDevices } from '@/services/device-sync';
 import { syncRegistry } from '@/services/devices';
 import { deletionStartup } from '@/services/account-deletion-events';
+import { runPendingSecure } from '@/services/device-flows';
 import { installPasskeyRoot } from '@/services/website-passkeys';
 import { restoreFromAutoBackupIfEmpty, watchProfileForBackup } from '@/services/profile-backup';
 import { useServiceSessionsStore } from '@/stores/service-sessions';
@@ -126,6 +127,9 @@ export default function RootLayout() {
             // A deletion: marks still to send, the banner, and whether this
             // wallet's account (or this device) is gone.
             void deletionStartup();
+            // A phrase recovery not yet finished: shut the old phones out of
+            // the identities still open to them.
+            void runPendingSecure();
             // The passkey provider's root, from the seed, and the backed-up
             // website passkeys this device made since it last told the others.
             void installPasskeyRoot(useProfileStore.getState().profile?.pairwiseSeed)

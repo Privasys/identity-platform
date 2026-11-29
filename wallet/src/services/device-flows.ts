@@ -405,9 +405,8 @@ function myCredentialOn(userHandle: string): string {
 async function revokeEverywhere(
     reg: Registry,
     tagsFor: (userHandle: string) => string[],
-    keepMine: boolean,
     onProgress?: (p: InstallProgress) => void,
-): Promise<{ reg: Registry; failed: number }> {
+): Promise<{ reg: Registry; failed: number; moved: Set<string> }> {
     const seed = useProfileStore.getState().profile?.pairwiseSeed;
     if (!seed) throw new DeviceError('no-seed', 'this wallet is not set up');
     const next: RecoveryEpoch = {
@@ -419,10 +418,11 @@ async function revokeEverywhere(
     let working = mergeRegistries(reg, { ...emptyRegistry(), epochs: [next] });
     await saveLocalRegistry(working);
     let failed = 0;
+    const movedHandles = new Set<string>();
     const progress: InstallProgress = { identities: working.identities.length, done: 0, failed: 0 };
     for (const entry of working.identities) {
         try {
-            const keep = keepMine ? myCredentialOn(entry.userHandle) : '';
+            const keep = myCredentialOn(entry.userHandle);
             let moved = false;
             for (const [i, tag] of tagsFor(entry.userHandle).entries()) {
                 // The first request moves the key; the rest are signed by the new one.
@@ -456,6 +456,7 @@ async function revokeEverywhere(
             if (moved) {
                 working = mergeRegistries(working, { ...emptyRegistry(), identities: [{ ...entry, epoch: next.n }] });
                 await saveLocalRegistry(working);
+                movedHandles.add(entry.userHandle);
             }
             progress.done++;
         } catch (e: any) {
@@ -465,7 +466,7 @@ async function revokeEverywhere(
         }
         onProgress?.({ ...progress });
     }
-    return { reg: working, failed };
+    return { reg: working, failed, moved: movedHandles };
 }
 
 /** Revoke another phone of the holder. Asks for Face ID. */
@@ -474,7 +475,7 @@ export async function revokeDevice(target: RegistryDevice, onProgress?: (p: Inst
     if (target.id === me.id) throw new DeviceError('not-ours', 'use Remove this phone');
     const { sessionToken, userId } = await ensurePrivasysSession();
     const reg = await syncRegistry(sessionToken);
-    const { reg: moved, failed } = await revokeEverywhere(reg, (h) => [deviceTagFor(target.secret, h)], true, onProgress);
+    const { reg: moved, failed } = await revokeEverywhere(reg, (h) => [deviceTagFor(target.secret, h)], onProgress);
 
     // The main account: the session's own passkey is always kept.
     const mainRes = await idp<{ error?: string }>('/devices/revoke', {
@@ -549,14 +550,19 @@ export async function secureAfterRecovery(onProgress?: (p: InstallProgress) => v
     const { sessionToken } = await ensurePrivasysSession();
     const reg = await syncRegistry(sessionToken);
     const others = reg.devices.filter((d) => d.id !== me.id);
-    const { reg: moved, failed } = await revokeEverywhere(reg, () => ['*'], false, onProgress);
+    // This phone's own passkeys are kept: it has none on a first run, and on a
+    // retry they are the ones this phone took last time.
+    const { reg: moved, failed, moved: shutOut } = await revokeEverywhere(reg, () => ['*'], onProgress);
     await storeRegistry(sessionToken, {
         ...moved,
         revoked: [...moved.revoked, ...others.map((d) => d.id)],
         devices: moved.devices.filter((d) => d.id === me.id),
     });
+    // Only an identity the old phones are already shut out of takes this
+    // phone's passkey here. Taking one on an identity still open to them would
+    // be an enrolment, which keeps their passkeys: it waits for the next try.
     let claimFailed = 0;
-    for (const entry of moved.identities.filter((i) => i.rpId && !myCredentialOn(i.userHandle))) {
+    for (const entry of moved.identities.filter((i) => i.rpId && shutOut.has(i.userHandle) && !myCredentialOn(i.userHandle))) {
         try {
             await claimIdentity(entry);
         } catch (e: any) {
@@ -581,15 +587,25 @@ export async function markSecurePending(): Promise<void> {
 
 /**
  * Run the after-recovery securing now if a recovery asked for it and the
- * profile exists. Best effort: an identity left over comes back by enrolment at
- * its next sign-in.
+ * profile exists. It stays asked for, and runs again at the next start, until
+ * every identity has shut the old phones out.
  */
-export async function runPendingSecure(): Promise<RevokeOutcome | null> {
+export function runPendingSecure(): Promise<RevokeOutcome | null> {
+    // One run at a time: start-up and the end of setup may both ask.
+    securing ??= securePending().finally(() => {
+        securing = null;
+    });
+    return securing;
+}
+
+let securing: Promise<RevokeOutcome | null> | null = null;
+
+async function securePending(): Promise<RevokeOutcome | null> {
     if ((await SecureStore.getItemAsync(SECURE_PENDING_KEY)) !== '1') return null;
     if (!useProfileStore.getState().profile?.pairwiseSeed) return null;
     try {
         const r = await secureAfterRecovery();
-        await SecureStore.deleteItemAsync(SECURE_PENDING_KEY);
+        if (r.failed === 0) await SecureStore.deleteItemAsync(SECURE_PENDING_KEY);
         return r;
     } catch (e: any) {
         console.warn('[devices] securing after recovery failed; will retry:', e?.message ?? e);

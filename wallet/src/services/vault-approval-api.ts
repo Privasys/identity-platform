@@ -177,6 +177,13 @@ export function describeApprovalMismatch(req: Pick<VaultApprovalRequest, 'option
     );
 }
 
+/** Whether a WebAuthn challenge is exactly this vault_op, both as base64url (padding aside). */
+export function challengeIsVaultOp(challenge: unknown, vaultOp: string): boolean {
+    if (typeof challenge !== 'string' || !vaultOp) return false;
+    const canon = (s: string) => s.replace(/=+$/, '');
+    return canon(challenge) === canon(vaultOp);
+}
+
 /**
  * Approve: sign the operation-bound challenge with the resolved pairwise
  * credential (biometric-gated natively in NativeKeys.sign) and post the
@@ -184,6 +191,12 @@ export function describeApprovalMismatch(req: Pick<VaultApprovalRequest, 'option
  * credential and stashes the operation-bound token for the CLI's poll.
  */
 export async function approveVaultApproval(req: VaultApprovalRequest, credential: Credential): Promise<void> {
+    // What is signed is the binding the card was checked against, and nothing
+    // else: a challenge other than the request's vault_op would be an approval
+    // of an operation nobody checked.
+    if (!challengeIsVaultOp(req.options?.publicKey?.challenge, req.vault_op)) {
+        throw new Error('the approval asks to sign something other than the operation shown');
+    }
     const assertion = await signBoundApproval(
         IDP_ORIGIN,
         credential.keyAlias,

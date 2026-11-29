@@ -49,15 +49,11 @@ import { DataRequestConsent } from '@/components/DataRequestConsent';
 import { FirstConnectExplainer } from '@/components/FirstConnectExplainer';
 import { Text, View, usePalette, type Palette } from '@/components/Themed';
 import { useExpoPushToken } from '@/hooks/useExpoPushToken';
+import { NOT_ATTESTED, useAttestationStep, type Attested } from '@/hooks/useAttestationStep';
 import { getAttestationServerToken } from '@/services/app-attest';
 import { inspectAttestation, attestEnclave, isAttestableHost } from '@/services/attestation';
-import { diffTrustedAttestation, type AttestationDiff } from '@/services/attestation-diff';
-import { appIdFromOids, fetchRunningAppReleases, type OsRelease, type WorkloadRelease } from '@/services/release-provenance';
-import {
-    recordDeclaredDependencies,
-    resolveDependencyConsent,
-    type DependencyConsentItem,
-} from '@/services/dependency-consent';
+import { appIdFromOids } from '@/services/release-provenance';
+import { recordDeclaredDependencies } from '@/services/dependency-consent';
 import { fetchStoreListing, type StoreListing } from '@/services/store-listing';
 import {
     completeAttributeApproval,
@@ -118,7 +114,7 @@ import { useSettingsStore } from '@/stores/settings';
 import { useTrustedAppsStore } from '@/stores/trusted-apps';
 
 import type { AttestationResult } from '../../modules/native-ratls/src/NativeRaTls.types';
-import { AttestationView, type AttestationVerificationLevel, type VerificationState } from '@/components/AttestationView';
+import { AttestationView } from '@/components/AttestationView';
 import { MONO } from '@/constants/fonts';
 
 function appName(rpId: string): string {
@@ -196,40 +192,6 @@ type FlowStep =
     | 'error';
 
 /**
- * Why we trust the current attestation.
- *
- * - `fresh-as-verified`: just round-tripped to as.privasys.org with an
- *   App Attest-bound token. Highest assurance; required on first connect
- *   to a new enclave and periodically after that.
- * - `cached-trusted`: the cert measurements match a previously-verified
- *   record in the trusted-apps store and the cache is still within TTL.
- *   We did not re-contact the attestation server.
- * - `non-enclave`: the cert carried no TEE measurements (e.g. github.com
- *   behind a Let's Encrypt cert). The wallet supports FIDO2 sign-in to
- *   non-enclave RPs; attestation simply does not apply.
- */
-
-// Re-verification cadence for already-trusted enclaves.
-//
-// OPEN QUESTION (TBD): how often to re-verify a known-good enclave with
-// the attestation server. Trade-off: each AS round-trip burns one App
-// Attest assertion (Apple rate-limits these per device/day) and adds
-// latency to the user-visible critical path; on the other hand, fresher
-// AS verification narrows the window in which a compromised enclave
-// could ride on a stale local trust record. Today's policy:
-//
-//   - First connect to an enclave  →  always full verify
-//   - Subsequent connects          →  full verify if last AS check was
-//                                     more than REVERIFY_TTL_MS ago, OR
-//                                     with probability REVERIFY_RANDOM_P
-//                                     (so we sample even within TTL).
-//
-// Pick a final cadence once we have telemetry on how often these land in
-// the foreground sign-in path.
-const REVERIFY_TTL_MS = 24 * 60 * 60 * 1000;
-const REVERIFY_RANDOM_P = 0.1;
-
-/**
  * Route wrapper: remount the flow whenever the connection payload changes.
  *
  * A deep link / scan can deliver NEW params to an ALREADY-MOUNTED connect
@@ -261,7 +223,7 @@ function ConnectFlow() {
 
     // Stores
     const { getCredentialForRp, checkUnlocked, setUnlocked } = useAuthStore();
-    const { getApp, isAttestationMatch, addOrUpdate: addTrustedApp } = useTrustedAppsStore();
+    const { addOrUpdate: addTrustedApp } = useTrustedAppsStore();
     const { gracePeriodSec } = useSettingsStore();
     const verificationMode = useSettingsStore((s) => s.verificationMode);
     const seenFirstConnect = useSettingsStore((s) => s.seenFirstConnect);
@@ -293,45 +255,14 @@ function ConnectFlow() {
     }, [step, focused]);
     const [error, setError] = useState<string | null>(null);
     const [reportOpen, setReportOpen] = useState(false);
-    const [attestation, setAttestation] = useState<AttestationResult | null>(null);
-    // Mirror of `attestation` updated synchronously alongside setAttestation
-    // so callbacks invoked in the same tick (e.g. doAuthenticate fired right
-    // after setAttestation in startFlow) can read the freshly-verified value
-    // without waiting for React to commit. session-relay binds quote_hash
-    // into the FIDO2 challenge, so reading a stale (null) closure value
-    // tripped "session-relay mode requires verified attestation" even on
-    // the happy trusted-app path.
-    const attestationRef = useRef<AttestationResult | null>(null);
+    // The attestation step: what was attested, how, and what the approval
+    // screen shows about it. Sign-in steps take what they need of it as an
+    // argument, so one started in the same tick as the attestation reads the
+    // value it was handed rather than state React has not committed.
+    const attestStep = useAttestationStep();
+    const { attested, attestationChanged } = attestStep;
     const [qr, setQr] = useState<QRPayload | null>(null);
     const [isTrusted, setIsTrusted] = useState(false);
-    const [attestationChanged, setAttestationChanged] = useState(false);
-    // Field-level breakdown of WHAT changed vs the trusted record (app code,
-    // config, platform), computed when entering the attestation-changed step.
-    // Drives the kind-specific title/summary + "What changed" card.
-    const [attestationDiff, setAttestationDiff] = useState<AttestationDiff | null>(null);
-    // How the current attestation was established. Drives the badge in
-    // AttestationView so the user can tell apart a fresh attestation-server
-    // round-trip from a cache hit (and so we never silently accept either
-    // when the target turned out to be a non-enclave service).
-    const [verificationLevel, setVerificationLevel] = useState<AttestationVerificationLevel | null>(null);
-    // The verification outcome (mode, challenged, and any failure) driving the
-    // AttestationView recovery UX. Null → legacy behaviour (attestation.valid).
-    const [verification, setVerification] = useState<VerificationState | null>(null);
-    const [challengeInFlight, setChallengeInFlight] = useState(false);
-    // Published-release links (best-effort, from mgmt release provenance) so the
-    // approval screens can link to the reviewable code behind the measurements.
-    const [releases, setReleases] = useState<{ workload?: WorkloadRelease; os?: OsRelease } | null>(null);
-    // Attested cross-enclave dependencies this enclave declares (OID 7.1),
-    // classified against the approval cache + resolved to published-build
-    // provenance, for the approval screen.
-    const [dependencyItems, setDependencyItems] = useState<DependencyConsentItem[]>([]);
-    // The host actually attested, so the "Challenge this enclave" button can
-    // re-verify the same target in challenge mode.
-    const attestationTargetRef = useRef<string | null>(null);
-    // Whether attestationRef holds what the attestation service verified in
-    // this flow, as opposed to a certificate that was only inspected (the
-    // cached fast path, or a verification that was unreachable or invalid).
-    const attestationVerifiedRef = useRef(false);
     const hasStarted = useRef(false);
 
     // Attribute acquisition state — holds FIDO2 result while user provides missing profile data
@@ -440,15 +371,14 @@ function ConnectFlow() {
     const startFlow = useCallback(
         async (payload: QRPayload) => {
             setStep('verifying');
-            setReleases(null);
-            setVerification(null);
+            attestStep.reset();
             // Attribute step-up (push): consent on the DELTA plus one bound
             // signature. The ceremony host is the IdP (no enclave to attest)
             // and the browser's authorize session completes via its own
             // status poll, so none of the attestation / relay machinery
             // below applies.
             if (payload.mode === 'attribute-step-up') {
-                setVerificationLevel('non-enclave');
+                attestStep.markNonEnclave();
                 if (isFromPush && !checkUnlocked()) {
                     setStep('confirm');
                     return;
@@ -481,7 +411,7 @@ function ConnectFlow() {
              * could have presented measurements and did not.
              */
             const proceedWithoutAttestation = async () => {
-                setVerificationLevel('non-enclave');
+                attestStep.markNonEnclave();
                 const credential = getCredentialForRp(payload.rpId);
                 if (credential) {
                     setIsTrusted(true);
@@ -490,13 +420,13 @@ function ConnectFlow() {
                         setStep('confirm');
                         return;
                     }
-                    await ensureConsentRef.current(payload, () =>
-                        doAuthenticate(payload, credential.keyAlias, credential.credentialId, credential.serverRpId),
+                    await ensureConsentThen(payload, null, () =>
+                        doAuthenticate(payload, NOT_ATTESTED, credential.keyAlias, credential.credentialId, credential.serverRpId),
                     );
                     return;
                 }
                 // First time — register (FIDO2 handles biometric via NativeKeys)
-                await ensureConsentRef.current(payload, () => doRegister(payload));
+                await ensureConsentThen(payload, null, () => doRegister(payload, NOT_ATTESTED));
             };
 
             // RA-TLS v2 asks the caller to state whether it expects an attested
@@ -525,212 +455,31 @@ function ConnectFlow() {
             console.log(`[CONNECT] startFlow — verifying attestation for ${attestationTarget}` +
                 (attestationTarget !== payload.origin ? ` (fido2 origin=${payload.origin})` : ''));
             try {
-                // Step 1 — inspect the cert. inspect() does NOT contact the
-                // attestation server: it does the TLS handshake and parses any
-                // RA-TLS extensions out of whatever cert the target presented.
-                // This is how we tell apart an enclave service (mrenclave/mrtd
-                // populated) from a standard FIDO2 RP behind a public cert
-                // (github.com, google.com — both legitimate targets for the
-                // wallet).
-                let inspectResult: AttestationResult;
-                try {
-                    inspectResult = await inspectAttestation(attestationTarget);
-                } catch (inspectErr: any) {
-                    console.error(`[CONNECT] inspect() failed for ${attestationTarget}: ${inspectErr.message}`);
-                    throw new Error(
-                        `Could not connect to ${attestationTarget}: ${inspectErr.message}`
-                    );
-                }
-
-                const hasMeasurements = !!(inspectResult.mrenclave || inspectResult.mrtd);
-
-                // Session-relay strictly requires verified enclave measurements:
-                // the FIDO2 challenge is bound to quote_hash so the relying party
-                // can prove the sealed-CBOR transport reached the attested
-                // appHost. A non-attested cert (typically the gateway falling
-                // back to its public LE wildcard because the wallet's RA-TLS
-                // client did not advertise the `privasys-ratls/1` ALPN) leaves
-                // us with nothing to bind — fail fast with a clear message.
-                if ((payload.mode === 'session-relay' || payload.mode === 'voucher-only') && !hasMeasurements) {
-                    console.error(
-                        `[CONNECT] session-relay attestation missing — ` +
-                        `target=${attestationTarget} served a non-attested cert ` +
-                        `(subject=${(inspectResult as any).cert_subject ?? 'unknown'}). ` +
-                        `Most likely cause: the wallet's RA-TLS client did not advertise ` +
-                        `the privasys-ratls/1 ALPN, so the gateway terminated the handshake ` +
-                        `with its public Let's Encrypt cert.`
-                    );
-                    throw new Error(
-                        `${attestationTarget} did not present an attested certificate. ` +
-                        `Session-relay sign-in cannot proceed without enclave measurements.`
-                    );
-                }
-
-                // Step 2a — non-enclave path. Standard FIDO2 RP, no attestation
-                // applies. This is a supported flow, not a fallback: the wallet
-                // is meant to act as a passkey for sites like github.com too.
-                if (!hasMeasurements) {
-                    console.log(`[CONNECT] target ${attestationTarget} is non-enclave (no TEE measurements) — proceeding without attestation`);
+                const outcome = await attestStep.attest(payload, attestationTarget);
+                if (outcome.kind === 'non-enclave') {
                     await proceedWithoutAttestation();
                     return;
                 }
-
-                // Published-release links for the approval screens (best-effort,
-                // in parallel with verification). The app id is in the cert's
-                // OID 4.1 whatever the verify outcome, so the user can review
-                // the code even when deciding on a changed or failed enclave.
-                const relAppId = appIdFromOids(inspectResult.custom_oids);
-                if (relAppId) {
-                    void fetchRunningAppReleases(relAppId, attestationTarget).then((r) => {
-                        if (r && (r.workload_release?.url || r.os_release?.url)) {
-                            setReleases({ workload: r.workload_release, os: r.os_release });
-                        }
-                    });
+                if (outcome.kind === 'unverified') {
+                    setStep('attestation');
+                    return;
                 }
-
-                // Attested dependencies this enclave declares — for the approval
-                // screen (best-effort, in parallel). Decoded + classified against
-                // the approval cache + gated on published-build provenance.
-                setDependencyItems([]);
-                void resolveDependencyConsent(inspectResult.custom_oids, attestationTarget)
-                    .then(setDependencyItems)
-                    .catch(() => setDependencyItems([]));
-
-                // Step 2b — enclave path. Decide between cached trust and a
-                // fresh attestation-server round-trip based on REVERIFY_TTL_MS
-                // and REVERIFY_RANDOM_P.
-                const trustKey = attestationTarget;
-                const trustedApp = getApp(trustKey);
-                const cachedMatch =
-                    !!trustedApp &&
-                    isAttestationMatch(trustKey, {
-                        mrenclave: inspectResult.mrenclave,
-                        mrtd: inspectResult.mrtd,
-                        // Include the runtime measurement registers so a
-                        // platform upgrade that moves ONLY the RTMRs (a
-                        // kernel/initrd bump that rotates the session-relay
-                        // enc_pub while MRTD is unchanged) breaks the cached
-                        // match and routes to the platform-changed approval,
-                        // instead of silently fast-pathing onto a dead session.
-                        rtmr1: inspectResult.rtmr1,
-                        rtmr2: inspectResult.rtmr2,
-                        codeHash: inspectResult.workload_code_hash,
-                        configRoot: inspectResult.workload_config_merkle_root,
-                    });
-                const cacheAgeMs = trustedApp ? Date.now() - trustedApp.lastVerified * 1000 : Infinity;
-                const sampledForReverify = Math.random() < REVERIFY_RANDOM_P;
-                const reverifyDue =
-                    !cachedMatch ||
-                    cacheAgeMs > REVERIFY_TTL_MS ||
-                    sampledForReverify;
-
-                attestationTargetRef.current = attestationTarget;
-                let result: AttestationResult;
-                let level: AttestationVerificationLevel;
-                if (reverifyDue) {
-                    // Full verification through the attestation service, in the
-                    // user's chosen mode (deterministic by default, or challenge,
-                    // evidence bound to this TLS session). Mandatory on
-                    // first connect and on periodic refresh.
-                    const asToken = await getAttestationServerToken();
-                    const reason = !trustedApp
-                        ? 'first connect'
-                        : !cachedMatch
-                            ? 'cert measurements changed'
-                            : cacheAgeMs > REVERIFY_TTL_MS
-                                ? `cache age ${Math.round(cacheAgeMs / 60000)}m exceeds TTL`
-                                : 'random sample';
-                    console.log(`[CONNECT] attest (${reason}) mode=${verificationMode}`);
-                    // Use whichever TEE family inspect() identified — hard-coding
-                    // 'sgx' meant TDX containers failed with "expected SGX quote".
-                    const outcome = await attestEnclave(attestationTarget, {
-                        tee: inspectResult.tee_type ?? 'sgx',
-                        mode: verificationMode,
-                        attestationServerToken: asToken,
-                    });
-                    if (outcome.status !== 'verified' || !outcome.result) {
-                        if (outcome.status === 'error') {
-                            // Could not reach/handshake the enclave — nothing to
-                            // proceed to. Hard-fail with a clear message.
-                            throw new Error(
-                                `Could not reach ${attestationTarget}: ${outcome.message ?? 'connection failed'}`
-                            );
-                        }
-                        // unreachable (service down) or invalid (bad verdict):
-                        // surface the recovery UX on the attestation screen —
-                        // continue-anyway vs an explicit override — rather than a
-                        // dead-end error. Show the inspected certificate.
-                        console.warn(
-                            `[CONNECT] attestation ${outcome.status} for ${attestationTarget}: ${outcome.message}`
-                        );
-                        setAttestation(inspectResult);
-                        attestationRef.current = inspectResult;
-                        attestationVerifiedRef.current = false;
-                        setVerificationLevel(null);
-                        setVerification({
-                            status: outcome.status,
-                            mode: outcome.mode,
-                            challenged: outcome.challenged,
-                            message: outcome.message,
-                            deviceUnattested: outcome.deviceUnattested,
-                        });
-                        setAttestationChanged(false);
-                        setStep('attestation');
-                        return;
-                    }
-                    result = outcome.result;
-                    setVerification({ status: 'verified', mode: outcome.mode, challenged: outcome.challenged });
-                    level = 'fresh-as-verified';
-                } else {
-                    console.log(
-                        `[CONNECT] cached attestation trusted (last AS verify ${Math.round(cacheAgeMs / 60000)}m ago, ` +
-                        `within ${REVERIFY_TTL_MS / 60000}m TTL)`
-                    );
-                    result = inspectResult;
-                    level = 'cached-trusted';
-                    // Verified from cache — deterministic by nature; the challenge
-                    // button (deterministic mode) still lets the user demand a
-                    // fresh liveness proof.
-                    setVerification({ status: 'verified', mode: verificationMode, challenged: false });
-                }
-
-                const measurement = result.mrenclave ?? result.mrtd ?? '(none)';
-                const measurementLabel = result.mrenclave ? 'mrenclave' : 'mrtd';
-                console.log(`[CONNECT] attestation OK [${level}] — tee=${result.tee_type ?? 'unknown'} ${measurementLabel}=${measurement.substring(0, 16)}...`);
-
-                setAttestation(result);
-                attestationRef.current = result;
-                attestationVerifiedRef.current = level === 'fresh-as-verified';
-                setVerificationLevel(level);
-
-                // After a fresh AS verify, refresh the trusted-apps record's
-                // lastVerified timestamp even if we'll skip straight to FIDO2
-                // below. Without this, REVERIFY_TTL_MS would force a fresh AS
-                // round-trip on every connect after the TTL elapses, regardless
-                // of whether the user has been actively using the app.
-                if (level === 'fresh-as-verified' && cachedMatch && trustedApp) {
-                    addTrustedApp({
-                        ...trustedApp,
-                        lastVerified: Math.floor(Date.now() / 1000),
-                    });
-                }
+                const { attested, cachedMatch, trustedApp } = outcome;
 
                 if (cachedMatch) {
                     setIsTrusted(true);
-                    // Voucher-only re-approvals have their OWN ceremony (FIDO2 →
-                    // enclave bootstrap → EncAuth voucher upload). This trusted
-                    // fast path used to fall through to a plain doAuthenticate,
-                    // which completed FIDO2 and then dropped the voucher on the
-                    // floor — the browser polls the IdP for a voucher that never
-                    // arrives (observed 2026-07-17 after an OS image swap: only
-                    // the RTMRs changed, so cachedMatch stayed true and every
-                    // re-approval push landed here).
+                    // Voucher-only re-approvals have their OWN ceremony (FIDO2,
+                    // then the enclave bootstrap, then the EncAuth voucher
+                    // upload). A plain doAuthenticate here would complete FIDO2
+                    // and drop the voucher, leaving the browser polling the IdP
+                    // for a voucher that never arrives, and a change that moves
+                    // only the RTMRs keeps cachedMatch true.
                     if (payload.mode === 'voucher-only') {
                         if (isFromPush && !checkUnlocked()) {
                             setStep('confirm');
                             return;
                         }
-                        await doVoucherOnly(payload);
+                        await doVoucherOnly(payload, attested.result);
                         return;
                     }
                     const credential = getCredentialForRp(payload.rpId);
@@ -741,10 +490,10 @@ function ConnectFlow() {
                             return;
                         }
                         // QR-initiated or within grace period: FIDO2 handles the
-                        // biometric — but consent still gates any disclosure. The
+                        // biometric, but consent still gates any disclosure. The
                         // gate is silent when a remembered decision covers the set.
-                        await ensureConsentRef.current(payload, () =>
-                            doAuthenticate(payload, credential.keyAlias, credential.credentialId, credential.serverRpId),
+                        await ensureConsentThen(payload, attested.result, () =>
+                            doAuthenticate(payload, attested, credential.keyAlias, credential.credentialId, credential.serverRpId),
                         );
                         return;
                     }
@@ -753,8 +502,6 @@ function ConnectFlow() {
                 }
 
                 if (trustedApp) {
-                    setAttestationChanged(true);
-                    setAttestationDiff(diffTrustedAttestation(trustedApp, result));
                     setStep('attestation-changed');
                     return;
                 }
@@ -781,56 +528,8 @@ function ConnectFlow() {
                 setStep('error');
             }
         },
-        [getApp, isAttestationMatch, addTrustedApp, getCredentialForRp, checkUnlocked, gracePeriodSec, verificationMode, trustedAppCount, seenFirstConnect]
+        [attestStep.attest, attestStep.reset, attestStep.markNonEnclave, getCredentialForRp, checkUnlocked, gracePeriodSec, trustedAppCount, seenFirstConnect]
     );
-
-    /**
-     * "Challenge this enclave" — force a fresh challenge-mode re-verification of
-     * the currently-shown enclave. The enclave produces a fresh quote bound to
-     * this TLS connection's exporter value, proving liveness and binding the
-     * attestation to this exact session. Available from the
-     * approval screen when the default mode is deterministic.
-     */
-    const handleChallenge = useCallback(async () => {
-        const target = attestationTargetRef.current;
-        const att = attestationRef.current;
-        if (!target || !att) return;
-        setChallengeInFlight(true);
-        try {
-            const asToken = await getAttestationServerToken();
-            const outcome = await attestEnclave(target, {
-                tee: att.tee_type ?? 'sgx',
-                mode: 'challenge',
-                attestationServerToken: asToken,
-            });
-            if (outcome.status === 'verified' && outcome.result) {
-                setAttestation(outcome.result);
-                attestationRef.current = outcome.result;
-                attestationVerifiedRef.current = true;
-                setVerificationLevel('fresh-as-verified');
-                setVerification({ status: 'verified', mode: 'challenge', challenged: true });
-            } else if (outcome.status === 'error') {
-                // Lost the connection mid-challenge — keep the prior view, just
-                // tell the user it couldn't run.
-                Alert.alert(
-                    t('drive.challengeFailedTitle'),
-                    outcome.message ?? t('connect.enclaveUnreachable')
-                );
-            } else {
-                // The challenge surfaced a problem (or the service was down):
-                // show the recovery UX inline.
-                setVerification({
-                    status: outcome.status,
-                    mode: outcome.mode,
-                    challenged: outcome.challenged,
-                    message: outcome.message,
-                    deviceUnattested: outcome.deviceUnattested,
-                });
-            }
-        } finally {
-            setChallengeInFlight(false);
-        }
-    }, []);
 
     /**
      * Consent gate for the sign-in flow. Before any register/authenticate
@@ -882,11 +581,12 @@ function ConnectFlow() {
         [],
     );
 
-    // Reads live state (profile store + attestationRef) rather than closing over
-    // it, so it is a STABLE callback safe to call from startFlow's fast paths
-    // (which are defined earlier and memoised on their own deps).
+    // Reads the profile store, and takes the attestation the sign-in runs
+    // against as an argument, rather than closing over either, so it is a
+    // STABLE callback safe to call from startFlow's fast paths (memoised on
+    // their own deps, and running before React commits the attestation).
     const ensureConsentThen = useCallback(
-        async (payload: QRPayload, cont: () => Promise<void>) => {
+        async (payload: QRPayload, att: AttestationResult | null, cont: () => Promise<void>) => {
             const currentProfile = useProfileStore.getState().profile;
             const plan = buildConsentPlan(payload, currentProfile);
             if (plan.length === 0) {
@@ -901,7 +601,6 @@ function ConnectFlow() {
                 return;
             }
             const key = consentKeyFor(payload);
-            const att = attestationRef.current;
             const meas = att?.mrtd ?? att?.mrenclave ?? '';
             const codeHash = att?.workload_code_hash ?? '';
             const consent = useConsentStore.getState();
@@ -934,7 +633,7 @@ function ConnectFlow() {
                 return;
             }
             setConsentItems(plan);
-            setConsentSelected(defaultConsentSelection(plan, payload, att ?? null));
+            setConsentSelected(defaultConsentSelection(plan, payload, att));
             setConsentRemember(true);
             consentContinuation.current = cont;
             setStep('consent');
@@ -958,7 +657,10 @@ function ConnectFlow() {
         if (step !== 'attestation' && step !== 'attestation-changed') return;
         const plan = buildConsentPlan(qr, useProfileStore.getState().profile);
         setConsentItems(plan);
-        setConsentSelected(defaultConsentSelection(plan, qr, attestationRef.current));
+        setConsentSelected(defaultConsentSelection(plan, qr, attested.result));
+        // Seeded on entering the step only: a challenge that re-verifies the
+        // enclave on screen must not reset the holder's ticks.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [step, qr, attributesGated]);
 
     /**
@@ -982,9 +684,6 @@ function ConnectFlow() {
         };
     }, [step, qr?.appHost, qr?.rpId]);
 
-    const ensureConsentRef = useRef(ensureConsentThen);
-    ensureConsentRef.current = ensureConsentThen;
-
     /**
      * Write one disclosure decision to the consent ledger and adopt it as the
      * set gating this ceremony.
@@ -997,7 +696,7 @@ function ConnectFlow() {
     const commitConsent = useCallback((items: SignInConsentItem[], selected: Set<string>, remember: boolean) => {
         if (!qr) return;
         const key = consentKeyFor(qr);
-        const att = attestationRef.current ?? attestation;
+        const att = attested.result;
         const meas = att?.mrtd ?? att?.mrenclave ?? '';
         const codeHash = att?.workload_code_hash ?? '';
         const teeType =
@@ -1055,7 +754,7 @@ function ConnectFlow() {
         approvedAttrsRef.current = isStepUp
             ? new Set(mergeStepUpConsent(priorApproved, approved))
             : new Set(approved);
-    }, [qr, attestation]);
+    }, [qr, attested]);
 
     /** User confirmed the standalone consent screen: commit, then run the
      *  stashed continuation with the approved set gating every disclosure. */
@@ -1132,7 +831,8 @@ function ConnectFlow() {
             setStep('error');
             return;
         }
-        await ensureConsentRef.current(deltaView, () => doStepUpApprove(payload));
+        // No enclave on this path: the ceremony host is the IdP.
+        await ensureConsentThen(deltaView, null, () => doStepUpApprove(payload));
     };
 
     /** Sign the request-bound approval and post it with the attribute values
@@ -1190,7 +890,7 @@ function ConnectFlow() {
         // step). No consent gate: extending a live session discloses
         // nothing new.
         if (qr.mode === 'voucher-only') {
-            await doVoucherOnly(qr);
+            await doVoucherOnly(qr, attested.result);
             return;
         }
         // Attribute step-up runs its own consent (delta-scoped) + approval.
@@ -1203,21 +903,22 @@ function ConnectFlow() {
 
         try {
             // Consent first — the disclosure step is gated by what it approves.
-            await ensureConsentThen(qr, async () => {
+            await ensureConsentThen(qr, attested.result, async () => {
                 // Go directly to FIDO2 — NativeKeys.sign() handles biometric.
-                await doAuthenticate(qr, credential.keyAlias, credential.credentialId, credential.serverRpId);
+                await doAuthenticate(qr, attested, credential.keyAlias, credential.credentialId, credential.serverRpId);
             });
         } catch (e: any) {
             console.error('[CONNECT] confirm FAILED:', e?.message, e);
             setError(`Sign-in failed: ${e?.message ?? e}`);
             setStep('error');
         }
-    }, [qr, ensureConsentThen]);
+    }, [qr, attested, ensureConsentThen]);
 
     const handleApprove = useCallback(async () => {
         // Never die silently: an async onPress that rejects (or an early
         // return) is invisible in RN — the tap just "does nothing". Log the
         // entry and route ANY failure to the error screen.
+        const attestation = attested.result;
         if (!qr || !attestation) {
             console.warn(
                 `[CONNECT] approve pressed without state (qr=${!!qr}, attestation=${!!attestation}) — ignoring`
@@ -1229,7 +930,7 @@ function ConnectFlow() {
             // Voucher-only: extend the live session to this enclave (one biometric,
             // no sign-in). Handled separately — no WebAuthn registration/relay.
             if (qr.mode === 'voucher-only') {
-                await doVoucherOnly(qr);
+                await doVoucherOnly(qr, attestation);
                 return;
             }
 
@@ -1243,7 +944,7 @@ function ConnectFlow() {
             }
 
             // Consent first — the disclosure step is gated by what it approves.
-            await ensureConsentThen(qr, async () => {
+            await ensureConsentThen(qr, attestation, async () => {
                 const ceremony = async () => {
                     // If attestation changed AND the RP *is* the enclave app
                     // (enclave-as-RP: the credential lives in the enclave's sealed
@@ -1265,11 +966,11 @@ function ConnectFlow() {
                         // succeeds — a failed re-register must never leave the user
                         // with no credential and a destroyed key.
                         console.log('[CONNECT] attestation changed — re-registering, old credential retired on success');
-                        await doRegister(qr, { credentialId: credential.credentialId, keyAlias: credential.keyAlias });
+                        await doRegister(qr, attested, { credentialId: credential.credentialId, keyAlias: credential.keyAlias });
                     } else if (credential) {
-                        await doAuthenticate(qr, credential.keyAlias, credential.credentialId, credential.serverRpId);
+                        await doAuthenticate(qr, attested, credential.keyAlias, credential.credentialId, credential.serverRpId);
                     } else {
-                        await doRegister(qr);
+                        await doRegister(qr, attested);
                     }
                     // Approving this enclave also approves the attested cross-enclave
                     // dependencies it declares (OID 7.1), cached by (app-id, identity)
@@ -1307,7 +1008,7 @@ function ConnectFlow() {
         // this design removes. Observed on 1.3.83.
     }, [
         qr,
-        attestation,
+        attested,
         attestationChanged,
         ensureConsentThen,
         attributesGated,
@@ -1322,12 +1023,12 @@ function ConnectFlow() {
      *  users get the same sealed-transport binding as returning users. */
     const buildSessionRelayArg = (
         payload: QRPayload,
+        att: AttestationResult | null,
     ): { sdkPub: string; appHost: string; quoteHash: string; nonce: string } | undefined => {
         if (payload.mode !== 'session-relay' || !payload.sdkPub) return undefined;
         if (!payload.appHost) {
             throw new Error('session-relay mode requires appHost');
         }
-        const att = attestationRef.current ?? attestation;
         if (!att) {
             throw new Error('session-relay mode requires verified attestation');
         }
@@ -1355,10 +1056,9 @@ function ConnectFlow() {
      *      (user, client_id, device) tuple).
      *  The browser's poll then sees the new voucher and resumes the sealed
      *  session silently. */
-    const doVoucherOnly = async (payload: QRPayload) => {
+    const doVoucherOnly = async (payload: QRPayload, att: AttestationResult | null) => {
         // Every early guard must also switch to the error step — setError alone
         // leaves the approval screen up and the tap looks dead.
-        const att = attestationRef.current ?? attestation;
         if (!att) {
             setError(t('connect.noVerifiedAttestation'));
             setStep('error');
@@ -1445,6 +1145,7 @@ function ConnectFlow() {
      *  its voucher window and falls back to an anonymous session). */
     const maybeIssueEncAuth = (
         payload: QRPayload,
+        att: AttestationResult | null,
         keyAlias: string,
         result: { sessionToken: string; userId?: string; subject?: string; sessionRelay?: fido2.SessionRelayBinding },
         relayArg: { quoteHash: string } | undefined,
@@ -1458,7 +1159,6 @@ function ConnectFlow() {
             console.log('[CONNECT] missing userId/sessionToken — skipping EncAuth voucher');
             return Promise.resolve();
         }
-        const att = attestationRef.current ?? attestation;
         if (!att) return Promise.resolve();
         const upload = issueEncAuthForSignIn({
             walletSessionToken: result.sessionToken,
@@ -1495,6 +1195,7 @@ function ConnectFlow() {
      */
     const spendGrantFor = (
         payload: QRPayload,
+        att: AttestationResult | null,
         keyAlias: string,
         result: { sessionToken: string; userId?: string; sessionRelay?: fido2.SessionRelayBinding },
         relayArg: { quoteHash: string } | undefined,
@@ -1504,7 +1205,6 @@ function ConnectFlow() {
             if (!result.sessionRelay || !relayArg || !payload.clientId || !result.userId || !result.sessionToken) {
                 return;
             }
-            const att = attestationRef.current ?? attestation;
             if (att) grant(payload, keyAlias, result.sessionToken, att);
         };
     };
@@ -1624,6 +1324,7 @@ function ConnectFlow() {
      */
     const doRegister = async (
         payload: QRPayload,
+        attested: Attested,
         replace?: { credentialId: string; keyAlias: string },
     ) => {
         setStep('authenticating');
@@ -1635,7 +1336,8 @@ function ConnectFlow() {
             // this, first-time users get a vanilla passkey and no sealed
             // session, so the chat UI cannot reach the enclave and the
             // Home tab never shows a SESSIONS row.
-            const sessionRelayArg = buildSessionRelayArg(payload);
+            const att = attested.result;
+            const sessionRelayArg = buildSessionRelayArg(payload, att);
             // At privasys.id the identity's handle comes from the seed (or the
             // restored list of older identities), so a recovered phone signs
             // back in as the same identity instead of minting a new one.
@@ -1678,7 +1380,6 @@ function ConnectFlow() {
                 userName: result.userName,
                 serverRpId: result.serverRpId,
             };
-            const att = attestationRef.current ?? attestation;
             const missing = getMissingAttributes(payload, currentProfile);
             if (missing.length > 0) {
                 console.log(`[CONNECT] missing attributes: ${missing.join(', ')} — prompting acquisition`);
@@ -1688,9 +1389,9 @@ function ConnectFlow() {
                     credential,
                     attestation: att,
                     // Signed now, inside this Face ID's grace (see the type).
-                    voucher: maybeIssueEncAuth(payload, keyAlias, result, sessionRelayArg),
+                    voucher: maybeIssueEncAuth(payload, att, keyAlias, result, sessionRelayArg),
                     extraApps: issueExtraAppVouchers(payload, keyAlias, result),
-                    grantSpend: spendGrantFor(payload, keyAlias, result, sessionRelayArg),
+                    grantSpend: spendGrantFor(payload, att, keyAlias, result, sessionRelayArg),
                 };
                 setMissingAttrs(missing);
                 setStep('acquire-attributes');
@@ -1703,9 +1404,9 @@ function ConnectFlow() {
                 payload,
                 ceremony: result,
                 attestation: att,
-                voucher: () => maybeIssueEncAuth(payload, keyAlias, result, sessionRelayArg),
+                voucher: () => maybeIssueEncAuth(payload, att, keyAlias, result, sessionRelayArg),
                 extraApps: () => issueExtraAppVouchers(payload, keyAlias, result),
-                grantSpend: spendGrantFor(payload, keyAlias, result, sessionRelayArg),
+                grantSpend: spendGrantFor(payload, att, keyAlias, result, sessionRelayArg),
                 trust: { kind: 'persist', credential, replace },
                 homeKey: 'rp-id',
                 graceSec: gracePeriodSec,
@@ -1719,6 +1420,7 @@ function ConnectFlow() {
 
     const doAuthenticate = async (
         payload: QRPayload,
+        attested: Attested,
         keyAlias: string,
         credentialId: string,
         serverRpId?: string
@@ -1731,7 +1433,8 @@ function ConnectFlow() {
             // quote_hash || enc_pub || session_id) and rejects on
             // mismatch, so the issued JWT proves the wallet attested
             // exactly the listed quote.
-            const sessionRelayArg = buildSessionRelayArg(payload);
+            const att = attested.result;
+            const sessionRelayArg = buildSessionRelayArg(payload, att);
 
             const result = await fido2.authenticate(
                 payload.origin,
@@ -1749,7 +1452,6 @@ function ConnectFlow() {
 
             // Check for missing attributes before relaying
             const currentProfile = useProfileStore.getState().profile;
-            const att = attestationRef.current ?? attestation;
             const missing = getMissingAttributes(payload, currentProfile);
             if (missing.length > 0) {
                 console.log(`[CONNECT] missing attributes: ${missing.join(', ')} — prompting acquisition`);
@@ -1758,9 +1460,9 @@ function ConnectFlow() {
                     ceremony: result,
                     attestation: att,
                     // Signed now, inside this Face ID's grace (see the type).
-                    voucher: maybeIssueEncAuth(payload, keyAlias, result, sessionRelayArg),
+                    voucher: maybeIssueEncAuth(payload, att, keyAlias, result, sessionRelayArg),
                     extraApps: issueExtraAppVouchers(payload, keyAlias, result),
-                    grantSpend: spendGrantFor(payload, keyAlias, result, sessionRelayArg),
+                    grantSpend: spendGrantFor(payload, att, keyAlias, result, sessionRelayArg),
                 };
                 setMissingAttrs(missing);
                 setStep('acquire-attributes');
@@ -1771,18 +1473,18 @@ function ConnectFlow() {
                 payload,
                 ceremony: result,
                 attestation: att,
-                voucher: () => maybeIssueEncAuth(payload, keyAlias, result, sessionRelayArg),
+                voucher: () => maybeIssueEncAuth(payload, att, keyAlias, result, sessionRelayArg),
                 extraApps: () => issueExtraAppVouchers(payload, keyAlias, result),
-                grantSpend: spendGrantFor(payload, keyAlias, result, sessionRelayArg),
+                grantSpend: spendGrantFor(payload, att, keyAlias, result, sessionRelayArg),
                 // The row is looked up under the key attested in startFlow, and
                 // records only what the attestation service verified in this
                 // flow: a flow continued past an unreachable or invalid
                 // verification records no measurement (see trustAfterSignIn).
                 trust: {
                     kind: 'refresh',
-                    attested: attestationRef.current,
-                    verified: attestationVerifiedRef.current,
-                    target: attestationTargetRef.current,
+                    attested: attested.result,
+                    verified: attested.verified,
+                    target: attested.target,
                 },
                 homeKey: 'trust-key',
                 graceSec: gracePeriodSec,
@@ -1983,9 +1685,9 @@ function ConnectFlow() {
                     />
                 )}
 
-                {(step === 'attestation' || step === 'attestation-changed') && attestation && qr && (
+                {(step === 'attestation' || step === 'attestation-changed') && attested.result && qr && (
                     <AttestationView
-                        attestation={attestation}
+                        attestation={attested.result}
                         // The app being connected to, not the FIDO2 rpId. For an
                         // IdP-brokered ceremony those differ: rpId is
                         // privasys.id for every client, and showing it as the
@@ -1999,11 +1701,11 @@ function ConnectFlow() {
                         displayName={listing?.name || qr.appName || undefined}
                         listing={listing}
                         isChanged={step === 'attestation-changed'}
-                        diff={step === 'attestation-changed' ? attestationDiff : undefined}
-                        verificationLevel={verificationLevel}
-                        verification={verification ?? undefined}
-                        releases={releases}
-                        dependencies={dependencyItems.map((d) => ({
+                        diff={step === 'attestation-changed' ? attestStep.attestationDiff : undefined}
+                        verificationLevel={attestStep.verificationLevel}
+                        verification={attestStep.verification ?? undefined}
+                        releases={attestStep.releases}
+                        dependencies={attestStep.dependencyItems.map((d) => ({
                             name: d.provenance.name,
                             named: d.provenance.named,
                             label: d.provenance.label,
@@ -2046,8 +1748,8 @@ function ConnectFlow() {
                         } : undefined}
                         onApprove={handleApprove}
                         onReject={handleReject}
-                        onChallenge={handleChallenge}
-                        challengeInFlight={challengeInFlight}
+                        onChallenge={attestStep.challenge}
+                        challengeInFlight={attestStep.challengeInFlight}
                     />
                 )}
 
@@ -2169,7 +1871,7 @@ function ConnectFlow() {
                         privacyPolicyUrl={qr.privacyPolicyUrl}
                         missingAttributes={missingAttrs}
                         attributeRequirements={qr.attributeRequirements}
-                        attestation={attestation}
+                        attestation={attested.result}
                         onComplete={handleAttributesAcquired}
                         onCancel={handleReject}
                     />

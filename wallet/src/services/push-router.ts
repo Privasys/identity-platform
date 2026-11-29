@@ -184,15 +184,13 @@ async function openDriveShare(data: Data, router: Router): Promise<void> {
  * open without waiting for the list, and the screen looks it up by the IdP's
  * id for it.
  */
-function openAppMessage(pathname: '/approval' | '/app-form', what: string, exempt: boolean): Handler {
+function openAppMessage(pathname: '/approval' | '/app-form', what: string): Handler {
     return async (data, router) => {
         const id = text(data.message_id);
         if (!id) {
             router.navigate('/access');
             return;
         }
-        // Before the read: the lock must not ask for Face ID meanwhile.
-        if (exempt) useAppLockStore.getState().expectExemptPush();
         try {
             const m = await readMessage({
                 id, type: String(data.type), kind: data.kind, app_id: data.app_id,
@@ -272,7 +270,6 @@ function openRecoveryRequest(_data: Data, router: Router): void {
 function openVaultBatch(data: Data, router: Router): void {
     const batchId = String(data.batch_id ?? '');
     if (!batchId) return;
-    useAppLockStore.getState().expectExemptPush();
     useVaultApprovalsStore.getState().rememberBatch(batchId);
     if (!isRouteActive(vaultBatchRouteName(batchId))) {
         router.push({ pathname: '/vault-approvals', params: { batch_id: batchId, source: 'push' } });
@@ -285,7 +282,6 @@ function openVaultApproval(data: Data, router: Router): void {
     // when the holder reaches the screen another way (missed banner,
     // foreground arrival).
     useVaultApprovalsStore.getState().remember(vaultOp);
-    useAppLockStore.getState().expectExemptPush();
     // Do NOT push when that screen is already up. It lists everything pending,
     // and remember() has just added this one, so a push adds no information
     // and one screen per notification: approving several promotes in a row
@@ -356,10 +352,27 @@ const OPENS = new Map<string, Handler>([
     ['recovery-request', openRecoveryRequest],
     ['share-request', openDriveShare],
     ['share-decision', openDriveShare],
-    [APPROVAL_TYPE, openAppMessage('/approval', 'approval', true)],
-    [APP_FORM_TYPE, openAppMessage('/app-form', 'app form', false)],
+    [APPROVAL_TYPE, openAppMessage('/approval', 'approval')],
+    [APP_FORM_TYPE, openAppMessage('/app-form', 'app form')],
     [APP_MESSAGE_TYPE, openAppNotice],
 ]);
+
+/**
+ * Whether a push opens a screen that needs no unlock (services/app-lock
+ * lockExempt): an app's approval, or the vault's approvals.
+ */
+export function opensExempt(data: Data): boolean {
+    switch (data?.type) {
+        case 'vault-approval':
+            return true;
+        case 'vault-approval-batch':
+            return text(data.batch_id) !== '';
+        case APPROVAL_TYPE:
+            return text(data.message_id) !== '';
+        default:
+            return false;
+    }
+}
 
 /** Handle a notification, received (tapped false) or tapped. */
 export async function dispatchPush(data: Data, router: Router, tapped: boolean): Promise<void> {
@@ -376,6 +389,9 @@ export async function dispatchPush(data: Data, router: Router, tapped: boolean):
         return;
     }
     if (!tapped && !opensAtOnce(data)) return;
+    // Before its screen is reached (an app's approval is read over the
+    // network first): the lock must not ask for Face ID meanwhile.
+    if (opensExempt(data)) useAppLockStore.getState().waitForPush();
     await OPENS.get(type)?.(data, router);
 }
 
@@ -394,11 +410,15 @@ export async function startPushHandling(router: Router): Promise<void> {
 
     // Cold start: a wallet launched by a tap has the response queued, and the
     // response listener may register too late to receive it, so it is read
-    // here.
+    // here. The lock waits from start until it has been: unless it opens a
+    // screen that needs no unlock, whose dispatch keeps the lock waiting,
+    // the wait ends once it has been looked for.
+    let launchExempt = false;
     try {
         const initial = await Notifications.getLastNotificationResponseAsync();
         const data = initial?.notification.request.content.data as Data | undefined;
         if (data) {
+            launchExempt = opensExempt(data);
             // Deferred one tick so the router is mounted first.
             setTimeout(() => void dispatchPush(data, router, true), 0);
             void notificationAnswered(data);
@@ -406,9 +426,7 @@ export async function startPushHandling(router: Router): Promise<void> {
     } catch (e) {
         console.warn('[notifications] getLastNotificationResponseAsync failed', e);
     }
-    // After the dispatch above has had its tick, so a push that marks an
-    // exempt screen does so before the lock asks for Face ID.
-    setTimeout(() => useAppLockStore.getState().setLaunchPushChecked(), 0);
+    if (!launchExempt) useAppLockStore.getState().endPushWait();
 
     Notifications.addNotificationReceivedListener((n) => {
         const data = n.request.content.data as Data | undefined;

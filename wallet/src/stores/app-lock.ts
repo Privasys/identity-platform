@@ -8,6 +8,16 @@
 
 import { create } from 'zustand';
 
+/** The longest the lock waits for a tapped push to open its screen. */
+export const PUSH_WAIT_MS = 4000;
+/**
+ * On a return, how long the lock leaves for a tap to arrive: the response to
+ * a tapped push comes just after the app turns active.
+ */
+export const PUSH_LAND_MS = 350;
+
+let pushTimer: ReturnType<typeof setTimeout> | undefined;
+
 interface AppLockState {
     locked: boolean;
     /** When the wallet last went to the background, or null. */
@@ -18,28 +28,39 @@ interface AppLockState {
     /** Record when the wallet went to the background; null once it is back. */
     wentToBackground: (at: number | null) => void;
     /**
-     * A tapped push is on its way to a screen that opens without the unlock
-     * (services/app-lock lockExempt): when it was tapped, or null. Until the
-     * screen is up, the lock waits instead of asking for Face ID, or the
-     * holder would look once to unlock and again to approve.
+     * The one wait for a tapped push: until when a push may be on its way to a
+     * screen that opens without the unlock (services/app-lock lockExempt), or
+     * null. While it runs, the lock does not ask for Face ID, or the holder
+     * would look once to unlock and again to approve. It is recorded at start
+     * (the push that launched the wallet is still to be looked for), on a
+     * return to a locked wallet (a tap's response is still to arrive), and by
+     * the push router for a push that opens such a screen. It ends when that
+     * screen is up, when the push router finds no such push at start, or when
+     * its time runs out.
      */
-    exemptPushAt: number | null;
-    expectExemptPush: () => void;
-    clearExemptPush: () => void;
-    /** The push that launched the wallet, if any, has been looked for. */
-    launchPushChecked: boolean;
-    setLaunchPushChecked: () => void;
+    pushWaitUntil: number | null;
+    /** Wait for a push for `ms` from now, or longer if a wait already runs further. */
+    waitForPush: (ms?: number) => void;
+    endPushWait: () => void;
 }
 
-export const useAppLockStore = create<AppLockState>((set) => ({
+export const useAppLockStore = create<AppLockState>((set, get) => ({
     locked: false,
     backgroundAt: null,
     lock: () => set({ locked: true }),
     unlock: () => set({ locked: false }),
     wentToBackground: (at) => set({ backgroundAt: at }),
-    exemptPushAt: null,
-    expectExemptPush: () => set({ exemptPushAt: Date.now() }),
-    clearExemptPush: () => set({ exemptPushAt: null }),
-    launchPushChecked: false,
-    setLaunchPushChecked: () => set({ launchPushChecked: true }),
+    pushWaitUntil: null,
+    waitForPush: (ms = PUSH_WAIT_MS) => {
+        const now = Date.now();
+        const until = Math.max(get().pushWaitUntil ?? now, now + ms);
+        clearTimeout(pushTimer);
+        pushTimer = setTimeout(() => get().endPushWait(), until - now);
+        set({ pushWaitUntil: until });
+    },
+    endPushWait: () => {
+        clearTimeout(pushTimer);
+        pushTimer = undefined;
+        if (get().pushWaitUntil != null) set({ pushWaitUntil: null });
+    },
 }));

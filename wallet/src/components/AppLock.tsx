@@ -48,7 +48,7 @@ import { taskStyles } from '@/components/task-styles';
 import { Text, usePalette, type Palette } from '@/components/Themed';
 import { locksOnReturn, lockExempt, promptOpen, withPrompt } from '@/services/app-lock';
 import { isDemo } from '@/services/demo/gate';
-import { useAppLockStore } from '@/stores/app-lock';
+import { PUSH_LAND_MS, useAppLockStore } from '@/stores/app-lock';
 import { useProfileStore } from '@/stores/profile';
 import { useSettingsStore } from '@/stores/settings';
 
@@ -61,10 +61,6 @@ const LOGO_INK = '#0F172A';
 const GAP = 20;
 const OPEN_MS = 450;
 const CLOSE_MS = 300;
-/** The longest the lock waits for a tapped push to open its screen. */
-const PUSH_WAIT_MS = 4000;
-/** On a return, how long the lock lets a tapped push land before asking. */
-const RETURN_WAIT_MS = 350;
 
 /** Ask for Face ID to open the wallet. True once the holder is verified. */
 export async function unlockWallet(prompt: string, cancel: string, beforeUnlock?: () => void): Promise<boolean> {
@@ -89,8 +85,7 @@ export function AppLock({ onShown, onOpened }: { onShown?: () => void; onOpened?
     const hasProfile = useProfileStore((s) => s.profile != null);
     const lockSec = useSettingsStore((s) => s.appLockSec);
     const locked = useAppLockStore((s) => s.locked);
-    const exemptPushAt = useAppLockStore((s) => s.exemptPushAt);
-    const launchPushChecked = useAppLockStore((s) => s.launchPushChecked);
+    const pushWaiting = useAppLockStore((s) => s.pushWaitUntil != null);
     const on = !isDemo() && hasProfile && lockSec != null;
 
     const [appState, setAppState] = useState<AppStateStatus>(AppState.currentState);
@@ -101,16 +96,21 @@ export function AppLock({ onShown, onOpened }: { onShown?: () => void; onOpened?
     // before the halves slide apart.
     const [openLock, setOpenLock] = useState(false);
 
-    // The halves start closed. With the lock on, the start is a lock.
+    // The halves start closed. With the lock on, the start is a lock, and it
+    // waits while the push that launched the wallet, if any, is looked for
+    // (services/push-router).
     const [launching, setLaunching] = useState(true);
     useEffect(() => {
-        if (on) useAppLockStore.getState().lock();
+        const store = useAppLockStore.getState();
+        if (on) store.lock();
+        store.waitForPush();
         setLaunching(false);
         // Once, at start.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    // Away and back: locked again once the chosen time has passed.
+    // Away and back: locked again once the chosen time has passed. A locked
+    // return waits a moment for a tapped push to arrive before asking.
     useEffect(() => {
         const sub = AppState.addEventListener('change', (next) => {
             setAppState(next);
@@ -119,6 +119,7 @@ export function AppLock({ onShown, onOpened }: { onShown?: () => void; onOpened?
             if (next === 'active') {
                 const { appLockSec } = useSettingsStore.getState();
                 if (on && locksOnReturn(appLockSec, store.backgroundAt, Date.now())) store.lock();
+                if (on && useAppLockStore.getState().locked) store.waitForPush(PUSH_LAND_MS);
                 store.wentToBackground(null);
             }
         });
@@ -203,28 +204,13 @@ export function AppLock({ onShown, onOpened }: { onShown?: () => void; onOpened?
         else setOpenLock(false);
     }, [showLock]);
 
-    // A tapped approval push is on its way to its screen: the lock waits for
-    // it rather than asking for Face ID, then lets it open. If the screen
-    // never comes, the lock asks after all.
+    // While a tapped push may be on its way to a screen that opens without the
+    // unlock, the lock waits rather than asking for Face ID (stores/app-lock
+    // pushWaitUntil). Once that screen is up, the wait is over.
     const exempt = lockExempt(pathname);
     useEffect(() => {
-        if (exemptPushAt == null) return;
-        const { clearExemptPush } = useAppLockStore.getState();
-        if (exempt) {
-            clearExemptPush();
-            return;
-        }
-        const timer = setTimeout(clearExemptPush, Math.max(0, exemptPushAt + PUSH_WAIT_MS - Date.now()));
-        return () => clearTimeout(timer);
-    }, [exemptPushAt, exempt]);
-    // At start, the push that launched the wallet is looked for first. Should
-    // that never answer, the lock asks anyway.
-    const [launchWaitOver, setLaunchWaitOver] = useState(false);
-    useEffect(() => {
-        const timer = setTimeout(() => setLaunchWaitOver(true), PUSH_WAIT_MS);
-        return () => clearTimeout(timer);
-    }, []);
-    const pushWaiting = exemptPushAt != null || !(launchPushChecked || launchWaitOver);
+        if (exempt && pushWaiting) useAppLockStore.getState().endPushWait();
+    }, [exempt, pushWaiting]);
 
     const unlock = useCallback(async () => {
         if (busy) return;
@@ -240,30 +226,17 @@ export function AppLock({ onShown, onOpened }: { onShown?: () => void; onOpened?
         }
     }, [busy, t]);
 
-    // Ask once by itself each time the lock appears in front of the holder. On
-    // a return, a short wait lets a tapped push that opens a request screen
-    // land first (its response comes just after the app turns active). At
-    // start there is no wait: the launch push has been read and marked before
-    // pushWaiting clears (services/push-router, setLaunchPushChecked).
+    // Ask once by itself each time the lock appears in front of the holder,
+    // as soon as no tapped push is on its way.
     const asked = useRef(false);
-    const firstAsk = useRef(true);
     useEffect(() => {
         if (!showLock) {
             asked.current = false;
             return;
         }
         if (asked.current || appState !== 'active' || pushWaiting) return;
-        const ask = () => {
-            asked.current = true;
-            firstAsk.current = false;
-            void unlock();
-        };
-        if (firstAsk.current) {
-            ask();
-            return;
-        }
-        const timer = setTimeout(ask, RETURN_WAIT_MS);
-        return () => clearTimeout(timer);
+        asked.current = true;
+        void unlock();
     }, [showLock, appState, pushWaiting, unlock]);
 
     // Two squares turned 45°, much larger than the screen, each with an edge

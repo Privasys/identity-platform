@@ -43,7 +43,7 @@ jest.mock('../services/push-bind', () => ({
 jest.mock('../services/push-tray', () => ({ sweepTray: jest.fn() }));
 jest.mock('../services/vault-approval-batch', () => ({ vaultBatchRouteName: (id: string) => `/vault-approvals/${id}` }));
 jest.mock('../stores/app-messages', () => ({ dismissAppMessage: jest.fn(), readMessage: jest.fn(), useAppMessagesStore: { getState: () => ({}) } }));
-const mockLock = { expectExemptPush: jest.fn(), setLaunchPushChecked: jest.fn() };
+const mockLock = { waitForPush: jest.fn(), endPushWait: jest.fn() };
 jest.mock('../stores/app-lock', () => ({ useAppLockStore: { getState: () => mockLock } }));
 jest.mock('../stores/drive-notifications', () => ({ useDriveNotificationsStore: { getState: () => ({ decisions: [] }) } }));
 jest.mock('../stores/guardian-requests', () => ({ useGuardianRequestsStore: { getState: () => ({ remember: jest.fn() }) } }));
@@ -53,7 +53,7 @@ jest.mock('../utils/active-route', () => ({ isRouteActive: () => false }));
 
 import type { Router } from 'expo-router';
 
-import { authRequestPayload, dispatchPush } from '../services/push-router';
+import { authRequestPayload, dispatchPush, opensExempt } from '../services/push-router';
 
 const router = { push: jest.fn(), navigate: jest.fn() };
 const route = router as unknown as Router;
@@ -76,7 +76,7 @@ describe('a screen', () => {
     it('opens at once for a request the holder is waiting on', async () => {
         await dispatchPush({ type: 'vault-approval', vault_op: 'op' }, route, false);
         expect(mockApprovals.remember).toHaveBeenCalledWith('op');
-        expect(mockLock.expectExemptPush).toHaveBeenCalled();
+        expect(mockLock.waitForPush).toHaveBeenCalled();
         expect(router.push).toHaveBeenCalledWith({ pathname: '/vault-approvals', params: { vault_op: 'op', source: 'push' } });
     });
 
@@ -113,5 +113,27 @@ describe('a sign-in request', () => {
     it('missing what it needs opens nothing', () => {
         expect(authRequestPayload({ type: 'auth-request', origin: 'o', rpId: 'r' })).toBeNull();
         expect(authRequestPayload({ type: 'voucher-request', appHost: 'h', rpId: 'r', sid: 's' })).toBeNull();
+    });
+});
+
+describe('the lock', () => {
+    it('waits for a tapped push that opens a screen needing no unlock', async () => {
+        await dispatchPush({ type: 'approval', message_id: 'm' }, route, true);
+        await dispatchPush({ type: 'vault-approval-batch', batch_id: 'b' }, route, true);
+        expect(mockLock.waitForPush).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not wait for any other push, or one missing what its screen needs', async () => {
+        await dispatchPush({ type: 'app-form', message_id: 'm' }, route, true);
+        await dispatchPush({ type: 'share-request' }, route, true);
+        await dispatchPush({ type: 'approval' }, route, true);
+        await dispatchPush({ type: 'vault-approval-batch' }, route, true);
+        expect(mockLock.waitForPush).not.toHaveBeenCalled();
+    });
+
+    it('knows which pushes open such a screen', () => {
+        expect(opensExempt({ type: 'vault-approval' })).toBe(true);
+        expect(opensExempt({ type: 'approval', message_id: 'm' })).toBe(true);
+        expect(opensExempt({ type: 'auth-request' })).toBe(false);
     });
 });

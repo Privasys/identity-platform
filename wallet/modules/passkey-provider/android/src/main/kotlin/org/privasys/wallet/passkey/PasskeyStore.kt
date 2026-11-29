@@ -87,8 +87,50 @@ object PasskeyStore {
 
     fun accountKey(rpId: String, credentialId: String): String = "$rpId:$credentialId"
 
-    private fun prefs(context: Context): SharedPreferences =
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    /**
+     * The store before this one: its records under another name and key, each
+     * naming its local passkey's Keystore key as "keyAlias". Nothing reads
+     * them, so the first use of the store in a process deletes them and the
+     * keys they name. Nothing is left to delete after that.
+     */
+    private const val LEGACY_PREFS = "org.privasys.wallet.credentials"
+
+    @Volatile private var legacyPurged = false
+
+    private fun purgeLegacy(context: Context) {
+        if (legacyPurged) return
+        synchronized(this) {
+            if (legacyPurged) return
+            try {
+                val app = context.applicationContext
+                val old = app.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE)
+                val aliases = old.all.values.mapNotNull { value ->
+                    (value as? String)?.let { try { JSONObject(it).optString("keyAlias", "") } catch (_: Exception) { "" } }
+                }.filter { it.isNotEmpty() }
+                if (aliases.isNotEmpty()) {
+                    val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+                    for (alias in aliases) {
+                        try {
+                            if (keyStore.containsAlias(alias)) keyStore.deleteEntry(alias)
+                        } catch (_: Exception) {
+                            // The next key still goes.
+                        }
+                    }
+                }
+                if (old.all.isNotEmpty()) old.edit().clear().commit()
+                app.deleteSharedPreferences(LEGACY_PREFS)
+            } catch (_: Exception) {
+                // Tried again in the next process.
+                return
+            }
+            legacyPurged = true
+        }
+    }
+
+    private fun prefs(context: Context): SharedPreferences {
+        purgeLegacy(context)
+        return context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    }
 
     private fun parse(value: Any?): PasskeyRecord? {
         if (value !is String) return null

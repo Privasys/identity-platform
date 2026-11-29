@@ -97,7 +97,44 @@ enum PasskeyStore {
         "\(rpId):\(credentialId)"
     }
 
+    /// The store before this one: its records under another service, each
+    /// naming its local passkey's Secure Enclave key as "keyTag". Nothing reads
+    /// them, so the first use of the store in a process deletes them and the
+    /// keys they name. Nothing is left to delete after that.
+    private static let legacyService = "org.privasys.wallet.credentials"
+
+    /// Evaluated once per process, on the first query (a static let is lazy and thread-safe).
+    private static let legacyPurged: Void = {
+        // No access group: the old items are found in whichever group they are in.
+        let records: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: legacyService,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitAll,
+        ]
+        var items: CFTypeRef?
+        if SecItemCopyMatching(records as CFDictionary, &items) == errSecSuccess, let found = items as? [Data] {
+            for data in found {
+                guard let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                      let keyTag = json["keyTag"] as? String, !keyTag.isEmpty,
+                      let tag = keyTag.data(using: .utf8) else { continue }
+                let keyQuery: [String: Any] = [
+                    kSecClass as String: kSecClassKey,
+                    kSecAttrApplicationTag as String: tag,
+                    kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
+                ]
+                SecItemDelete(keyQuery as CFDictionary)
+            }
+        }
+        let all: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: legacyService,
+        ]
+        SecItemDelete(all as CFDictionary)
+    }()
+
     private static func baseQuery(account: String? = nil) -> [String: Any] {
+        _ = legacyPurged
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,

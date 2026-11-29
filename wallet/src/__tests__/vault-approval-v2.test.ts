@@ -213,6 +213,9 @@ describe('a request without a binding', () => {
         // One that does not say what it binds is refused, not shown unchecked.
         expect(checkAppApproval(vaultOp, { operation: s.operation, handle: s.handle, measurement: s.measurement })).toBe(false);
         expect(checkAppApproval(vaultOp, { ...s, nonce: undefined })).toBe(false);
+        // An expired one is refused, as privasys.id would refuse it.
+        expect(checkAppApproval(vaultOp, s, NOW + 60)).toBe(false);
+        expect(checkAppApproval(vaultOp, s, NOW)).toBe(true);
     });
 
     it('is a recovery for the handle of a recovery, as a Drive binds it', () => {

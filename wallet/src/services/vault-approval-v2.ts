@@ -64,15 +64,17 @@ export const isAppApproval = (operation: string): boolean => Object.hasOwn(APP_A
 /**
  * An app's approval, recomputed: the challenge must be the binding of what the
  * card shows, for a handle of that kind, with the nonce and expiry privasys.id
- * says it binds. Anything else is refused.
+ * says it binds, and not yet expired. Anything else is refused.
  */
 export function checkAppApproval(
     vaultOp: string,
     summary: { operation: string; handle: string; measurement: string; policy_version?: number; nonce?: string; exp?: number },
+    nowSec: number = Math.floor(Date.now() / 1000),
 ): boolean {
     const handleFits = Object.hasOwn(APP_APPROVALS, summary.operation) ? APP_APPROVALS[summary.operation] : undefined;
     if (!handleFits || !handleFits(summary.handle)) return false;
     if (typeof summary.nonce !== 'string' || !Number.isSafeInteger(summary.exp)) return false;
+    if ((summary.exp as number) <= nowSec) return false;
     return computeVaultOp(summary.handle, summary.measurement ?? '', summary.policy_version ?? 0, summary.nonce, summary.exp as number) === vaultOp;
 }
 

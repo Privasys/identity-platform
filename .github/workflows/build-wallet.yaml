@@ -215,6 +215,9 @@ jobs:
   # waits for its own.
   passkey-derivation-android:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
     steps:
       - uses: actions/checkout@v6
       - uses: oven-sh/setup-bun@v2
@@ -243,6 +246,8 @@ jobs:
 
   passkey-derivation-ios:
     runs-on: macos-26
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v6
       # A Swift package around the extension's derivation source file.

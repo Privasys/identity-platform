@@ -12,7 +12,7 @@
  */
 
 import type { AttestationResult } from '../../modules/native-ratls/src/NativeRaTls.types';
-import type { NewCredential, SignInCeremonyResult } from '@/services/sign-in-finish';
+import type { SignInCeremonyResult, SignInTrust } from '@/services/sign-in-finish';
 import type { QRPayload, SealedExtraApp } from '@/services/sign-in-payload';
 
 export type Continuation = () => Promise<void>;
@@ -22,8 +22,8 @@ export interface PendingRelay {
     payload: QRPayload;
     /** The finished ceremony, relayed once the attributes are in. */
     ceremony: SignInCeremonyResult;
-    /** Only set for registration (not authentication). */
-    credential?: NewCredential;
+    /** What the relay does to the trusted apps: the same as on the direct path. */
+    trust: SignInTrust;
     /** The attestation the ceremony ran against. */
     attestation: AttestationResult | null;
     /**

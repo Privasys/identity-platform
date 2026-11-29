@@ -317,12 +317,10 @@ export interface SignInCeremonyResult {
  *   records what was attested in this flow (see trustAfterSignIn): only what
  *   the attestation service `verified`, and only for the `target` it was
  *   checked on.
- * - `keep`: the store is left as it is.
  */
 export type SignInTrust =
     | { kind: 'persist'; credential: NewCredential; replace?: { credentialId: string; keyAlias: string } }
-    | { kind: 'refresh'; attested: AttestationResult | null; verified: boolean; target: string | null }
-    | { kind: 'keep' };
+    | { kind: 'refresh'; attested: AttestationResult | null; verified: boolean; target: string | null };
 
 export interface SignInFinish {
     payload: QRPayload;
@@ -342,11 +340,6 @@ export interface SignInFinish {
     /** The spend consent, recorded only once the relay has succeeded. */
     grantSpend: () => void;
     trust: SignInTrust;
-    /**
-     * The key the live session is filed under on Home: the trust key, so the
-     * session shares a card with the app's trusted-app row, or the FIDO2 RP.
-     */
-    homeKey: 'trust-key' | 'rp-id';
     /** Biometric grace to open once the sign-in is done, in seconds. */
     graceSec: number;
     /** Called as the relay starts, to show it. */
@@ -453,7 +446,9 @@ export async function finishSignIn(input: SignInFinish): Promise<SignInFinishOut
         relayInfo = { sessionId: ceremony.sessionRelay.sessionId, expiresAt: safeExpiresAt };
         useSessionsStore.getState().add({
             sessionId: ceremony.sessionRelay.sessionId,
-            rpId: input.homeKey === 'trust-key' ? trustKey : payload.rpId,
+            // Under the trust key, so the session shares a card with the
+            // app's trusted-app row.
+            rpId: trustKey,
             origin: payload.origin,
             appName: payload.appName,
             expiresAt: safeExpiresAt,

@@ -1276,7 +1276,7 @@ function ConnectFlow() {
                 dispatch(flow.acquireThenRelay(missing, {
                     payload,
                     ceremony: result,
-                    credential,
+                    trust: { kind: 'persist', credential, replace },
                     attestation: att,
                     // Signed now, inside this Face ID's grace (see the type).
                     voucher: maybeIssueEncAuth(payload, att, keyAlias, result, sessionRelayArg),
@@ -1296,7 +1296,6 @@ function ConnectFlow() {
                 extraApps: () => issueExtraAppVouchers(payload, keyAlias, result),
                 grantSpend: spendGrantFor(payload, att, keyAlias, result, sessionRelayArg),
                 trust: { kind: 'persist', credential, replace },
-                homeKey: 'rp-id',
                 graceSec: gracePeriodSec,
             });
         } catch (e: any) {
@@ -1345,6 +1344,7 @@ function ConnectFlow() {
                 dispatch(flow.acquireThenRelay(missing, {
                     payload,
                     ceremony: result,
+                    trust: { kind: 'refresh', attested: attested.result, verified: attested.verified, target: attested.target },
                     attestation: att,
                     // Signed now, inside this Face ID's grace (see the type).
                     voucher: maybeIssueEncAuth(payload, att, keyAlias, result, sessionRelayArg),
@@ -1371,7 +1371,6 @@ function ConnectFlow() {
                     verified: attested.verified,
                     target: attested.target,
                 },
-                homeKey: 'trust-key',
                 graceSec: gracePeriodSec,
             });
         } catch (e: any) {
@@ -1475,8 +1474,7 @@ function ConnectFlow() {
                 voucher: () => pending.voucher,
                 extraApps: () => pending.extraApps,
                 grantSpend: pending.grantSpend,
-                trust: pending.credential ? { kind: 'persist', credential: pending.credential } : { kind: 'keep' },
-                homeKey: 'trust-key',
+                trust: pending.trust,
                 // Read at call time: this callback is memoised on the push
                 // token, so a closure copy could be stale.
                 graceSec: useSettingsStore.getState().gracePeriodSec,

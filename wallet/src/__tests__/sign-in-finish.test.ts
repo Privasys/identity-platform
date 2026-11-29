@@ -98,8 +98,7 @@ function input(extra: Partial<SignInFinish> = {}): SignInFinish {
         grantSpend: () => {
             calls.push('spend');
         },
-        trust: { kind: 'keep' },
-        homeKey: 'trust-key',
+        trust: { kind: 'refresh', attested: null, verified: false, target: null },
         graceSec: 0,
         onRelaying: () => {
             calls.push('relaying');
@@ -171,13 +170,18 @@ describe('finishing a sign-in', () => {
         expect(useTrustedAppsStore.getState().apps.map((a) => a.rpId)).toEqual(['app.example.test']);
     });
 
-    it('files the live session under the key it is given', async () => {
-        await finishSignIn(input({ homeKey: 'trust-key' }));
-        await finishSignIn(input({ homeKey: 'rp-id', ceremony: { ...input().ceremony, sessionRelay: { sessionId: 'relay-session-2', encPub: 'enc', sdkPub: 'sdk', expiresAt: Date.now() + 600_000 } } }));
+    it('files the live session under the app, a registration as a sign-in, so one app has one card', async () => {
+        await finishSignIn(input());
+        await finishSignIn(
+            input({
+                trust: { kind: 'persist', credential: { credentialId: 'cred-new', keyAlias: 'alias-new' } },
+                ceremony: { ...input().ceremony, sessionRelay: { sessionId: 'relay-session-2', encPub: 'enc', sdkPub: 'sdk', expiresAt: Date.now() + 600_000 } },
+            }),
+        );
         const keys = useSessionsStore.getState().sessions.map((s) => [s.sessionId, s.rpId]);
         expect(keys).toEqual(expect.arrayContaining([
             ['relay-session-1', 'app.example.test'],
-            ['relay-session-2', 'privasys.id'],
+            ['relay-session-2', 'app.example.test'],
         ]));
     });
 

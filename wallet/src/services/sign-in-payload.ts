@@ -1,0 +1,93 @@
+// Copyright (c) Privasys. All rights reserved.
+// SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * What a sign-in request carries into the connect flow, from a scanned code or
+ * a push. Every field name here is the wire name the IdP and the SDK send.
+ */
+
+import type { StepUpAssertionOptions } from '@/services/attribute-approval-api';
+import type { DisclosureVoucher } from '@/services/kyc';
+import type { AttestationResult } from '../../modules/native-ratls/src/NativeRaTls.types';
+
+/** Per-attribute requirement hints from the IdP, keyed by attribute key. */
+export type AttributeRequirements = Record<string, { essential: boolean; assurance: string }>;
+
+export interface QRPayload {
+    origin: string;
+    sessionId: string;
+    rpId: string;
+    brokerUrl: string;
+    userAgent?: string;
+    requestedAttributes?: string[];
+    /** Per-attribute requirement hints from the IdP, keyed by attribute key:
+     *  whether each is `essential` (gates sign-in) and the `assurance` it must
+     *  carry ('gov' = enclave-verified identity that cannot be self-asserted,
+     *  'any' = a provider/manual value is fine). Absent on IdPs without the
+     *  identity scope: callers then fall back to the email+name heuristic. */
+    attributeRequirements?: AttributeRequirements;
+    /** Paid-disclosure vouchers the IdP minted for the relying party, one per
+     *  provider, each authorising a set of marketplace attribute keys. The
+     *  wallet routes the matching voucher to the issuing enclave when disclosing
+     *  a gov attribute; absent for free/unbilled requests. */
+    disclosureVouchers?: DisclosureVoucher[];
+    appName?: string;
+    privacyPolicyUrl?: string;
+    clientIP?: string;
+    /** Optional, UNVERIFIED label naming an agent that brokered this request
+     *  (CLI/agent device flow). When present the approval grants that agent a
+     *  token that acts as the user, so we surface it prominently as a
+     *  delegation warning. Never treat it as a verified identity. */
+    requestedBy?: string;
+    /** 'session-relay': bootstrap a sealed session and bind the JWT (sign-in).
+     *  'voucher-only': extend a LIVE session to `appHost` with one biometric:
+     *  attest and issue an EncAuth voucher (no WebAuthn, no relay); `sid` is the
+     *  browser's session row to write to. 'standard': plain passkey.
+     *  'attribute-step-up': a pushed approval for a WIDENED attribute
+     *  request: consent on the delta and one bound signature; the browser's
+     *  authorize session completes via its own status poll (no relay). */
+    mode?: 'session-relay' | 'voucher-only' | 'standard' | 'attribute-step-up';
+    /** Step-up capability from the push (the /complete challenge param). */
+    approval?: string;
+    /** Step-up delta: the attribute keys this request ADDED over the standing
+     *  grant. The consent screen shows these and nothing else. */
+    addedAttributes?: string[];
+    /** Step-up WebAuthn assertion options fetched with the pending request;
+     *  the challenge commits to the session, the client and the exact
+     *  requested set. */
+    approvalOptions?: StepUpAssertionOptions;
+    /** IdP session id (from the browser's JWT) to write the voucher to.
+     *  Required for mode==='voucher-only'. */
+    sid?: string;
+    /** SDK ephemeral P-256 SEC1 uncompressed public key, base64url. Required
+     *  when mode==='session-relay'. */
+    sdkPub?: string;
+    /** Hostname (no scheme) of the enclave app that hosts
+     *  `/__privasys/session-bootstrap`. Different from `origin`/`rpId`,
+     *  which point at the IdP. Required when mode==='session-relay'. */
+    appHost?: string;
+    /** Additional enclave hosts to seal in the SAME ceremony (multi-app
+     *  attestation). For each, the wallet attests, bootstraps and issues an
+     *  EncAuth voucher under the one unlock, so the browser can later resume a
+     *  sealed session to each without another phone touch. */
+    extraAppHosts?: string[];
+    /** Per-session replay nonce (base64url). When omitted, `sessionId` stands
+     *  in for the session-relay challenge binding. */
+    nonce?: string;
+    /** OIDC client_id of the relying party. Required for EncAuth voucher
+     *  issuance: the voucher must land on the same IdP session row (sid)
+     *  the issued JWT will carry, and that row is keyed by client_id. */
+    clientId?: string;
+    /** Spend consent ask: the app wants to spend the holder's platform
+     *  credits on their behalf under a monthly cap (credits; 1 credit =
+     *  £0.000001). Shown on the approval screen; the answer is recorded with
+     *  the IdP after a successful sign-in, keyed by the app's ATTESTED id
+     *  (OID 3.6), never by anything in this payload. */
+    spend?: { cap?: number };
+}
+
+/** A companion enclave sealed in the same ceremony (multi-app attestation). */
+export interface SealedExtraApp {
+    host: string;
+    att: AttestationResult;
+}

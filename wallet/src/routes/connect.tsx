@@ -42,7 +42,6 @@ import { bytesToHex } from '@noble/hashes/utils.js';
 import * as Crypto from 'expo-crypto';
 import * as NativeKeys from '../../modules/native-keys/src/index';
 
-import { base64urlToBytes } from '@/utils/encoding';
 import { buildErrorReport } from '@/utils/logs';
 import { freshBiometric } from '@/services/biometrics';
 import { sendErrorReport, ReportSendError, REPORT_INBOX, type ReportFailure } from '@/services/error-report';
@@ -67,7 +66,6 @@ import {
     completeAttributeApproval,
     mergeStepUpConsent,
     resolveStepUpCredential,
-    type StepUpAssertionOptions,
 } from '@/services/attribute-approval-api';
 import {
     handleForNewCredential,
@@ -80,19 +78,31 @@ import {
 import { identitySealPub } from '@/services/notify-seal';
 import { isVerified } from '@/services/attribute-verified';
 import { registerPushTokenWithIdp } from '@/services/push-registration';
-import { deriveAppSub, ensureDeviceKey, generateDid, generatePairwiseSeed, generateCanonicalDid } from '@/services/did';
+import { ensureDeviceKey, generateDid, generatePairwiseSeed, generateCanonicalDid } from '@/services/did';
 import { takeRecoveredPairwiseSeed } from '@/services/sovereign';
 import { issueEncAuthForSignIn } from '@/services/encauth';
 import { CREDITS_PER_GBP, formatCap, grantSpendConsent } from '@/services/spend-api';
 import { bindSpendConsent } from '@/services/spend-binding';
-import { disclosureFor } from '@/services/attribute-proofs';
 import { ensureWia } from '@/services/wia';
 import * as fido2 from '@/services/fido2';
 import { linkProviderViaIdP, PROVIDERS } from '@/services/identity';
 import { applyProviderImport } from '@/services/provider-import';
-import { selfAssertedValue, ATTRIBUTE_MAP, attributeLabel, CANONICAL_KEYS, disclosesAsToken, getProfileValue, profileName, govValueKey, isDerived, isEmailVerified, setProfileValue } from '@/services/attributes';
-import { discloseAttribute, provePresence, voucherForAttribute } from '@/services/kyc';
-import { disclosureRpId } from '@/services/voucher-rp';
+import { selfAssertedValue, ATTRIBUTE_MAP, attributeLabel, getProfileValue, profileName, govValueKey, isEmailVerified, setProfileValue } from '@/services/attributes';
+import {
+    assuranceFor,
+    buildConsentPlan,
+    consentKeyFor,
+    defaultConsentSelection,
+    getMissingAttributes,
+    getRequiredMissing,
+    isEssential,
+    presenceOutcome,
+    PRESENCE_KEY,
+    undeliveredEssentials,
+    type SignInConsentItem,
+} from '@/services/sign-in-attributes';
+import { patchSessionAttributesFirst, resolveRequestedAttributes } from '@/services/sign-in-disclosure';
+import type { AttributeRequirements, QRPayload, SealedExtraApp } from '@/services/sign-in-payload';
 import { isCodedAttribute } from '@/services/value-sets';
 import { ValueList } from '@/components/ValueList';
 import { BirthdateField } from '@/components/BirthdateField';
@@ -168,266 +178,9 @@ function friendlyBrowser(ua?: string): string | null {
     return null;
 }
 
-/**
- * Resolve profile attributes based on what the app requested via
- * `requestedAttributes` in the QR payload.  Returns undefined if
- * nothing was requested or the profile is empty.
- */
-/** Ceremonial presence attribute: proven by a fresh in-flow selfie matched to
- *  the document portrait inside the enclave — never a stored profile value. */
-const PRESENCE_KEY = 'holder_present';
-
 /** Monthly spending cap offered when an app asks to spend without naming
  *  one: £5 in credits (1 credit = £0.000001). */
 const DEFAULT_SPEND_CAP = 5 * CREDITS_PER_GBP;
-
-async function resolveRequestedAttributes(
-    payload: QRPayload,
-    profile: import('@/stores/profile').UserProfile | null,
-    approved?: Set<string> | null,
-    selfieBase64?: string | null,
-    /** The subject this site knows the holder by, from the sign-in. */
-    subject?: string,
-): Promise<Record<string, string> | undefined> {
-    const requested = payload.requestedAttributes;
-    if (!requested?.length || !profile) return undefined;
-
-    const attrs: Record<string, string> = {};
-
-    for (const attr of requested) {
-        if (attr === 'sub') {
-            if (subject) {
-                attrs.sub = subject;
-            } else if (profile.pairwiseSeed) {
-                // No sign-in subject (an attribute step-up): derive per site,
-                // never per shared relying party, so two sites cannot match it.
-                try { attrs.sub = await deriveAppSub(profile.pairwiseSeed, payload.clientId || payload.rpId); } catch {}
-            }
-            continue;
-        }
-        // Consent gate: only attributes the user approved on the consent
-        // screen (or via standing consent) leave the wallet. `sub` is exempt —
-        // it IS the sign-in.
-        if (approved && !approved.has(attr)) continue;
-        if (attr === PRESENCE_KEY) {
-            // Fresh-presence ceremony: the selfie captured in THIS flow is
-            // matched in-enclave against the committed document portrait.
-            // No selfie (user skipped) → attribute omitted; the relying party
-            // applies its own policy to the absence.
-            //
-            // NB since verifier v0.6.0 a FAILED live check (e.g. wrong face)
-            // is NOT an exception — it returns HTTP 200 with a SIGNED failure
-            // receipt (value:false, failure.retryable). So the token below may
-            // be an affirmation OR a charged failure receipt; either way it is
-            // the truthful, RP-auditable result and is delivered as-is. The
-            // caller inspects it via presenceOutcome() to drive honest wallet
-            // UX. The catch now only covers a transport/enclave error (the
-            // ceremony did not run) — then presence is genuinely omitted.
-            if (!selfieBase64) continue;
-            try {
-                attrs[attr] = await provePresence(
-                    disclosureRpId(payload.rpId, voucherForAttribute(PRESENCE_KEY, payload.disclosureVouchers)),
-                    selfieBase64,
-                    payload.nonce ?? payload.sessionId,
-                    voucherForAttribute(PRESENCE_KEY, payload.disclosureVouchers),
-                    subject,
-                );
-            } catch (e: any) {
-                // The ceremony could not run (transport/enclave error) — never
-                // fake presence; omit and let the RP see the absence.
-                console.warn(`[CONNECT] presence proof failed to run: ${e?.message}`);
-            }
-            continue;
-        }
-        const gov = assuranceFor(attr, payload.attributeRequirements) === 'gov';
-        // A derived insight has no stored value at all — the enclave computes it
-        // from the receipt — so its absence must not route this to the
-        // self-asserted branch.
-        const govKey = gov ? govValueKey(profile, attr) : undefined;
-        // A self-asserted request falls back to the reading the holder already
-        // certified — the value, never the credential. See selfAssertedValue.
-        const value = gov
-            ? getProfileValue(profile, govKey ?? attr)
-            : selfAssertedValue(profile, attr);
-        if (gov && (govKey || isDerived(attr))) {
-            if (disclosesAsToken(attr)) {
-                // Gov claims are presented as enclave-signed, audience-bound
-                // disclosure tokens (commit-and-prove), never the raw value.
-                try {
-                    attrs[attr] = await discloseAttribute(disclosureRpId(payload.rpId, voucherForAttribute(attr, payload.disclosureVouchers)), attr, payload.nonce ?? payload.sessionId, payload.disclosureVouchers, subject);
-                } catch (e: any) {
-                    // Never fall back to the raw gov value; omit on failure.
-                    console.warn(`[CONNECT] disclosure for ${attr} failed: ${e?.message}`);
-                }
-            } else if (value) {
-                // The enclave commits to the DG2 portrait but the marketplace
-                // does not price its disclosure, so there is no voucher to
-                // authorise a fresh certification. The only honest answer is the
-                // wallet's stored copy: gov provenance, no fresh signature.
-                // Sending it raw is not a fallback here — it is the disclosure.
-                attrs[attr] = value;
-            }
-        } else if (!gov && value) {
-            // A gov requirement is never satisfied by a self-asserted value:
-            // omitting it lets the relying party see the absence, where sending
-            // it would answer a question it did not ask.
-            attrs[attr] = value;
-        } else if (ATTRIBUTE_MAP[attr]?.deviceSourced) {
-            // Device-sourceable (e.g. locale) — read from the OS so we never have
-            // to ask the user for it.
-            const deviceValue = getDeviceAttribute(attr);
-            if (deviceValue) attrs[attr] = deviceValue;
-        }
-    }
-
-    return Object.keys(attrs).length > 0 ? attrs : undefined;
-}
-
-/** Outcome of a fresh-presence ceremony, for honest wallet UX.
- *  - null: presence was not part of this sign-in (or the user skipped it).
- *  - 'affirmed': the enclave confirmed the document holder is present.
- *  - 'failed-retryable': the live check did not pass, but a fresh attempt could
- *    succeed (e.g. a poor selfie capture) — the RP was charged.
- *  - 'failed-final': the check did not pass and retrying will not help, OR the
- *    ceremony could not run (transport/enclave error). */
-type PresenceOutcome = null | 'affirmed' | 'failed-retryable' | 'failed-final';
-
-/** A companion enclave sealed in the same ceremony (multi-app attestation). */
-interface SealedExtraApp {
-    host: string;
-    att: AttestationResult;
-}
-
-/** Decode an SD-JWT VC disclosure (`<jws>~`) payload — value + failure block —
- *  WITHOUT verifying the signature. The relying party re-verifies the VC; the
- *  wallet only needs the shape to show the user a truthful result. */
-function decodeDisclosurePayload(
-    token: string,
-): { value: unknown; failure?: { retryable?: boolean } } | null {
-    const parts = token.replace(/~$/, '').split('.');
-    if (parts.length < 2) return null;
-    try {
-        const json = new TextDecoder().decode(base64urlToBytes(parts[1]));
-        const p = JSON.parse(json);
-        return { value: p.value, failure: p.failure };
-    } catch {
-        return null;
-    }
-}
-
-/** Classify the presence result from the resolved attributes, so the flow can
- *  show success vs a truthful "couldn't confirm it's you" instead of an
- *  unconditional green screen (verifier v0.6.0 returns a signed failure receipt
- *  rather than an error, so a failed check now arrives as a delivered token). */
-function presenceOutcome(
-    payload: QRPayload,
-    attributes: Record<string, string> | undefined,
-    selfieProvided: boolean,
-): PresenceOutcome {
-    if (!(payload.requestedAttributes ?? []).includes(PRESENCE_KEY)) return null;
-    const token = attributes?.[PRESENCE_KEY];
-    if (!token) {
-        // No presence token delivered: either the user skipped the selfie
-        // (conscious, not a failure) or the ceremony could not run at all.
-        return selfieProvided ? 'failed-final' : null;
-    }
-    const d = decodeDisclosurePayload(token);
-    if (!d) return null;
-    if (d.value === true && !d.failure) return 'affirmed';
-    return d.failure?.retryable ? 'failed-retryable' : 'failed-final';
-}
-
-/**
- * Patch resolved attributes onto the IdP auth code (POST /session/complete).
- * The SDK's frame-host does this in the iframe flow; in the device flow the
- * wallet is the only party that can. IdP-brokered payloads only (clientId
- * set, origin = the IdP); best-effort — the sign-in itself already succeeded.
- */
-async function patchSessionAttributes(
-    payload: QRPayload,
-    attributes: Record<string, string> | undefined,
-    /** The subject the app knows the holder by, for the email's disclosure. */
-    sub?: string,
-): Promise<void> {
-    if (!payload.clientId || !attributes || Object.keys(attributes).length === 0) return;
-    if (!payload.origin?.includes('privasys.id')) return;
-    // The proof that the address was checked rides HERE and nowhere else:
-    // privasys.id reads it to decide `email_verified`, and without it that
-    // claim is false, which is the truth about an address the holder simply
-    // typed. It goes on this direct call to privasys.id rather than through
-    // the relay, which the browser can read.
-    let body = attributes;
-    if (attributes.email) {
-        // The Attribute Verifier's proof, disclosed afresh to this app only:
-        // what makes a provider-verified address verified for it. Inside the
-        // sign-in's biometric grace, so no extra prompt; best effort.
-        // `sub` is the app's pairwise subject, the one the disclosure names;
-        // never the holder's account-wide id, which every app would share.
-        if (sub) {
-            const proof = await disclosureFor('email', attributes.email, payload.clientId, sub, payload.sessionId);
-            if (proof) body = { ...body, email_proof: proof };
-        } else {
-            console.warn('[connect] no app subject: the email is sent without its proof, so unverified');
-        }
-    }
-    // Bounded: on a slow link an unanswered request must not be left open for
-    // minutes (fetch has no timeout of its own).
-    const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), SESSION_PATCH_TIMEOUT_MS);
-    try {
-        await fetch(`https://${payload.origin}/session/complete`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ session_id: payload.sessionId, attributes: body }),
-            signal: abort.signal,
-        });
-    } catch (e: any) {
-        console.warn('[CONNECT] session attribute patch failed:', e?.message);
-    } finally {
-        clearTimeout(timer);
-    }
-}
-
-/**
- * How long the attribute patch may take before it is given up. Generous: it no
- * longer holds a screen, and in the device flow it is the only way the
- * holder's details reach the tokens.
- */
-const SESSION_PATCH_TIMEOUT_MS = 60_000;
-
-/** How long the relay waits for the attribute patch before it goes ahead. */
-const SESSION_PATCH_GRACE_MS = 8_000;
-
-/**
- * Send the attribute patch ahead of the relay, without letting it hold the
- * sign-in for long.
- *
- * The patch goes first because in the device flow it is the only way the
- * holder's details reach the tokens, and a request started after the relay can
- * be suspended once the holder leaves the app. It is given a short while to
- * land; after that the relay goes ahead and the patch carries on by itself, up
- * to its own bound. The ceremony is already complete at privasys.id by now, so
- * the patch is accepted before the relay as well as after it.
- *
- * It used to be awaited after the relay with no bound, which kept the holder
- * on "Sending to browser" for as long as a slow link took to answer, with the
- * browser long since signed in (2026-11-25). Never throws.
- */
-async function patchSessionAttributesFirst(
-    payload: QRPayload,
-    attributes: Record<string, string> | undefined,
-    sub?: string,
-): Promise<void> {
-    const patch = patchSessionAttributes(payload, attributes, sub).catch((e: any) =>
-        console.warn('[CONNECT] session attribute patch failed:', e?.message ?? e),
-    );
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const grace = new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, SESSION_PATCH_GRACE_MS);
-    });
-    await Promise.race([patch, grace]);
-    if (timer) clearTimeout(timer);
-}
 
 /**
  * Make sure this device holds a current Wallet Instance Attestation.
@@ -448,140 +201,9 @@ function warmWalletAttestation(): void {
     void ensureWia().catch(() => undefined);
 }
 
-/**
- * Determine which requested attributes are missing from the user's profile.
- * Returns the list of attribute keys that the app wants but the profile
- * doesn't have values for. 'sub' is excluded since it's always derivable.
- * Only canonical attributes are accepted — unknown keys are ignored.
- */
-// The identity attributes the wallet treats as required for sign-in. Anything
-// else a relying party requests is best-effort (optional): it is seeded if a
-// provider supplies it, but a missing optional attribute never blocks the
-// ceremony. This stops a provider that cannot supply one attribute (e.g. Google
-// has no `nickname` claim) from deadlocking the flow. Per-attribute `essential`
-// signalling threaded from the IdP is the cleaner long-term mechanism (Phase 2).
-const REQUIRED_ATTRIBUTE_KEYS = new Set(['email', 'name']);
-
-function getMissingAttributes(
-    payload: QRPayload,
-    profile: import('@/stores/profile').UserProfile | null,
-): string[] {
-    const requested = payload.requestedAttributes;
-    if (!requested?.length) return [];
-
-    const missing: string[] = [];
-    for (const attr of requested) {
-        if (attr === 'sub') continue;
-        if (!CANONICAL_KEYS.has(attr)) continue;
-        const needsGov = assuranceFor(attr, payload.attributeRequirements) === 'gov';
-        // A derived insight (document_valid, age_band) has no stored value by
-        // construction — the enclave computes it from the identity receipt at
-        // disclosure time. Asking the holder to supply one would be asking them
-        // to type an answer only their passport can give.
-        if (isDerived(attr)) continue;
-        // A 'gov' requirement is only satisfied by a document-verified value,
-        // never a provider or manually typed one — govValueKey enforces that and
-        // returns undefined when the holder has nothing that qualifies.
-        if (needsGov) {
-            if (profile && govValueKey(profile, attr)) continue;
-            missing.push(attr);
-            continue;
-        }
-        // selfAssertedValue, not getProfileValue: a free key whose certified
-        // twin holds the reading is NOT missing. Asking the holder to type a
-        // date of birth the wallet certified minutes earlier is the whole
-        // reason this fallback exists — and this is the site that decides
-        // whether the acquisition screen appears at all.
-        if (profile && selfAssertedValue(profile, attr)) {
-            continue;
-        } else if (ATTRIBUTE_MAP[attr]?.deviceSourced && getDeviceAttribute(attr)) {
-            // Device-sourceable attributes are never "missing" if the OS can
-            // supply them (e.g. locale from expo-localization).
-            continue;
-        }
-        missing.push(attr);
-    }
-    return missing;
-}
-
-/** Per-attribute requirement hints from the IdP, keyed by attribute key. */
-export type AttributeRequirements = Record<string, { essential: boolean; assurance: string }>;
-
-/**
- * Whether a requested attribute blocks sign-in. Prefer the IdP's per-attribute
- * `essential` flag (threaded via `attributeRequirements`); fall back to the
- * email+name heuristic for IdPs that predate it.
- */
-function isEssential(attr: string, reqs?: AttributeRequirements): boolean {
-    const r = reqs?.[attr];
-    if (r) return r.essential;
-    return REQUIRED_ATTRIBUTE_KEYS.has(attr);
-}
-
-/**
- * Assurance level an attribute must carry. 'gov' means it can only come from an
- * enclave-backed identity verification and must never be hand-typed; 'any'
- * (the default) accepts a provider or manual value.
- */
-function assuranceFor(attr: string, reqs?: AttributeRequirements): string {
-    return reqs?.[attr]?.assurance ?? 'any';
-}
-
-/** Subset of missing attributes that block sign-in (the rest are optional). */
-function getRequiredMissing(missing: string[], reqs?: AttributeRequirements): string[] {
-    return missing.filter((k) => isEssential(k, reqs));
-}
-
-/**
- * The essential attributes a resolved disclosure set does not carry. A sign-in
- * that lacks one is not relayed: the app would receive a session that looks
- * complete and is not (a paid proof whose voucher lapsed, a disclosure the
- * enclave refused). Presence is the one exception: its failure is itself the
- * answer, reported to the app (see resolveRequestedAttributes).
- */
-function undeliveredEssentials(
-    payload: QRPayload,
-    attributes: Record<string, string> | undefined,
-): string[] {
-    return (payload.requestedAttributes ?? []).filter(
-        (k) =>
-            k !== 'sub' &&
-            k !== PRESENCE_KEY &&
-            isEssential(k, payload.attributeRequirements) &&
-            !attributes?.[k],
-    );
-}
-
 /** How long after the QR was read the sign-in it carries can still finish:
  *  privasys.id keeps an authorize session for five minutes. */
 const SIGN_IN_WINDOW_MS = 4 * 60 * 1000;
-
-/** One row on the sign-in consent screen. */
-interface SignInConsentItem {
-    key: string;
-    label: string;
-    /** The relying party requires it to complete sign-in (locked on). */
-    essential: boolean;
-    /** Gov-assurance: shared as an enclave-signed, paid disclosure token. */
-    gov: boolean;
-    /** Whether the wallet can supply it right now (profile or device value). */
-    hasValue: boolean;
-    /**
-     * The value that will actually be sent, when the wallet can resolve one
-     * AND the attribute discloses raw. Token-disclosed attributes deliberately
-     * have none: the relying party may only learn a predicate ("over 18"), so
-     * printing the date of birth beside "these exact values will be sent"
-     * would overstate what leaves the wallet.
-     */
-    preview?: string;
-}
-
-/** Stable per-relying-party consent key. `rpId` is the shared FIDO2 RP
- *  (privasys.id) for every IdP-brokered client, so consent must key on the
- *  client identity; older IdPs omit clientId → fall back to appName@rpId. */
-function consentKeyFor(payload: QRPayload): string {
-    return payload.clientId || `${payload.appName ?? ''}@${payload.rpId}`;
-}
 
 /** Snapshot of one verified enclave attestation for the session trace. */
 function attestationTraceFrom(host: string, att: AttestationResult): AttestationTrace {
@@ -668,112 +290,6 @@ function recordCeremonyTrace(
     });
 }
 
-/**
- * What the consent screen must cover: every requested canonical attribute the
- * wallet could share — a present profile/device value, or an essential one the
- * acquisition step will collect. Optional attributes with no value cannot be
- * shared and are not asked about. `sub` is the sign-in itself, never listed.
- */
-function buildConsentPlan(
-    payload: QRPayload,
-    profile: import('@/stores/profile').UserProfile | null,
-): SignInConsentItem[] {
-    const reqs = payload.attributeRequirements;
-    return (payload.requestedAttributes ?? [])
-        .filter((k) => k !== 'sub' && (ATTRIBUTE_MAP[k] || k === PRESENCE_KEY))
-        .map((key) =>
-            key === PRESENCE_KEY
-                ? {
-                    // Ceremonial: collected by the in-flow selfie check, so it
-                    // is always "available" — the user decides on this screen
-                    // whether the ceremony runs at all.
-                    key,
-                    label: attributeLabel(key),
-                    essential: isEssential(key, reqs),
-                    gov: true,
-                    hasValue: true,
-                }
-                : {
-                    key,
-                    label: attributeLabel(key),
-                    essential: isEssential(key, reqs),
-                    gov: assuranceFor(key, reqs) === 'gov',
-                    // Same resolution the disclosure step uses, or the consent
-                    // screen would offer a gov first name the wallet then cannot
-                    // find (it is stored as `given_name_id`) and hide a derived
-                    // insight it can in fact produce.
-                    hasValue:
-                        isDerived(key) ||
-                        !!(profile && (assuranceFor(key, reqs) === 'gov'
-                            ? govValueKey(profile, key)
-                            : selfAssertedValue(profile, key))) ||
-                        !!ATTRIBUTE_MAP[key]?.deviceSourced,
-                    preview: previewValue(profile, key, assuranceFor(key, reqs) === 'gov'),
-                })
-        .filter((i) => i.hasValue || i.essential);
-}
-
-/**
- * The value the relying party will actually receive for `key`, or undefined
- * when there is nothing honest to show.
- *
- * Undefined for: GOV attributes answered by an enclave-signed token (the
- * relying party may learn only a predicate such as "over 18", so printing the
- * date of birth would overstate what leaves the wallet), derived insights
- * (computed in the enclave, never stored), device-sourced values (resolved
- * asynchronously at disclosure time), and the ceremonial presence key
- * (produced by the live check, not held).
- *
- * The gov qualifier on that first case is load-bearing. `disclosesAsToken` is
- * written for government keys, where the question is voucher-versus-raw, and
- * it answers `true` for anything with no explicit `disclosure` field — which
- * is every ordinary self-asserted attribute. Testing it unconditionally
- * therefore suppressed the value of every plain attribute the user has, and
- * the checklist rendered `Email` and `Display Name` with nothing beside them.
- * A self-asserted email IS sent raw, and showing it is the entire point of
- * the line above that says these exact values will be sent.
- */
-function previewValue(
-    profile: import('@/stores/profile').UserProfile | null,
-    key: string,
-    gov: boolean,
-): string | undefined {
-    if (!profile) return undefined;
-    if (key === PRESENCE_KEY || isDerived(key) || ATTRIBUTE_MAP[key]?.deviceSourced) return undefined;
-    if (gov) {
-        if (disclosesAsToken(key)) return undefined;
-        const govKey = govValueKey(profile, key);
-        return (govKey ? getProfileValue(profile, govKey) : undefined) || undefined;
-    }
-    return selfAssertedValue(profile, key) || undefined;
-}
-
-/**
- * The tick state a freshly-shown checklist starts from: essentials locked on,
- * a previously decided attribute restored to what the holder chose last time,
- * and an undecided one on unless it is gov-assurance (those are explicit
- * opt-in). Shared by the approval screen and the standalone consent screen so
- * the two can never drift into offering different defaults.
- */
-function defaultConsentSelection(
-    plan: SignInConsentItem[],
-    payload: QRPayload,
-    att: AttestationResult | null,
-): Set<string> {
-    const key = consentKeyFor(payload);
-    const meas = att?.mrtd ?? att?.mrenclave ?? '';
-    const codeHash = att?.workload_code_hash ?? '';
-    const consent = useConsentStore.getState();
-    const standing = consent.getStandingConsent(key, meas, codeHash);
-    const decided = new Set(consent.getRecordsForApp(key)[0]?.requestedAttributes ?? []);
-    const prevApproved = new Set(standing?.attributes ?? []);
-    return new Set(
-        plan
-            .filter((i) => i.essential || (decided.has(i.key) ? prevApproved.has(i.key) : !i.gov))
-            .map((i) => i.key),
-    );
-}
-
 type FlowStep =
     | 'verifying'
     | 'confirm'
@@ -824,78 +340,6 @@ type FlowStep =
 // the foreground sign-in path.
 const REVERIFY_TTL_MS = 24 * 60 * 60 * 1000;
 const REVERIFY_RANDOM_P = 0.1;
-
-interface QRPayload {
-    origin: string;
-    sessionId: string;
-    rpId: string;
-    brokerUrl: string;
-    userAgent?: string;
-    requestedAttributes?: string[];
-    /** Per-attribute requirement hints from the IdP, keyed by attribute key:
-     *  whether each is `essential` (gates sign-in) and the `assurance` it must
-     *  carry ('gov' = enclave-verified identity that cannot be self-asserted,
-     *  'any' = a provider/manual value is fine). Absent on IdPs that predate the
-     *  identity scope — callers then fall back to the email+name heuristic. */
-    attributeRequirements?: AttributeRequirements;
-    /** Paid-disclosure vouchers the IdP minted for the relying party, one per
-     *  provider, each authorising a set of marketplace attribute keys. The
-     *  wallet routes the matching voucher to the issuing enclave when disclosing
-     *  a gov attribute; absent for free/unbilled requests. */
-    disclosureVouchers?: import('@/services/kyc').DisclosureVoucher[];
-    appName?: string;
-    privacyPolicyUrl?: string;
-    clientIP?: string;
-    /** Optional, UNVERIFIED label naming an agent that brokered this request
-     *  (CLI/agent device flow). When present the approval grants that agent a
-     *  token that acts as the user, so we surface it prominently as a
-     *  delegation warning. Never treat it as a verified identity. */
-    requestedBy?: string;
-    /** 'session-relay' — bootstrap a sealed session + bind the JWT (sign-in).
-     *  'voucher-only' — extend a LIVE session to `appHost` with one biometric:
-     *  attest + issue an EncAuth voucher (no WebAuthn, no relay); `sid` is the
-     *  browser's session row to write to. 'standard' — plain passkey.
-     *  'attribute-step-up' — a pushed approval for a WIDENED attribute
-     *  request: consent on the delta + one bound signature; the browser's
-     *  authorize session completes via its own status poll (no relay). */
-    mode?: 'session-relay' | 'voucher-only' | 'standard' | 'attribute-step-up';
-    /** Step-up capability from the push (the /complete challenge param). */
-    approval?: string;
-    /** Step-up delta: the attribute keys this request ADDED over the standing
-     *  grant. The consent screen shows these and nothing else. */
-    addedAttributes?: string[];
-    /** Step-up WebAuthn assertion options fetched with the pending request;
-     *  the challenge commits to the session + client + exact requested set. */
-    approvalOptions?: StepUpAssertionOptions;
-    /** IdP session id (from the browser's JWT) to write the voucher to.
-     *  Required for mode==='voucher-only'. */
-    sid?: string;
-    /** SDK ephemeral P-256 SEC1 uncompressed public key, base64url. Required
-     *  when mode==='session-relay'. */
-    sdkPub?: string;
-    /** Hostname (no scheme) of the enclave app that hosts
-     *  `/__privasys/session-bootstrap`. Different from `origin`/`rpId`,
-     *  which point at the IdP. Required when mode==='session-relay'. */
-    appHost?: string;
-    /** Additional enclave hosts to seal in the SAME ceremony (multi-app
-     *  attestation). For each, the wallet attests + bootstraps + issues an
-     *  EncAuth voucher under the one unlock, so the browser can later resume a
-     *  sealed session to each without another phone touch. */
-    extraAppHosts?: string[];
-    /** Per-session replay nonce (base64url). When omitted we fall back to
-     *  `sessionId` for the session-relay challenge binding. */
-    nonce?: string;
-    /** OIDC client_id of the relying party. Required for EncAuth voucher
-     *  issuance: the voucher must land on the same IdP session row (sid)
-     *  the issued JWT will carry, and that row is keyed by client_id. */
-    clientId?: string;
-    /** Spend consent ask (acting-subject plan v2): the app wants to spend the
-     *  holder's platform credits on their behalf under a monthly cap
-     *  (credits; 1 credit = £0.000001). Shown on the approval screen; the
-     *  answer is recorded with the IdP after a successful sign-in, keyed by
-     *  the app's ATTESTED id (OID 3.6), never by anything in this payload. */
-    spend?: { cap?: number };
-}
 
 /**
  * Route wrapper: remount the flow whenever the connection payload changes.

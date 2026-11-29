@@ -317,6 +317,12 @@ type vaultApprovalMeta struct {
 	// asked says what was requested and by whom, as the request's own log
 	// line did, so the line that records its outcome says the same.
 	asked string
+	// holderID and holderHead are set on a holder approval: the binding's
+	// approver is the holder, and the owner's phone answers with a proof
+	// signed by its approval key (VaultApprovalHolderComplete), not with a
+	// passkey assertion.
+	holderID   string
+	holderHead string
 }
 
 type challengeStore struct {

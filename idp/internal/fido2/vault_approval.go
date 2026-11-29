@@ -83,6 +83,9 @@ type vaultOutcome struct {
 type vaultResultEntry struct {
 	sub       string
 	token     string
+	// proof is a holder approval's answer, handed to the caller in place of
+	// a token (VaultApprovalHolderComplete).
+	proof     json.RawMessage
 	declined  bool // the owner declined on the phone: no token will come
 	expiresAt time.Time
 }
@@ -101,6 +104,14 @@ func newVaultResultStore() *vaultResultStore {
 func (s *vaultResultStore) put(vaultOp, sub, token string, exp int64) {
 	s.mu.Lock()
 	s.results[vaultOp] = vaultResultEntry{sub: sub, token: token, expiresAt: time.Unix(exp, 0)}
+	s.recordOutcome(vaultOp, false, time.Unix(exp, 0))
+	s.mu.Unlock()
+}
+
+// putProof stashes a holder approval's proof, as put does a token.
+func (s *vaultResultStore) putProof(vaultOp, sub string, proof json.RawMessage, exp int64) {
+	s.mu.Lock()
+	s.results[vaultOp] = vaultResultEntry{sub: sub, proof: proof, expiresAt: time.Unix(exp, 0)}
 	s.recordOutcome(vaultOp, false, time.Unix(exp, 0))
 	s.mu.Unlock()
 }
@@ -220,6 +231,11 @@ func (h *Handler) VaultApprovalToken(iss *tokens.Issuer) http.HandlerFunc {
 		}
 		// When a token leaves, and to whom: the approval line says it was
 		// stashed, and without this one nothing says it was ever collected.
+		if res.proof != nil {
+			log.Printf("fido2: vault-approval holder proof COLLECTED by %s (vault_op %s) from %s", sub, logField(vaultOp), vaultPeer(r))
+			writeJSON(w, map[string]json.RawMessage{"holder_proof": res.proof})
+			return
+		}
 		log.Printf("fido2: vault-approval token COLLECTED by %s (vault_op %s) from %s", sub, logField(vaultOp), vaultPeer(r))
 		writeJSON(w, map[string]string{"access_token": res.token})
 	}
@@ -316,6 +332,12 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 			CurrentPolicy json.RawMessage `json:"current_policy"`
 			// delete_after only: the created successor the old key waits for.
 			SuccessorHandle string `json:"successor_handle"`
+			// A holder approval (binding v2 only): the key's rule names the
+			// holder as approver, and holder_head is the record head the caller
+			// read from the vaults. The owner's phone signs the binding with its
+			// approval key; the caller collects that proof from /token.
+			HolderID   string `json:"holder_id"`
+			HolderHead string `json:"holder_head"`
 			// Advisory display context for the approver's wallet. Not part of the
 			// vault_op binding — the vault enforces only the operation tuple.
 			Context struct {
@@ -364,6 +386,15 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 			Operation: req.Operation, Handle: req.Handle, Target: req.Target, PolicyVersion: req.PolicyVersion,
 			Members: req.Members, IssuerIndex: req.IssuerIndex, NewPolicy: req.NewPolicy,
 			SuccessorHandle: req.SuccessorHandle, CurrentPolicy: req.CurrentPolicy,
+			HolderID: req.HolderID, HolderHead: req.HolderHead,
+		}
+		if err := checkHolderFields(req.HolderID, req.HolderHead); err != nil {
+			errorJSON(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if req.HolderID != "" && !v2 {
+			errorJSON(w, http.StatusBadRequest, "a holder approval is binding v2 only")
+			return
 		}
 		deleteAfter := req.BindingVersion == 2 && req.Operation == string(vaultbinding.BindDeleteAfter)
 		if deleteAfter {
@@ -550,6 +581,8 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 				audience: aud,
 				asked: fmt.Sprintf("op %s, handle %q, vault_op %s; asked from %s",
 					vaultOpName(req.Operation), logField(req.Handle), vaultOp, vaultRequester(r, iss)),
+				holderID:   req.HolderID,
+				holderHead: req.HolderHead,
 			},
 		})
 		// Record the pending approval + push the owner's wallet, so the ceremony
@@ -604,8 +637,13 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 func (h *Handler) VaultApprovalComplete(iss *tokens.Issuer, audience string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		challenge := r.URL.Query().Get("challenge")
-		entry, ok := h.challenges.pop(challenge)
-		if !ok || entry.vaultApproval == nil {
+		// A holder approval is answered by the phone's approval key
+		// (VaultApprovalHolderComplete), never by a passkey: its challenge is
+		// left for that answer.
+		entry, ok := h.challenges.popIf(challenge, func(e *challengeEntry) bool {
+			return e.vaultApproval != nil && e.vaultApproval.holderID == ""
+		})
+		if !ok {
 			errorJSON(w, http.StatusBadRequest, "challenge expired or not found")
 			return
 		}

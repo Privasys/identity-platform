@@ -55,6 +55,23 @@ type vaultV2Fields struct {
 	// (a migration or a rotation), not promoted. The target is then computed
 	// here, and the delete needs no promote beside it.
 	SuccessorHandle string
+	// HolderID and HolderHead make the approval a holder's: the approver is
+	// the holder, at the record head the caller read from the vaults, and the
+	// owner's phone signs the text itself. Both empty for an issuer approval.
+	HolderID   string
+	HolderHead string
+}
+
+// checkHolderFields accepts both holder fields as lowercase hex digests, or
+// neither.
+func checkHolderFields(id, head string) error {
+	if id == "" && head == "" {
+		return nil
+	}
+	if !vaultHex64.MatchString(id) || !vaultHex64.MatchString(head) {
+		return errors.New("holder_id and holder_head must both be 64 lowercase hex")
+	}
+	return nil
 }
 
 // vaultBindingFields is the binding as it is returned and shown: every field
@@ -237,6 +254,9 @@ func bindVaultV2(sub string, f vaultV2Fields, target, nonce string, exp int64) (
 		Nonce:         nonce,
 		Exp:           exp,
 	}
+	if f.HolderID != "" {
+		b.Approver, b.HolderHead = f.HolderID, f.HolderHead
+	}
 	text, err := b.Text()
 	if err != nil {
 		return vaultBindingFields{}, [32]byte{}, "", err
@@ -251,7 +271,7 @@ func bindVaultV2(sub string, f vaultV2Fields, target, nonce string, exp int64) (
 		Target:        dashIfEmpty(target),
 		PolicyVersion: f.PolicyVersion,
 		Approver:      b.Approver,
-		HolderHead:    "-",
+		HolderHead:    dashIfEmpty(b.HolderHead),
 		Nonce:         nonce,
 		Exp:           exp,
 	}

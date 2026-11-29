@@ -381,6 +381,7 @@ func main() {
 	// passkey assertion + /complete). See the CLI stepup_browser.go driver.
 	mux.HandleFunc("GET /fido2/vault-approval", fido2Handler.VaultApprovalPage())
 	mux.HandleFunc("GET /fido2/vault-approval/token", fido2Handler.VaultApprovalToken(issuer))
+	mux.HandleFunc("POST /fido2/vault-approval/holder-complete", fido2Handler.VaultApprovalHolderComplete())
 	// The wallet lists its owner's pending approvals here (push arm of the flow).
 	mux.HandleFunc("GET /fido2/vault-approval/pending", fido2Handler.VaultApprovalPending(issuer))
 	mux.HandleFunc("GET /fido2/vault-approval/status", fido2Handler.VaultApprovalStatus())

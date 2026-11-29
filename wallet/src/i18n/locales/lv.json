@@ -1467,6 +1467,13 @@
     "unsupported": "Tam vajag pārbaudi, ko šī maka versija vēl neprot. Atjauniniet maku un atveriet vēlreiz."
   },
   "devices": {
+    "securingTitle": "Veco tālruņu noņemšana no jūsu kontiem",
+    "securingPhones": "Noņemtie tālruņi: {{phones}}",
+    "securingProgress": "Pabeigti konti: {{done}} no {{total}}",
+    "securingOpenTitle": "Daži konti joprojām ir atvērti jūsu vecajiem tālruņiem",
+    "securingOpenBody": "Joprojām atvērti: {{n}}. Maks mēģina vēlreiz katrā palaišanas reizē.",
+    "securingDoneTitle": "Jūsu vecie tālruņi ir noņemti",
+    "securingDoneBody": "Tie vairs nevar izmantot nevienu jūsu kontu.",
     "addEntry": "Es jau izmantoju Privasys Wallet citā ierīcē",
     "addTitle": "Pievienot šo ierīci",
     "addLede": "Otrā ierīcē noskenējiet šo kodu ar Kameru vai ar Privasys Wallet funkciju „Skenēt QR kodu”.",

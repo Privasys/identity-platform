@@ -1456,6 +1456,13 @@
     "unsupported": "Esto necesita una comprobación que esta versión de la cartera aún no puede hacer. Actualiza la cartera y vuelve a abrirlo."
   },
   "devices": {
+    "securingTitle": "Quitando tus teléfonos antiguos de tus cuentas",
+    "securingPhones": "Teléfonos quitados: {{phones}}",
+    "securingProgress": "{{done}} de {{total}} cuentas listas",
+    "securingOpenTitle": "Algunas cuentas siguen abiertas para tus teléfonos antiguos",
+    "securingOpenBody": "Siguen abiertas: {{n}}. La cartera lo vuelve a intentar cada vez que se inicia.",
+    "securingDoneTitle": "Tus teléfonos antiguos se han quitado",
+    "securingDoneBody": "Ya no pueden usar ninguna de tus cuentas.",
     "addEntry": "Ya uso Privasys Wallet en otro dispositivo",
     "addTitle": "Añadir este dispositivo",
     "addLede": "En tu otro dispositivo, escanea este código con la Cámara o con «Escanear código QR» en Privasys Wallet.",

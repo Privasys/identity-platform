@@ -1441,6 +1441,13 @@
     "unsupported": "Selleks on vaja kontrolli, mida see rahakoti versioon veel teha ei oska. Uuendage rahakotti ja avage see uuesti."
   },
   "devices": {
+    "securingTitle": "Vanade telefonide eemaldamine teie kontodelt",
+    "securingPhones": "Eemaldatud telefonid: {{phones}}",
+    "securingProgress": "{{done}} kontot {{total}}-st valmis",
+    "securingOpenTitle": "Mõned kontod on teie vanadele telefonidele endiselt avatud",
+    "securingOpenBody": "Endiselt avatud: {{n}}. Rahakott proovib iga käivitamise ajal uuesti.",
+    "securingDoneTitle": "Teie vanad telefonid on eemaldatud",
+    "securingDoneBody": "Need ei saa enam ühtegi teie kontot kasutada.",
     "addEntry": "Kasutan Privasys Walletit juba teises seadmes",
     "addTitle": "Lisa see seade",
     "addLede": "Skannige see kood oma teises seadmes kaameraga või Privasys Walleti valikuga „Skanni QR-kood”.",

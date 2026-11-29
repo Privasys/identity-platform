@@ -22,7 +22,7 @@ const mockRegistry = () => ({
         { rpId: 'a.example', userHandle: 'id-a', epoch: 0 },
         { rpId: 'b.example', userHandle: 'id-b', epoch: 0 },
     ] as Identity[],
-    devices: [{ id: 'me' }, { id: 'stolen' }],
+    devices: [{ id: 'me', name: 'New phone' }, { id: 'stolen', name: 'Old phone' }],
     revoked: [] as string[],
     epochs: [] as { n: number; secret: string }[],
 });
@@ -48,7 +48,7 @@ jest.mock('@/services/identities', () => ({
     deriveRecoveryKey: () => ({ secretKey: new Uint8Array(32), publicKey: new Uint8Array(32) }),
     epochCandidates: jest.fn(async () => [null]),
     identityChallenge: jest.fn(async () => 'AA'),
-    recoverIdentity: jest.fn(async (handle: string) => {
+    enrolIdentity: jest.fn(async (handle: string) => {
         mockEnrolled.push(handle);
         return 0;
     }),
@@ -84,7 +84,7 @@ jest.mock('@/services/sovereign', () => ({}));
 jest.mock('@/services/push-registration', () => ({ registerPushTokenWithIdp: jest.fn() }));
 jest.mock('@/services/push-token', () => ({ getPushToken: () => null }));
 
-import { markSecurePending, runPendingSecure } from '@/services/device-flows';
+import { dismissSecuring, getSecuringState, markSecurePending, onSecuringState, runPendingSecure } from '@/services/device-flows';
 
 /** The identities privasys.id refuses to move, and every revoke it was sent. */
 let refusing = new Set<string>();
@@ -123,6 +123,26 @@ it('takes no passkey on an identity the old phones are still in, and runs again 
     // The passkey this phone took last time is kept.
     expect(revokes.find((r) => r.user_id === 'id-a')?.keep_credential_id).toBe('cred-id-a');
     expect(mockStorage.has('privasys.devices.secure-pending')).toBe(false);
+});
+
+it('tells the holder which phones, how far, and whether any account is still open', async () => {
+    await markSecurePending();
+    const seen: string[] = [];
+    const off = onSecuringState((s) => seen.push(s.phase));
+    refusing = new Set(['id-b']);
+
+    await runPendingSecure();
+    expect(getSecuringState()).toMatchObject({ phase: 'open', phones: ['Old phone'], total: 2, failed: 1 });
+    expect(seen[0]).toBe('running');
+
+    // The retry finds the old phone gone from the registry, and still names it.
+    refusing = new Set();
+    await runPendingSecure();
+    expect(getSecuringState()).toMatchObject({ phase: 'done', phones: ['Old phone'], failed: 0 });
+
+    dismissSecuring();
+    expect(getSecuringState().phase).toBe('idle');
+    off();
 });
 
 it('runs once when asked twice at the same time', async () => {

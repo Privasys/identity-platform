@@ -1430,6 +1430,13 @@
     "unsupported": "Tämä vaatii tarkistuksen, jota tämä lompakon versio ei vielä osaa. Päivitä lompakko ja avaa tämä uudelleen."
   },
   "devices": {
+    "securingTitle": "Vanhoja puhelimiasi poistetaan tileiltäsi",
+    "securingPhones": "Poistetut puhelimet: {{phones}}",
+    "securingProgress": "{{done}}/{{total}} tiliä valmiina",
+    "securingOpenTitle": "Jotkin tilit ovat yhä auki vanhoille puhelimillesi",
+    "securingOpenBody": "Yhä auki: {{n}}. Lompakko yrittää uudelleen aina käynnistyessään.",
+    "securingDoneTitle": "Vanhat puhelimesi on poistettu",
+    "securingDoneBody": "Ne eivät voi enää käyttää yhtään tiliäsi.",
     "addEntry": "Käytän jo Privasys Walletia toisessa laitteessa",
     "addTitle": "Lisää tämä laite",
     "addLede": "Skannaa tämä koodi toisella laitteellasi Kameralla tai Privasys Walletin toiminnolla ”Skannaa QR-koodi”.",

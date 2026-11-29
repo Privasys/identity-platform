@@ -1519,6 +1519,13 @@
     "unsupported": "Tá seiceáil ag teastáil nach féidir leis an leagan seo den sparán a dhéanamh fós. Nuashonraigh an sparán, ansin oscail arís é."
   },
   "devices": {
+    "securingTitle": "Do sheanfhóin á mbaint de do chuntais",
+    "securingPhones": "Fóin a baineadh: {{phones}}",
+    "securingProgress": "{{done}} as {{total}} cuntas déanta",
+    "securingOpenTitle": "Tá roinnt cuntas fós oscailte do do sheanfhóin",
+    "securingOpenBody": "Fós oscailte: {{n}}. Déanann an sparán iarracht arís gach uair a thosaíonn sé.",
+    "securingDoneTitle": "Baineadh do sheanfhóin",
+    "securingDoneBody": "Ní féidir leo aon cheann de do chuntais a úsáid a thuilleadh.",
     "addEntry": "Úsáidim Privasys Wallet cheana ar ghléas eile",
     "addTitle": "Cuir an gléas seo leis",
     "addLede": "Ar do ghléas eile, scan an cód seo leis an gCeamara, nó le „Scan cód QR” in Privasys Wallet.",

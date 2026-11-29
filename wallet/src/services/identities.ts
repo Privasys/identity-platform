@@ -83,7 +83,6 @@ export const IDP_HOST = IDP_BASE.replace(/^https?:\/\//, '').replace(/\/.*$/, ''
 const HANDLE_INFO = 'privasys-identity/v1';
 const RECOVERY_INFO = 'privasys-identity-recovery/v1';
 const RECOVERY_INFO_V2 = 'privasys-identity-recovery/v2';
-const RECOVERY_DOMAIN = 'privasys-identity-recovery/v1';
 const INDEX_INFO = 'privasys-identity-index/v1';
 const INDEX_AAD = 'privasys-identity-index';
 const INDEX_VERSION = 0x01;
@@ -155,16 +154,6 @@ export async function epochCandidates(userHandle: string): Promise<(RecoveryEpoc
     return out;
 }
 
-/** The bytes a recovery key signs: domain ‖ 0 ‖ user id ‖ 0 ‖ challenge. Must match the IdP. */
-export function recoveryMessage(userId: string, challenge: Uint8Array): Uint8Array {
-    const head = infoFor(RECOVERY_DOMAIN, userId);
-    const out = new Uint8Array(head.length + 1 + challenge.length);
-    out.set(head, 0);
-    out[head.length] = 0;
-    out.set(challenge, head.length + 1);
-    return out;
-}
-
 function currentSeed(): string | null {
     return useProfileStore.getState().profile?.pairwiseSeed ?? null;
 }
@@ -224,12 +213,13 @@ export async function identityChallenge(userHandle: string): Promise<string> {
 }
 
 /**
- * Prove ownership of one identity so this phone may register a passkey on it.
- * 'recover' removes every other passkey on it (a replaced phone); 'enrol' keeps
- * them (another phone of the holder). Tries each epoch the key may be on.
+ * Prove ownership of one identity with its recovery key, so this phone may
+ * register a passkey on it beside the holder's other phones' (enrolment). A
+ * lost phone is shut out by a revocation instead, which also moves the key to
+ * a new epoch (services/device-flows). Tries each epoch the key may be on.
  * Returns the epoch that worked. Throws with the IdP's reason on failure.
  */
-export async function recoverIdentity(userHandle: string, mode: 'recover' | 'enrol' = 'recover', rpId = ''): Promise<number> {
+export async function enrolIdentity(userHandle: string, rpId = ''): Promise<number> {
     const seed = currentSeed();
     if (!seed) throw new Error('identities: no seed on this phone');
     let lastError = 'identity recovery failed';
@@ -237,8 +227,8 @@ export async function recoverIdentity(userHandle: string, mode: 'recover' | 'enr
         const challengeB64 = await identityChallenge(userHandle);
         const challenge = base64urlToBytes(challengeB64);
         const { secretKey } = deriveRecoveryKey(seed, userHandle, epoch);
-        const msg = mode === 'enrol' ? enrolMessage(userHandle, challenge) : recoveryMessage(userHandle, challenge);
-        const done = await idpJson<{ error?: string }>(mode === 'enrol' ? '/recovery/identity/enrol' : '/recovery/identity/complete', {
+        const msg = enrolMessage(userHandle, challenge);
+        const done = await idpJson<{ error?: string }>('/recovery/identity/enrol', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({

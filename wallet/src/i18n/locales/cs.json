@@ -1457,6 +1457,13 @@
     "unsupported": "Vyžaduje to kontrolu, kterou tato verze peněženky zatím neumí. Aktualizujte peněženku a otevřete to znovu."
   },
   "devices": {
+    "securingTitle": "Odebírání starých telefonů z vašich účtů",
+    "securingPhones": "Odebrané telefony: {{phones}}",
+    "securingProgress": "Hotové účty: {{done}} z {{total}}",
+    "securingOpenTitle": "Některé účty jsou staré telefony stále přístupné",
+    "securingOpenBody": "Stále otevřené: {{n}}. Peněženka to zkusí znovu při každém spuštění.",
+    "securingDoneTitle": "Staré telefony jsou odebrány",
+    "securingDoneBody": "Už nemohou používat žádný z vašich účtů.",
     "addEntry": "Privasys Wallet už používám na jiném zařízení",
     "addTitle": "Přidat toto zařízení",
     "addLede": "Na druhém zařízení naskenujte tento kód Fotoaparátem nebo pomocí „Naskenovat QR kód“ v Privasys Wallet.",

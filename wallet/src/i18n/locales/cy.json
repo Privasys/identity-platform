@@ -1545,6 +1545,13 @@
     "unsupported": "Mae angen gwiriad na all y fersiwn hon o'r waled ei wneud eto. Diweddarwch y waled, yna agorwch ef eto."
   },
   "devices": {
+    "securingTitle": "Yn tynnu eich hen ffonau o'ch cyfrifon",
+    "securingPhones": "Ffonau a dynnwyd: {{phones}}",
+    "securingProgress": "{{done}} o {{total}} cyfrif wedi gorffen",
+    "securingOpenTitle": "Mae rhai cyfrifon yn dal ar agor i'ch hen ffonau",
+    "securingOpenBody": "Yn dal ar agor: {{n}}. Mae'r waled yn ceisio eto bob tro y mae'n dechrau.",
+    "securingDoneTitle": "Mae eich hen ffonau wedi'u tynnu",
+    "securingDoneBody": "Ni allan nhw ddefnyddio unrhyw un o'ch cyfrifon mwyach.",
     "addEntry": "Rwy'n defnyddio Privasys Wallet ar ddyfais arall yn barod",
     "addTitle": "Ychwanegu'r ddyfais hon",
     "addLede": "Ar eich dyfais arall, sganiwch y cod hwn gyda'r Camera, neu gyda „Sganio cod QR” yn Privasys Wallet.",

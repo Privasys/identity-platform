@@ -1519,6 +1519,13 @@
     "unsupported": "Dan jeħtieġ verifika li din il-verżjoni tal-kartiera għadha ma tistax tagħmel. Aġġorna l-kartiera, imbagħad iftaħ mill-ġdid."
   },
   "devices": {
+    "securingTitle": "Qed jitneħħew il-mowbajls il-qodma tiegħek mill-kontijiet tiegħek",
+    "securingPhones": "Mowbajls imneħħija: {{phones}}",
+    "securingProgress": "{{done}} minn {{total}} kontijiet lesti",
+    "securingOpenTitle": "Xi kontijiet għadhom miftuħa għall-mowbajls il-qodma tiegħek",
+    "securingOpenBody": "Għadhom miftuħa: {{n}}. Il-kartiera terġa' tipprova kull darba li tibda.",
+    "securingDoneTitle": "Il-mowbajls il-qodma tiegħek tneħħew",
+    "securingDoneBody": "Ma jistgħux jużaw aktar l-ebda kont tiegħek.",
     "addEntry": "Diġà nuża Privasys Wallet fuq apparat ieħor",
     "addTitle": "Żid dan l-apparat",
     "addLede": "Fuq l-apparat l-ieħor tiegħek, skennja dan il-kodiċi bil-Camera, jew b'„Skennja kodiċi QR” f'Privasys Wallet.",

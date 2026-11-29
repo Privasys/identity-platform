@@ -1441,6 +1441,13 @@
     "unsupported": "This needs a check this version of the wallet cannot make yet. Update the wallet, then open it again."
   },
   "devices": {
+    "securingTitle": "Removing your old phones from your accounts",
+    "securingPhones": "Phones removed: {{phones}}",
+    "securingProgress": "{{done}} of {{total}} accounts done",
+    "securingOpenTitle": "Some accounts are still open to your old phones",
+    "securingOpenBody": "Still open: {{n}}. The wallet tries again each time it starts.",
+    "securingDoneTitle": "Your old phones are removed",
+    "securingDoneBody": "They can no longer use any of your accounts.",
     "addEntry": "I already use Privasys Wallet on another device",
     "addTitle": "Add this device",
     "addLede": "On your other device, scan this code with the Camera, or with Scan QR code in Privasys Wallet.",

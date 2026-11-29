@@ -1456,6 +1456,13 @@
     "unsupported": "Serve un controllo che questa versione del portafoglio non sa ancora fare. Aggiorna il portafoglio, poi riaprilo."
   },
   "devices": {
+    "securingTitle": "Rimozione dei tuoi vecchi telefoni dai tuoi account",
+    "securingPhones": "Telefoni rimossi: {{phones}}",
+    "securingProgress": "{{done}} account su {{total}} completati",
+    "securingOpenTitle": "Alcuni account sono ancora aperti ai tuoi vecchi telefoni",
+    "securingOpenBody": "Ancora aperti: {{n}}. Il portafoglio riprova a ogni avvio.",
+    "securingDoneTitle": "I tuoi vecchi telefoni sono stati rimossi",
+    "securingDoneBody": "Non possono più usare nessuno dei tuoi account.",
     "addEntry": "Uso già Privasys Wallet su un altro dispositivo",
     "addTitle": "Aggiungi questo dispositivo",
     "addLede": "Sull'altro dispositivo scansiona questo codice con la Fotocamera o con «Scansiona un codice QR» in Privasys Wallet.",

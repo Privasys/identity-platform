@@ -65,7 +65,7 @@ import {
     IDP_HOST,
     isRecoveryRequired,
     protectIdentity,
-    recoverIdentity,
+    enrolIdentity,
     syncIdentityIndex,
 } from '@/services/identities';
 import { issueEncAuthForSignIn } from '@/services/encauth';
@@ -1254,7 +1254,7 @@ function ConnectFlow() {
                 // phone beside it. A lost phone was already shut out when the
                 // holder recovered or revoked it (services/device-flows.ts).
                 console.log('[CONNECT] identity exists — adding this phone by its key');
-                await recoverIdentity(handle, 'enrol', payload.rpId);
+                await enrolIdentity(handle, payload.rpId);
                 result = await registerOnce();
             }
             if (idpBrokered && result.sessionToken) {

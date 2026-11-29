@@ -1468,6 +1468,13 @@
     "unsupported": "Tam reikia patikrinimo, kurio ši piniginės versija dar negali atlikti. Atnaujinkite piniginę ir atidarykite dar kartą."
   },
   "devices": {
+    "securingTitle": "Seni telefonai šalinami iš jūsų paskyrų",
+    "securingPhones": "Pašalinti telefonai: {{phones}}",
+    "securingProgress": "Atlikta paskyrų: {{done}} iš {{total}}",
+    "securingOpenTitle": "Kai kurios paskyros vis dar atviros jūsų seniems telefonams",
+    "securingOpenBody": "Vis dar atviros: {{n}}. Piniginė bando dar kartą kiekvieną kartą paleidus.",
+    "securingDoneTitle": "Jūsų seni telefonai pašalinti",
+    "securingDoneBody": "Jie nebegali naudoti nė vienos jūsų paskyros.",
     "addEntry": "Jau naudoju Privasys Wallet kitame įrenginyje",
     "addTitle": "Pridėti šį įrenginį",
     "addLede": "Kitame įrenginyje nuskaitykite šį kodą Kamera arba Privasys Wallet funkcija „Nuskaityti QR kodą“.",

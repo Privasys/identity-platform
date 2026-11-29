@@ -1430,6 +1430,13 @@
     "unsupported": "Hiervoor is een controle nodig die deze versie van de wallet nog niet kan. Werk de wallet bij en open het opnieuw."
   },
   "devices": {
+    "securingTitle": "Je oude telefoons worden uit je accounts verwijderd",
+    "securingPhones": "Verwijderde telefoons: {{phones}}",
+    "securingProgress": "{{done}} van {{total}} accounts klaar",
+    "securingOpenTitle": "Sommige accounts staan nog open voor je oude telefoons",
+    "securingOpenBody": "Nog open: {{n}}. De wallet probeert het bij elke start opnieuw.",
+    "securingDoneTitle": "Je oude telefoons zijn verwijderd",
+    "securingDoneBody": "Ze kunnen geen van je accounts meer gebruiken.",
     "addEntry": "Ik gebruik Privasys Wallet al op een ander apparaat",
     "addTitle": "Dit apparaat toevoegen",
     "addLede": "Scan deze code op je andere apparaat met de Camera, of met “QR-code scannen” in Privasys Wallet.",

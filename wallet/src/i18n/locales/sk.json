@@ -1468,6 +1468,13 @@
     "unsupported": "Vyžaduje to kontrolu, ktorú táto verzia peňaženky zatiaľ nevie. Aktualizujte peňaženku a otvorte to znova."
   },
   "devices": {
+    "securingTitle": "Odstraňovanie starých telefónov z vašich účtov",
+    "securingPhones": "Odstránené telefóny: {{phones}}",
+    "securingProgress": "Hotové účty: {{done}} z {{total}}",
+    "securingOpenTitle": "Niektoré účty sú pre staré telefóny stále otvorené",
+    "securingOpenBody": "Stále otvorené: {{n}}. Peňaženka to skúsi znova pri každom spustení.",
+    "securingDoneTitle": "Staré telefóny sú odstránené",
+    "securingDoneBody": "Už nemôžu používať žiadny z vašich účtov.",
     "addEntry": "Privasys Wallet už používam na inom zariadení",
     "addTitle": "Pridať toto zariadenie",
     "addLede": "Na druhom zariadení naskenujte tento kód Fotoaparátom alebo pomocou „Naskenovať QR kód“ v Privasys Wallet.",

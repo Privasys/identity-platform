@@ -1430,6 +1430,13 @@
     "unsupported": "Det här kräver en kontroll som den här versionen av plånboken inte kan göra än. Uppdatera plånboken och öppna det igen."
   },
   "devices": {
+    "securingTitle": "Dina gamla telefoner tas bort från dina konton",
+    "securingPhones": "Borttagna telefoner: {{phones}}",
+    "securingProgress": "{{done}} av {{total}} konton klara",
+    "securingOpenTitle": "Vissa konton är fortfarande öppna för dina gamla telefoner",
+    "securingOpenBody": "Fortfarande öppna: {{n}}. Plånboken försöker igen varje gång den startar.",
+    "securingDoneTitle": "Dina gamla telefoner är borttagna",
+    "securingDoneBody": "De kan inte längre använda något av dina konton.",
     "addEntry": "Jag använder redan Privasys Wallet på en annan enhet",
     "addTitle": "Lägg till den här enheten",
     "addLede": "Skanna den här koden på din andra enhet med Kameran, eller med ”Skanna QR-kod” i Privasys Wallet.",

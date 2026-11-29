@@ -36,10 +36,10 @@ import {
     IDP_HOST,
     legacyFromCredentials,
     openIndex,
-    recoveryMessage,
     sealIndex,
     serverIdOf,
 } from '@/services/identities';
+import { enrolMessage } from '@/services/devices';
 import type { Credential } from '@/stores/auth';
 import { bytesToBase64url } from '@/utils/encoding';
 
@@ -83,9 +83,9 @@ describe('recovery keys', () => {
         const id = deriveIdentityHandle(SEED, 'privasys.id');
         const { secretKey, publicKey } = deriveRecoveryKey(SEED, id);
         const challenge = new Uint8Array(32).fill(7);
-        const sig = ed25519.sign(recoveryMessage(id, challenge), secretKey);
-        expect(ed25519.verify(sig, recoveryMessage(id, challenge), publicKey)).toBe(true);
-        expect(ed25519.verify(sig, recoveryMessage('another-identity', challenge), publicKey)).toBe(false);
+        const sig = ed25519.sign(enrolMessage(id, challenge), secretKey);
+        expect(ed25519.verify(sig, enrolMessage(id, challenge), publicKey)).toBe(true);
+        expect(ed25519.verify(sig, enrolMessage('another-identity', challenge), publicKey)).toBe(false);
     });
 
     it('are unrelated across identities, so two keys reveal nothing about each other', () => {
@@ -137,7 +137,7 @@ describe('the contract with the IdP', () => {
         const id = deriveIdentityHandle(SEED, 'privasys.id');
         const { secretKey, publicKey } = deriveRecoveryKey(SEED, id);
         const challenge = new Uint8Array(32).map((_, i) => i);
-        const sig = ed25519.sign(recoveryMessage(id, challenge), secretKey);
+        const sig = ed25519.sign(enrolMessage(id, challenge), secretKey);
         // If any of these change, update TestTheWalletVectorVerifies in the IdP.
         expect({
             id,

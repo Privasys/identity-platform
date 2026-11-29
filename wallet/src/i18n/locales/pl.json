@@ -1482,6 +1482,13 @@
     "unsupported": "Wymaga to sprawdzenia, którego ta wersja portfela jeszcze nie potrafi. Zaktualizuj portfel i otwórz ponownie."
   },
   "devices": {
+    "securingTitle": "Usuwanie starych telefonów z Twoich kont",
+    "securingPhones": "Usunięte telefony: {{phones}}",
+    "securingProgress": "Gotowe konta: {{done}} z {{total}}",
+    "securingOpenTitle": "Niektóre konta są nadal otwarte dla starych telefonów",
+    "securingOpenBody": "Nadal otwarte: {{n}}. Portfel próbuje ponownie przy każdym uruchomieniu.",
+    "securingDoneTitle": "Stare telefony zostały usunięte",
+    "securingDoneBody": "Nie mogą już używać żadnego z Twoich kont.",
     "addEntry": "Używam już Privasys Wallet na innym urządzeniu",
     "addTitle": "Dodaj to urządzenie",
     "addLede": "Na drugim urządzeniu zeskanuj ten kod Aparatem lub opcją „Zeskanuj kod QR” w Privasys Wallet.",

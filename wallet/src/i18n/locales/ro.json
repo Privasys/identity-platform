@@ -1467,6 +1467,13 @@
     "unsupported": "E nevoie de o verificare pe care această versiune a portofelului încă nu o poate face. Actualizează portofelul, apoi deschide din nou."
   },
   "devices": {
+    "securingTitle": "Se elimină telefoanele vechi din conturile dvs.",
+    "securingPhones": "Telefoane eliminate: {{phones}}",
+    "securingProgress": "Conturi gata: {{done}} din {{total}}",
+    "securingOpenTitle": "Unele conturi sunt încă deschise pentru telefoanele vechi",
+    "securingOpenBody": "Încă deschise: {{n}}. Portofelul încearcă din nou la fiecare pornire.",
+    "securingDoneTitle": "Telefoanele vechi au fost eliminate",
+    "securingDoneBody": "Nu mai pot folosi niciunul dintre conturile dvs.",
     "addEntry": "Folosesc deja Privasys Wallet pe alt dispozitiv",
     "addTitle": "Adaugă acest dispozitiv",
     "addLede": "Pe celălalt dispozitiv, scanează acest cod cu Camera sau cu „Scanează codul QR” din Privasys Wallet.",

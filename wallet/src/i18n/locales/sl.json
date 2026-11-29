@@ -1493,6 +1493,13 @@
     "unsupported": "Za to je potrebno preverjanje, ki ga ta različica denarnice še ne zmore. Posodobite denarnico in odprite znova."
   },
   "devices": {
+    "securingTitle": "Odstranjevanje starih telefonov iz vaših računov",
+    "securingPhones": "Odstranjeni telefoni: {{phones}}",
+    "securingProgress": "Dokončani računi: {{done}} od {{total}}",
+    "securingOpenTitle": "Nekateri računi so še odprti za vaše stare telefone",
+    "securingOpenBody": "Še odprti: {{n}}. Denarnica poskusi znova ob vsakem zagonu.",
+    "securingDoneTitle": "Vaši stari telefoni so odstranjeni",
+    "securingDoneBody": "Ne morejo več uporabljati nobenega vašega računa.",
     "addEntry": "Privasys Wallet že uporabljam v drugi napravi",
     "addTitle": "Dodaj to napravo",
     "addLede": "V drugi napravi skenirajte to kodo s Kamero ali z »Skeniraj kodo QR« v Privasys Wallet.",

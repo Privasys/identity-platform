@@ -1467,6 +1467,13 @@
     "unsupported": "Za ovo je potrebna provjera koju ova verzija novčanika još ne može obaviti. Ažurirajte novčanik, pa ga ponovno otvorite."
   },
   "devices": {
+    "securingTitle": "Uklanjanje starih telefona s vaših računa",
+    "securingPhones": "Uklonjeni telefoni: {{phones}}",
+    "securingProgress": "Gotovo računa: {{done}} od {{total}}",
+    "securingOpenTitle": "Neki su računi još otvoreni za vaše stare telefone",
+    "securingOpenBody": "Još otvoreno: {{n}}. Novčanik pokušava ponovno pri svakom pokretanju.",
+    "securingDoneTitle": "Vaši su stari telefoni uklonjeni",
+    "securingDoneBody": "Više ne mogu koristiti nijedan vaš račun.",
     "addEntry": "Već koristim Privasys Wallet na drugom uređaju",
     "addTitle": "Dodaj ovaj uređaj",
     "addLede": "Na drugom uređaju skenirajte ovaj kod Kamerom ili opcijom „Skeniraj QR kod” u aplikaciji Privasys Wallet.",

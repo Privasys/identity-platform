@@ -60,7 +60,7 @@ import {
     deriveRecoveryKey,
     epochCandidates,
     identityChallenge,
-    recoverIdentity,
+    enrolIdentity,
     restoreIdentityIndex,
     serverIdOf,
 } from '@/services/identities';
@@ -359,7 +359,7 @@ async function registerPush(session: string, userId: string, encPub: string): Pr
  * push target.
  */
 export async function claimIdentity(entry: RegistryIdentity): Promise<void> {
-    await recoverIdentity(entry.userHandle, 'enrol', entry.rpId);
+    await enrolIdentity(entry.userHandle, entry.rpId);
     const keyAlias = aliasFor(entry.rpId);
     const name = profileName(useProfileStore.getState().profile) ?? entry.rpId;
     const r = await fido2.register(IDP_HOST, keyAlias, '', name, entry.userHandle, undefined, { clientPhrase: true });
@@ -540,11 +540,18 @@ export async function removeThisPhone(): Promise<void> {
  * them at once instead of one at a time as the holder signs in. The registry
  * must have been restored already (restoreIdentityIndex).
  */
-export async function secureAfterRecovery(onProgress?: (p: InstallProgress) => void): Promise<RevokeOutcome> {
+export async function secureAfterRecovery(
+    onProgress?: (p: InstallProgress) => void,
+    onPhones?: (names: string[]) => void,
+): Promise<RevokeOutcome> {
     const me = await ensureDevice();
     const { sessionToken } = await ensurePrivasysSession();
     const reg = await syncRegistry(sessionToken);
     const others = reg.devices.filter((d) => d.id !== me.id);
+    // The phones shut out, named for the holder. A retry finds them gone from
+    // the registry already, so the names of the first run are kept until done.
+    if (others.length > 0) await SecureStore.setItemAsync(SECURE_PHONES_KEY, JSON.stringify(others.map((d) => d.name)));
+    onPhones?.(await securedPhoneNames());
     // This phone's own passkeys are kept: it has none on a first run, and on a
     // retry they are the ones this phone took last time.
     const { reg: moved, failed, moved: shutOut } = await revokeEverywhere(reg, () => ['*'], onProgress);
@@ -574,19 +581,70 @@ export async function secureAfterRecovery(onProgress?: (p: InstallProgress) => v
 }
 
 const SECURE_PENDING_KEY = 'privasys.devices.secure-pending';
+const SECURE_PHONES_KEY = 'privasys.devices.secure-phones';
 
-/** A phrase recovery happened before this phone had a profile: secure once it does. */
+async function securedPhoneNames(): Promise<string[]> {
+    try {
+        const raw = await SecureStore.getItemAsync(SECURE_PHONES_KEY);
+        const names = raw ? (JSON.parse(raw) as unknown) : [];
+        return Array.isArray(names) ? names.filter((n): n is string => typeof n === 'string') : [];
+    } catch {
+        return [];
+    }
+}
+
+/** A phrase recovery happened: shut the other phones out once this phone has a profile. */
 export async function markSecurePending(): Promise<void> {
     await SecureStore.setItemAsync(SECURE_PENDING_KEY, '1');
 }
 
 /**
+ * Where the securing after a phrase recovery stands, for the holder to see:
+ * `running` while identities are being moved, `open` when some are still open
+ * to the old phones (it runs again at the next start, or on a retry), `done`
+ * once every identity has shut them out, until the holder dismisses it.
+ */
+export interface SecuringState {
+    phase: 'idle' | 'running' | 'open' | 'done';
+    /** The phones being shut out, by name. */
+    phones: string[];
+    /** Identities in all, moved, and not moved. */
+    total: number;
+    done: number;
+    failed: number;
+}
+
+const IDLE: SecuringState = { phase: 'idle', phones: [], total: 0, done: 0, failed: 0 };
+let securingState: SecuringState = IDLE;
+const securingListeners = new Set<(s: SecuringState) => void>();
+
+function setSecuring(next: SecuringState): void {
+    securingState = next;
+    for (const listener of securingListeners) listener(next);
+}
+
+export function getSecuringState(): SecuringState {
+    return securingState;
+}
+
+/** Follow the securing's state; returns the function that stops following. */
+export function onSecuringState(listener: (s: SecuringState) => void): () => void {
+    securingListeners.add(listener);
+    return () => securingListeners.delete(listener);
+}
+
+/** The holder has seen that it is done. */
+export function dismissSecuring(): void {
+    if (securingState.phase === 'done') setSecuring(IDLE);
+}
+
+/**
  * Run the after-recovery securing now if a recovery asked for it and the
- * profile exists. It stays asked for, and runs again at the next start, until
- * every identity has shut the old phones out.
+ * profile exists. It stays asked for, and runs again at the next start or on
+ * a retry, until every identity has shut the old phones out.
  */
 export function runPendingSecure(): Promise<RevokeOutcome | null> {
-    // One run at a time: start-up and the end of setup may both ask.
+    // One run at a time: start-up, the end of setup and a retry may all ask.
     securing ??= securePending().finally(() => {
         securing = null;
     });
@@ -598,12 +656,29 @@ let securing: Promise<RevokeOutcome | null> | null = null;
 async function securePending(): Promise<RevokeOutcome | null> {
     if ((await SecureStore.getItemAsync(SECURE_PENDING_KEY)) !== '1') return null;
     if (!useProfileStore.getState().profile?.pairwiseSeed) return null;
+    let state: SecuringState = { ...IDLE, phase: 'running', phones: securingState.phones };
+    setSecuring(state);
     try {
-        const r = await secureAfterRecovery();
-        if (r.failed === 0) await SecureStore.deleteItemAsync(SECURE_PENDING_KEY);
+        const r = await secureAfterRecovery(
+            (p) => {
+                state = { ...state, total: p.identities, done: p.done, failed: p.failed };
+                setSecuring(state);
+            },
+            (phones) => {
+                state = { ...state, phones };
+                setSecuring(state);
+            },
+        );
+        if (r.failed === 0) {
+            await SecureStore.deleteItemAsync(SECURE_PENDING_KEY);
+            await SecureStore.deleteItemAsync(SECURE_PHONES_KEY);
+        }
+        setSecuring({ ...state, total: r.identities, failed: r.failed, phase: r.failed === 0 ? 'done' : 'open' });
         return r;
     } catch (e: any) {
         console.warn('[devices] securing after recovery failed; will retry:', e?.message ?? e);
+        // Nothing is known to be shut out: every identity counts as open.
+        setSecuring({ ...state, phase: 'open', failed: Math.max(1, state.total - state.done) });
         return null;
     }
 }
@@ -611,4 +686,6 @@ async function securePending(): Promise<RevokeOutcome | null> {
 /** Part of Clear All Data. */
 export async function clearDeviceFlowsLocalState(): Promise<void> {
     await SecureStore.deleteItemAsync(SECURE_PENDING_KEY);
+    await SecureStore.deleteItemAsync(SECURE_PHONES_KEY);
+    setSecuring(IDLE);
 }

@@ -1430,6 +1430,13 @@
     "unsupported": "Dafür ist eine Prüfung nötig, die diese Version der Wallet noch nicht kann. Aktualisieren Sie die Wallet und öffnen Sie es erneut."
   },
   "devices": {
+    "securingTitle": "Ihre alten Telefone werden aus Ihren Konten entfernt",
+    "securingPhones": "Entfernte Telefone: {{phones}}",
+    "securingProgress": "{{done}} von {{total}} Konten erledigt",
+    "securingOpenTitle": "Einige Konten sind für Ihre alten Telefone noch offen",
+    "securingOpenBody": "Noch offen: {{n}}. Die Wallet versucht es bei jedem Start erneut.",
+    "securingDoneTitle": "Ihre alten Telefone sind entfernt",
+    "securingDoneBody": "Sie können keines Ihrer Konten mehr verwenden.",
     "addEntry": "Ich nutze Privasys Wallet bereits auf einem anderen Gerät",
     "addTitle": "Dieses Gerät hinzufügen",
     "addLede": "Scannen Sie diesen Code auf Ihrem anderen Gerät mit der Kamera oder mit „QR-Code scannen“ in Privasys Wallet.",

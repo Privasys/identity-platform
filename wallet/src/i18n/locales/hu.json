@@ -1430,6 +1430,13 @@
     "unsupported": "Ehhez olyan ellenőrzés kell, amelyre a tárca ezen verziója még nem képes. Frissítse a tárcát, majd nyissa meg újra."
   },
   "devices": {
+    "securingTitle": "Régi telefonjai eltávolítása a fiókjaiból",
+    "securingPhones": "Eltávolított telefonok: {{phones}}",
+    "securingProgress": "{{total}} fiókból {{done}} kész",
+    "securingOpenTitle": "Néhány fiók még nyitva áll a régi telefonjai előtt",
+    "securingOpenBody": "Még nyitva: {{n}}. A tárca minden indításkor újra megpróbálja.",
+    "securingDoneTitle": "Régi telefonjai eltávolítva",
+    "securingDoneBody": "Már egyik fiókját sem használhatják.",
     "addEntry": "Már használom a Privasys Wallet alkalmazást egy másik eszközön",
     "addTitle": "Ezen eszköz hozzáadása",
     "addLede": "A másik eszközén olvassa be ezt a kódot a Kamerával vagy a Privasys Wallet „QR-kód beolvasása” funkciójával.",

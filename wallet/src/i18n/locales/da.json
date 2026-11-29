@@ -1430,6 +1430,13 @@
     "unsupported": "Dette kræver et tjek, som denne version af tegnebogen endnu ikke kan udføre. Opdater tegnebogen, og åbn den igen."
   },
   "devices": {
+    "securingTitle": "Fjerner dine gamle telefoner fra dine konti",
+    "securingPhones": "Fjernede telefoner: {{phones}}",
+    "securingProgress": "{{done}} af {{total}} konti færdige",
+    "securingOpenTitle": "Nogle konti er stadig åbne for dine gamle telefoner",
+    "securingOpenBody": "Stadig åbne: {{n}}. Tegnebogen prøver igen, hver gang den starter.",
+    "securingDoneTitle": "Dine gamle telefoner er fjernet",
+    "securingDoneBody": "De kan ikke længere bruge nogen af dine konti.",
     "addEntry": "Jeg bruger allerede Privasys Wallet på en anden enhed",
     "addTitle": "Tilføj denne enhed",
     "addLede": "Scan denne kode på din anden enhed med Kamera eller med “Scan QR-kode” i Privasys Wallet.",

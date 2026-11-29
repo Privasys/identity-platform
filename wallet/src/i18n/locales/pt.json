@@ -1456,6 +1456,13 @@
     "unsupported": "Isto precisa de uma verificação que esta versão da carteira ainda não faz. Atualize a carteira e abra de novo."
   },
   "devices": {
+    "securingTitle": "A remover os seus telemóveis antigos das suas contas",
+    "securingPhones": "Telemóveis removidos: {{phones}}",
+    "securingProgress": "{{done}} de {{total}} contas concluídas",
+    "securingOpenTitle": "Algumas contas continuam abertas aos seus telemóveis antigos",
+    "securingOpenBody": "Ainda abertas: {{n}}. A carteira tenta novamente sempre que inicia.",
+    "securingDoneTitle": "Os seus telemóveis antigos foram removidos",
+    "securingDoneBody": "Já não podem usar nenhuma das suas contas.",
     "addEntry": "Já utilizo a Privasys Wallet noutro dispositivo",
     "addTitle": "Adicionar este dispositivo",
     "addLede": "No seu outro dispositivo, leia este código com a Câmara ou com «Ler código QR» na Privasys Wallet.",

@@ -70,9 +70,8 @@ export default function AccessGrantScreen() {
     const check = useCallback(async () => {
         // Read at call time, not from a render. This ends by writing the
         // answer into the store (markChecked), which makes a new record
-        // object; a check that depended on that object re-ran on its own
-        // write and flapped "checking" forever while asking the service in a
-        // loop (2026-09-18).
+        // object; a check that depended on that object would re-run on its
+        // own write and ask the service in a loop.
         const current = useCapabilitiesStore
             .getState()
             .records.find((r) => capabilityKey(r) === key);
@@ -112,8 +111,7 @@ export default function AccessGrantScreen() {
             // Offline, the service is down, or it refused the wallet. The row
             // stays as this device's record. Logged with the reason, because
             // "could not be reached" on the screen is all the holder needs and
-            // not all anyone diagnosing it does (2026-09-18: a Remove access
-            // that did nothing, and nothing in the log to say why).
+            // not all anyone diagnosing it does.
             console.warn(
                 `[ACCESS] could not ask the service about ${current.capabilityId}: ${e instanceof Error ? e.message : String(e)}`,
             );
@@ -293,10 +291,7 @@ export default function AccessGrantScreen() {
                     a service whose list just answered, a 404 means "not held";
                     from one the wallet could not reach, the same 404 might mean
                     the route is absent, and recording that as "you removed
-                    this" would claim a revocation that never happened. The
-                    button used to show whenever the check had not said
-                    "unsupported", looked live, and did nothing when the service
-                    had not answered (2026-09-18). */}
+                    this" would claim a revocation that never happened. */}
                 {live && checked === 'held' && (
                     <Pressable
                         style={[styles.danger, busy && styles.buttonIdle]}

@@ -6,8 +6,8 @@
  *
  * App notifications (Drive share requests/decisions) carry their payload
  * through Expo/APNs/FCM as a sealed envelope so no attributes or content
- * ever transit third-party push infrastructure in the clear. The wallet
- * holds a device X25519 keypair; the public key is registered with the
+ * ever transit third-party push infrastructure in the clear. Each account the
+ * wallet holds has an X25519 keypair; its public key is registered with the
  * IdP alongside the Expo push token, and the IdP seals each payload:
  *
  *   sealed = base64url( eph_pub(32) || nonce(24) || ct )
@@ -17,16 +17,20 @@
  * Mirrored by the IdP's sealToWallet (internal/admin/notify.go) and its
  * round-trip test.
  *
- * The device key above is registered only for the main account. Each service
- * identity registers its OWN key, derived from the seed and the identity:
+ * Every key is derived from the seed, the main account's and each service
+ * identity's alike:
  *
- *   sk = HKDF-SHA256(seed, info = "privasys-notify-identity/v1" ‖ 0 ‖ user id, 32)   (X25519)
+ *   sk = HKDF-SHA256(seed, info = "privasys-notify-identity/v1" ‖ 0 ‖ input, 32)   (X25519)
+ *
+ * where the input is the identity's privasys.id user id, and nothing at all
+ * for the main account (see mainAccountSealSecret).
  *
  * One key shared by every identity on a phone would be a value the IdP could
- * group them by. Derived keys are unrelated to each other and come back with
- * the seed after a recovery. A push does not say which key sealed it (that
+ * group them by. Derived keys are unrelated to each other, nothing secret is
+ * stored on the phone, and every key comes back with the seed after a
+ * reinstall or a recovery. A push does not say which key sealed it (that
  * would itself be a per-identity marker visible to Apple and Google), so the
- * wallet tries the device key, then each identity's.
+ * wallet tries the main account's key, then each identity's.
  */
 
 import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
@@ -36,9 +40,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { IDP_HOST, serverIdOf } from '@/services/identities';
 import { useAuthStore } from '@/stores/auth';
 import { useProfileStore } from '@/stores/profile';
-import * as SecureStore from '@/utils/storage';
 
-const KEY_STORE = 'v1-notify-seal-key';
 const INFO = 'privasys-notify-v1';
 
 function b64urlDecode(s: string): Uint8Array {
@@ -55,40 +57,6 @@ function b64urlEncode(b: Uint8Array): string {
     return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-let cachedPriv: Uint8Array | null = null;
-
-/** Load (or create on first use) the device notification-sealing key.
- *  Returns the base64url public key to register with the push token. */
-export async function ensureNotifySealKey(): Promise<string> {
-    const priv = await loadPriv();
-    return b64urlEncode(x25519.getPublicKey(priv));
-}
-
-async function loadPriv(): Promise<Uint8Array> {
-    if (cachedPriv) return cachedPriv;
-    const stored = await SecureStore.getItemAsync(KEY_STORE);
-    if (stored) {
-        cachedPriv = b64urlDecode(stored);
-        return cachedPriv;
-    }
-    const priv = x25519.utils.randomSecretKey();
-    await SecureStore.setItemAsync(KEY_STORE, b64urlEncode(priv));
-    cachedPriv = priv;
-    return priv;
-}
-
-/**
- * Drop the device notification-sealing key, in storage and in memory.
- *
- * Part of the wallet wipe — see services/wipe.ts. The next call to
- * `ensureNotifySealKey` mints a fresh key, so pushes sealed to the old identity
- * can no longer be opened on this device.
- */
-export async function clearNotifySealKey(): Promise<void> {
-    cachedPriv = null;
-    await SecureStore.deleteItemAsync(KEY_STORE);
-}
-
 const IDENTITY_INFO = 'privasys-notify-identity/v1';
 
 function hexToBytes(hex: string): Uint8Array {
@@ -97,14 +65,47 @@ function hexToBytes(hex: string): Uint8Array {
     return out;
 }
 
-/** The sealing secret of one identity, or null without a seed. Exported for tests. */
-export function identitySealSecret(seedHex: string, userId: string): Uint8Array {
+/** HKDF-SHA256(seed, info = IDENTITY_INFO ‖ 0 ‖ input, 32). */
+function sealSecret(seedHex: string, input: string): Uint8Array {
     const label = new TextEncoder().encode(IDENTITY_INFO);
-    const id = new TextEncoder().encode(userId);
+    const id = new TextEncoder().encode(input);
     const info = new Uint8Array(label.length + 1 + id.length);
     info.set(label, 0);
     info.set(id, label.length + 1);
     return hkdf(sha256, hexToBytes(seedHex), undefined, info, 32);
+}
+
+/** The sealing secret of one identity. Throws on an empty id, which is the
+ *  main account's input. Exported for tests. */
+export function identitySealSecret(seedHex: string, userId: string): Uint8Array {
+    if (!userId) throw new Error('an identity seals to its user id');
+    return sealSecret(seedHex, userId);
+}
+
+/**
+ * The main account's sealing secret: the identities' derivation with an empty
+ * input, so the info is the label and its 0 separator alone.
+ *
+ * An identity's input is its privasys.id user id, and a user id is never
+ * empty: privasys.id issues one whenever a registration names none, a WebAuthn
+ * user handle is at least one byte, and an empty id derives no identity key
+ * here (identitySealSecret refuses it). Every identity's info is therefore
+ * longer than the main account's, so no identity can derive the main
+ * account's key, whatever its handle. Exported for tests.
+ */
+export function mainAccountSealSecret(seedHex: string): Uint8Array {
+    return sealSecret(seedHex, '');
+}
+
+/** The base64url public key of a secret derived from the seed, or '' without one. */
+function pubOf(secret: (seedHex: string) => Uint8Array): string {
+    const seed = useProfileStore.getState().profile?.pairwiseSeed;
+    if (!seed) return '';
+    try {
+        return b64urlEncode(x25519.getPublicKey(secret(seed)));
+    } catch {
+        return '';
+    }
 }
 
 /**
@@ -112,20 +113,28 @@ export function identitySealSecret(seedHex: string, userId: string): Uint8Array 
  * (which keeps whatever the IdP has) when there is no seed or no id.
  */
 export function identitySealPub(userId: string | undefined): string {
-    const seed = useProfileStore.getState().profile?.pairwiseSeed;
-    if (!seed || !userId) return '';
-    try {
-        return b64urlEncode(x25519.getPublicKey(identitySealSecret(seed, userId)));
-    } catch {
-        return '';
-    }
+    if (!userId) return '';
+    return pubOf((seed) => identitySealSecret(seed, userId));
 }
 
-/** The device key, then every identity key this phone can derive. */
-async function candidateKeys(): Promise<Uint8Array[]> {
-    const keys: Uint8Array[] = [await loadPriv()];
+/**
+ * The public sealing key to register with the main account's push target, or
+ * '' (which keeps whatever the IdP has) when there is no seed.
+ */
+export function mainAccountSealPub(): string {
+    return pubOf(mainAccountSealSecret);
+}
+
+/** The main account's key, then every identity key this phone can derive. */
+function candidateKeys(): Uint8Array[] {
     const seed = useProfileStore.getState().profile?.pairwiseSeed;
-    if (!seed) return keys;
+    if (!seed) return [];
+    const keys: Uint8Array[] = [];
+    try {
+        keys.push(mainAccountSealSecret(seed));
+    } catch {
+        /* a malformed seed opens nothing */
+    }
     const seen = new Set<string>();
     for (const c of useAuthStore.getState().credentials) {
         if (c.origin !== IDP_HOST || !c.userHandle) continue;
@@ -142,8 +151,8 @@ async function candidateKeys(): Promise<Uint8Array[]> {
 }
 
 /** Open a sealed notification payload. Returns the parsed JSON object,
- *  or null when the envelope is malformed or not for this device's key
- *  (e.g. the key rotated since the push was sent). */
+ *  or null when the envelope is malformed or sealed to no key this phone
+ *  can derive. */
 export async function openSealedNotification(
     sealed: string,
     type: string
@@ -155,7 +164,7 @@ export async function openSealedNotification(
         const nonce = raw.slice(32, 56);
         const ct = raw.slice(56);
         const aad = new TextEncoder().encode(type);
-        for (const priv of await candidateKeys()) {
+        for (const priv of candidateKeys()) {
             try {
                 const shared = x25519.getSharedSecret(priv, ephPub);
                 const key = hkdf(sha256, shared, undefined, new TextEncoder().encode(INFO), 32);

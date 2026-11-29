@@ -11,7 +11,7 @@ import * as Device from 'expo-device';
 import { Platform } from 'react-native';
 
 import { mainAccountUserId, myDeviceTag } from './devices';
-import { ensureNotifySealKey } from './notify-seal';
+import { mainAccountSealPub } from './notify-seal';
 import { getPrivasysAccount } from './privasys-id';
 import { registrationProof, repeatWhenBound } from './push-bind';
 import { getNotifications } from './push-notifications';
@@ -62,9 +62,9 @@ export async function registerPushTokenWithIdp(
             'Content-Type': 'application/json',
             Authorization: `Bearer wallet:${walletSessionToken}`,
         },
-        // enc_pub is the device's X25519 notification-sealing key; the
-        // IdP seals app-notification payloads to it (empty keeps any
-        // previously registered key).
+        // enc_pub is this account's X25519 notification-sealing key, derived
+        // from the seed (services/notify-seal); the IdP seals app-notification
+        // payloads to it and replaces the one it holds (empty keeps it).
         // device_tag keeps one target per phone of the holder; every phone is notified.
         body: JSON.stringify({ push_token: expoPushToken, enc_pub: encPub, ...(deviceTag ? { device_tag: deviceTag } : {}), ...proof, ...badge }),
     });
@@ -86,23 +86,18 @@ export async function registerPushTokenWithIdp(
 
 /**
  * Register the token under the wallet's own privasys.id session, with the
- * device's notification-sealing key so app notifications (Drive share
- * requests) can carry sealed payloads. Best effort, and only with a session
- * still valid: a cold start often holds a stored but expired one, which
- * privasys.id refuses. The next sign-in registers with a fresh session.
+ * main account's notification-sealing key so app notifications (Drive share
+ * requests) can carry sealed payloads. Every registration sends the key the
+ * seed derives, so privasys.id always seals to it. Best effort, and only with
+ * a session still valid: a cold start often holds a stored but expired one,
+ * which privasys.id refuses. The next sign-in registers with a fresh session.
  */
 async function registerWithWalletSession(token: string): Promise<void> {
     const account = getPrivasysAccount();
     if (!account?.sessionToken) return;
     if (!account.sessionExpiresAt || Date.now() >= account.sessionExpiresAt) return;
     try {
-        let encPub = '';
-        try {
-            encPub = await ensureNotifySealKey();
-        } catch (e) {
-            console.warn('[notifications] sealing key unavailable; registering token alone', e);
-        }
-        await registerPushTokenWithIdp(account.sessionToken, token, encPub, mainAccountUserId(account.userId));
+        await registerPushTokenWithIdp(account.sessionToken, token, mainAccountSealPub(), mainAccountUserId(account.userId));
     } catch (e) {
         console.warn('[notifications] register push token with IdP failed', e);
     }

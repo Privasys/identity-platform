@@ -64,7 +64,7 @@ import {
     restoreIdentityIndex,
     serverIdOf,
 } from '@/services/identities';
-import { identitySealPub } from '@/services/notify-seal';
+import { identitySealPub, mainAccountSealPub } from '@/services/notify-seal';
 import { ensurePrivasysSession } from '@/services/privasys-id';
 import { cancelIdentityMarks } from '@/services/account-deletion';
 import { collectContents, restoreContents, type BackupContents } from '@/services/profile-backup';
@@ -329,7 +329,7 @@ export async function installTransfer(
     // The account's phrase was made, and kept, on the other phone.
     auth.setRecoveryPhraseSaved(true);
     auth.setOnboarded();
-    await registerPush(main.sessionToken, main.userId || redeemed.body.user_id);
+    await registerPush(main.sessionToken, main.userId || redeemed.body.user_id, mainAccountSealPub());
 
     // 3. This phone in the registry, then a passkey on every identity.
     await restoreIdentityIndex(main.sessionToken);
@@ -351,11 +351,13 @@ export async function installTransfer(
     return progress;
 }
 
-async function registerPush(session: string, userId: string): Promise<void> {
+/** Register this phone's push token under one account, with the sealing key
+ *  privasys.id seals that account's notifications to. */
+async function registerPush(session: string, userId: string, encPub: string): Promise<void> {
     const token = getPushToken();
     if (!token) return;
     try {
-        await registerPushTokenWithIdp(session, token, identitySealPub(userId), userId);
+        await registerPushTokenWithIdp(session, token, encPub, userId);
     } catch (e: any) {
         console.warn('[devices] push registration failed:', e?.message ?? e);
     }
@@ -381,7 +383,10 @@ export async function claimIdentity(entry: RegistryIdentity): Promise<void> {
         registeredAt: Math.floor(Date.now() / 1000),
         serverRpId: r.serverRpId,
     });
-    if (r.sessionToken) await registerPush(r.sessionToken, r.userId || entry.userHandle);
+    if (r.sessionToken) {
+        const userId = r.userId || entry.userHandle;
+        await registerPush(r.sessionToken, userId, identitySealPub(userId));
+    }
 }
 
 // ---------------------------------------------------------------- revoking

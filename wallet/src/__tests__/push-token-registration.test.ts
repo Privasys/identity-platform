@@ -10,7 +10,7 @@ const mockSettings = { hydrated: false, iconBadge: true };
 
 jest.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
 jest.mock('../services/devices', () => ({ myDeviceTag: jest.fn(async () => 'tag'), mainAccountUserId: (id: string) => id }));
-jest.mock('../services/notify-seal', () => ({ ensureNotifySealKey: jest.fn() }));
+jest.mock('../services/notify-seal', () => ({ mainAccountSealPub: jest.fn(() => '') }));
 jest.mock('../services/privasys-id', () => ({ getPrivasysAccount: jest.fn() }));
 jest.mock('../services/push-bind', () => ({
     registrationProof: jest.fn(async () => ({ bind_pub: 'pub', issued_at: 1, bind_sig: 'sig' })),

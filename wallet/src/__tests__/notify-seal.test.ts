@@ -30,7 +30,13 @@ import { hkdf } from '@noble/hashes/hkdf.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 
 import { IDP_HOST } from '@/services/identities';
-import { identitySealPub, openSealedNotification } from '@/services/notify-seal';
+import {
+    identitySealPub,
+    identitySealSecret,
+    mainAccountSealPub,
+    mainAccountSealSecret,
+    openSealedNotification,
+} from '@/services/notify-seal';
 import { useAuthStore } from '@/stores/auth';
 import { useProfileStore } from '@/stores/profile';
 import { base64urlToBytes, bytesToBase64url } from '@/utils/encoding';
@@ -100,6 +106,39 @@ it('opens a notification sealed to an identity this phone holds', async () => {
 it('does not open one sealed to an identity this phone does not hold', async () => {
     holdIdentity(AI_ID);
     const sealed = seal(identitySealPub(DRIVE_ID), 'share-request', { node_name: 'Report.pdf' });
+    await expect(openSealedNotification(sealed, 'share-request')).resolves.toBeNull();
+});
+
+it('derives the main account key from the seed alone, apart from every identity key', () => {
+    const main = mainAccountSealPub();
+    expect(main).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    // The same seed gives the same key, so it comes back after a reinstall.
+    expect(mainAccountSealPub()).toBe(main);
+    expect(mainAccountSealSecret(SEED)).toEqual(mainAccountSealSecret(SEED));
+    // Another seed gives another key.
+    expect(mainAccountSealSecret('cd'.repeat(32))).not.toEqual(mainAccountSealSecret(SEED));
+    // No identity derives it, whatever its id.
+    for (const id of [DRIVE_ID, AI_ID, 'main', '\u0000', ' ', 'privasys-notify-identity/v1']) {
+        expect(identitySealPub(id)).not.toBe(main);
+    }
+    expect(() => identitySealSecret(SEED, '')).toThrow();
+    expect(identitySealPub('')).toBe('');
+});
+
+it('registers no main account key without a seed, which keeps what the IdP has', () => {
+    useProfileStore.setState({ profile: null as any });
+    expect(mainAccountSealPub()).toBe('');
+});
+
+it('opens a notification sealed to the main account', async () => {
+    holdIdentity(DRIVE_ID);
+    const sealed = seal(mainAccountSealPub(), 'share-request', { node_name: 'Report.pdf' });
+    await expect(openSealedNotification(sealed, 'share-request')).resolves.toEqual({ node_name: 'Report.pdf' });
+});
+
+it('opens nothing without a seed', async () => {
+    const sealed = seal(mainAccountSealPub(), 'share-request', { node_name: 'Report.pdf' });
+    useProfileStore.setState({ profile: null as any });
     await expect(openSealedNotification(sealed, 'share-request')).resolves.toBeNull();
 });
 

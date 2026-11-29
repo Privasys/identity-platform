@@ -213,7 +213,6 @@ describe('wipeWallet', () => {
         storage['privasys.kyc.records'] = '[{"jti":"kyc-1"}]';
         storage['privasys.wia'] = '{"jwt":"x"}';
         storage['privasys.platform-token'] = '{"token":"x"}';
-        storage['v1-notify-seal-key'] = 'sealkey';
         storage['privasys.recovery-state'] = '{"requestId":"r"}';
 
         await wipeWallet();
@@ -221,12 +220,11 @@ describe('wipeWallet', () => {
         for (const key of Object.keys(storage)) {
             // Stores persist an empty shape rather than deleting their key;
             // what matters is that nothing still holds identity data.
-            expect(storage[key]).not.toMatch(/kyc-1|sealkey|"jwt"|"token"|requestId/);
+            expect(storage[key]).not.toMatch(/kyc-1|"jwt"|"token"|requestId/);
         }
         expect(storage['privasys.kyc.records']).toBeUndefined();
         expect(storage['privasys.wia']).toBeUndefined();
         expect(storage['privasys.platform-token']).toBeUndefined();
-        expect(storage['v1-notify-seal-key']).toBeUndefined();
         expect(storage['privasys.recovery-state']).toBeUndefined();
     });
 });

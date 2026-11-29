@@ -15,8 +15,10 @@ jest.mock('@/services/vault-reshare', () => ({
     ...jest.requireActual('@/services/vault-reshare'),
     checkReshare: jest.fn(),
 }));
+jest.mock('@/services/holder-store', () => ({ holderApprovalStands: jest.fn() }));
 
 import { computeVaultOp } from '@/services/vault-approval-batch';
+import { holderApprovalStands } from '@/services/holder-store';
 import { checkV2, releaseVerdict } from '@/services/vault-approval-v2';
 import { checkReshare } from '@/services/vault-reshare';
 import {
@@ -39,6 +41,7 @@ beforeEach(() => {
     (checkV2 as jest.Mock).mockReset();
     (releaseVerdict as jest.Mock).mockReset();
     (checkReshare as jest.Mock).mockReset();
+    (holderApprovalStands as jest.Mock).mockReset();
 });
 
 describe('checkVaultRequest', () => {
@@ -97,6 +100,33 @@ describe('checkVaultRequest', () => {
         (checkV2 as jest.Mock).mockReturnValue(null);
         await expect(checkVaultRequest(req('reshare'), NOW)).resolves.toEqual({ kind: 'mismatch' });
         expect(releaseVerdict).not.toHaveBeenCalled();
+    });
+
+    it("refuses a holder approval that is not this phone's to give, and asks nothing of GitHub", async () => {
+        const holder = { holderId: 'ab'.repeat(32), holderHead: 'cd'.repeat(32) };
+        (checkV2 as jest.Mock).mockReturnValue({ op: 'export', builds: ['b1'], billingIds: [], holder });
+        (holderApprovalStands as jest.Mock).mockResolvedValue(false);
+        await expect(checkVaultRequest(req('export'), NOW)).resolves.toEqual({ kind: 'mismatch' });
+        expect(holderApprovalStands).toHaveBeenCalledWith(holder.holderId, holder.holderHead);
+        (checkReshare as jest.Mock).mockReturnValue({ mrenclave: 'mr', vaults: ['a'], threshold: 1 });
+        (checkV2 as jest.Mock).mockReturnValue({ op: 'reshare', builds: ['mr'], holder });
+        await expect(checkVaultRequest(req('reshare'), NOW)).resolves.toEqual({ kind: 'mismatch' });
+        expect(releaseVerdict).not.toHaveBeenCalled();
+    });
+
+    it("checks this phone's holder approval as any other", async () => {
+        const holder = { holderId: 'ab'.repeat(32), holderHead: 'cd'.repeat(32) };
+        (checkV2 as jest.Mock).mockReturnValue({ op: 'export', builds: ['b1'], billingIds: [], holder });
+        (holderApprovalStands as jest.Mock).mockResolvedValue(true);
+        (releaseVerdict as jest.Mock).mockResolvedValue({ kind: 'ok', release });
+        await expect(checkVaultRequest(req('export'), NOW)).resolves.toMatchObject({ kind: 'ok', release });
+    });
+
+    it('asks nothing of the holder record for an issuer approval', async () => {
+        (checkV2 as jest.Mock).mockReturnValue({ op: 'export', builds: ['b1'], billingIds: [] });
+        (releaseVerdict as jest.Mock).mockResolvedValue({ kind: 'ok', release });
+        await checkVaultRequest(req('export'), NOW);
+        expect(holderApprovalStands).not.toHaveBeenCalled();
     });
 
     it('passes on a refused release verdict as it is', async () => {

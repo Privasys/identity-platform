@@ -119,11 +119,34 @@ describe('a v2 vault approval', () => {
         expect(checkV2(vaultOp, summary, NOW + 120)).toBeNull();
     });
 
-    it('is refused when it is not an issuer approval', () => {
+    it('is refused when it is neither an issuer approval nor a whole holder one', () => {
         const pinned = approval({ holder_head: 'ab'.repeat(32) });
         expect(checkV2(pinned.vaultOp, pinned.summary, NOW)).toBeNull();
         const holder = approval({ approver: 'cd'.repeat(32) });
         expect(checkV2(holder.vaultOp, holder.summary, NOW)).toBeNull();
+    });
+
+    it('passes a holder approval bound to its head, and names the holder', () => {
+        const over = { approver: 'cd'.repeat(32), holder_head: 'ab'.repeat(32) };
+        const { summary } = approval(over);
+        const b = summary.binding!;
+        const vaultOp = bindingVaultOp({
+            members: b.members,
+            op: b.op as any,
+            handle: b.handle,
+            target: b.target,
+            policyVersion: b.policy_version,
+            approver: b.approver,
+            holderHead: b.holder_head,
+            nonce: b.nonce,
+            exp: b.exp,
+        });
+        expect(checkV2(vaultOp, summary, NOW)?.holder).toEqual({ holderId: 'cd'.repeat(32), holderHead: 'ab'.repeat(32) });
+        // The head is bound: the same fields without it are another operation.
+        expect(checkV2(approval(over).vaultOp, summary, NOW)).toBeNull();
+        // An issuer approval names no holder.
+        const issuer = approval();
+        expect(checkV2(issuer.vaultOp, issuer.summary, NOW)?.holder).toBeUndefined();
     });
 
     it('binds a policy update to the policy it shows', () => {

@@ -80,7 +80,9 @@ export function checkAppApproval(
 
 /**
  * Check a single v2 approval against the challenge it would sign. Null when
- * anything is missing or disagrees: the card then offers only Decline.
+ * anything is missing or disagrees: the card then offers only Decline. A
+ * holder's approval passes this check too, with the holder it names; the
+ * caller checks that holder is this phone's (services/holder-store).
  */
 export function checkV2(vaultOp: string, summary: V2Summary, nowSeconds: number): BoundApproval | null {
     const checked = verifyBoundEntry(vaultOp, {
@@ -93,7 +95,7 @@ export function checkV2(vaultOp: string, summary: V2Summary, nowSeconds: number)
         newPolicy: summary.new_policy,
         currentPolicy: summary.current_policy,
         successorHandle: summary.successor_handle,
-    });
+    }, { holder: true });
     if ('refused' in checked) return null;
     if (checked.exp <= nowSeconds) return null;
     if (checked.op === 'delete_after') {

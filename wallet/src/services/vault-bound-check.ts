@@ -29,9 +29,13 @@ export interface BoundApproval {
     currentPolicy?: unknown;
     /** For the delete of an old key: the key that replaces it. */
     successor?: string;
+    /** A holder approval: the holder it names as approver, and the record head it is at. */
+    holder?: { holderId: string; holderHead: string };
 }
 
 const dash = (s: string | undefined) => (s === undefined || s === '' ? '-' : s);
+
+const HEX64 = /^[0-9a-f]{64}$/;
 
 /** How long an approval lives at most, at the vault: a delete_after that names
  *  a created successor waits for nothing, so it gets no longer. */
@@ -65,8 +69,17 @@ export type BoundRefusal = 'malformed' | 'entry';
  * identity that agrees with itself, a policy change is bound to the policy it
  * shows, and a delete_after that names its successor is bound to it. Expiry
  * against the clock, and what a batch allows beside it, are the callers'.
+ *
+ * An approval is an issuer's (`oidc:` approver, no holder head) unless
+ * `holder` is set, which also lets a holder's through: its approver a
+ * holder_id and its head a record statement, both 64 hex digits. Whether that
+ * holder is this phone's is the caller's to check. A batch never sets it.
  */
-export function verifyBoundEntry(vaultOp: string, req: BoundRequest): BoundApproval | { refused: BoundRefusal } {
+export function verifyBoundEntry(
+    vaultOp: string,
+    req: BoundRequest,
+    opts: { holder?: boolean } = {},
+): BoundApproval | { refused: BoundRefusal } {
     const malformed = { refused: 'malformed' as const };
     const disagrees = { refused: 'entry' as const };
     const b = (req.binding ?? null) as Record<string, unknown> | null;
@@ -82,9 +95,13 @@ export function verifyBoundEntry(vaultOp: string, req: BoundRequest): BoundAppro
     ) {
         return malformed;
     }
-    // An issuer approval: a holder head belongs to a pinned key, which this
-    // card does not sign for.
-    if (dash(b.holder_head as string | undefined) !== '-' || !/^oidc:\d+:.+$/.test(String(b.approver))) return malformed;
+    // An issuer approval has no holder head; a holder approval names a holder
+    // and the head of its record, and is let through only where asked for.
+    const head = dash(b.holder_head as string | undefined);
+    const approver = String(b.approver);
+    const isIssuer = head === '-' && /^oidc:\d+:.+$/.test(approver);
+    const isHolder = opts.holder === true && HEX64.test(approver) && HEX64.test(head);
+    if (!isIssuer && !isHolder) return malformed;
     const target = dash(b.target as string | undefined) === '-' ? undefined : String(b.target);
 
     let rebuilt: string;
@@ -95,7 +112,8 @@ export function verifyBoundEntry(vaultOp: string, req: BoundRequest): BoundAppro
             handle: b.handle,
             target,
             policyVersion: b.policy_version as number,
-            approver: String(b.approver),
+            approver,
+            holderHead: isHolder ? head : undefined,
             nonce: b.nonce,
             exp: b.exp as number,
         } satisfies VaultBinding);
@@ -151,5 +169,6 @@ export function verifyBoundEntry(vaultOp: string, req: BoundRequest): BoundAppro
         newPolicy: hasPolicy ? req.newPolicy : undefined,
         ...(hasCurrent ? { currentPolicy: req.currentPolicy } : {}),
         ...(successor ? { successor } : {}),
+        ...(isHolder ? { holder: { holderId: approver, holderHead: head } } : {}),
     };
 }

@@ -10,9 +10,12 @@
  * (reshare) is also recomputed from its resharing context
  * (services/vault-reshare). An app's policy or recovery keeps its own binding
  * and is recomputed from what the card shows (checkAppApproval); a request
- * without its binding is refused.
+ * without its binding is refused. A holder's approval passes the same checks,
+ * and is refused unless it names this phone's holder at a head on its winning
+ * line, with this phone enrolled (services/holder-store).
  */
 
+import { holderApprovalStands } from './holder-store';
 import type { BillingPlatform } from './platforms';
 import type { VaultApprovalRequest } from './vault-approval-api';
 import { checkAppApproval, checkV2, isAppApproval, releaseVerdict, type ReleaseVerdict } from './vault-approval-v2';
@@ -46,13 +49,14 @@ export async function checkVaultRequest(
     const s = req.summary;
     if (s.operation === 'reshare') {
         const reshare = checkReshare(s);
-        if (!reshare || !checkV2(req.vault_op, s, nowSeconds)) return { kind: 'mismatch' };
+        const bound = reshare ? checkV2(req.vault_op, s, nowSeconds) : null;
+        if (!reshare || !bound || !(await holderIsMine(bound.holder))) return { kind: 'mismatch' };
         const verdict = await releaseVerdict([reshare.mrenclave], ['reshare']);
         if (verdict.kind !== 'ok') return verdict;
         return { kind: 'ok', release: verdict.release, quorum: { vaults: reshare.vaults.length, threshold: reshare.threshold } };
     }
     const checked = checkV2(req.vault_op, s, nowSeconds);
-    if (!checked) return { kind: 'mismatch' };
+    if (!checked || !(await holderIsMine(checked.holder))) return { kind: 'mismatch' };
     const verdict = await releaseVerdict(checked.builds, [checked.op], {
         hint: typeof s.vault_release === 'string' ? s.vault_release : undefined,
         billingIds: checked.billingIds,
@@ -66,6 +70,11 @@ export async function checkVaultRequest(
         newPolicy: checked.newPolicy,
         currentPolicy: checked.currentPolicy,
     };
+}
+
+/** An issuer approval names no holder; a holder approval must name this phone's, where this phone may approve. */
+async function holderIsMine(holder: { holderId: string; holderHead: string } | undefined): Promise<boolean> {
+    return !holder || holderApprovalStands(holder.holderId, holder.holderHead);
 }
 
 /** Whether a request is a vault operation, checked by checkVaultRequest, rather than an app's own approval. */

@@ -22,6 +22,9 @@ modules/**/android/build/
 modules/**/android/.cxx/
 modules/**/android/.gradle/
 modules/**/ios/build/
+modules/**/ios/.build/
+modules/**/ios/.swiftpm/
+modules/**/ios/Package.resolved
 
 # Expo prebuild scaffolds a stray root entry we don't use (package `main` is
 # `expo-router/entry`; this index.js imports a non-existent ./App).

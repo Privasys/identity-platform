@@ -27,8 +27,11 @@ const EXTENSION_BUNDLE_ID_SUFFIX = '.PasskeyProvider';
 // The extension's files, from modules/ to the extension's folder.
 // PasskeyStore.swift is the NativeKeys module's own source: an app extension
 // cannot link the app's modules, so the one store is compiled into both.
+// SyncedPasskeyDerivation.swift is also the source of the Swift package in
+// passkey-provider/ios, whose test CI runs.
 const EXTENSION_FILES = [
     ['passkey-provider/ios/CredentialProviderViewController.swift', 'CredentialProviderViewController.swift'],
+    ['passkey-provider/ios/Derivation/SyncedPasskeyDerivation.swift', 'SyncedPasskeyDerivation.swift'],
     ['native-keys/ios/PasskeyStore.swift', 'PasskeyStore.swift'],
     ['passkey-provider/ios/PasskeyProvider-Info.plist', 'Info.plist'],
     ['passkey-provider/ios/PasskeyProvider.entitlements', `${EXTENSION_NAME}.entitlements`],

@@ -16,14 +16,14 @@ import javax.crypto.spec.SecretKeySpec
 /**
  * Key derivation for "backed up to your devices" website passkeys.
  *
- * Pure JVM on purpose (no Android imports) so the derivation can be checked
- * against the plan's test vector on a desktop JDK. Every device of the holder
- * derives the same key from the passkey root, the 16 random bytes `r` carried
- * in the credential id, and the site's rpId, so nothing secret is stored per
- * passkey.
+ * Pure JVM on purpose (no Android imports) so a JVM unit test
+ * (SyncedPasskeyDerivationTest) checks it against the shared test vector.
+ * Every device of the holder derives the same key from the passkey root, the
+ * 16 random bytes `r` carried in the credential id, and the site's rpId, so
+ * nothing secret is stored per passkey.
  *
- * The same derivation as the iOS extension's; both are checked against the
- * test vector in the wallet's src/__tests__/website-passkeys.test.ts.
+ * The same derivation as the iOS extension's; both are checked in CI against
+ * the test vector in the wallet's src/__tests__/website-passkeys.test.ts.
  */
 object SyncedPasskeyDerivation {
 

@@ -207,6 +207,49 @@ jobs:
           bun install --frozen-lockfile
           bunx tsc --noEmit
 
+  # ─── Synced passkey derivation on each platform ───────────────────
+  # The wallet's JavaScript derives the passkey root and each platform's
+  # passkey provider derives every synced website passkey from it, so all
+  # three must agree on one test vector. The Test step above checks the
+  # JavaScript; these check the Kotlin and the Swift, and a platform's build
+  # waits for its own.
+  passkey-derivation-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Install dependencies
+        working-directory: wallet
+        run: bun install --frozen-lockfile
+      # The module builds only inside the app's Gradle project, which prebuild
+      # writes. Autolinking names its project after @privasys/passkey-provider.
+      - name: Generate the Android project
+        working-directory: wallet
+        run: bunx expo prebuild --platform android --no-install
+      - name: Run the derivation unit test
+        working-directory: wallet/android
+        run: ./gradlew :privasys-passkey-provider:testDebugUnitTest --console=plain
+      # A test source set Gradle did not pick up would pass with no tests run.
+      - name: Check the test ran
+        working-directory: wallet/modules/passkey-provider/android
+        run: test -f build/test-results/testDebugUnitTest/TEST-org.privasys.wallet.passkey.SyncedPasskeyDerivationTest.xml
+
+  passkey-derivation-ios:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v6
+      # A Swift package around the extension's derivation source file.
+      - name: Run the derivation test
+        working-directory: wallet/modules/passkey-provider/ios
+        run: swift test
+
   # ─── Build Rust RA-TLS native libraries ───────────────────────────
   # Removed: pre-built artefacts are now consumed directly from
   # https://github.com/Privasys/ra-tls-clients releases (env.RATLS_VERSION).
@@ -220,7 +263,7 @@ jobs:
   build-eas-cloud:
     if: >
       github.event_name == 'workflow_dispatch' && inputs.use_eas_cloud
-    needs: [check]
+    needs: [check, passkey-derivation-android, passkey-derivation-ios]
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -260,7 +303,7 @@ jobs:
       (github.event_name == 'workflow_dispatch' &&
        !inputs.use_eas_cloud &&
        (inputs.platform == 'ios' || inputs.platform == 'all'))
-    needs: [check]
+    needs: [check, passkey-derivation-ios]
     # Xcode 26 (iOS 26 SDK) for releases. A manual run can try the xcode-27
     # preview image: Apple wants the iOS 27 SDK from April 2027 (ITMS-90725).
     runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.ios_runner || 'xcode-27' }}
@@ -393,7 +436,7 @@ jobs:
       (github.event_name == 'workflow_dispatch' &&
        !inputs.use_eas_cloud &&
        (inputs.platform == 'android' || inputs.platform == 'all'))
-    needs: [check]
+    needs: [check, passkey-derivation-android]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6

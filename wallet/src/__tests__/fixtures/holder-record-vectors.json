@@ -1,0 +1,375 @@
+{
+  "description": "Holder record vectors. Every text is UTF-8, lines joined by \\n, no trailing newline; hashes are hex SHA-256 of the text; root signatures are Ed25519, device signatures DER ECDSA P-256 SHA-256, both base64url. The holder_id is that of phrase_0 for the whole record.",
+  "phrase_0": {
+    "words": "faith approve inflict royal bronze acquire witness useful tragic scene sound trust hero pet dune guard pony menu donor vessel slush suit absent maid",
+    "root_info": "privasys-holder-root/v1",
+    "root_secret": "c327002d147eee9d9441d620d7420a9762cffb168e8d18cb5c2a911e18750147",
+    "root_pub": "1dfe3548b1a4da7921c3b3370949bd6dbb6cb5b8763a8dc1ef2a91391a071f70",
+    "holder_id": "d9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba"
+  },
+  "phrase_1": {
+    "words": "unable paddle immune kitten country expose doctor awake health work merry menu follow argue dance cereal essence strong junk liquid arrow alien bleak super",
+    "root_info": "privasys-holder-root/v1",
+    "root_secret": "dca58c4559c60365449d612a7bd05715e790513b7702f3136adb110fd1f51ba2",
+    "root_pub": "a5d6a23965a58db598572f5e23a6541b0e51889d003cafd37de4d3ef0e2f62df",
+    "holder_id": "d2eb938fc0e0f65269ba4701ca769fe833349586e1443f7f38d92bfdc3134cf8"
+  },
+  "devices": {
+    "A": {
+      "approval_secret": "6f9f6c1fd45626151cfb0e05c5e5f41d79dbcea52a14481ebe553879ef11bee4",
+      "approval_key": "04aeca6081de149636bfc751f066588bb61ac73316f9243a0505fd8ad16b399fa6e40bf66c1e7c44ed3ba9ef43d53123d2467ffdd1af7038dbc81afd891d55aa92",
+      "receive_key": "041047af2d424b19dca438f4efd46b0d8393388fcd9409189aa92a7662942a527d5f26ee77faa498d081181104a9c62f1bf5698b98b5d2c4ba08313b8204334cce",
+      "attestation": "-",
+      "device_id": "e20a937b15e8017f64cc08d57363baaf8bc9be61f675d09f043231c9352d0091"
+    },
+    "B": {
+      "approval_secret": "0e77c691c0e363d979bd716dec5e961979dd123a9b92ddd3bca4712fdf952d02",
+      "approval_key": "0476c9a1e9be5c874406ccfc8174b8e6430fe827c4dd65e24828b140423a5df26905a91653ec00d5da03cc33b936c073c6a7bc69f69ce43b9e3229b9f0ab971648",
+      "receive_key": "0467a864bb3ac366a63932e44e69d084c060346e1eed17ad3f93660522c530188bf1b5830ec7d781a82660a35d0d5201a764f1ed005fddcce597206a0bdacf74ce",
+      "attestation": "dGVzdC1hdHRlc3RhdGlvbg",
+      "device_id": "b35157cb1e0a1e27c614d64bc2ddf2002ea8167cd89ec70a8efc38b218ea461c"
+    },
+    "C": {
+      "approval_secret": "17610a96616061f4aead795617ddc6f4df46bbd3a0cf439ff6baa31037560bcc",
+      "approval_key": "0411aae7f98bfc5220835618d64e94eb3e5c593cdaed9d0da6852156764e313b264f26575c82ba2458241210942f8b454581da5b5caeed28f56b77d739de261e5a",
+      "receive_key": "043728189270371d6ffc52511aeed8f5b45e32d40146d9ffb220cbb144ae64794698f8527fd8e3807c3680b6b0f4202fac4cb56d30a6728540d7ae325f4e48fd72",
+      "attestation": "-",
+      "device_id": "7960b7f49e72f013c8480be3ddb9045696c9bb0bb834ee7e6cb69a7405e275f7"
+    },
+    "D": {
+      "approval_secret": "41feb64304645a0241495f4ee116c8f06518ba57bf2a61bd4db3b02358c22037",
+      "approval_key": "04b913e8130f6f373b1ef9e94a6fadcfd781af4bfad7aece980f3eaf8f176b73613fdd090733351d303b855f3baf6be4693866c17c5f667bb449edf5f47a53bf23",
+      "receive_key": "04dee00a719118fccd3da3996f2a1be122f9600fd04559b47d766fc6c77a8c7af2b396bf8cd65ab87d6f375a4988e47c54a41e9462466c586724e84e9fdd76f79d",
+      "attestation": "-",
+      "device_id": "46ab97e8e2ebfd8e691d452ea0354d26a0a8372c5a66cf5097534379d6969af6"
+    },
+    "E": {
+      "approval_secret": "35d65bf5de90ba07f22ddf5a6e73ab1b7905c0364ee864c1f8ac4542b68bda08",
+      "approval_key": "04cc28caccd753dd9b8eecb1fdb38d43c33416c13ab9f8889db0fc5369a669688a026f2c91f2b2e2d0d1c0fafa9b34f81b8c198d26e6f62250645ef9d78a840966",
+      "receive_key": "0439bdf149eeff86cdf06bde8e71d79759bc06ab67c3f9b1405ca8258f03587ec59f6b3bd4e5cbf0b68d9dd9b526b27b42623896e6570adc8ce63d774a88650f3c",
+      "attestation": "-",
+      "device_id": "83a71ae9c1be1b113504224f64d0aa988b25bd48dd0f317b87a80c87f9670585"
+    }
+  },
+  "chain": [
+    {
+      "name": "genesis",
+      "text": "privasys-holder-statement/v1\nd9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba\n0\n-\ngenesis\n0\nroot\n1dfe3548b1a4da7921c3b3370949bd6dbb6cb5b8763a8dc1ef2a91391a071f70\n1\ne20a937b15e8017f64cc08d57363baaf8bc9be61f675d09f043231c9352d0091 04aeca6081de149636bfc751f066588bb61ac73316f9243a0505fd8ad16b399fa6e40bf66c1e7c44ed3ba9ef43d53123d2467ffdd1af7038dbc81afd891d55aa92 041047af2d424b19dca438f4efd46b0d8393388fcd9409189aa92a7662942a527d5f26ee77faa498d081181104a9c62f1bf5698b98b5d2c4ba08313b8204334cce -\n1764000000",
+      "signature": "AfRvWk2HYQ4E3x7dknkeannck3Scsa118ys2O0KMGeEfuwwbci0m5P36hg_vnA6HBEf1JB_LD-bTgqvGibitBA",
+      "hash": "705286926c0f1e86d5bf2afb9621915a9274dcc21ea2feecead9d7285e310a4b",
+      "state": {
+        "holder_id": "d9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba",
+        "root_pub": "1dfe3548b1a4da7921c3b3370949bd6dbb6cb5b8763a8dc1ef2a91391a071f70",
+        "root_epoch": 0,
+        "head": "705286926c0f1e86d5bf2afb9621915a9274dcc21ea2feecead9d7285e310a4b",
+        "seq": 0,
+        "devices": [
+          "e20a937b15e8017f64cc08d57363baaf8bc9be61f675d09f043231c9352d0091"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "name": "add_device",
+      "text": "privasys-holder-statement/v1\nd9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba\n1\n705286926c0f1e86d5bf2afb9621915a9274dcc21ea2feecead9d7285e310a4b\nadd_device\n0\ne20a937b15e8017f64cc08d57363baaf8bc9be61f675d09f043231c9352d0091\nb35157cb1e0a1e27c614d64bc2ddf2002ea8167cd89ec70a8efc38b218ea461c\n0476c9a1e9be5c874406ccfc8174b8e6430fe827c4dd65e24828b140423a5df26905a91653ec00d5da03cc33b936c073c6a7bc69f69ce43b9e3229b9f0ab971648\n0467a864bb3ac366a63932e44e69d084c060346e1eed17ad3f93660522c530188bf1b5830ec7d781a82660a35d0d5201a764f1ed005fddcce597206a0bdacf74ce\ndGVzdC1hdHRlc3RhdGlvbg\n1764000100",
+      "signature": "MEQCIEHvfbIvJQiDQJJ142fyIWW9VDi3d8Xnj0Q8LEBZ-9CqAiBcHIr_r3Le1lPPf_-g3dHo1K9ovHT2bw4_RQ_K-yzMzQ",
+      "hash": "85ffa6e0bec571758ccdbb6bb1d435b59cc44a487791186eb78f7bd74f78ceff",
+      "state": {
+        "holder_id": "d9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba",
+        "root_pub": "1dfe3548b1a4da7921c3b3370949bd6dbb6cb5b8763a8dc1ef2a91391a071f70",
+        "root_epoch": 0,
+        "head": "85ffa6e0bec571758ccdbb6bb1d435b59cc44a487791186eb78f7bd74f78ceff",
+        "seq": 1,
+        "devices": [
+          "b35157cb1e0a1e27c614d64bc2ddf2002ea8167cd89ec70a8efc38b218ea461c",
+          "e20a937b15e8017f64cc08d57363baaf8bc9be61f675d09f043231c9352d0091"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "name": "remove_device",
+      "text": "privasys-holder-statement/v1\nd9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba\n2\n85ffa6e0bec571758ccdbb6bb1d435b59cc44a487791186eb78f7bd74f78ceff\nremove_device\n0\ne20a937b15e8017f64cc08d57363baaf8bc9be61f675d09f043231c9352d0091\nb35157cb1e0a1e27c614d64bc2ddf2002ea8167cd89ec70a8efc38b218ea461c\n1764000200",
+      "signature": "MEUCIQDVrsFY5eId4H8I7qNT7bI14LsAD3NBAPdCiaobICIzjgIge-mtGLykwhQ0e7exFlKoX_pDnnlVTvgO-nEdg310lRs",
+      "hash": "304f6465a40af374f450741a94fb4f53ecbd0886544ee3818a3d12d7a8f127f5",
+      "state": {
+        "holder_id": "d9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba",
+        "root_pub": "1dfe3548b1a4da7921c3b3370949bd6dbb6cb5b8763a8dc1ef2a91391a071f70",
+        "root_epoch": 0,
+        "head": "304f6465a40af374f450741a94fb4f53ecbd0886544ee3818a3d12d7a8f127f5",
+        "seq": 2,
+        "devices": [
+          "e20a937b15e8017f64cc08d57363baaf8bc9be61f675d09f043231c9352d0091"
+        ],
+        "removed": [
+          "b35157cb1e0a1e27c614d64bc2ddf2002ea8167cd89ec70a8efc38b218ea461c"
+        ]
+      }
+    },
+    {
+      "name": "move_root",
+      "text": "privasys-holder-statement/v1\nd9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba\n3\n304f6465a40af374f450741a94fb4f53ecbd0886544ee3818a3d12d7a8f127f5\nmove_root\n0\ne20a937b15e8017f64cc08d57363baaf8bc9be61f675d09f043231c9352d0091\na5d6a23965a58db598572f5e23a6541b0e51889d003cafd37de4d3ef0e2f62df\n1\n1\ne20a937b15e8017f64cc08d57363baaf8bc9be61f675d09f043231c9352d0091 Ipa5zciFjcJ6znp48wLOLICgBVt1_RmaB7dUODRhBnY\n1764000300",
+      "signature": "MEUCIQC8LFKzQHdsaLAFTWJAKXFOf5YeZ23Qwi64QYzYbRDGlQIgWKyJC422t2Kj4EIa9yg9RtsFgOMKPhWuhbnv6pv2uHs",
+      "hash": "804a88e50739df88153e914caa3dfea89d921e8e4f733509037e3bc9b5afc54d",
+      "state": {
+        "holder_id": "d9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba",
+        "root_pub": "a5d6a23965a58db598572f5e23a6541b0e51889d003cafd37de4d3ef0e2f62df",
+        "root_epoch": 1,
+        "head": "804a88e50739df88153e914caa3dfea89d921e8e4f733509037e3bc9b5afc54d",
+        "seq": 3,
+        "devices": [
+          "e20a937b15e8017f64cc08d57363baaf8bc9be61f675d09f043231c9352d0091"
+        ],
+        "removed": [
+          "b35157cb1e0a1e27c614d64bc2ddf2002ea8167cd89ec70a8efc38b218ea461c"
+        ]
+      }
+    },
+    {
+      "name": "add_device_by_new_root",
+      "text": "privasys-holder-statement/v1\nd9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba\n4\n804a88e50739df88153e914caa3dfea89d921e8e4f733509037e3bc9b5afc54d\nadd_device\n1\nroot\n7960b7f49e72f013c8480be3ddb9045696c9bb0bb834ee7e6cb69a7405e275f7\n0411aae7f98bfc5220835618d64e94eb3e5c593cdaed9d0da6852156764e313b264f26575c82ba2458241210942f8b454581da5b5caeed28f56b77d739de261e5a\n043728189270371d6ffc52511aeed8f5b45e32d40146d9ffb220cbb144ae64794698f8527fd8e3807c3680b6b0f4202fac4cb56d30a6728540d7ae325f4e48fd72\n-\n1764000400",
+      "signature": "D1c5ECVX3R46VmI6yR-8beDMb1ta0fFMClNR-qVfLjqqprtqFzZHOX05TRvquyvasWqQIRYJ2tzNc0amMMlDBQ",
+      "hash": "2fc5f92986ef2dca036eed9bc321bb2bb559095e2a4f60be42f577eb68cad169",
+      "state": {
+        "holder_id": "d9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba",
+        "root_pub": "a5d6a23965a58db598572f5e23a6541b0e51889d003cafd37de4d3ef0e2f62df",
+        "root_epoch": 1,
+        "head": "2fc5f92986ef2dca036eed9bc321bb2bb559095e2a4f60be42f577eb68cad169",
+        "seq": 4,
+        "devices": [
+          "7960b7f49e72f013c8480be3ddb9045696c9bb0bb834ee7e6cb69a7405e275f7",
+          "e20a937b15e8017f64cc08d57363baaf8bc9be61f675d09f043231c9352d0091"
+        ],
+        "removed": [
+          "b35157cb1e0a1e27c614d64bc2ddf2002ea8167cd89ec70a8efc38b218ea461c"
+        ]
+      }
+    }
+  ],
+  "forks": [
+    {
+      "name": "a removal voids the removed phone on the other line, though received later",
+      "rule": 2,
+      "received": [
+        {
+          "name": "genesis",
+          "text": "privasys-holder-statement/v1\nd9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba\n0\n-\ngenesis\n0\nroot\n1dfe3548b1a4da7921c3b3370949bd6dbb6cb5b8763a8dc1ef2a91391a071f70\n1\ne20a937b15e8017f64cc08d57363baaf8bc9be61f675d09f043231c9352d0091 04aeca6081de149636bfc751f066588bb61ac73316f9243a0505fd8ad16b399fa6e40bf66c1e7c44ed3ba9ef43d53123d2467ffdd1af7038dbc81afd891d55aa92 041047af2d424b19dca438f4efd46b0d8393388fcd9409189aa92a7662942a527d5f26ee77faa498d081181104a9c62f1bf5698b98b5d2c4ba08313b8204334cce -\n1764000000",
+          "signature": "AfRvWk2HYQ4E3x7dknkeannck3Scsa118ys2O0KMGeEfuwwbci0m5P36hg_vnA6HBEf1JB_LD-bTgqvGibitBA",
+          "hash": "705286926c0f1e86d5bf2afb9621915a9274dcc21ea2feecead9d7285e310a4b"
+        },
+        {
+          "name": "add_device B",
+          "text": "privasys-holder-statement/v1\nd9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba\n1\n705286926c0f1e86d5bf2afb9621915a9274dcc21ea2feecead9d7285e310a4b\nadd_device\n0\ne20a937b15e8017f64cc08d57363baaf8bc9be61f675d09f043231c9352d0091\nb35157cb1e0a1e27c614d64bc2ddf2002ea8167cd89ec70a8efc38b218ea461c\n0476c9a1e9be5c874406ccfc8174b8e6430fe827c4dd65e24828b140423a5df26905a91653ec00d5da03cc33b936c073c6a7bc69f69ce43b9e3229b9f0ab971648\n0467a864bb3ac366a63932e44e69d084c060346e1eed17ad3f93660522c530188bf1b5830ec7d781a82660a35d0d5201a764f1ed005fddcce597206a0bdacf74ce\ndGVzdC1hdHRlc3RhdGlvbg\n1764000100",
+          "signature": "MEQCIEHvfbIvJQiDQJJ142fyIWW9VDi3d8Xnj0Q8LEBZ-9CqAiBcHIr_r3Le1lPPf_-g3dHo1K9ovHT2bw4_RQ_K-yzMzQ",
+          "hash": "85ffa6e0bec571758ccdbb6bb1d435b59cc44a487791186eb78f7bd74f78ceff"
+        },
+        {
+          "name": "B adds D",
+          "text": "privasys-holder-statement/v1\nd9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba\n2\n85ffa6e0bec571758ccdbb6bb1d435b59cc44a487791186eb78f7bd74f78ceff\nadd_device\n0\nb35157cb1e0a1e27c614d64bc2ddf2002ea8167cd89ec70a8efc38b218ea461c\n46ab97e8e2ebfd8e691d452ea0354d26a0a8372c5a66cf5097534379d6969af6\n04b913e8130f6f373b1ef9e94a6fadcfd781af4bfad7aece980f3eaf8f176b73613fdd090733351d303b855f3baf6be4693866c17c5f667bb449edf5f47a53bf23\n04dee00a719118fccd3da3996f2a1be122f9600fd04559b47d766fc6c77a8c7af2b396bf8cd65ab87d6f375a4988e47c54a41e9462466c586724e84e9fdd76f79d\n-\n1764000150",
+          "signature": "MEUCIQDnRDuLnuPIwtF9zBdpV7VWXe0eUay3ZsRXrU4UhK_crwIgYoMV7ZGP17DWaQBBax2JJyOLgdRiVD50u9IE0I4YiqU",
+          "hash": "c36087cfcb857757aa60f14b70294f93adfba467db284cf9a95d87ef610f33b9"
+        },
+        {
+          "name": "A removes B",
+          "text": "privasys-holder-statement/v1\nd9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba\n2\n85ffa6e0bec571758ccdbb6bb1d435b59cc44a487791186eb78f7bd74f78ceff\nremove_device\n0\ne20a937b15e8017f64cc08d57363baaf8bc9be61f675d09f043231c9352d0091\nb35157cb1e0a1e27c614d64bc2ddf2002ea8167cd89ec70a8efc38b218ea461c\n1764000200",
+          "signature": "MEUCIQDVrsFY5eId4H8I7qNT7bI14LsAD3NBAPdCiaobICIzjgIge-mtGLykwhQ0e7exFlKoX_pDnnlVTvgO-nEdg310lRs",
+          "hash": "304f6465a40af374f450741a94fb4f53ecbd0886544ee3818a3d12d7a8f127f5"
+        }
+      ],
+      "winning_line": [
+        "705286926c0f1e86d5bf2afb9621915a9274dcc21ea2feecead9d7285e310a4b",
+        "85ffa6e0bec571758ccdbb6bb1d435b59cc44a487791186eb78f7bd74f78ceff",
+        "304f6465a40af374f450741a94fb4f53ecbd0886544ee3818a3d12d7a8f127f5"
+      ],
+      "head": "304f6465a40af374f450741a94fb4f53ecbd0886544ee3818a3d12d7a8f127f5"
+    },
+    {
+      "name": "a root line beats a phone line, though received later",
+      "rule": 1,
+      "received": [
+        {
+          "name": "genesis",
+          "text": "privasys-holder-statement/v1\nd9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba\n0\n-\ngenesis\n0\nroot\n1dfe3548b1a4da7921c3b3370949bd6dbb6cb5b8763a8dc1ef2a91391a071f70\n1\ne20a937b15e8017f64cc08d57363baaf8bc9be61f675d09f043231c9352d0091 04aeca6081de149636bfc751f066588bb61ac73316f9243a0505fd8ad16b399fa6e40bf66c1e7c44ed3ba9ef43d53123d2467ffdd1af7038dbc81afd891d55aa92 041047af2d424b19dca438f4efd46b0d8393388fcd9409189aa92a7662942a527d5f26ee77faa498d081181104a9c62f1bf5698b98b5d2c4ba08313b8204334cce -\n1764000000",
+          "signature": "AfRvWk2HYQ4E3x7dknkeannck3Scsa118ys2O0KMGeEfuwwbci0m5P36hg_vnA6HBEf1JB_LD-bTgqvGibitBA",
+          "hash": "705286926c0f1e86d5bf2afb9621915a9274dcc21ea2feecead9d7285e310a4b"
+        },
+        {
+          "name": "add_device B",
+          "text": "privasys-holder-statement/v1\nd9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba\n1\n705286926c0f1e86d5bf2afb9621915a9274dcc21ea2feecead9d7285e310a4b\nadd_device\n0\ne20a937b15e8017f64cc08d57363baaf8bc9be61f675d09f043231c9352d0091\nb35157cb1e0a1e27c614d64bc2ddf2002ea8167cd89ec70a8efc38b218ea461c\n0476c9a1e9be5c874406ccfc8174b8e6430fe827c4dd65e24828b140423a5df26905a91653ec00d5da03cc33b936c073c6a7bc69f69ce43b9e3229b9f0ab971648\n0467a864bb3ac366a63932e44e69d084c060346e1eed17ad3f93660522c530188bf1b5830ec7d781a82660a35d0d5201a764f1ed005fddcce597206a0bdacf74ce\ndGVzdC1hdHRlc3RhdGlvbg\n1764000100",
+          "signature": "MEQCIEHvfbIvJQiDQJJ142fyIWW9VDi3d8Xnj0Q8LEBZ-9CqAiBcHIr_r3Le1lPPf_-g3dHo1K9ovHT2bw4_RQ_K-yzMzQ",
+          "hash": "85ffa6e0bec571758ccdbb6bb1d435b59cc44a487791186eb78f7bd74f78ceff"
+        },
+        {
+          "name": "A adds D",
+          "text": "privasys-holder-statement/v1\nd9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba\n2\n85ffa6e0bec571758ccdbb6bb1d435b59cc44a487791186eb78f7bd74f78ceff\nadd_device\n0\ne20a937b15e8017f64cc08d57363baaf8bc9be61f675d09f043231c9352d0091\n46ab97e8e2ebfd8e691d452ea0354d26a0a8372c5a66cf5097534379d6969af6\n04b913e8130f6f373b1ef9e94a6fadcfd781af4bfad7aece980f3eaf8f176b73613fdd090733351d303b855f3baf6be4693866c17c5f667bb449edf5f47a53bf23\n04dee00a719118fccd3da3996f2a1be122f9600fd04559b47d766fc6c77a8c7af2b396bf8cd65ab87d6f375a4988e47c54a41e9462466c586724e84e9fdd76f79d\n-\n1764000150",
+          "signature": "MEUCIQCNrQOnoaZXBp2isJhmm33FP--jxVNK-mCjcEYvsIlzOAIgKQrCtkw0IkLFC9f5P0NSd8M-LQTqGiICDbbdZ9Mivxg",
+          "hash": "291e307935574dfb0a07f45ae19f774d72db306cd0a1fac9be74b88447f5839e"
+        },
+        {
+          "name": "root adds E",
+          "text": "privasys-holder-statement/v1\nd9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba\n2\n85ffa6e0bec571758ccdbb6bb1d435b59cc44a487791186eb78f7bd74f78ceff\nadd_device\n0\nroot\n83a71ae9c1be1b113504224f64d0aa988b25bd48dd0f317b87a80c87f9670585\n04cc28caccd753dd9b8eecb1fdb38d43c33416c13ab9f8889db0fc5369a669688a026f2c91f2b2e2d0d1c0fafa9b34f81b8c198d26e6f62250645ef9d78a840966\n0439bdf149eeff86cdf06bde8e71d79759bc06ab67c3f9b1405ca8258f03587ec59f6b3bd4e5cbf0b68d9dd9b526b27b42623896e6570adc8ce63d774a88650f3c\n-\n1764000500",
+          "signature": "--R2_q2gOEDhGexbmYZisdlGmZxIf8ZoABrAXzhNlno43MHh4x5itvfS3MybQazr4EFe4OMdzg7dcslNwIZqCQ",
+          "hash": "f696a0e20263072d5192808523fee8e8eb28f6454dbb2c97340086ee87e10105"
+        }
+      ],
+      "winning_line": [
+        "705286926c0f1e86d5bf2afb9621915a9274dcc21ea2feecead9d7285e310a4b",
+        "85ffa6e0bec571758ccdbb6bb1d435b59cc44a487791186eb78f7bd74f78ceff",
+        "f696a0e20263072d5192808523fee8e8eb28f6454dbb2c97340086ee87e10105"
+      ],
+      "head": "f696a0e20263072d5192808523fee8e8eb28f6454dbb2c97340086ee87e10105"
+    },
+    {
+      "name": "no root, no removal: the line received first stands",
+      "rule": 3,
+      "received": [
+        {
+          "name": "genesis",
+          "text": "privasys-holder-statement/v1\nd9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba\n0\n-\ngenesis\n0\nroot\n1dfe3548b1a4da7921c3b3370949bd6dbb6cb5b8763a8dc1ef2a91391a071f70\n1\ne20a937b15e8017f64cc08d57363baaf8bc9be61f675d09f043231c9352d0091 04aeca6081de149636bfc751f066588bb61ac73316f9243a0505fd8ad16b399fa6e40bf66c1e7c44ed3ba9ef43d53123d2467ffdd1af7038dbc81afd891d55aa92 041047af2d424b19dca438f4efd46b0d8393388fcd9409189aa92a7662942a527d5f26ee77faa498d081181104a9c62f1bf5698b98b5d2c4ba08313b8204334cce -\n1764000000",
+          "signature": "AfRvWk2HYQ4E3x7dknkeannck3Scsa118ys2O0KMGeEfuwwbci0m5P36hg_vnA6HBEf1JB_LD-bTgqvGibitBA",
+          "hash": "705286926c0f1e86d5bf2afb9621915a9274dcc21ea2feecead9d7285e310a4b"
+        },
+        {
+          "name": "add_device B",
+          "text": "privasys-holder-statement/v1\nd9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba\n1\n705286926c0f1e86d5bf2afb9621915a9274dcc21ea2feecead9d7285e310a4b\nadd_device\n0\ne20a937b15e8017f64cc08d57363baaf8bc9be61f675d09f043231c9352d0091\nb35157cb1e0a1e27c614d64bc2ddf2002ea8167cd89ec70a8efc38b218ea461c\n0476c9a1e9be5c874406ccfc8174b8e6430fe827c4dd65e24828b140423a5df26905a91653ec00d5da03cc33b936c073c6a7bc69f69ce43b9e3229b9f0ab971648\n0467a864bb3ac366a63932e44e69d084c060346e1eed17ad3f93660522c530188bf1b5830ec7d781a82660a35d0d5201a764f1ed005fddcce597206a0bdacf74ce\ndGVzdC1hdHRlc3RhdGlvbg\n1764000100",
+          "signature": "MEQCIEHvfbIvJQiDQJJ142fyIWW9VDi3d8Xnj0Q8LEBZ-9CqAiBcHIr_r3Le1lPPf_-g3dHo1K9ovHT2bw4_RQ_K-yzMzQ",
+          "hash": "85ffa6e0bec571758ccdbb6bb1d435b59cc44a487791186eb78f7bd74f78ceff"
+        },
+        {
+          "name": "A adds D",
+          "text": "privasys-holder-statement/v1\nd9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba\n2\n85ffa6e0bec571758ccdbb6bb1d435b59cc44a487791186eb78f7bd74f78ceff\nadd_device\n0\ne20a937b15e8017f64cc08d57363baaf8bc9be61f675d09f043231c9352d0091\n46ab97e8e2ebfd8e691d452ea0354d26a0a8372c5a66cf5097534379d6969af6\n04b913e8130f6f373b1ef9e94a6fadcfd781af4bfad7aece980f3eaf8f176b73613fdd090733351d303b855f3baf6be4693866c17c5f667bb449edf5f47a53bf23\n04dee00a719118fccd3da3996f2a1be122f9600fd04559b47d766fc6c77a8c7af2b396bf8cd65ab87d6f375a4988e47c54a41e9462466c586724e84e9fdd76f79d\n-\n1764000150",
+          "signature": "MEUCIQCNrQOnoaZXBp2isJhmm33FP--jxVNK-mCjcEYvsIlzOAIgKQrCtkw0IkLFC9f5P0NSd8M-LQTqGiICDbbdZ9Mivxg",
+          "hash": "291e307935574dfb0a07f45ae19f774d72db306cd0a1fac9be74b88447f5839e"
+        },
+        {
+          "name": "B adds E",
+          "text": "privasys-holder-statement/v1\nd9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba\n2\n85ffa6e0bec571758ccdbb6bb1d435b59cc44a487791186eb78f7bd74f78ceff\nadd_device\n0\nb35157cb1e0a1e27c614d64bc2ddf2002ea8167cd89ec70a8efc38b218ea461c\n83a71ae9c1be1b113504224f64d0aa988b25bd48dd0f317b87a80c87f9670585\n04cc28caccd753dd9b8eecb1fdb38d43c33416c13ab9f8889db0fc5369a669688a026f2c91f2b2e2d0d1c0fafa9b34f81b8c198d26e6f62250645ef9d78a840966\n0439bdf149eeff86cdf06bde8e71d79759bc06ab67c3f9b1405ca8258f03587ec59f6b3bd4e5cbf0b68d9dd9b526b27b42623896e6570adc8ce63d774a88650f3c\n-\n1764000140",
+          "signature": "MEUCIQDjy9tLvxjMcId3XEuwgKOqocj6fOzp8gCd0VBm0ti_ZwIgZlq_6D4lFX94uWyIQ1Vt1H-Vp5RWpo_gJ1CXGuX1MO0",
+          "hash": "90b4d223a3d53fdeba7505345b1cfbd0176cfac3f6cd6cffb3fde78150f8a5ca"
+        }
+      ],
+      "winning_line": [
+        "705286926c0f1e86d5bf2afb9621915a9274dcc21ea2feecead9d7285e310a4b",
+        "85ffa6e0bec571758ccdbb6bb1d435b59cc44a487791186eb78f7bd74f78ceff",
+        "291e307935574dfb0a07f45ae19f774d72db306cd0a1fac9be74b88447f5839e"
+      ],
+      "head": "291e307935574dfb0a07f45ae19f774d72db306cd0a1fac9be74b88447f5839e"
+    },
+    {
+      "name": "no root, no removal: the line received first stands, other order",
+      "rule": 3,
+      "received": [
+        {
+          "name": "genesis",
+          "text": "privasys-holder-statement/v1\nd9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba\n0\n-\ngenesis\n0\nroot\n1dfe3548b1a4da7921c3b3370949bd6dbb6cb5b8763a8dc1ef2a91391a071f70\n1\ne20a937b15e8017f64cc08d57363baaf8bc9be61f675d09f043231c9352d0091 04aeca6081de149636bfc751f066588bb61ac73316f9243a0505fd8ad16b399fa6e40bf66c1e7c44ed3ba9ef43d53123d2467ffdd1af7038dbc81afd891d55aa92 041047af2d424b19dca438f4efd46b0d8393388fcd9409189aa92a7662942a527d5f26ee77faa498d081181104a9c62f1bf5698b98b5d2c4ba08313b8204334cce -\n1764000000",
+          "signature": "AfRvWk2HYQ4E3x7dknkeannck3Scsa118ys2O0KMGeEfuwwbci0m5P36hg_vnA6HBEf1JB_LD-bTgqvGibitBA",
+          "hash": "705286926c0f1e86d5bf2afb9621915a9274dcc21ea2feecead9d7285e310a4b"
+        },
+        {
+          "name": "add_device B",
+          "text": "privasys-holder-statement/v1\nd9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba\n1\n705286926c0f1e86d5bf2afb9621915a9274dcc21ea2feecead9d7285e310a4b\nadd_device\n0\ne20a937b15e8017f64cc08d57363baaf8bc9be61f675d09f043231c9352d0091\nb35157cb1e0a1e27c614d64bc2ddf2002ea8167cd89ec70a8efc38b218ea461c\n0476c9a1e9be5c874406ccfc8174b8e6430fe827c4dd65e24828b140423a5df26905a91653ec00d5da03cc33b936c073c6a7bc69f69ce43b9e3229b9f0ab971648\n0467a864bb3ac366a63932e44e69d084c060346e1eed17ad3f93660522c530188bf1b5830ec7d781a82660a35d0d5201a764f1ed005fddcce597206a0bdacf74ce\ndGVzdC1hdHRlc3RhdGlvbg\n1764000100",
+          "signature": "MEQCIEHvfbIvJQiDQJJ142fyIWW9VDi3d8Xnj0Q8LEBZ-9CqAiBcHIr_r3Le1lPPf_-g3dHo1K9ovHT2bw4_RQ_K-yzMzQ",
+          "hash": "85ffa6e0bec571758ccdbb6bb1d435b59cc44a487791186eb78f7bd74f78ceff"
+        },
+        {
+          "name": "B adds E",
+          "text": "privasys-holder-statement/v1\nd9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba\n2\n85ffa6e0bec571758ccdbb6bb1d435b59cc44a487791186eb78f7bd74f78ceff\nadd_device\n0\nb35157cb1e0a1e27c614d64bc2ddf2002ea8167cd89ec70a8efc38b218ea461c\n83a71ae9c1be1b113504224f64d0aa988b25bd48dd0f317b87a80c87f9670585\n04cc28caccd753dd9b8eecb1fdb38d43c33416c13ab9f8889db0fc5369a669688a026f2c91f2b2e2d0d1c0fafa9b34f81b8c198d26e6f62250645ef9d78a840966\n0439bdf149eeff86cdf06bde8e71d79759bc06ab67c3f9b1405ca8258f03587ec59f6b3bd4e5cbf0b68d9dd9b526b27b42623896e6570adc8ce63d774a88650f3c\n-\n1764000140",
+          "signature": "MEUCIQDjy9tLvxjMcId3XEuwgKOqocj6fOzp8gCd0VBm0ti_ZwIgZlq_6D4lFX94uWyIQ1Vt1H-Vp5RWpo_gJ1CXGuX1MO0",
+          "hash": "90b4d223a3d53fdeba7505345b1cfbd0176cfac3f6cd6cffb3fde78150f8a5ca"
+        },
+        {
+          "name": "A adds D",
+          "text": "privasys-holder-statement/v1\nd9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba\n2\n85ffa6e0bec571758ccdbb6bb1d435b59cc44a487791186eb78f7bd74f78ceff\nadd_device\n0\ne20a937b15e8017f64cc08d57363baaf8bc9be61f675d09f043231c9352d0091\n46ab97e8e2ebfd8e691d452ea0354d26a0a8372c5a66cf5097534379d6969af6\n04b913e8130f6f373b1ef9e94a6fadcfd781af4bfad7aece980f3eaf8f176b73613fdd090733351d303b855f3baf6be4693866c17c5f667bb449edf5f47a53bf23\n04dee00a719118fccd3da3996f2a1be122f9600fd04559b47d766fc6c77a8c7af2b396bf8cd65ab87d6f375a4988e47c54a41e9462466c586724e84e9fdd76f79d\n-\n1764000150",
+          "signature": "MEUCIQCNrQOnoaZXBp2isJhmm33FP--jxVNK-mCjcEYvsIlzOAIgKQrCtkw0IkLFC9f5P0NSd8M-LQTqGiICDbbdZ9Mivxg",
+          "hash": "291e307935574dfb0a07f45ae19f774d72db306cd0a1fac9be74b88447f5839e"
+        }
+      ],
+      "winning_line": [
+        "705286926c0f1e86d5bf2afb9621915a9274dcc21ea2feecead9d7285e310a4b",
+        "85ffa6e0bec571758ccdbb6bb1d435b59cc44a487791186eb78f7bd74f78ceff",
+        "90b4d223a3d53fdeba7505345b1cfbd0176cfac3f6cd6cffb3fde78150f8a5ca"
+      ],
+      "head": "90b4d223a3d53fdeba7505345b1cfbd0176cfac3f6cd6cffb3fde78150f8a5ca"
+    }
+  ],
+  "refusals": [
+    {
+      "name": "a removed phone signs",
+      "after_head": "304f6465a40af374f450741a94fb4f53ecbd0886544ee3818a3d12d7a8f127f5",
+      "text": "privasys-holder-statement/v1\nd9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba\n3\n304f6465a40af374f450741a94fb4f53ecbd0886544ee3818a3d12d7a8f127f5\nadd_device\n0\nb35157cb1e0a1e27c614d64bc2ddf2002ea8167cd89ec70a8efc38b218ea461c\n46ab97e8e2ebfd8e691d452ea0354d26a0a8372c5a66cf5097534379d6969af6\n04b913e8130f6f373b1ef9e94a6fadcfd781af4bfad7aece980f3eaf8f176b73613fdd090733351d303b855f3baf6be4693866c17c5f667bb449edf5f47a53bf23\n04dee00a719118fccd3da3996f2a1be122f9600fd04559b47d766fc6c77a8c7af2b396bf8cd65ab87d6f375a4988e47c54a41e9462466c586724e84e9fdd76f79d\n-\n1764000250",
+      "signature": "MEUCIQCFI66OoOLTnIW-B7j-OssQNNfKdz3GZq4HSEKeu3rMSwIgRowMevBSQKsSzpRcFJJdi9d1GYEZ9rRdZ2_A77k7XfY",
+      "code": "removed-signer"
+    },
+    {
+      "name": "a phone never enrolled signs",
+      "after_head": "85ffa6e0bec571758ccdbb6bb1d435b59cc44a487791186eb78f7bd74f78ceff",
+      "text": "privasys-holder-statement/v1\nd9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba\n2\n85ffa6e0bec571758ccdbb6bb1d435b59cc44a487791186eb78f7bd74f78ceff\nadd_device\n0\n46ab97e8e2ebfd8e691d452ea0354d26a0a8372c5a66cf5097534379d6969af6\n83a71ae9c1be1b113504224f64d0aa988b25bd48dd0f317b87a80c87f9670585\n04cc28caccd753dd9b8eecb1fdb38d43c33416c13ab9f8889db0fc5369a669688a026f2c91f2b2e2d0d1c0fafa9b34f81b8c198d26e6f62250645ef9d78a840966\n0439bdf149eeff86cdf06bde8e71d79759bc06ab67c3f9b1405ca8258f03587ec59f6b3bd4e5cbf0b68d9dd9b526b27b42623896e6570adc8ce63d774a88650f3c\n-\n1764000250",
+      "signature": "MEUCIQCyKTvkIbvnXnJG2wFawTcZc5sbl7dIO8PH7qtPSTE3LwIgCipql2O4UVd0aKczNtan5CnBahEqb688neq4qSjp0p0",
+      "code": "signer-not-allowed"
+    },
+    {
+      "name": "the old root signs after the root moved",
+      "after_head": "804a88e50739df88153e914caa3dfea89d921e8e4f733509037e3bc9b5afc54d",
+      "text": "privasys-holder-statement/v1\nd9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba\n4\n804a88e50739df88153e914caa3dfea89d921e8e4f733509037e3bc9b5afc54d\nadd_device\n1\nroot\n46ab97e8e2ebfd8e691d452ea0354d26a0a8372c5a66cf5097534379d6969af6\n04b913e8130f6f373b1ef9e94a6fadcfd781af4bfad7aece980f3eaf8f176b73613fdd090733351d303b855f3baf6be4693866c17c5f667bb449edf5f47a53bf23\n04dee00a719118fccd3da3996f2a1be122f9600fd04559b47d766fc6c77a8c7af2b396bf8cd65ab87d6f375a4988e47c54a41e9462466c586724e84e9fdd76f79d\n-\n1764000450",
+      "signature": "mWltqG0Yub3Enf0RuxkqNz6-lGCWkjYMMnWeZtohPFDdw5pX4ElZUjssktvRQ9JiaaFWzGJ3Am3LhD9LxdJdDA",
+      "code": "bad-signature"
+    },
+    {
+      "name": "a signature over other text",
+      "after_head": "705286926c0f1e86d5bf2afb9621915a9274dcc21ea2feecead9d7285e310a4b",
+      "text": "privasys-holder-statement/v1\nd9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba\n1\n705286926c0f1e86d5bf2afb9621915a9274dcc21ea2feecead9d7285e310a4b\nadd_device\n0\ne20a937b15e8017f64cc08d57363baaf8bc9be61f675d09f043231c9352d0091\nb35157cb1e0a1e27c614d64bc2ddf2002ea8167cd89ec70a8efc38b218ea461c\n0476c9a1e9be5c874406ccfc8174b8e6430fe827c4dd65e24828b140423a5df26905a91653ec00d5da03cc33b936c073c6a7bc69f69ce43b9e3229b9f0ab971648\n0467a864bb3ac366a63932e44e69d084c060346e1eed17ad3f93660522c530188bf1b5830ec7d781a82660a35d0d5201a764f1ed005fddcce597206a0bdacf74ce\ndGVzdC1hdHRlc3RhdGlvbg\n1764000101",
+      "signature": "MEQCIEHvfbIvJQiDQJJ142fyIWW9VDi3d8Xnj0Q8LEBZ-9CqAiBcHIr_r3Le1lPPf_-g3dHo1K9ovHT2bw4_RQ_K-yzMzQ",
+      "code": "bad-signature"
+    },
+    {
+      "name": "a removed phone enrolled again",
+      "after_head": "304f6465a40af374f450741a94fb4f53ecbd0886544ee3818a3d12d7a8f127f5",
+      "text": "privasys-holder-statement/v1\nd9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba\n3\n304f6465a40af374f450741a94fb4f53ecbd0886544ee3818a3d12d7a8f127f5\nadd_device\n0\ne20a937b15e8017f64cc08d57363baaf8bc9be61f675d09f043231c9352d0091\nb35157cb1e0a1e27c614d64bc2ddf2002ea8167cd89ec70a8efc38b218ea461c\n0476c9a1e9be5c874406ccfc8174b8e6430fe827c4dd65e24828b140423a5df26905a91653ec00d5da03cc33b936c073c6a7bc69f69ce43b9e3229b9f0ab971648\n0467a864bb3ac366a63932e44e69d084c060346e1eed17ad3f93660522c530188bf1b5830ec7d781a82660a35d0d5201a764f1ed005fddcce597206a0bdacf74ce\ndGVzdC1hdHRlc3RhdGlvbg\n1764000250",
+      "signature": "MEQCIDJG7Bm2H_BHi99VW8QEbJIt8FHRXbPb8OhwEoPMOUJQAiBdBXIe5QHasxByrhlZLI5KJSNEPX_IpWp_vygyOm2dXQ",
+      "code": "removed-device"
+    }
+  ],
+  "holder_approval": {
+    "binding": {
+      "members": [
+        "1111111111111111111111111111111111111111111111111111111111111111",
+        "2222222222222222222222222222222222222222222222222222222222222222"
+      ],
+      "op": "update_policy",
+      "handle": "apps.privasys.org/0123456789abcdef0123456789abcdef/data-v2",
+      "target": "3a7bd3e2360a3d29eea436fcfb7e44c735d117c42d1c1835420b6b9942dd4f1b",
+      "policy_version": 3,
+      "approver": "d9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba",
+      "holder_head": "304f6465a40af374f450741a94fb4f53ecbd0886544ee3818a3d12d7a8f127f5",
+      "nonce": "AAECAwQFBgcICQoLDA0ODw",
+      "exp": 1764000600
+    },
+    "text": "privasys-vault-approval/v2\n2\n1111111111111111111111111111111111111111111111111111111111111111\n2222222222222222222222222222222222222222222222222222222222222222\nupdate_policy\napps.privasys.org/0123456789abcdef0123456789abcdef/data-v2\n3a7bd3e2360a3d29eea436fcfb7e44c735d117c42d1c1835420b6b9942dd4f1b\n3\nd9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba\n304f6465a40af374f450741a94fb4f53ecbd0886544ee3818a3d12d7a8f127f5\nAAECAwQFBgcICQoLDA0ODw\n1764000600",
+    "hash": "bd80cf352b7d71853a03bbed33966d420bbbd5bf20ae17b2acebbec9c53e253f",
+    "signed_by": "A",
+    "approval": {
+      "approver": {
+        "Approver": 0
+      },
+      "proof": {
+        "Holder": {
+          "device_id": "e20a937b15e8017f64cc08d57363baaf8bc9be61f675d09f043231c9352d0091",
+          "holder_head": "304f6465a40af374f450741a94fb4f53ecbd0886544ee3818a3d12d7a8f127f5",
+          "nonce": "AAECAwQFBgcICQoLDA0ODw",
+          "exp": 1764000600,
+          "signature": "MEUCIQDBCg_h7CvMJnqzCqMYe-z3mdUInCe6TIWhSY4F71DJygIgI0HLJIIoBkCs5Iyyc6ZVsJ6aPsyHtGQc9zWCfy2Yup0",
+          "statements": [
+            {
+              "text": "privasys-holder-statement/v1\nd9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba\n1\n705286926c0f1e86d5bf2afb9621915a9274dcc21ea2feecead9d7285e310a4b\nadd_device\n0\ne20a937b15e8017f64cc08d57363baaf8bc9be61f675d09f043231c9352d0091\nb35157cb1e0a1e27c614d64bc2ddf2002ea8167cd89ec70a8efc38b218ea461c\n0476c9a1e9be5c874406ccfc8174b8e6430fe827c4dd65e24828b140423a5df26905a91653ec00d5da03cc33b936c073c6a7bc69f69ce43b9e3229b9f0ab971648\n0467a864bb3ac366a63932e44e69d084c060346e1eed17ad3f93660522c530188bf1b5830ec7d781a82660a35d0d5201a764f1ed005fddcce597206a0bdacf74ce\ndGVzdC1hdHRlc3RhdGlvbg\n1764000100",
+              "signature": "MEQCIEHvfbIvJQiDQJJ142fyIWW9VDi3d8Xnj0Q8LEBZ-9CqAiBcHIr_r3Le1lPPf_-g3dHo1K9ovHT2bw4_RQ_K-yzMzQ"
+            },
+            {
+              "text": "privasys-holder-statement/v1\nd9267915def8eb4f8404d564c5f478eb5541c64650a192d6117900269750e7ba\n2\n85ffa6e0bec571758ccdbb6bb1d435b59cc44a487791186eb78f7bd74f78ceff\nremove_device\n0\ne20a937b15e8017f64cc08d57363baaf8bc9be61f675d09f043231c9352d0091\nb35157cb1e0a1e27c614d64bc2ddf2002ea8167cd89ec70a8efc38b218ea461c\n1764000200",
+              "signature": "MEUCIQDVrsFY5eId4H8I7qNT7bI14LsAD3NBAPdCiaobICIzjgIge-mtGLykwhQ0e7exFlKoX_pDnnlVTvgO-nEdg310lRs"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

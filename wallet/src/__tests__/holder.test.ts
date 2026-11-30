@@ -50,7 +50,7 @@ jest.mock('../../modules/native-keys/src/index', () => {
 
 const mockPhone = { id: 'phone-a' };
 /** The holder's other phones as the registry lists them, and what each sync was given. */
-const mockRegistry = { others: [] as any[], syncs: [] as (string | undefined)[] };
+const mockRegistry = { others: [] as any[], syncs: [] as (string | undefined)[], arrives: null as { holderId: string; statements: any[] } | null };
 jest.mock('@/services/devices', () => ({
     cleanHolderKeys: (k: any) =>
         typeof k?.approvalKey === 'string' && /^04[0-9a-f]{128}$/.test(k.approvalKey) && /^04[0-9a-f]{128}$/.test(k.receiveKey) ? k : undefined,
@@ -60,7 +60,11 @@ jest.mock('@/services/devices', () => ({
     registrySession: () => 'open-session',
     syncRegistry: jest.fn(async (session?: string) => {
         mockRegistry.syncs.push(session);
-        const { loadHolderRecord } = require('@/services/holder-store');
+        const { addStatements, loadHolderRecord } = require('@/services/holder-store');
+        // A record another phone started reaches this one, as adoptRegistryHolder takes it.
+        if (mockRegistry.arrives && !(await loadHolderRecord())) {
+            await addStatements(mockRegistry.arrives.holderId, mockRegistry.arrives.statements);
+        }
         const holder = await loadHolderRecord();
         return {
             identities: [],
@@ -163,6 +167,7 @@ beforeEach(() => {
     mockCeremony.registered = [];
     mockRegistry.others = [];
     mockRegistry.syncs = [];
+    mockRegistry.arrives = null;
     (setHolderDeviceId as jest.Mock).mockClear();
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     jest.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -254,6 +259,53 @@ describe('turning pinning on', () => {
         // Read before the ceremony, then the genesis goes out with the session given.
         expect(mockRegistry.syncs).toEqual(['session', 'session']);
         expect(mockHardware.reasons).toEqual([]);
+    });
+});
+
+/**
+ * Another phone turned pinning on with PHRASE_1, enrolling this one, and its
+ * record reaches this phone at its next sync.
+ */
+async function recordFromAnotherPhone() {
+    const me = await ensureHolderDevice();
+    const root = deriveHolderRoot(PHRASE_1);
+    const holderId = holderIdOf(root.publicKey);
+    const text = statementText({
+        kind: 'genesis',
+        holderId,
+        seq: 0,
+        prev: null,
+        rootEpoch: 0,
+        signer: 'root',
+        rootPub: bytesToHex(root.publicKey),
+        devices: [{ deviceId: me.deviceId, approvalKey: me.approvalKey, receiveKey: me.receiveKey, attestation: null }],
+        issuedAt: Math.floor(Date.now() / 1000),
+    });
+    mockRegistry.arrives = { holderId, statements: [{ text, signature: signAsRoot(text, root.secretKey) }] };
+    return holderId;
+}
+
+describe('a second phone, after another turned pinning on', () => {
+    it('mints no second phrase when turning pinning on: it takes the record instead', async () => {
+        const holderId = await recordFromAnotherPhone();
+        mockCeremony.phrase = PHRASE_2;
+        await expect(turnOnPinning('session', 'seed')).rejects.toMatchObject({ reason: 'has-record' });
+        expect(mockCeremony.registered).toEqual([]);
+        const held = await pinnedHolder();
+        expect(held?.holderId).toBe(holderId);
+        expect(held?.enrolled).toBe(true);
+    });
+
+    it('moves that record to a new phrase instead of starting another', async () => {
+        const holderId = await recordFromAnotherPhone();
+        const step = await holderPhraseStep('Regenerate Phrase', 'session');
+        const finish = await step!(PHRASE_2);
+        expect(mockHardware.reasons).toEqual(['Regenerate Phrase']);
+        await finish();
+        const held = await pinnedHolder();
+        expect(held?.holderId).toBe(holderId);
+        expect(held?.state.rootEpoch).toBe(1);
+        expect(held?.state.rootPub).toBe(bytesToHex(deriveHolderRoot(PHRASE_2).publicKey));
     });
 });
 

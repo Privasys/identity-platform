@@ -264,10 +264,17 @@ export function genesisDevices(reg: Registry, here: HolderDevice, thisPhoneId: s
  * is signed and no phrase is made: `phones-not-ready` names those phones.
  * The genesis goes to the other phones through the registry. Returns the
  * ceremony's result: the phrase to show, as every phrase is shown.
+ *
+ * Another phone may have turned pinning on since this one last synced: the
+ * registry sync in genesisStep then brings its record here, and nothing is
+ * minted (`has-record`). Without that check this phone made a second phrase,
+ * which replaced the first at privasys.id (2026-11-30).
  */
 export async function turnOnPinning(sessionToken: string, pairwiseSeedHex: string | null): Promise<PhraseCeremony> {
     if (await loadHolderRecord()) throw new HolderError('has-record', 'pinning is already on');
-    return establishPhraseWithBackup(sessionToken, null, pairwiseSeedHex, await genesisStep(sessionToken));
+    const step = await genesisStep(sessionToken);
+    if (await loadHolderRecord()) throw new HolderError('has-record', 'pinning is already on');
+    return establishPhraseWithBackup(sessionToken, null, pairwiseSeedHex, step);
 }
 
 /**
@@ -322,7 +329,13 @@ async function genesisStep(sessionToken: string): Promise<PhraseStep> {
  * to turn pinning on.
  */
 export async function holderPhraseStep(reason: string, sessionToken?: string): Promise<PhraseStep | undefined> {
-    const here = await enrolledHere();
+    let here = await enrolledHere();
+    if (!here && sessionToken) {
+        // A record another phone started may not have reached this one yet:
+        // take it first, so the new phrase moves it instead of starting another.
+        await syncRegistry(sessionToken).catch((e: any) => console.warn('[holder] the registry was not reached:', e?.message ?? e));
+        here = await enrolledHere();
+    }
     if (!here) {
         if (await loadHolderRecord()) {
             console.warn('[holder] this phone is not enrolled; the new phrase does not move the record');

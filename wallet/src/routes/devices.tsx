@@ -143,6 +143,8 @@ export default function DevicesScreen() {
                         if (r.stepError) Alert.alert(t('common.error'), r.stepError);
                     } catch (e: any) {
                         if (e instanceof HolderError && e.reason === 'phones-not-ready') setNotReady(e.phones);
+                        // Another phone turned it on first: this one now holds its record.
+                        else if (e instanceof HolderError && e.reason === 'has-record') return;
                         else if (!isApprovalCancelled(e)) Alert.alert(t('common.error'), e?.message ?? String(e));
                     } finally {
                         setPinning(false);

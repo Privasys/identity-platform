@@ -211,9 +211,13 @@ jobs:
   # The wallet's JavaScript derives the passkey root and each platform's
   # passkey provider derives every synced website passkey from it, so all
   # three must agree on one test vector. The Test step above checks the
-  # JavaScript; these check the Kotlin and the Swift, and a platform's build
-  # waits for its own.
+  # JavaScript; the Kotlin and the Swift are checked as the first steps of
+  # each platform's local build, on the build's own machine: a separate macOS
+  # job queued for a second hosted runner, and one that was never picked up
+  # cancelled 1.5.9's iOS build (2026-11-30). These two jobs remain for the
+  # EAS Cloud path only, whose builds run elsewhere.
   passkey-derivation-android:
+    if: github.event_name == 'workflow_dispatch' && inputs.use_eas_cloud
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -245,6 +249,7 @@ jobs:
         run: test -f build/test-results/testDebugUnitTest/TEST-org.privasys.wallet.passkey.SyncedPasskeyDerivationTest.xml
 
   passkey-derivation-ios:
+    if: github.event_name == 'workflow_dispatch' && inputs.use_eas_cloud
     runs-on: macos-26
     permissions:
       contents: read
@@ -308,7 +313,7 @@ jobs:
       (github.event_name == 'workflow_dispatch' &&
        !inputs.use_eas_cloud &&
        (inputs.platform == 'ios' || inputs.platform == 'all'))
-    needs: [check, passkey-derivation-ios]
+    needs: [check]
     # Xcode 26 (iOS 26 SDK) for releases. A manual run can try the xcode-27
     # preview image: Apple wants the iOS 27 SDK from April 2027 (ITMS-90725).
     runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.ios_runner || 'xcode-27' }}
@@ -341,6 +346,15 @@ jobs:
           fi
           xcodebuild -version
           xcodebuild -showsdks | grep -i iphoneos
+
+      # The Swift passkey derivation against the shared test vector, before
+      # anything is built. Its build folder is removed: .easignore does not
+      # exclude it, and it would go into the EAS archive.
+      - name: Run the passkey derivation test
+        working-directory: wallet/modules/passkey-provider/ios
+        run: |
+          swift test
+          rm -rf .build .swiftpm Package.resolved
 
       - uses: oven-sh/setup-bun@v2
         with:
@@ -441,7 +455,7 @@ jobs:
       (github.event_name == 'workflow_dispatch' &&
        !inputs.use_eas_cloud &&
        (inputs.platform == 'android' || inputs.platform == 'all'))
-    needs: [check, passkey-derivation-android]
+    needs: [check]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -530,6 +544,23 @@ jobs:
             done
             test -f "$ANDROID_HOME/ndk/$ndk/source.properties" || { echo "::error::NDK $ndk did not install"; exit 1; }
           done
+
+      # The Kotlin passkey derivation against the shared test vector, before
+      # the build. The module builds only inside the app's Gradle project,
+      # which prebuild writes; autolinking names its project after
+      # @privasys/passkey-provider. What the test leaves is removed: EAS
+      # prebuilds for itself, and .easignore does not exclude the module's
+      # build folder.
+      - name: Run the passkey derivation test
+        working-directory: wallet
+        run: |
+          set -euo pipefail
+          bunx expo prebuild --platform android --no-install
+          (cd android && ./gradlew :privasys-passkey-provider:testDebugUnitTest --console=plain)
+          # A test source set Gradle did not pick up would pass with no tests run.
+          test -f modules/passkey-provider/android/build/test-results/testDebugUnitTest/TEST-org.privasys.wallet.passkey.SyncedPasskeyDerivationTest.xml
+          rm -rf android modules/passkey-provider/android/build modules/passkey-provider/android/.gradle modules/passkey-provider/android/.cxx
+          git status --porcelain
 
       - name: Setup EAS
         uses: expo/expo-github-action@v9

@@ -1,7 +1,7 @@
 // Copyright (c) Privasys. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { policyDiff, policyFacts } from '@/services/vault-policy-view';
+import { machineLimit, policyDiff, policyFacts } from '@/services/vault-policy-view';
 
 const stepUp = { OidcStepUp: { required_amr: ['webauthn'], operation_bound: true, fresh_for_seconds: 300, binding: 2 } };
 
@@ -184,5 +184,64 @@ describe('the same rules written two ways', () => {
         const withAuditor = clone(stored);
         withAuditor.principals.auditors = [{ Oidc: { issuer: 'https://privasys.id', sub: 'someone' } }];
         expect(policyDiff(stored, withAuditor).other).toBe(true);
+    });
+});
+
+describe('the machines a key is released to', () => {
+    const A = '00112233445566778899aabbccddeeff';
+    const B = 'ffeeddccbbaa99887766554433221100';
+    /** The rules with each build's machines, in build order. */
+    const pinned = (...lists: string[][]) => {
+        const r = clone(rules());
+        r.principals.tees.forEach((t: any, i: number) => {
+            if (lists[i]) t.Tee.allowed_platform_ids = lists[i];
+        });
+        return r;
+    };
+
+    it('puts no limit on the machine when no build names any', () => {
+        expect(machineLimit(policyFacts(rules()))).toEqual({ kind: 'any' });
+        // As a vault writes it back: an empty list is no list.
+        expect(machineLimit(policyFacts(pinned([], [])))).toEqual({ kind: 'any' });
+        expect(policyDiff(rules(), pinned([], []))).toEqual({ changes: [], other: false });
+    });
+
+    it('names the machines once when every build names the same, in any order', () => {
+        expect(machineLimit(policyFacts(pinned([B, A], [A, B])))).toEqual({ kind: 'only', machines: [A, B] });
+    });
+
+    it('never folds a build that names no machine into the others', () => {
+        const limit = machineLimit(policyFacts(pinned([A])));
+        expect(limit.kind).toBe('per-build');
+        if (limit.kind !== 'per-build') return;
+        expect(limit.builds.map((b) => b.machines)).toEqual([[A], []]);
+    });
+
+    it('shows pinning a key as a change of machines and nothing else', () => {
+        const d = policyDiff(rules(), pinned([A], [A]));
+        expect(d.changes).toEqual([{ kind: 'machines', before: { kind: 'any' }, after: { kind: 'only', machines: [A] } }]);
+        expect(d.other).toBe(false);
+    });
+
+    it('shows a machine added or dropped, and no change for the same machines reordered', () => {
+        expect(policyDiff(pinned([A], [A]), pinned([A, B], [A, B])).changes).toEqual([
+            { kind: 'machines', before: { kind: 'only', machines: [A] }, after: { kind: 'only', machines: [A, B] } },
+        ]);
+        expect(policyDiff(pinned([A, B], [B, A]), pinned([B, A], [A, B]))).toEqual({ changes: [], other: false });
+    });
+
+    it('reads the vault\'s own pinned rules', () => {
+        const stored = {
+            version: 1,
+            principals: {
+                owner: { Oidc: { issuer: 'https://privasys.id', sub: 'tëst-sübject-1 é\n', required_roles: [] } },
+                managers: [],
+                auditors: [],
+                tees: [{ Tee: { name: 'app', measurements: [{ Mrenclave: 'ab'.repeat(32) }], attestation_servers: [{ url: 'https://as.privasys.org/verify', pinned_spki_sha256_hex: null }], required_oids: [], acceptable_tcb_statuses: null, allowed_platform_ids: [A, B] } }],
+            },
+            operations: [],
+            lifecycle: { ttl_seconds: 7776000, auto_migrate_to_next_attestation_profile: false },
+        };
+        expect(machineLimit(policyFacts(stored))).toEqual({ kind: 'only', machines: [A, B] });
     });
 });

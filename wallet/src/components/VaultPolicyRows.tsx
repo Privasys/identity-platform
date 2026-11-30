@@ -13,7 +13,7 @@ import { ScrollView, View as RNView } from 'react-native';
 
 import { Text, usePalette } from '@/components/Themed';
 import { vaultApprovalStyles, type VaultApprovalStyles } from '@/components/vault-approval-styles';
-import { PERSON_OPS, policyDiff, policyFacts, type Gate, type PersonOp } from '@/services/vault-policy-view';
+import { machineLimit, PERSON_OPS, policyDiff, policyFacts, type Gate, type MachineLimit, type PersonOp } from '@/services/vault-policy-view';
 
 const OP_LABEL: Record<PersonOp, string> = {
     PromoteProfile: 'vaultApprovals.policyOpPromote',
@@ -31,6 +31,23 @@ function gateText(gate: Gate, t: TFunction): string {
               : 'vaultApprovals.policyGateNone',
     );
 }
+
+/** Which machines may have the key, in a line: the machines' identities as the attestation server reports them. */
+function machinesText(limit: MachineLimit, t: TFunction): string {
+    const any = t('vaultApprovals.policyMachinesAny');
+    switch (limit.kind) {
+        case 'any':
+            return any;
+        case 'only':
+            return limit.machines.join(LINE);
+        case 'per-build':
+            return limit.builds
+                .map((b) => t('vaultApprovals.policyMachinesOfBuild', { build: b.build, machines: b.machines.length > 0 ? b.machines.join(', ') : any }))
+                .join(LINE);
+    }
+}
+
+const LINE = String.fromCharCode(10);
 
 /**
  * The rules an approval installs. What changes comes first, when the approval
@@ -91,6 +108,17 @@ function PolicyFactRows({ policy, t, styles }: { policy: unknown; t: TFunction; 
             {facts.owner ? row('owner', t('vaultApprovals.policyOwner'), facts.owner) : null}
             {facts.approvers.length > 0 ? row('approvers', t('vaultApprovals.policyApprovers'), facts.approvers.join(', ')) : null}
             {row('builds', t('vaultApprovals.policyBuilds'), facts.builds.length > 0 ? facts.builds.join(', ') : t('common.none'))}
+            {/* Shown only when the rules limit the machines: with no limit,
+                any machine running one of the builds above may have the key. */}
+            {(() => {
+                const limit = machineLimit(facts);
+                if (limit.kind === 'any') return null;
+                return row(
+                    'machines',
+                    t(limit.kind === 'only' ? 'vaultApprovals.policyMachinesOnly' : 'vaultApprovals.policyMachines'),
+                    machinesText(limit, t),
+                );
+            })()}
             {PERSON_OPS.map((op) => row(op, t(OP_LABEL[op]), gateText(facts.gates[op], t)))}
             {row('updates', t('vaultApprovals.policyFollowsUpdates'), t(facts.followsUpdates ? 'common.yes' : 'common.no'))}
         </RNView>
@@ -139,6 +167,12 @@ function PolicyChangeRows({ current, next, t, styles }: { current: unknown; next
                                     ? row('removed', t('vaultApprovals.policyBuilds'), t('vaultApprovals.policyBuildRemoved', { builds: c.removed.join(', ') }))
                                     : null}
                             </RNView>
+                        );
+                    case 'machines':
+                        return row(
+                            'machines',
+                            t('vaultApprovals.policyMachines'),
+                            `${machinesText(c.before, t)} → ${machinesText(c.after, t)}`,
                         );
                     case 'gate':
                         return row(c.op, t(OP_LABEL[c.op]), `${gateText(c.before, t)} → ${gateText(c.after, t)}`);

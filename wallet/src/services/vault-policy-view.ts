@@ -7,8 +7,8 @@
  * An approval that installs rules binds their digest, and the wallet checks
  * that digest before it shows anything (services/vault-approval-v2). This
  * turns those rules into a few plain facts: who owns the key, who else may
- * approve, which builds can use it, which acts need the owner's approval, and
- * whether it follows platform updates by itself.
+ * approve, which builds can use it and on which machines, which acts need the
+ * owner's approval, and whether it follows platform updates by itself.
  *
  * The facts never claim more than they cover. `uncovered` is the digest of
  * everything in the rules the facts do not speak of: when two sets of rules
@@ -55,8 +55,14 @@ export interface PolicyFacts {
     builds: string[];
     /** What each build above IS, in full: never the label, which is short. */
     buildIds: string[];
-    /** For each build's identity: the digest of everything its entry says. */
+    /** For each build's identity: the digest of everything its entry says but its machines. */
     buildDetails: Record<string, string>;
+    /**
+     * The machines each build may be released to, in the order of `builds`:
+     * the identities the attestation server reports for a machine, sorted. An
+     * empty list puts no limit on the machine.
+     */
+    machines: string[][];
     /** For each act: needs an approval, open to a person with none, or allowed to no person. */
     gates: Record<PersonOp, Gate>;
     /** Whether the key follows platform runtime updates by itself. */
@@ -73,7 +79,7 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
  * Lists a vault writes as `[]` where a caller may leave them out, and where
  * the two mean the same: no condition, nobody, no role, no field required.
  */
-const SAME_WHEN_EMPTY_LIST = new Set(['requires', 'auditors', 'managers', 'tees', 'required_roles', 'required_oids']);
+const SAME_WHEN_EMPTY_LIST = new Set(['requires', 'auditors', 'managers', 'tees', 'required_roles', 'required_oids', 'allowed_platform_ids']);
 /** Fields a vault writes as `null` where a caller may leave them out. */
 const SAME_WHEN_NULL = new Set(['pinned_spki_sha256_hex', 'acceptable_tcb_statuses']);
 
@@ -143,7 +149,7 @@ const WORKLOAD_OID = '1.3.6.1.4.1.65230.4.2';
  * but changes anything else (which patch levels it accepts, where it is
  * attested) is not passed off as unchanged.
  */
-function build(tee: unknown): { id: string; label: string; details: string } {
+function build(tee: unknown): { id: string; label: string; details: string; machines: string[] } {
     const profile = isObject(tee) && isObject(tee.Tee) ? tee.Tee : tee;
     const p = isObject(profile) ? profile : {};
     const oids = Array.isArray(p.required_oids) ? p.required_oids : [];
@@ -154,7 +160,11 @@ function build(tee: unknown): { id: string; label: string; details: string } {
     const machine = measured.slice(0, 8);
     const name = typeof p.name === 'string' && p.name !== '' ? p.name : '';
     const label = code !== '' ? `${code} · ${machine}` : name !== '' ? `${name} ${machine}` : machine;
-    return { id: digest([workloadValue, measured]), label, details: digest(profile) };
+    // The machines are a fact of their own, so they are not in `details`.
+    const listed = Array.isArray(p.allowed_platform_ids) ? p.allowed_platform_ids : [];
+    const machines = [...new Set(listed.map((m) => String(m)))].sort();
+    const { allowed_platform_ids: _machines, ...rest } = p;
+    return { id: digest([workloadValue, measured]), label, details: digest(rest), machines };
 }
 
 /** Whether a rule's principal list names a person (the owner or a manager). */
@@ -218,6 +228,7 @@ export function policyFacts(policy: unknown): PolicyFacts {
         builds: builds.map((b) => b.label),
         buildIds: builds.map((b) => b.id),
         buildDetails,
+        machines: builds.map((b) => b.machines),
         gates,
         conditions,
         followsUpdates: lifecycle.auto_migrate_to_next_attestation_profile === true,
@@ -230,6 +241,7 @@ export type PolicyChange =
     | { kind: 'owner'; before?: string; after?: string }
     | { kind: 'approvers'; before: string[]; after: string[] }
     | { kind: 'builds'; added: string[]; removed: string[] }
+    | { kind: 'machines'; before: MachineLimit; after: MachineLimit }
     | { kind: 'gate'; op: PersonOp; before: Gate; after: Gate }
     | { kind: 'followsUpdates'; before: boolean; after: boolean };
 
@@ -240,6 +252,38 @@ export interface PolicyDiff {
 }
 
 const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+/**
+ * Which machines the key is released to, across its builds:
+ * - `any`: no build names machines, so any machine running one may have it;
+ * - `only`: every build names the same machines, and only those may;
+ * - `per-build`: the builds differ, each with its machines, an empty list
+ *   meaning any machine. One build that names none opens the key to any
+ *   machine running that build, so it is never folded into the others.
+ */
+export type MachineLimit =
+    | { kind: 'any' }
+    | { kind: 'only'; machines: string[] }
+    | { kind: 'per-build'; builds: { build: string; machines: string[] }[] };
+
+export function machineLimit(facts: Pick<PolicyFacts, 'builds' | 'machines'>): MachineLimit {
+    const lists = facts.machines;
+    if (lists.every((m) => m.length === 0)) return { kind: 'any' };
+    if (lists.every((m) => sameList(m, lists[0]))) return { kind: 'only', machines: lists[0] };
+    return { kind: 'per-build', builds: facts.builds.map((build, i) => ({ build, machines: lists[i] ?? [] })) };
+}
+
+/**
+ * The machine limit as two sets of rules compare it. A build added or removed
+ * is a change of builds, not of machines, unless the builds limit their
+ * machines differently: then each build's machines count, by the build's
+ * identity, never its label.
+ */
+function machinesKey(f: PolicyFacts): string {
+    const limit = machineLimit(f);
+    if (limit.kind !== 'per-build') return JSON.stringify(limit);
+    return JSON.stringify(f.buildIds.map((id, i) => [id, f.machines[i] ?? []]).sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0)));
+}
 
 /** What changes between the rules in force and the new ones, fact by fact. */
 export function policyDiff(current: unknown, next: unknown): PolicyDiff {
@@ -252,6 +296,7 @@ export function policyDiff(current: unknown, next: unknown): PolicyDiff {
     const added = b.builds.filter((_, i) => !a.buildIds.includes(b.buildIds[i]));
     const removed = a.builds.filter((_, i) => !b.buildIds.includes(a.buildIds[i]));
     if (added.length > 0 || removed.length > 0) changes.push({ kind: 'builds', added, removed });
+    if (machinesKey(a) !== machinesKey(b)) changes.push({ kind: 'machines', before: machineLimit(a), after: machineLimit(b) });
     // A build that stays but whose entry says something else now (the patch
     // levels it accepts, where it is attested): a change the facts do not show.
     const buildChanged = a.buildIds.some((id) => b.buildIds.includes(id) && a.buildDetails[id] !== b.buildDetails[id]);

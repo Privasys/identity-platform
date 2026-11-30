@@ -206,6 +206,14 @@ async function mrenclaveOf(r: GitHubRelease): Promise<string | null> {
 }
 
 let published: Promise<Record<string, VaultRelease>> | null = null;
+/** When the list above was read: a build it lacks is looked for again only after REREAD_MS. */
+let publishedAt = 0;
+/**
+ * How long a read of the release list stands for a build it does not name. A
+ * release published after the list was read must not look unpublished for the
+ * rest of the launch, and GitHub allows few unauthenticated reads an hour.
+ */
+export const REREAD_MS = 60_000;
 /** Releases GitHub confirmed, this launch and earlier ones (MRENCLAVE to release). */
 let confirmed: Record<string, VaultRelease> | null = null;
 
@@ -290,18 +298,26 @@ export async function vaultReleaseFor(mrenclave: string, hint?: string): Promise
         const hinted = await releaseByHint(hint, m);
         if (hinted) return hinted;
     }
-    if (!published) {
-        published = publishedReleases().catch((e) => {
-            published = null;
+    const read = () => {
+        publishedAt = Date.now();
+        const next = publishedReleases().catch((e) => {
+            if (published === next) published = null;
             throw e;
         });
-    }
-    return (await published)[m] ?? null;
+        published = next;
+        return next;
+    };
+    const found = (await (published ?? read()))[m];
+    if (found) return found;
+    // Not in the list this launch read: it may have been published since.
+    if (Date.now() - publishedAt < REREAD_MS) return null;
+    return (await read())[m] ?? null;
 }
 
 /** Forget what GitHub said this launch, so a pull to refresh reads it again. */
 export function forgetPublishedReleases(): void {
     published = null;
+    publishedAt = 0;
 }
 
 /** Forget everything kept, on disk too (tests). */

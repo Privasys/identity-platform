@@ -15,7 +15,7 @@ jest.mock('@/utils/storage', () => {
     };
 });
 
-import { checkReshare, reshareDigest, vaultReleaseFor, forgetPublishedReleases, forgetVaultReleases } from '@/services/vault-reshare';
+import { checkReshare, reshareDigest, vaultReleaseFor, forgetPublishedReleases, forgetVaultReleases, REREAD_MS } from '@/services/vault-reshare';
 
 // The vault's own vector (enclave-os-vault reshare_context; the Go client and
 // an independent script agree).
@@ -159,6 +159,34 @@ describe('vault release lookup', () => {
         fetchMock.mockImplementation(async (url: string) => (url.includes('/releases?') ? { ok: true, json: async () => [] } : { ok: false, status: 404 }));
         expect(await vaultReleaseFor(build, '../../../evil')).toBeNull();
         expect(fetchMock.mock.calls.every((c) => !String(c[0]).includes('/tags/'))).toBe(true);
+    });
+
+    it('reads the list again for a build it lacks, once a minute at most', async () => {
+        const asset = (tag: string) => [{ name: 'mrenclave.txt', browser_download_url: dlOf(tag) }];
+        let list: Array<{ tag_name: string; assets: ReturnType<typeof asset> }> = [{ tag_name: 'vault-v0.49.0', assets: asset('vault-v0.49.0') }];
+        const bodies: Record<string, string> = { [dlOf('vault-v0.49.0')]: 'aa'.repeat(32), [dlOf('vault-v0.50.0')]: 'bb'.repeat(32) };
+        fetchMock.mockImplementation(async (url: string) =>
+            url.includes('/releases?') ? { ok: true, json: async () => list } : { ok: true, text: async () => bodies[url] },
+        );
+        const listReads = () => fetchMock.mock.calls.filter((c) => String(c[0]).includes('/releases?')).length;
+        let clock = 1_000_000;
+        const now = jest.spyOn(Date, 'now').mockImplementation(() => clock);
+        try {
+            expect((await vaultReleaseFor('aa'.repeat(32)))?.version).toBe('v0.49.0');
+            // v0.50.0 is published after the list was read.
+            list = [{ tag_name: 'vault-v0.50.0', assets: asset('vault-v0.50.0') }, ...list];
+            clock += 10_000;
+            expect(await vaultReleaseFor('bb'.repeat(32))).toBeNull();
+            expect(listReads()).toBe(1);
+            clock += REREAD_MS;
+            expect((await vaultReleaseFor('bb'.repeat(32)))?.version).toBe('v0.50.0');
+            expect(listReads()).toBe(2);
+            // A build no release names is not looked for again within the minute.
+            expect(await vaultReleaseFor('cc'.repeat(32))).toBeNull();
+            expect(listReads()).toBe(2);
+        } finally {
+            now.mockRestore();
+        }
     });
 
     it('throws when GitHub cannot be reached for a build not pinned', async () => {

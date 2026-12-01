@@ -41,6 +41,7 @@ function request(over: Record<string, unknown> = {}, binding: Record<string, unk
                 exp: a.exp,
                 ...binding,
             },
+            document: a.document,
             ...over,
         },
     } as any;
@@ -55,14 +56,16 @@ describe("an app's policy on the current text", () => {
         expect(() => bindingText({ ...b, op: 'promote', members: [] })).toThrow(/members/);
     });
 
-    it('passes the check, with or without its document, as an approval the app checks itself', () => {
-        expect(checkAppPolicyV2(a.vault_op, request().summary, NOW)).toEqual({ appId: a.app_id, seq: a.seq });
+    it('passes the check with its document, as an approval the app checks itself', () => {
         expect(checkAppPolicyV2(a.vault_op, request({ document: a.document }).summary, NOW)).toEqual({
             appId: a.app_id,
             seq: a.seq,
             document: a.document,
         });
-        expect(checkAppApproval(a.vault_op, request().summary, NOW)).toBe(true);
+        expect(checkAppApproval(a.vault_op, request({ document: a.document }).summary, NOW)).toBe(true);
+        // Without its document the holder would approve a digest they cannot read.
+        expect(checkAppPolicyV2(a.vault_op, request({ document: undefined }).summary, NOW)).toBeNull();
+        expect(checkAppApproval(a.vault_op, request({ document: undefined }).summary, NOW)).toBe(false);
         expect(isAppApproval('app_policy')).toBe(true);
         expect(needsVaultCheck(request())).toBe(false);
     });
@@ -82,11 +85,11 @@ describe("an app's policy on the current text", () => {
             expect([name, checkAppPolicyV2(r.vault_op, r.summary, NOW)]).toEqual([name, null]);
         }
         // Expired, or further ahead than any approval lives.
-        expect(checkAppPolicyV2(a.vault_op, request().summary, a.exp)).toBeNull();
-        expect(checkAppPolicyV2(a.vault_op, request().summary, a.exp - 3600)).toBeNull();
+        expect(checkAppPolicyV2(a.vault_op, request({ document: a.document }).summary, a.exp)).toBeNull();
+        expect(checkAppPolicyV2(a.vault_op, request({ document: a.document }).summary, a.exp - 3600)).toBeNull();
         // A vault approval's vault_op is not this one's.
         const vault = v.refused.find((r: any) => r.where === 'runtime' && r.name.startsWith('a vault approval'));
-        expect(checkAppPolicyV2(vault.vault_op, request().summary, NOW)).toBeNull();
+        expect(checkAppPolicyV2(vault.vault_op, request({ document: a.document }).summary, NOW)).toBeNull();
     });
 });
 
@@ -109,18 +112,20 @@ describe('a Drive tenant recovery on the current text', () => {
         expect(appRecoveryTarget(grant)).toBe(r.target);
         expect(appBindingText({ op: 'app_recovery', handle: rhandle, target: r.target, policyVersion: 0, approver: r.approver, nonce: r.nonce, exp: r.exp })).toBe(r.text);
         expect(checkAppRecoveryV2(r.vault_op, recovery({ recovery: grant }), now)).toEqual({ appId: r.app_id, recoveryId: r.recovery_id, recovery: grant });
-        expect(checkAppApproval(r.vault_op, recovery(), now)).toBe(true);
+        expect(checkAppApproval(r.vault_op, recovery({ recovery: grant }), now)).toBe(true);
+        // Without what it grants the holder would approve a digest they cannot read.
+        expect(checkAppRecoveryV2(r.vault_op, recovery(), now)).toBeNull();
         expect(isAppApproval('app_recovery')).toBe(true);
     });
 
     it('refuses a longer grant, another reason, a version, or a recovery id that is not a UUID', () => {
         expect(r.refused[0].vault_op).not.toBe(r.vault_op);
-        expect(checkAppRecoveryV2(r.refused[0].vault_op, recovery(), now)).toBeNull();
+        expect(checkAppRecoveryV2(r.refused[0].vault_op, recovery({ recovery: grant }), now)).toBeNull();
         expect(checkAppRecoveryV2(r.vault_op, recovery({ recovery: { ...grant, ttl_seconds: 86400 } }), now)).toBeNull();
         expect(checkAppRecoveryV2(r.vault_op, recovery({ recovery: { ...grant, reason: 'Something else' } }), now)).toBeNull();
-        expect(checkAppRecoveryV2(r.vault_op, recovery({}, { policy_version: 1 }), now)).toBeNull();
+        expect(checkAppRecoveryV2(r.vault_op, recovery({ recovery: grant }, { policy_version: 1 }), now)).toBeNull();
         const notUuid = `app:${r.app_id}:recover:r1`;
-        expect(checkAppRecoveryV2(r.vault_op, recovery({ handle: notUuid }, { handle: notUuid }), now)).toBeNull();
-        expect(checkAppRecoveryV2(r.vault_op, recovery({}, { members: ['11'.repeat(32)] }), now)).toBeNull();
+        expect(checkAppRecoveryV2(r.vault_op, recovery({ handle: notUuid, recovery: grant }, { handle: notUuid }), now)).toBeNull();
+        expect(checkAppRecoveryV2(r.vault_op, recovery({ recovery: grant }, { members: ['11'.repeat(32)] }), now)).toBeNull();
     });
 });

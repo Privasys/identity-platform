@@ -255,13 +255,10 @@ func TestCheckVaultV2AppPolicy(t *testing.T) {
 	}
 	a := v.AppPolicy
 	doc := a.Document
-	base := vaultV2Fields{Operation: "app_policy", Handle: "app:" + a.AppID + ":policy", Target: a.Target, PolicyVersion: a.Seq}
+	base := vaultV2Fields{Operation: "app_policy", Handle: "app:" + a.AppID + ":policy", Target: a.Target, PolicyVersion: a.Seq, Document: &doc}
 	with := func(edit func(*vaultV2Fields)) vaultV2Fields { f := base; edit(&f); return f }
 
-	for name, f := range map[string]vaultV2Fields{
-		"no document":   base,
-		"with document": with(func(f *vaultV2Fields) { f.Document = &doc }),
-	} {
+	for name, f := range map[string]vaultV2Fields{"with its document": base} {
 		if got, err := checkVaultV2Fields(f, false); err != nil || got != a.Target {
 			t.Errorf("%s: target %q, err %v", name, got, err)
 		}
@@ -279,6 +276,7 @@ func TestCheckVaultV2AppPolicy(t *testing.T) {
 		inBatch bool
 	}{
 		"with members":                  {with(func(f *vaultV2Fields) { f.Members = []string{memberA} }), false},
+		"without its document":          {with(func(f *vaultV2Fields) { f.Document = nil }), false},
 		"in a batch":                    {base, true},
 		"a handle that is not a policy": {with(func(f *vaultV2Fields) { f.Handle = "vaults/x/k" }), false},
 		"no target":                     {with(func(f *vaultV2Fields) { f.Target = "" }), false},
@@ -327,9 +325,9 @@ func TestCheckVaultV2AppRecovery(t *testing.T) {
 	if got, err := rec.Target(); err != nil || got != r.Target {
 		t.Fatalf("target %q, err %v; want %q", got, err, r.Target)
 	}
-	base := vaultV2Fields{Operation: "app_recovery", Handle: "app:" + r.AppID + ":recover:" + r.RecoveryID, Target: r.Target}
+	base := vaultV2Fields{Operation: "app_recovery", Handle: "app:" + r.AppID + ":recover:" + r.RecoveryID, Target: r.Target, Recovery: &rec}
 	with := func(edit func(*vaultV2Fields)) vaultV2Fields { f := base; edit(&f); return f }
-	for name, f := range map[string]vaultV2Fields{"without recovery": base, "with recovery": with(func(f *vaultV2Fields) { f.Recovery = &rec })} {
+	for name, f := range map[string]vaultV2Fields{"with what it grants": base} {
 		if got, err := checkVaultV2Fields(f, false); err != nil || got != r.Target {
 			t.Errorf("%s: target %q, err %v", name, got, err)
 		}
@@ -355,6 +353,7 @@ func TestCheckVaultV2AppRecovery(t *testing.T) {
 	}{
 		"with members":              {with(func(f *vaultV2Fields) { f.Members = []string{memberA} }), false},
 		"in a batch":                {base, true},
+		"without what it grants":    {with(func(f *vaultV2Fields) { f.Recovery = nil }), false},
 		"a recovery id not a UUID":  {with(func(f *vaultV2Fields) { f.Handle = "app:" + r.AppID + ":recover:r1" }), false},
 		"a policy version":          {with(func(f *vaultV2Fields) { f.PolicyVersion = 1 }), false},
 		"a longer grant":            {with(func(f *vaultV2Fields) { f.Recovery = &longer }), false},

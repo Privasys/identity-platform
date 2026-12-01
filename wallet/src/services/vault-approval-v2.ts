@@ -107,16 +107,16 @@ export function appRecoveryTarget(r: AppRecoveryFields): string | null {
 export interface CheckedAppRecovery {
     appId: string;
     recoveryId: string;
-    /** What the recovery grants, its digest the target; absent when the caller sent none. */
-    recovery?: AppRecoveryFields;
+    /** What the recovery grants, its digest the target. */
+    recovery: AppRecoveryFields;
 }
 
 /**
  * A Drive tenant recovery on the current text (app_recovery), rebuilt from the
  * fields the card shows, as an app policy is: no vaults, a recovery's handle,
  * no policy version, an approver privasys.id signs for, and not expired. What
- * it grants, when it came with it, must hash to the target. Null when anything
- * disagrees.
+ * it grants must come with it and hash to the target. Null when anything
+ * disagrees, or what it grants is missing.
  */
 export function checkAppRecoveryV2(
     vaultOp: string,
@@ -145,29 +145,27 @@ export function checkAppRecoveryV2(
         return null;
     }
     if (op !== vaultOp) return null;
-    const out: CheckedAppRecovery = { appId: m[1] as string, recoveryId: m[2] as string };
-    if (summary.recovery !== undefined) {
-        const r = summary.recovery;
-        if (!r || r.recovery_id !== out.recoveryId || appRecoveryTarget(r) !== b.target) return null;
-        out.recovery = r;
-    }
-    return out;
+    // What it grants is required: the holder approves what they can read,
+    // never a digest alone (Security, 2026-12-01).
+    const r = summary.recovery;
+    if (!r || r.recovery_id !== m[2] || appRecoveryTarget(r) !== b.target) return null;
+    return { appId: m[1] as string, recoveryId: m[2] as string, recovery: r };
 }
 
 /** An app policy on the current text, as checked: its app, its seq, and its document when it came with it. */
 export interface CheckedAppPolicy {
     appId: string;
     seq: number;
-    /** The document exactly as signed, its bytes hashing to the target; absent when the caller sent none. */
-    document?: string;
+    /** The document exactly as signed, its bytes hashing to the target. */
+    document: string;
 }
 
 /**
  * An app policy on the current text (app_policy), rebuilt from the fields the
  * card shows: no vaults, an app policy's handle, the document's digest as the
- * target, an approver privasys.id signs for, and not expired. A document that
- * came with it must hash to the target, exactly as sent, and be that app's at
- * that seq. Null when anything disagrees.
+ * target, an approver privasys.id signs for, and not expired. The document
+ * must come with it, hash to the target exactly as sent, and be that app's at
+ * that seq. Null when anything disagrees, or the document is missing.
  */
 export function checkAppPolicyV2(
     vaultOp: string,
@@ -197,20 +195,18 @@ export function checkAppPolicyV2(
         return null;
     }
     if (op !== vaultOp) return null;
-    const out: CheckedAppPolicy = { appId: app[1] as string, seq: b.policy_version };
-    if (summary.document !== undefined) {
-        const doc = summary.document;
-        if (typeof doc !== 'string' || bytesToHex(sha256(new TextEncoder().encode(doc))) !== b.target) return null;
-        let head: { app_id?: unknown; seq?: unknown };
-        try {
-            head = JSON.parse(doc);
-        } catch {
-            return null;
-        }
-        if (head.app_id !== out.appId || head.seq !== out.seq) return null;
-        out.document = doc;
+    // The document is required: the holder approves what they can read,
+    // never a digest alone (Security, 2026-12-01).
+    const doc = summary.document;
+    if (typeof doc !== 'string' || bytesToHex(sha256(new TextEncoder().encode(doc))) !== b.target) return null;
+    let head: { app_id?: unknown; seq?: unknown };
+    try {
+        head = JSON.parse(doc);
+    } catch {
+        return null;
     }
-    return out;
+    if (head.app_id !== app[1] || head.seq !== b.policy_version) return null;
+    return { appId: app[1] as string, seq: b.policy_version, document: doc };
 }
 
 /** Whether an approval is one an app checks itself, under its own binding. */

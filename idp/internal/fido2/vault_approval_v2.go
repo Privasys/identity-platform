@@ -289,10 +289,13 @@ func checkVaultV2Fields(f vaultV2Fields, inBatch bool) (string, error) {
 		if !vaultHex64.MatchString(target) {
 			return "", errors.New("target (the document's SHA-256, 64 lowercase hex) required for app_policy")
 		}
-		if f.Document != nil {
-			if err := checkAppPolicyDocument(*f.Document, m[1], target, f.PolicyVersion); err != nil {
-				return "", err
-			}
+		// The document is required: the owner approves what they can read,
+		// never a digest alone (Security, 2026-12-01).
+		if f.Document == nil {
+			return "", errors.New("document (the policy document exactly as signed) required for app_policy")
+		}
+		if err := checkAppPolicyDocument(*f.Document, m[1], target, f.PolicyVersion); err != nil {
+			return "", err
 		}
 	case vaultbinding.BindAppRecovery:
 		// A Drive tenant recovery (wire formats §16.1): its target binds what
@@ -311,17 +314,19 @@ func checkVaultV2Fields(f vaultV2Fields, inBatch bool) (string, error) {
 		if !vaultHex64.MatchString(target) {
 			return "", errors.New("target (64 lowercase hex) required for app_recovery")
 		}
-		if f.Recovery != nil {
-			if f.Recovery.RecoveryID != m[2] {
-				return "", errors.New("recovery.recovery_id is not the handle's")
-			}
-			want, err := f.Recovery.Target()
-			if err != nil {
-				return "", err
-			}
-			if want != target {
-				return "", errors.New("target is not the digest of recovery")
-			}
+		// What the recovery grants is required, for the owner to read it.
+		if f.Recovery == nil {
+			return "", errors.New("recovery (what it grants) required for app_recovery")
+		}
+		if f.Recovery.RecoveryID != m[2] {
+			return "", errors.New("recovery.recovery_id is not the handle's")
+		}
+		want, err := f.Recovery.Target()
+		if err != nil {
+			return "", err
+		}
+		if want != target {
+			return "", errors.New("target is not the digest of recovery")
 		}
 	default:
 		return "", errors.New("unknown operation")

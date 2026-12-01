@@ -215,6 +215,16 @@ export default (context: ConfigContext): ExpoConfig => {
                     data: [{ scheme: 'https', host: '*.privasys.id', pathPrefix: '/scp' }],
                     category: ['BROWSABLE', 'DEFAULT']
                 },
+                // The sign-in QR of the auth SDK: https://privasys.id/scp on
+                // privasys.id itself. The wildcard above never covers the bare
+                // domain on Android, so a QR scanned with the phone's camera
+                // opened the browser instead of the wallet (2026-12-01).
+                {
+                    action: 'VIEW',
+                    autoVerify: true,
+                    data: [{ scheme: 'https', host: 'privasys.id', pathPrefix: '/scp' }],
+                    category: ['BROWSABLE', 'DEFAULT']
+                },
                 // The account-deletion page's hand-over (routes/account/delete/
                 // confirm). On privasys.id itself, which the wildcard above
                 // does not cover.

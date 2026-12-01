@@ -414,6 +414,7 @@ export async function finishSignIn(input: SignInFinish): Promise<SignInFinishOut
             console.warn('[CONNECT] push-token registration (pairwise) failed', e),
         );
     }
+    else if (!pushToken) console.warn('[CONNECT] no push token: this identity gets no push target, so its notifications cannot reach this phone');
 
     const trustKey = trustKeyFor(payload);
     if (trust.kind === 'refresh') {

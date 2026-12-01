@@ -116,29 +116,46 @@ let started = false;
  * Ask for permission to notify, read this phone's token, and register it.
  * Once per process; nothing on a simulator or the web.
  */
-export async function registerForPushNotifications(): Promise<void> {
+export async function registerForPushNotifications(ask = true): Promise<void> {
     if (started) return;
     started = true;
     if (Platform.OS === 'web' || !Device.isDevice) return;
-    const Notifications = await getNotifications();
+    try {
+        const Notifications = await getNotifications();
+        if (Platform.OS === 'android') {
+            // Before the token: a channel is what lets Android show anything.
+            await Notifications.setNotificationChannelAsync('default', {
+                name: 'default',
+                importance: Notifications.AndroidImportance.MAX,
+            });
+        }
 
-    const { status: existingStatus } = await Notifications.getPermissionsAsync();
-    let finalStatus = existingStatus;
-    if (existingStatus !== 'granted') {
-        const { status } = await Notifications.requestPermissionsAsync();
-        finalStatus = status;
-    }
-    if (finalStatus !== 'granted') return;
+        const { status: existingStatus } = await Notifications.getPermissionsAsync();
+        let finalStatus = existingStatus;
+        // Asked once at start; a later try only checks whether the holder has
+        // since allowed notifications, so a refusal is not asked again each time.
+        if (existingStatus !== 'granted' && ask) {
+            const { status } = await Notifications.requestPermissionsAsync();
+            finalStatus = status;
+        }
+        if (finalStatus !== 'granted') {
+            // Nothing reaches this phone, and no app can register it, until
+            // the holder allows notifications in the phone's settings. Said in
+            // the log, which a tester's export showed nothing of (2026-12-01).
+            console.warn(`[PUSH] notifications are not allowed (${finalStatus}): this phone gets no push and registers no push target`);
+            started = false;
+            return;
+        }
 
-    const token = (await Notifications.getExpoPushTokenAsync()).data;
-    setPushToken(token);
-    // Tell the IdP our token so it can push vault approvals to this owner.
-    void registerWithWalletSession(token);
-
-    if (Platform.OS === 'android') {
-        Notifications.setNotificationChannelAsync('default', {
-            name: 'default',
-            importance: Notifications.AndroidImportance.MAX,
-        });
+        const token = (await Notifications.getExpoPushTokenAsync()).data;
+        console.log('[PUSH] push token obtained');
+        setPushToken(token);
+        // Tell the IdP our token so it can push vault approvals to this owner.
+        void registerWithWalletSession(token);
+    } catch (e: any) {
+        // No token (Google Play services, the network): tried again when the
+        // wallet next comes to the front, instead of never in this session.
+        console.warn('[PUSH] could not get a push token; trying again later:', e?.message ?? e);
+        started = false;
     }
 }

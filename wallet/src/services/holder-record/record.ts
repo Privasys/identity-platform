@@ -162,7 +162,7 @@ export function applyStatement(
             if (next.devices.has(s.device.deviceId))
                 fail('already-enrolled', 'that phone is already enrolled');
             if (next.removed.has(s.device.deviceId))
-                fail('removed-device', 'a removed phone is not enrolled again');
+                fail('removed-device', 'holder record: a removed phone is never added back; enrol it as a new phone');
             next.devices.set(s.device.deviceId, deviceState(s.device));
             break;
         case 'remove_device':

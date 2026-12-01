@@ -6,7 +6,7 @@
  * wallet's holder record, so the head this phone holds is the head a vault
  * holds. The file is the vault's, copied as published:
  * enclave-os-mini/crates/enclave-os-vault/testdata/holder_vectors.json
- * (02a06f6). Test keys only.
+ * (1283426, with the root-date and removed-phone refusals). Test keys only.
  */
 
 jest.mock('expo-crypto', () => ({ getRandomBytesAsync: jest.fn(async (n: number) => new Uint8Array(n)) }));
@@ -33,7 +33,7 @@ type Approval = { name?: string; device_id: string; holder_head: string; text: s
 
 const HOLDER = v.root.holder_id;
 
-/** Put one step on a record and check the vault's verdict. */
+/** Put one step on a record, as a vault holding it takes statements, and check the vault's verdict. */
 function put(record: HolderRecord | null, step: Step): HolderRecord {
     expect(textHash(step.statement.text)).toBe(step.statement_hash);
     if (record === null) {
@@ -41,7 +41,7 @@ function put(record: HolderRecord | null, step: Step): HolderRecord {
         expect(step.expect).toBe('accepted');
         return putStatements(HOLDER, null, [step.statement], step.received_at).record;
     }
-    const r = putStatements(HOLDER, record, [step.statement], step.received_at);
+    const r = putStatements(HOLDER, record, [step.statement], step.received_at, { strictRootDates: true });
     const [res] = r.results;
     if (step.expect === 'accepted') {
         expect(res).toMatchObject({ outcome: expect.stringMatching(/^(extends|outranks|kept)$/) });

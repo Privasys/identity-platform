@@ -399,7 +399,9 @@ func bindVaultV2(sub string, f vaultV2Fields, target, nonce string, exp int64) (
 		return vaultBindingFields{}, [32]byte{}, "", err
 	}
 	sum := sha256.Sum256([]byte(text))
-	members := append([]string(nil), f.Members...)
+	// Never nil: an app approval names no vaults, and the wallet needs that as
+	// "members": [], never null (seen on the first live app_policy, 2026-12-01).
+	members := append(make([]string, 0, len(f.Members)), f.Members...)
 	sort.Strings(members)
 	fields := vaultBindingFields{
 		Members:       members,

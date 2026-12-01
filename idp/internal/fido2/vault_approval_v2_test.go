@@ -429,3 +429,30 @@ func TestVaultBatchV2AppPolicies(t *testing.T) {
 		}
 	}
 }
+
+// An app approval's binding says "members": [], never null, in a single answer
+// and in each entry of a batch: the wallet refuses a binding without a list.
+func TestAppBindingMembersIsAnEmptyList(t *testing.T) {
+	doc := `{"v":1,"app_id":"` + strings.Repeat("a", 32) + `","seq":1}`
+	sum := sha256.Sum256([]byte(doc))
+	f := vaultV2Fields{Operation: "app_policy", Handle: "app:" + strings.Repeat("a", 32) + ":policy", Target: hex.EncodeToString(sum[:]), PolicyVersion: 1, Document: &doc}
+	fields, _, _, err := bindVaultV2("owner", f, f.Target, strings.Repeat("A", 22), 1_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, _ := json.Marshal(fields)
+	if !strings.Contains(string(out), `"members":[]`) {
+		t.Fatalf("single: %s", out)
+	}
+	entries, err := validateVaultBatchV2("Roll", []vaultBatchEntry{{Operation: "app_policy", Handle: f.Handle, Target: f.Target, PolicyVersion: 1, Document: &doc}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := bindVaultBatchV2("owner", "Roll", 900, 1_000, entries, func() (string, error) { return strings.Repeat("B", 22), nil }); err != nil {
+		t.Fatal(err)
+	}
+	out, _ = json.Marshal(entries[0])
+	if !strings.Contains(string(out), `"members":[]`) {
+		t.Fatalf("batch entry: %s", out)
+	}
+}

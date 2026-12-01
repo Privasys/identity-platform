@@ -1516,7 +1516,7 @@
     "sendSealed": "It is sealed on this device for the new one only. privasys.id passes it on but cannot open it.",
     "sendWaiting": "Waiting for the new device",
     "pinTitle": "Approve vault keys on your devices",
-    "pinBody": "Your devices then approve your vault keys themselves, each with Face ID or a fingerprint, and no one else can approve for you. Turning this on makes a new recovery phrase to write down.",
+    "pinBody": "Your devices then approve your vault keys themselves, each with Face ID or a fingerprint, and no one else can approve for you.",
     "pinAction": "Turn on",
     "pinOn": "On. Your devices approve your vault keys themselves.",
     "pinPhonesNotReady": "First open the updated wallet on {{names}}, then turn this on again. Every one of your devices must be included.",

@@ -1597,7 +1597,7 @@
     "sendSealed": "Il-kopja hija ssiġillata fuq dan l-apparat għall-apparat il-ġdid biss. privasys.id jgħaddiha, iżda ma jistax jiftaħha.",
     "sendWaiting": "Qed nistennew l-apparat il-ġdid",
     "pinTitle": "Approva ċ-ċwievet tas-safe fuq l-apparati tiegħek",
-    "pinBody": "L-apparati tiegħek imbagħad japprovaw huma stess iċ-ċwievet tas-safe tiegħek, kull wieħed b'Face ID jew b'marka tas-swaba', u ħadd ieħor ma jista' japprova minflokek. Meta tixgħelha tinħoloq frażi ta' rkupru ġdida biex tiktibha.",
+    "pinBody": "L-apparati tiegħek imbagħad japprovaw huma stess iċ-ċwievet tas-safe tiegħek, kull wieħed b'Face ID jew b'marka tas-swaba', u ħadd ieħor ma jista' japprova minflokek.",
     "pinAction": "Ixgħel",
     "pinOn": "Mixgħul. L-apparati tiegħek japprovaw huma stess iċ-ċwievet tas-safe tiegħek.",
     "pinPhonesNotReady": "L-ewwel iftaħ il-wallet aġġornat fuq {{names}}, imbagħad erġa' ixgħel dan. Kull wieħed mill-apparati tiegħek irid ikun inkluż.",

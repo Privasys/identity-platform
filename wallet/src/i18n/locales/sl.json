@@ -1570,7 +1570,7 @@
     "sendSealed": "Kopija je v tej napravi zapečatena samo za novo napravo. privasys.id jo posreduje, vendar je ne more odpreti.",
     "sendWaiting": "Čakanje na novo napravo",
     "pinTitle": "Odobritev ključev trezorja v vaših napravah",
-    "pinBody": "Vaše naprave bodo nato same odobravale ključe vašega trezorja, vsaka s Face ID ali prstnim odtisom, in nihče drug ne bo mogel odobriti namesto vas. Ob vklopu se ustvari nova obnovitvena fraza, ki si jo zapišete.",
+    "pinBody": "Vaše naprave bodo nato same odobravale ključe vašega trezorja, vsaka s Face ID ali prstnim odtisom, in nihče drug ne bo mogel odobriti namesto vas.",
     "pinAction": "Vklopi",
     "pinOn": "Vklopljeno. Vaše naprave same odobravajo ključe vašega trezorja.",
     "pinPhonesNotReady": "Najprej odprite posodobljeno denarnico na {{names}}, nato to znova vklopite. Vključene morajo biti vse vaše naprave.",

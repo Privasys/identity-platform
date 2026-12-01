@@ -1545,7 +1545,7 @@
     "sendSealed": "Kopija šiame įrenginyje užantspauduojama tik naujajam įrenginiui. privasys.id ją perduoda, bet negali jos atidaryti.",
     "sendWaiting": "Laukiama naujojo įrenginio",
     "pinTitle": "Seifo raktų tvirtinimas jūsų įrenginiuose",
-    "pinBody": "Tada jūsų įrenginiai patys tvirtins jūsų seifo raktus, kiekvienas su Face ID arba piršto atspaudu, ir niekas kitas negalės patvirtinti už jus. Įjungus sukuriama nauja atkūrimo frazė, kurią reikia užsirašyti.",
+    "pinBody": "Tada jūsų įrenginiai patys tvirtins jūsų seifo raktus, kiekvienas su Face ID arba piršto atspaudu, ir niekas kitas negalės patvirtinti už jus.",
     "pinAction": "Įjungti",
     "pinOn": "Įjungta. Jūsų įrenginiai patys tvirtina jūsų seifo raktus.",
     "pinPhonesNotReady": "Pirmiausia atidarykite atnaujintą piniginę įrenginiuose {{names}}, tada vėl įjunkite šią funkciją. Turi būti įtraukti visi jūsų įrenginiai.",

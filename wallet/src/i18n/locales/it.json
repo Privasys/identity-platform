@@ -1532,7 +1532,7 @@
     "sendSealed": "La copia è sigillata su questo dispositivo solo per quello nuovo. privasys.id la inoltra ma non può aprirla.",
     "sendWaiting": "In attesa del nuovo dispositivo",
     "pinTitle": "Approva le chiavi del vault sui tuoi dispositivi",
-    "pinBody": "I tuoi dispositivi approveranno da soli le chiavi del tuo vault, ognuno con Face ID o un'impronta digitale, e nessun altro potrà approvare al posto tuo. Attivandolo viene creata una nuova frase di recupero da trascrivere.",
+    "pinBody": "I tuoi dispositivi approveranno da soli le chiavi del tuo vault, ognuno con Face ID o un'impronta digitale, e nessun altro potrà approvare al posto tuo.",
     "pinAction": "Attiva",
     "pinOn": "Attivo. I tuoi dispositivi approvano da soli le chiavi del tuo vault.",
     "pinPhonesNotReady": "Apri prima il wallet aggiornato su {{names}}, poi riattiva questa opzione. Devono essere inclusi tutti i tuoi dispositivi.",

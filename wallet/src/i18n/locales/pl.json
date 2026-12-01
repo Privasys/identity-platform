@@ -1559,7 +1559,7 @@
     "sendSealed": "Kopia jest zapieczętowana na tym urządzeniu wyłącznie dla nowego. privasys.id ją przekazuje, ale nie może jej otworzyć.",
     "sendWaiting": "Oczekiwanie na nowe urządzenie",
     "pinTitle": "Zatwierdzanie kluczy sejfu na Twoich urządzeniach",
-    "pinBody": "Twoje urządzenia będą wtedy same zatwierdzać klucze Twojego sejfu, każde za pomocą Face ID lub odcisku palca, i nikt inny nie będzie mógł zatwierdzać w Twoim imieniu. Włączenie tworzy nową frazę odzyskiwania do zapisania.",
+    "pinBody": "Twoje urządzenia będą wtedy same zatwierdzać klucze Twojego sejfu, każde za pomocą Face ID lub odcisku palca, i nikt inny nie będzie mógł zatwierdzać w Twoim imieniu.",
     "pinAction": "Włącz",
     "pinOn": "Włączone. Twoje urządzenia same zatwierdzają klucze Twojego sejfu.",
     "pinPhonesNotReady": "Najpierw otwórz zaktualizowany portfel na {{names}}, a potem włącz to ponownie. Muszą zostać uwzględnione wszystkie Twoje urządzenia.",

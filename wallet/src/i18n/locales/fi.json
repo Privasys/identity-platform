@@ -1505,7 +1505,7 @@
     "sendSealed": "Kopio sinetöidään tässä laitteessa vain uutta laitetta varten. privasys.id välittää sen eteenpäin, mutta ei voi avata sitä.",
     "sendWaiting": "Odotetaan uutta laitetta",
     "pinTitle": "Hyväksy holvin avaimet laitteillasi",
-    "pinBody": "Laitteesi hyväksyvät silloin holviavaimesi itse, kukin Face ID:llä tai sormenjäljellä, eikä kukaan muu voi hyväksyä puolestasi. Kun otat tämän käyttöön, luodaan uusi palautuslause, joka sinun tulee kirjoittaa muistiin.",
+    "pinBody": "Laitteesi hyväksyvät silloin holviavaimesi itse, kukin Face ID:llä tai sormenjäljellä, eikä kukaan muu voi hyväksyä puolestasi.",
     "pinAction": "Ota käyttöön",
     "pinOn": "Käytössä. Laitteesi hyväksyvät holviavaimesi itse.",
     "pinPhonesNotReady": "Avaa ensin päivitetty lompakko laitteessa {{names}} ja ota tämä sitten uudelleen käyttöön. Kaikkien laitteidesi on oltava mukana.",

@@ -1543,7 +1543,7 @@
     "sendSealed": "Kopija je na ovom uređaju zapečaćena samo za novi uređaj. privasys.id je prosljeđuje, ali je ne može otvoriti.",
     "sendWaiting": "Čeka se novi uređaj",
     "pinTitle": "Odobravanje ključeva trezora na vašim uređajima",
-    "pinBody": "Vaši uređaji tada sami odobravaju ključeve vašeg trezora, svaki uz Face ID ili otisak prsta, i nitko drugi ne može odobravati umjesto vas. Uključivanjem se izrađuje nova fraza za oporavak koju trebate zapisati.",
+    "pinBody": "Vaši uređaji tada sami odobravaju ključeve vašeg trezora, svaki uz Face ID ili otisak prsta, i nitko drugi ne može odobravati umjesto vas.",
     "pinAction": "Uključi",
     "pinOn": "Uključeno. Vaši uređaji sami odobravaju ključeve vašeg trezora.",
     "pinPhonesNotReady": "Najprije otvorite ažurirani novčanik na {{names}}, a zatim ponovno uključite ovu mogućnost. Moraju biti uključeni svi vaši uređaji.",

@@ -1516,7 +1516,7 @@
     "sendSealed": "Koopia pitseeritakse selles seadmes ainult uue seadme jaoks. privasys.id edastab selle, kuid ei saa seda avada.",
     "sendWaiting": "Uue seadme ootamine",
     "pinTitle": "Kiida hoidla võtmed heaks oma seadmetes",
-    "pinBody": "Teie seadmed kiidavad siis teie hoidla võtmed ise heaks, igaüks Face ID või sõrmejäljega, ja keegi teine ei saa teie eest heaks kiita. Sisselülitamisel luuakse uus taastefraas, mille peate üles kirjutama.",
+    "pinBody": "Teie seadmed kiidavad siis teie hoidla võtmed ise heaks, igaüks Face ID või sõrmejäljega, ja keegi teine ei saa teie eest heaks kiita.",
     "pinAction": "Lülita sisse",
     "pinOn": "Sees. Teie seadmed kiidavad teie hoidla võtmed ise heaks.",
     "pinPhonesNotReady": "Avage esmalt uuendatud rahakott seadmes {{names}} ja lülitage see seejärel uuesti sisse. Kaasatud peavad olema kõik teie seadmed.",

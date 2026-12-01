@@ -1543,7 +1543,7 @@
     "sendSealed": "Kopija šajā ierīcē tiek aizzīmogota tikai jaunajai ierīcei. privasys.id to nodod tālāk, bet nevar to atvērt.",
     "sendWaiting": "Gaida jauno ierīci",
     "pinTitle": "Seifa atslēgu apstiprināšana jūsu ierīcēs",
-    "pinBody": "Tad jūsu ierīces pašas apstiprinās jūsu seifa atslēgas, katra ar Face ID vai pirksta nospiedumu, un neviens cits nevarēs apstiprināt jūsu vietā. Ieslēdzot tiek izveidota jauna atkopšanas frāze, kas jums jāpieraksta.",
+    "pinBody": "Tad jūsu ierīces pašas apstiprinās jūsu seifa atslēgas, katra ar Face ID vai pirksta nospiedumu, un neviens cits nevarēs apstiprināt jūsu vietā.",
     "pinAction": "Ieslēgt",
     "pinOn": "Ieslēgts. Jūsu ierīces pašas apstiprina jūsu seifa atslēgas.",
     "pinPhonesNotReady": "Vispirms atveriet atjaunināto maku ierīcēs {{names}}, pēc tam ieslēdziet šo vēlreiz. Jāiekļauj visas jūsu ierīces.",

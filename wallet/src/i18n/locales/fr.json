@@ -1532,7 +1532,7 @@
     "sendSealed": "La copie est scellée sur cet appareil pour le nouveau uniquement. privasys.id la transmet mais ne peut pas l'ouvrir.",
     "sendWaiting": "En attente du nouvel appareil",
     "pinTitle": "Approuver les clés de coffre sur vos appareils",
-    "pinBody": "Vos appareils approuvent alors eux-mêmes vos clés de coffre, chacun avec Face ID ou une empreinte digitale, et personne d'autre ne peut approuver à votre place. L'activation crée une nouvelle phrase de récupération à noter.",
+    "pinBody": "Vos appareils approuvent alors eux-mêmes vos clés de coffre, chacun avec Face ID ou une empreinte digitale, et personne d'autre ne peut approuver à votre place.",
     "pinAction": "Activer",
     "pinOn": "Activé. Vos appareils approuvent eux-mêmes vos clés de coffre.",
     "pinPhonesNotReady": "Ouvrez d'abord le portefeuille mis à jour sur {{names}}, puis réactivez cette option. Tous vos appareils doivent être inclus.",

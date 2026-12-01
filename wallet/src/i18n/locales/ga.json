@@ -1597,7 +1597,7 @@
     "sendSealed": "Tá an chóip séalaithe ar an ngléas seo don ghléas nua amháin. Seolann privasys.id ar aghaidh í ach ní féidir leis í a oscailt.",
     "sendWaiting": "Ag fanacht leis an ngléas nua",
     "pinTitle": "Ceadaigh eochracha daingin ar do ghléasanna",
-    "pinBody": "Ceadóidh do ghléasanna eochracha do dhaingin iad féin ansin, gach ceann acu le Face ID nó méarlorg, agus ní féidir le haon duine eile ceadú ar do shon. Nuair a chasann tú air é, cruthaítear frása aisghabhála nua le scríobh síos.",
+    "pinBody": "Ceadóidh do ghléasanna eochracha do dhaingin iad féin ansin, gach ceann acu le Face ID nó méarlorg, agus ní féidir le haon duine eile ceadú ar do shon.",
     "pinAction": "Cas air",
     "pinOn": "Ar siúl. Ceadaíonn do ghléasanna eochracha do dhaingin iad féin.",
     "pinPhonesNotReady": "Oscail an sparán nuashonraithe ar {{names}} ar dtús, ansin cuir é seo ar siúl arís. Caithfear gach ceann de do ghléasanna a áireamh.",

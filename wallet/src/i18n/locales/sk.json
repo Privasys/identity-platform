@@ -1545,7 +1545,7 @@
     "sendSealed": "Kópia je na tomto zariadení zapečatená iba pre nové zariadenie. privasys.id ju odovzdá ďalej, ale nemôže ju otvoriť.",
     "sendWaiting": "Čaká sa na nové zariadenie",
     "pinTitle": "Schvaľovanie kľúčov trezora na vašich zariadeniach",
-    "pinBody": "Vaše zariadenia potom budú kľúče vášho trezora schvaľovať samy, každé pomocou Face ID alebo odtlačku prsta, a nikto iný ich za vás nebude môcť schváliť. Zapnutím sa vytvorí nová fráza na obnovu, ktorú si zapíšete.",
+    "pinBody": "Vaše zariadenia potom budú kľúče vášho trezora schvaľovať samy, každé pomocou Face ID alebo odtlačku prsta, a nikto iný ich za vás nebude môcť schváliť.",
     "pinAction": "Zapnúť",
     "pinOn": "Zapnuté. Vaše zariadenia schvaľujú kľúče vášho trezora samy.",
     "pinPhonesNotReady": "Najprv otvorte aktualizovanú peňaženku na {{names}} a potom túto funkciu znova zapnite. Zahrnuté musia byť všetky vaše zariadenia.",

@@ -1532,7 +1532,7 @@
     "sendSealed": "A cópia é selada neste dispositivo apenas para o novo. O privasys.id reencaminha-a, mas não a consegue abrir.",
     "sendWaiting": "A aguardar o novo dispositivo",
     "pinTitle": "Aprovar as chaves do cofre nos seus dispositivos",
-    "pinBody": "Os seus dispositivos passam a aprovar eles próprios as chaves do seu cofre, cada um com Face ID ou impressão digital, e mais ninguém pode aprovar por si. Ativar isto cria uma nova frase de recuperação para anotar.",
+    "pinBody": "Os seus dispositivos passam a aprovar eles próprios as chaves do seu cofre, cada um com Face ID ou impressão digital, e mais ninguém pode aprovar por si.",
     "pinAction": "Ativar",
     "pinOn": "Ativado. Os seus dispositivos aprovam eles próprios as chaves do seu cofre.",
     "pinPhonesNotReady": "Abra primeiro a carteira atualizada em {{names}} e depois volte a ativar esta opção. Todos os seus dispositivos têm de ser incluídos.",

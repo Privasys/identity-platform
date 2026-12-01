@@ -1532,7 +1532,7 @@
     "sendSealed": "La copia está sellada en este dispositivo solo para el nuevo. privasys.id la reenvía, pero no puede abrirla.",
     "sendWaiting": "Esperando al nuevo dispositivo",
     "pinTitle": "Aprobar las claves de bóveda en tus dispositivos",
-    "pinBody": "Tus dispositivos aprobarán entonces ellos mismos tus claves de bóveda, cada uno con Face ID o una huella dactilar, y nadie más podrá aprobar por ti. Al activarlo se crea una nueva frase de recuperación que deberás anotar.",
+    "pinBody": "Tus dispositivos aprobarán entonces ellos mismos tus claves de bóveda, cada uno con Face ID o una huella dactilar, y nadie más podrá aprobar por ti.",
     "pinAction": "Activar",
     "pinOn": "Activado. Tus dispositivos aprueban ellos mismos tus claves de bóveda.",
     "pinPhonesNotReady": "Primero abre la cartera actualizada en {{names}} y después vuelve a activar esta opción. Deben incluirse todos tus dispositivos.",

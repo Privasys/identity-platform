@@ -1505,7 +1505,7 @@
     "sendSealed": "Die Kopie wird auf diesem Gerät nur für das neue versiegelt. privasys.id leitet sie weiter, kann sie aber nicht öffnen.",
     "sendWaiting": "Warten auf das neue Gerät",
     "pinTitle": "Tresor-Schlüssel auf Ihren Geräten freigeben",
-    "pinBody": "Ihre Geräte geben Ihre Tresor-Schlüssel dann selbst frei, jedes mit Face ID oder Fingerabdruck, und niemand sonst kann für Sie freigeben. Beim Einschalten wird eine neue Wiederherstellungsphrase erstellt, die Sie aufschreiben.",
+    "pinBody": "Ihre Geräte geben Ihre Tresor-Schlüssel dann selbst frei, jedes mit Face ID oder Fingerabdruck, und niemand sonst kann für Sie freigeben.",
     "pinAction": "Einschalten",
     "pinOn": "Eingeschaltet. Ihre Geräte geben Ihre Tresor-Schlüssel selbst frei.",
     "pinPhonesNotReady": "Öffnen Sie zuerst die aktualisierte Wallet auf {{names}} und schalten Sie dies dann erneut ein. Alle Ihre Geräte müssen dabei sein.",

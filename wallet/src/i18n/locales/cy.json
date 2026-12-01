@@ -1624,7 +1624,7 @@
     "sendSealed": "Mae wedi'i selio ar y ddyfais hon ar gyfer yr un newydd yn unig. Mae privasys.id yn ei drosglwyddo ond nid yw'n gallu ei agor.",
     "sendWaiting": "Yn aros am y ddyfais newydd",
     "pinTitle": "Cymeradwyo allweddi cell ar eich dyfeisiau",
-    "pinBody": "Bydd eich dyfeisiau wedyn yn cymeradwyo allweddi eich cell eu hunain, pob un gyda Face ID neu ôl bys, ac ni all neb arall gymeradwyo ar eich rhan. Mae troi hyn ymlaen yn creu ymadrodd adfer newydd i'w ysgrifennu.",
+    "pinBody": "Bydd eich dyfeisiau wedyn yn cymeradwyo allweddi eich cell eu hunain, pob un gyda Face ID neu ôl bys, ac ni all neb arall gymeradwyo ar eich rhan.",
     "pinAction": "Troi ymlaen",
     "pinOn": "Ymlaen. Mae eich dyfeisiau'n cymeradwyo allweddi eich cell eu hunain.",
     "pinPhonesNotReady": "Agorwch y waled wedi'i diweddaru ar {{names}} yn gyntaf, yna trowch hyn ymlaen eto. Rhaid cynnwys pob un o'ch dyfeisiau.",

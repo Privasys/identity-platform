@@ -1505,7 +1505,7 @@
     "sendSealed": "De kopie wordt op dit apparaat verzegeld, alleen voor het nieuwe. privasys.id geeft hem door, maar kan hem niet openen.",
     "sendWaiting": "Wachten op het nieuwe apparaat",
     "pinTitle": "Kluissleutels goedkeuren op je apparaten",
-    "pinBody": "Je apparaten keuren je kluissleutels dan zelf goed, elk met Face ID of een vingerafdruk, en niemand anders kan namens jou goedkeuren. Als je dit aanzet, wordt er een nieuwe herstelzin gemaakt om op te schrijven.",
+    "pinBody": "Je apparaten keuren je kluissleutels dan zelf goed, elk met Face ID of een vingerafdruk, en niemand anders kan namens jou goedkeuren.",
     "pinAction": "Aanzetten",
     "pinOn": "Aan. Je apparaten keuren je kluissleutels zelf goed.",
     "pinPhonesNotReady": "Open eerst de bijgewerkte wallet op {{names}} en zet dit daarna opnieuw aan. Al je apparaten moeten erbij zijn.",

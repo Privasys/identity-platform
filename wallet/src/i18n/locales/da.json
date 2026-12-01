@@ -1505,7 +1505,7 @@
     "sendSealed": "Den forsegles på denne enhed, kun til den nye. privasys.id sender den videre, men kan ikke åbne den.",
     "sendWaiting": "Venter på den nye enhed",
     "pinTitle": "Godkend hvælvingsnøgler på dine enheder",
-    "pinBody": "Dine enheder godkender så selv dine hvælvingsnøgler, hver med Face ID eller et fingeraftryk, og ingen andre kan godkende for dig. Når du slår det til, oprettes en ny gendannelsessætning, som du skal skrive ned.",
+    "pinBody": "Dine enheder godkender så selv dine hvælvingsnøgler, hver med Face ID eller et fingeraftryk, og ingen andre kan godkende for dig.",
     "pinAction": "Slå til",
     "pinOn": "Slået til. Dine enheder godkender selv dine hvælvingsnøgler.",
     "pinPhonesNotReady": "Åbn først den opdaterede tegnebog på {{names}}, og slå derefter dette til igen. Alle dine enheder skal være med.",

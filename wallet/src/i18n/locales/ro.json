@@ -1543,7 +1543,7 @@
     "sendSealed": "Copia este sigilată pe acest dispozitiv doar pentru cel nou. privasys.id o transmite mai departe, dar nu o poate deschide.",
     "sendWaiting": "Se așteaptă noul dispozitiv",
     "pinTitle": "Aprobă cheile seifului pe dispozitivele tale",
-    "pinBody": "Dispozitivele tale vor aproba apoi singure cheile seifului tău, fiecare cu Face ID sau amprentă, și nimeni altcineva nu va putea aproba în locul tău. Activarea creează o nouă frază de recuperare, pe care trebuie să o notezi.",
+    "pinBody": "Dispozitivele tale vor aproba apoi singure cheile seifului tău, fiecare cu Face ID sau amprentă, și nimeni altcineva nu va putea aproba în locul tău.",
     "pinAction": "Activează",
     "pinOn": "Activat. Dispozitivele tale aprobă singure cheile seifului tău.",
     "pinPhonesNotReady": "Deschide mai întâi portofelul actualizat pe {{names}}, apoi activează din nou această opțiune. Toate dispozitivele tale trebuie incluse.",

@@ -185,7 +185,24 @@ export default function ApprovalScreen() {
             );
         }
         if (!approval) {
-            return <Text style={styles.note}>{t('appForm.unreadable', { app })}</Text>;
+            // Sealed to no key this phone holds: it can never be answered here,
+            // so the holder can take it off Access, and off privasys.id.
+            return (
+                <>
+                    <Text style={styles.note}>{t('appForm.unreadable', { app })}</Text>
+                    <Pressable
+                        style={styles.declineButton}
+                        onPress={() => {
+                            void dismiss(message.id);
+                            leave();
+                        }}
+                        accessibilityRole="button"
+                        testID="approval-unreadable-remove"
+                    >
+                        <Text style={styles.declineButtonText}>{t('common.remove')}</Text>
+                    </Pressable>
+                </>
+            );
         }
         return (
             <>

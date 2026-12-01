@@ -77,6 +77,7 @@ import { useAppMessagesStore } from '@/stores/app-messages';
 import { useCapabilityAsksStore } from '@/stores/capability-asks';
 import { useGuardianRequestsStore } from '@/stores/guardian-requests';
 import { useNotifyMutesStore } from '@/stores/notify-mutes';
+import { clearLogs } from '@/utils/logs';
 import * as SecureStore from '@/utils/storage';
 
 import * as NativeKeys from '../../modules/native-keys/src/index';
@@ -133,6 +134,9 @@ export async function wipeWallet(): Promise<void> {
     useNotifyMutesStore.getState().clearAll();
     useSettingsStore.getState().clearAll();
     clearPushBindLocalState();
+    // The log, kept on disk across restarts, can name the last identity's
+    // details (an email in a disclosure, an app it signed in to).
+    clearLogs();
 
     await Promise.all([
         settle('sovereign state', clearSovereignLocalState()),

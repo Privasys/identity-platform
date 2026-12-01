@@ -33,6 +33,8 @@ jest.mock('@/utils/storage', () => ({
 // to native modules at import time. Only their clear functions matter here, so
 // stub each to delete the key it owns — which is exactly the contract wipe.ts
 // relies on.
+const mockClearLogs = jest.fn();
+jest.mock('@/utils/logs', () => ({ clearLogs: () => mockClearLogs() }));
 jest.mock('@/services/kyc', () => ({
     clearKycRecords: jest.fn(async () => {
         delete storage['privasys.kyc.records'];
@@ -322,6 +324,13 @@ it('forgets the push-binding key, which the deleted device secret derived', asyn
     await wipeWallet();
     expect(spy).toHaveBeenCalledTimes(1);
     spy.mockRestore();
+});
+
+it('deletes the log kept on disk, which can name the last identity details', async () => {
+    const { wipeWallet } = require('@/services/wipe');
+    mockClearLogs.mockClear();
+    await wipeWallet();
+    expect(mockClearLogs).toHaveBeenCalledTimes(1);
 });
 
 it('deletes the approval and receive keys and the holder record', async () => {

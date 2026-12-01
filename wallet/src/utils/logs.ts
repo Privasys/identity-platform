@@ -9,6 +9,12 @@
  * The buffer is bounded so it cannot grow without limit on long
  * sessions; the oldest entries are dropped first.
  *
+ * It is also kept on disk, in the app's own sandbox: the current session in
+ * one file, written a second after each line (at once for a warning or an
+ * error), and the session before it in another. A tester who restarted the
+ * app after a problem exported an empty log (2026-12-01); the export now
+ * carries the previous session too. Clearing the logs deletes both files.
+ *
  * Two consumers:
  *  - the "View Logs" / "Export Logs" entries in Settings.
  *  - the "Report Error" preview on the Connect error screen,
@@ -34,6 +40,65 @@ const MAX_ENTRIES = 500;
 
 const buffer: LogEntry[] = [];
 let installed = false;
+/** The previous session as it was written to disk, or empty. */
+let previous = '';
+let flushTimer: ReturnType<typeof setTimeout> | undefined;
+
+const LOG_DIR = 'logs';
+
+/** The two log files, or null where there is no file system (tests, web). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function logFiles(): { dir: any; current: any; previous: any } | null {
+    if (Platform.OS === 'web') return null;
+    try {
+        // Loaded here: this module is imported first thing at start, and in
+        // tests there is no native file system.
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { Directory, File, Paths } = require('expo-file-system');
+        const dir = new Directory(Paths.document, LOG_DIR);
+        return { dir, current: new File(dir, 'current.log'), previous: new File(dir, 'previous.log') };
+    } catch {
+        return null;
+    }
+}
+
+/** Write this session's lines to disk. Never throws. */
+function flush(): void {
+    flushTimer = undefined;
+    try {
+        const f = logFiles();
+        if (!f) return;
+        if (!f.dir.exists) f.dir.create({ intermediates: true });
+        if (!f.current.exists) f.current.create();
+        f.current.write(formatLogs(buffer));
+    } catch {
+        // Never let logging crash the app.
+    }
+}
+
+function scheduleFlush(level: LogLevel): void {
+    if (level === 'warn' || level === 'error') {
+        if (flushTimer) clearTimeout(flushTimer);
+        flush();
+        return;
+    }
+    if (!flushTimer) flushTimer = setTimeout(flush, 1000);
+}
+
+/** At start: the last session's file becomes the previous one. */
+function rotate(): void {
+    try {
+        const f = logFiles();
+        if (!f || !f.current.exists) return;
+        previous = f.current.textSync();
+        if (f.previous.exists) f.previous.delete();
+        f.previous.create();
+        f.previous.write(previous);
+        f.current.delete();
+    } catch {
+        previous = '';
+    }
+}
 
 function stringifyArg(arg: unknown): string {
     if (arg instanceof Error) {
@@ -53,12 +118,14 @@ function push(level: LogLevel, args: unknown[]): void {
     if (buffer.length > MAX_ENTRIES) {
         buffer.splice(0, buffer.length - MAX_ENTRIES);
     }
+    scheduleFlush(level);
 }
 
 /** Patch the global console once. Idempotent. */
 export function installLogCapture(): void {
     if (installed) return;
     installed = true;
+    rotate();
 
     const levels: LogLevel[] = ['log', 'info', 'warn', 'error', 'debug'];
     for (const level of levels) {
@@ -84,9 +151,24 @@ export function getLogs(): LogEntry[] {
     return buffer.slice();
 }
 
-/** Drop all captured entries. */
+/** Drop all captured entries, this session's and the previous one, on disk too. */
 export function clearLogs(): void {
     buffer.length = 0;
+    previous = '';
+    if (flushTimer) clearTimeout(flushTimer);
+    flushTimer = undefined;
+    try {
+        const f = logFiles();
+        if (f?.current.exists) f.current.delete();
+        if (f?.previous.exists) f.previous.delete();
+    } catch {
+        /* nothing on disk */
+    }
+}
+
+/** The previous session's log, as written; empty when there is none. */
+export function previousSessionLog(): string {
+    return previous;
 }
 
 function formatEntry(e: LogEntry): string {
@@ -115,9 +197,10 @@ function buildHeader(): string {
     return lines.join('\n');
 }
 
-/** Full export — header plus every captured log line. */
+/** Full export: header, the previous session when there is one, then this one. */
 export function buildLogExport(): string {
-    return `${buildHeader()}\n\n${formatLogs()}\n`;
+    const before = previous ? `── Previous session ──\n${previous}\n\n── This session ──\n` : '';
+    return `${buildHeader()}\n\n${before}${formatLogs()}\n`;
 }
 
 /**

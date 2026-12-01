@@ -1,0 +1,64 @@
+// Copyright (c) Privasys. All rights reserved.
+// SPDX-License-Identifier: AGPL-3.0-only
+
+/** The wallet's log survives a restart: the previous session is kept and exported. */
+
+const mockDisk = new Map<string, string>();
+jest.mock('expo-file-system', () => {
+    class Directory {
+        name: string;
+        constructor(_base: string, name: string) {
+            this.name = name;
+        }
+        get exists() {
+            return true;
+        }
+        create() {}
+    }
+    class File {
+        readonly path: string;
+        constructor(dir: { name: string }, name: string) {
+            this.path = `${dir.name}/${name}`;
+        }
+        get exists() {
+            return mockDisk.has(this.path);
+        }
+        create() {
+            mockDisk.set(this.path, '');
+        }
+        write(s: string) {
+            mockDisk.set(this.path, s);
+        }
+        textSync() {
+            return mockDisk.get(this.path) ?? '';
+        }
+        delete() {
+            mockDisk.delete(this.path);
+        }
+    }
+    return { Directory, File, Paths: { document: 'doc' } };
+});
+jest.mock('expo-constants', () => ({ expoConfig: { extra: {} } }));
+jest.mock('react-native', () => ({ Platform: { OS: 'android', Version: 37 } }));
+
+it('keeps the last session across a restart, exports it, and clears both', () => {
+    // A session that warned, then the app was killed.
+    mockDisk.set('logs/current.log', '[2026-12-01T21:00:00.000Z] [WARN] register push token failed (500)');
+    jest.isolateModules(() => {
+        const logs = require('@/utils/logs') as typeof import('@/utils/logs');
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+        logs.installLogCapture();
+        expect(logs.previousSessionLog()).toContain('register push token failed');
+        // This session's warning is on disk at once.
+        console.warn('[KYC] POST /verify timed out');
+        expect(mockDisk.get('logs/current.log')).toContain('timed out');
+        const out = logs.buildLogExport();
+        expect(out.indexOf('Previous session')).toBeLessThan(out.indexOf('register push token failed'));
+        expect(out).toContain('timed out');
+        logs.clearLogs();
+        expect(mockDisk.has('logs/current.log')).toBe(false);
+        expect(mockDisk.has('logs/previous.log')).toBe(false);
+        expect(logs.buildLogExport()).not.toContain('register push token failed');
+        warn.mockRestore();
+    });
+});

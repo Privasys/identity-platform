@@ -33,6 +33,7 @@ import { useServiceSessionsStore } from '@/stores/service-sessions';
 import { useSessionsStore } from '@/stores/sessions';
 import { useSettingsStore } from '@/stores/settings';
 import { useTrustedAppsStore } from '@/stores/trusted-apps';
+import { useVaultApprovalsStore } from '@/stores/vaultApprovals';
 import { isTabPath } from '@/services/app-lock';
 import { holderVerificationAvailable } from '@/services/biometrics';
 import { checkDeviceSecurity } from '@/services/security';
@@ -113,7 +114,8 @@ export default function RootLayout() {
             useSettingsStore.getState().hydrate(),
             useSessionsStore.getState().hydrate(),
             useServiceSessionsStore.getState().hydrate(),
-            useDependencyApprovalsStore.getState().hydrate()
+            useDependencyApprovalsStore.getState().hydrate(),
+            useVaultApprovalsStore.getState().hydrate()
         ]).then(() => {
             setStoresReady(true);
             // The profile's encrypted copy follows its changes, and a phone

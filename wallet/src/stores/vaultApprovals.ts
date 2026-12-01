@@ -25,14 +25,24 @@
  * notification tray on open (see services/push-tray),
  * and from discovery.
  *
- * Deliberately NOT persisted: pendings expire server-side in minutes, so a
- * persisted op would almost always be dead. `refresh()` keeps what discovery
- * just listed, fetches each other known op and prunes the ones the IdP has
- * dropped (approved or expired), so `pending` is always the live set, which
- * the Home banner and the approvals screen both render reactively.
+ * `refresh()` keeps what discovery just listed, fetches each other known op
+ * and prunes the ones the IdP has dropped (approved or expired), so `pending`
+ * is always the live set, which the Home banner and the approvals screen both
+ * render reactively.
+ *
+ * What the store knows is kept across a restart, for KEEP_MS at most. It was
+ * not, because pendings expire in minutes, but then a request opened from its
+ * notification was lost when the wallet was killed: the tap had taken the
+ * notification away, so neither the tray sweep nor a cold-start record named
+ * it again, and discovery needs a privasys.id session that may have expired
+ * (2026-12-01). A kept op that died meanwhile is pruned by the first refresh.
+ * Declined requests are kept the same way, so a restart does not bring one
+ * back.
  */
 
 import { create } from 'zustand';
+
+import * as SecureStore from '@/utils/storage';
 
 import {
     declineVaultApproval,
@@ -57,6 +67,8 @@ interface VaultApprovalsState {
     forget: (vaultOp: string) => void;
     /** Forget every capability. Part of the wallet wipe — see services/wipe.ts. */
     clearAll: () => void;
+    /** Take back the ids kept before the last restart that are still young enough. */
+    hydrate: () => Promise<void>;
     /** Fetch every known op not in `listed`; prune the dead; update `pending`. */
     refresh: (listed?: VaultApprovalRequest[]) => Promise<void>;
     /**
@@ -81,6 +93,41 @@ interface VaultApprovalsState {
     decline: (vaultOp: string) => void;
     /** Decline a batch: hide it, then tell the identity provider. */
     declineBatch: (batchId: string) => void;
+}
+
+/** Where the store's ids are kept across a restart. */
+const STORE_KEY = 'privasys.vault-approvals';
+/** How long an id is kept from when it was first seen: longer than any request lives. */
+export const KEEP_MS = 30 * 60_000;
+/** When each kept id was first seen (ms). */
+const seenAt = new Map<string, number>();
+/** Nothing is saved before what was kept has been read: a push that came first would overwrite it. */
+let readBack = false;
+
+interface Kept {
+    knownOps: string[];
+    batchIds: string[];
+    declined: string[];
+}
+
+/** The ids still young enough to keep, each with when it was first seen. */
+function keepable(ids: unknown, now: number, at: Record<string, unknown>): string[] {
+    if (!Array.isArray(ids)) return [];
+    return ids.filter((id): id is string => {
+        const t = at[id as string];
+        return typeof id === 'string' && id !== '' && typeof t === 'number' && now - t < KEEP_MS;
+    });
+}
+
+async function save(k: Kept): Promise<void> {
+    const now = Date.now();
+    const at: Record<string, number> = {};
+    for (const id of [...k.knownOps, ...k.batchIds, ...k.declined]) {
+        if (!seenAt.has(id)) seenAt.set(id, now);
+        at[id] = seenAt.get(id)!;
+    }
+    for (const id of [...seenAt.keys()]) if (!(id in at)) seenAt.delete(id);
+    await SecureStore.setItemAsync(STORE_KEY, JSON.stringify({ ...k, at })).catch(() => undefined);
 }
 
 export const useVaultApprovalsStore = create<VaultApprovalsState>((set, get) => ({
@@ -156,6 +203,37 @@ export const useVaultApprovalsStore = create<VaultApprovalsState>((set, get) => 
 
     clearAll: () => {
         set({ knownOps: [], pending: [], loading: false, batchIds: [], declined: [] });
+        seenAt.clear();
+        void SecureStore.deleteItemAsync(STORE_KEY).catch(() => undefined);
+    },
+
+    hydrate: async () => {
+        try {
+            readBack = false;
+            const raw = await SecureStore.getItemAsync(STORE_KEY);
+            const k = (raw ? JSON.parse(raw) : {}) as Partial<Kept> & { at?: Record<string, unknown> };
+            const at = k.at && typeof k.at === 'object' ? k.at : {};
+            const now = Date.now();
+            const kept = {
+                knownOps: keepable(k.knownOps, now, at),
+                batchIds: keepable(k.batchIds, now, at),
+                declined: keepable(k.declined, now, at),
+            };
+            for (const id of [...kept.knownOps, ...kept.batchIds, ...kept.declined]) seenAt.set(id, at[id] as number);
+            // Merged with anything a push added before this read finished.
+            set((s) => ({
+                declined: [...new Set([...kept.declined, ...s.declined])],
+                knownOps: [...new Set([...kept.knownOps, ...s.knownOps])].filter((o) => !kept.declined.includes(o)),
+                batchIds: [...new Set([...kept.batchIds, ...s.batchIds])].filter((b) => !kept.declined.includes(b)),
+            }));
+        } catch {
+            /* nothing kept, or storage unavailable */
+        }
+        readBack = true;
+        const s = get();
+        void save({ knownOps: s.knownOps, batchIds: s.batchIds, declined: s.declined });
+        if (s.knownOps.length > 0) void s.refresh();
+        else if (s.batchIds.length > 0) void s.refreshBatches();
     },
 
     refresh: async (listed = []) => {
@@ -215,3 +293,9 @@ export const useVaultApprovalsStore = create<VaultApprovalsState>((set, get) => 
         await get().refresh(live);
     },
 }));
+
+// Keep the ids whenever they change.
+useVaultApprovalsStore.subscribe((s, prev) => {
+    if (!readBack || (s.knownOps === prev.knownOps && s.batchIds === prev.batchIds && s.declined === prev.declined)) return;
+    void save({ knownOps: s.knownOps, batchIds: s.batchIds, declined: s.declined });
+});

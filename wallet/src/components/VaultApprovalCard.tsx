@@ -12,7 +12,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { ActivityIndicator, Linking, Pressable, View as RNView } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, ScrollView, View as RNView } from 'react-native';
 
 import { taskStyles } from '@/components/task-styles';
 import { Text, usePalette } from '@/components/Themed';
@@ -21,7 +21,7 @@ import { VaultPolicyRows } from '@/components/VaultPolicyRows';
 import type { ReleaseProvenance } from '@/services/release-provenance';
 import type { VaultApprovalRequest } from '@/services/vault-approval-api';
 import { vaultApprovalCopy } from '@/services/vault-approval-copy';
-import { APP_POLICY } from '@/services/vault-approval-v2';
+import { isAppPolicy } from '@/services/vault-approval-v2';
 import { checkAllowsApproval, type VaultCheck } from '@/services/vault-request-check';
 
 function shortHandle(handle: string): string {
@@ -114,7 +114,7 @@ export function VaultApprovalCard({
     const copy = vaultApprovalCopy(s);
     // An app's own policy: its handle is a namespace, not a key, and its
     // digest is the document's, not a measurement.
-    const isPolicy = s.operation === APP_POLICY;
+    const isPolicy = isAppPolicy(s.operation);
     const isReshare = s.operation === 'reshare';
     const isKeyRules = s.operation === 'update_policy' || s.operation === 'update_policy_from';
     const isKeyCreate = s.operation === 'create';
@@ -229,6 +229,19 @@ export function VaultApprovalCard({
                 </RNView>
             ) : null}
 
+            {/* An app policy on the current text carries its document, which
+                the check found to be exactly what the approval binds. */}
+            {isPolicy && typeof s.document === 'string' ? (
+                <RNView style={styles.summaryBox} testID="vault-app-policy-document">
+                    <Text style={styles.summaryLabel}>{t('vaultApprovals.policyDocument')}</Text>
+                    <ScrollView style={styles.rulesScroll} nestedScrollEnabled>
+                        <Text style={styles.rulesText} selectable>
+                            {prettyDocument(s.document)}
+                        </Text>
+                    </ScrollView>
+                </RNView>
+            ) : null}
+
             {s.version && !isPolicy ? (
                 <RNView style={styles.row}>
                     <Text style={styles.label}>{t('vaultApprovals.version')}</Text>
@@ -339,4 +352,13 @@ function ProvenanceRows({ provenance }: { provenance: ReleaseProvenance }) {
             ) : null}
         </>
     );
+}
+
+/** A policy document laid out to read; as sent when it is not JSON. */
+function prettyDocument(doc: string): string {
+    try {
+        return JSON.stringify(JSON.parse(doc), null, 2);
+    } catch {
+        return doc;
+    }
 }

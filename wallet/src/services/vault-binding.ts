@@ -49,6 +49,17 @@ export const VAULT_OPS = [
 ] as const;
 export type VaultOp = (typeof VAULT_OPS)[number];
 
+/**
+ * The approvals an app checks itself, on the same text with no vaults named
+ * (wire formats §16): no vault takes a text that does not name it, and a
+ * vault's text always names its vaults, so neither verifies for the other.
+ */
+export const APP_OPS = ['app_policy', 'app_recovery'] as const;
+export type AppOp = (typeof APP_OPS)[number];
+
+/** An app's approval: a vault binding with no members. */
+export type AppBinding = Omit<VaultBinding, 'members' | 'op'> & { op: AppOp };
+
 export interface VaultBinding {
     /** The member ids of the vaults this approval is for (64 lowercase hex each). */
     members: string[];
@@ -87,12 +98,27 @@ export function bindingText(b: VaultBinding): string {
     if (members.length === 0 || members.length !== b.members.length || members.some((m) => !MEMBER_ID.test(m))) {
         throw new Error('vault binding: members must be distinct member ids');
     }
+    return textOf(b.op, members, b);
+}
+
+/** An app's approval text: the vault text with a member count of 0. */
+export function appBindingText(b: AppBinding): string {
+    if (!APP_OPS.includes(b.op)) throw new Error('vault binding: unknown app operation');
+    return textOf(b.op, [], b);
+}
+
+/** b64u(SHA-256(text)) of an app's approval: what its vault_op is. */
+export function appBindingVaultOp(b: AppBinding): string {
+    return bytesToBase64url(sha256(new TextEncoder().encode(appBindingText(b))));
+}
+
+function textOf(op: string, members: string[], b: Omit<VaultBinding, 'members' | 'op'>): string {
     if (!NONCE.test(b.nonce)) throw new Error('vault binding: nonce is not 16 bytes of base64url');
     return [
         BINDING_DOMAIN,
         String(members.length),
         ...members,
-        b.op,
+        op,
         line('handle', b.handle),
         line('target', b.target ?? '-'),
         integer('policy version', b.policyVersion),

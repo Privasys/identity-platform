@@ -3,8 +3,10 @@
 
 /**
  * A vault approval, checked before it is shown. Every vault operation is on
- * binding v2; an app's policy or recovery, which the app checks rather than a
- * vault, keeps its own binding (checkAppApproval).
+ * binding v2. An app's policy, which the app checks rather than a vault, is on
+ * the same text with no vaults named (app_policy, wire formats §16), or, until
+ * its callers move, on its own v1 binding, as an app's recovery still is
+ * (checkAppApproval).
  *
  * The request arrives through privasys.id with the fields of the binding, the
  * identities of the vaults it names and, for a policy change, the policies.
@@ -13,7 +15,12 @@
  * build as a published Enclave Vault release, from GitHub.
  */
 
+import { sha256 } from '@noble/hashes/sha2.js';
+
+import { bytesToHex } from '@/utils/encoding';
+
 import { APPROVAL_MAX_SECONDS, CLOCK_MARGIN_SECONDS, verifyBoundEntry, type BoundApproval } from './vault-bound-check';
+import { appBindingVaultOp } from './vault-binding';
 import { computeVaultOp } from './vault-approval-batch';
 import type { VaultApprovalSummary } from './vault-approval-api';
 import { billingPlatform, type BillingPlatform } from './platforms';
@@ -49,14 +56,83 @@ export type V2Summary = Pick<
 
 /** An app's policy: approved for the app's enclave, which checks it, not a vault. */
 export const APP_POLICY = 'app-policy';
+/** An app's policy on the current text, with no vaults named (wire formats §16). */
+export const APP_POLICY_V2 = 'app_policy';
+
+/** Whether an operation is an app's policy, in either form. */
+export const isAppPolicy = (operation: string): boolean => operation === APP_POLICY || operation === APP_POLICY_V2;
+
+const APP_POLICY_HANDLE = /^app:([A-Za-z0-9_-]{1,64}):policy$/;
+const HEX64 = /^[0-9a-f]{64}$/;
+const OIDC_APPROVER = /^oidc:\d+:\S+$/;
 
 /** The approvals an app checks itself, not a vault, and the handle each must
- *  name: an app's policy, or a recovery the app defines (a Drive's tenant
- *  recovery, app:<app id>:recover:<id>). */
+ *  name: an app's policy (v1, and on the current text), or a recovery the app
+ *  defines (a Drive's tenant recovery, app:<app id>:recover:<id>). */
 const APP_APPROVALS: Record<string, (handle: string) => boolean> = {
     [APP_POLICY]: (h) => h.startsWith('app:') && h.endsWith(':policy'),
+    [APP_POLICY_V2]: (h) => APP_POLICY_HANDLE.test(h),
     'app-recovery': (h) => /^app:[^:\s]+:recover:\S+$/.test(h),
 };
+
+/** An app policy on the current text, as checked: its app, its seq, and its document when it came with it. */
+export interface CheckedAppPolicy {
+    appId: string;
+    seq: number;
+    /** The document exactly as signed, its bytes hashing to the target; absent when the caller sent none. */
+    document?: string;
+}
+
+/**
+ * An app policy on the current text (app_policy), rebuilt from the fields the
+ * card shows: no vaults, an app policy's handle, the document's digest as the
+ * target, an approver privasys.id signs for, and not expired. A document that
+ * came with it must hash to the target, exactly as sent, and be that app's at
+ * that seq. Null when anything disagrees.
+ */
+export function checkAppPolicyV2(
+    vaultOp: string,
+    summary: Pick<VaultApprovalSummary, 'operation' | 'handle' | 'binding' | 'document'>,
+    nowSec: number = Math.floor(Date.now() / 1000),
+): CheckedAppPolicy | null {
+    const b = summary.binding;
+    if (summary.operation !== APP_POLICY_V2 || !b || b.op !== APP_POLICY_V2) return null;
+    if (!Array.isArray(b.members) || b.members.length !== 0 || b.handle !== summary.handle) return null;
+    const app = APP_POLICY_HANDLE.exec(b.handle);
+    if (!app || !HEX64.test(b.target)) return null;
+    // An issuer's approval; a holder's of an app policy comes later.
+    if (!OIDC_APPROVER.test(b.approver) || b.holder_head !== '-') return null;
+    if (!Number.isSafeInteger(b.exp) || b.exp <= nowSec || b.exp > nowSec + APPROVAL_MAX_SECONDS + CLOCK_MARGIN_SECONDS) return null;
+    let op: string;
+    try {
+        op = appBindingVaultOp({
+            op: APP_POLICY_V2,
+            handle: b.handle,
+            target: b.target,
+            policyVersion: b.policy_version,
+            approver: b.approver,
+            nonce: b.nonce,
+            exp: b.exp,
+        });
+    } catch {
+        return null;
+    }
+    if (op !== vaultOp) return null;
+    const out: CheckedAppPolicy = { appId: app[1] as string, seq: b.policy_version };
+    if (summary.document !== undefined) {
+        const doc = summary.document;
+        if (typeof doc !== 'string' || bytesToHex(sha256(new TextEncoder().encode(doc))) !== b.target) return null;
+        let head: { app_id?: unknown; seq?: unknown };
+        try {
+            head = JSON.parse(doc);
+        } catch {
+            return null;
+        }
+        if (head.app_id !== out.appId || head.seq !== out.seq) return null;
+        out.document = doc;
+    }
+    return out;
+}
 
 /** Whether an approval is one an app checks itself, under its own binding. */
 export const isAppApproval = (operation: string): boolean => Object.hasOwn(APP_APPROVALS, operation);
@@ -68,9 +144,19 @@ export const isAppApproval = (operation: string): boolean => Object.hasOwn(APP_A
  */
 export function checkAppApproval(
     vaultOp: string,
-    summary: { operation: string; handle: string; measurement: string; policy_version?: number; nonce?: string; exp?: number },
+    summary: {
+        operation: string;
+        handle: string;
+        measurement: string;
+        policy_version?: number;
+        nonce?: string;
+        exp?: number;
+        binding?: BindingFields;
+        document?: string;
+    },
     nowSec: number = Math.floor(Date.now() / 1000),
 ): boolean {
+    if (summary.operation === APP_POLICY_V2) return checkAppPolicyV2(vaultOp, summary, nowSec) !== null;
     const handleFits = Object.hasOwn(APP_APPROVALS, summary.operation) ? APP_APPROVALS[summary.operation] : undefined;
     if (!handleFits || !handleFits(summary.handle)) return false;
     if (typeof summary.nonce !== 'string' || !Number.isSafeInteger(summary.exp)) return false;

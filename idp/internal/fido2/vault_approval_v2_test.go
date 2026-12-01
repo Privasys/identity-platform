@@ -229,3 +229,67 @@ func TestCheckVaultV2UpdatePolicyFrom(t *testing.T) {
 		t.Error("a current policy on a plain update_policy: accepted")
 	}
 }
+
+// An app's own approval (wire formats §16): no vaults named, for app_policy
+// only (app_recovery waits for its target), and never an empty member set for
+// a vault's operation (§16.4, condition 1).
+func TestCheckVaultV2AppPolicy(t *testing.T) {
+	raw, err := os.ReadFile("../vaultbinding/testdata/app_approval_vectors.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v struct {
+		AppPolicy struct {
+			AppID    string `json:"app_id"`
+			Approver string `json:"approver"`
+			Document string `json:"document"`
+			Exp      int64  `json:"exp"`
+			Nonce    string `json:"nonce"`
+			Seq      uint64 `json:"seq"`
+			Target   string `json:"target"`
+			VaultOp  string `json:"vault_op"`
+		} `json:"app_policy"`
+	}
+	if err := json.Unmarshal(raw, &v); err != nil {
+		t.Fatal(err)
+	}
+	a := v.AppPolicy
+	doc := a.Document
+	base := vaultV2Fields{Operation: "app_policy", Handle: "app:" + a.AppID + ":policy", Target: a.Target, PolicyVersion: a.Seq}
+	with := func(edit func(*vaultV2Fields)) vaultV2Fields { f := base; edit(&f); return f }
+
+	for name, f := range map[string]vaultV2Fields{
+		"no document":   base,
+		"with document": with(func(f *vaultV2Fields) { f.Document = &doc }),
+	} {
+		if got, err := checkVaultV2Fields(f, false); err != nil || got != a.Target {
+			t.Errorf("%s: target %q, err %v", name, got, err)
+		}
+	}
+	// The text privasys.id builds is Vaults' vector.
+	_, _, op, err := bindVaultV2("test-subject-1", base, a.Target, a.Nonce, a.Exp)
+	if err != nil || op != a.VaultOp {
+		t.Fatalf("vault_op %q, err %v; want %q", op, err, a.VaultOp)
+	}
+
+	other := `{"v":1,"app_id":"` + a.AppID + `","seq":32}`
+	otherApp := strings.Replace(doc, a.AppID, "fedcba9876543210fedcba9876543210", 1)
+	for name, c := range map[string]struct {
+		f       vaultV2Fields
+		inBatch bool
+	}{
+		"with members":                  {with(func(f *vaultV2Fields) { f.Members = []string{memberA} }), false},
+		"in a batch":                    {base, true},
+		"a handle that is not a policy": {with(func(f *vaultV2Fields) { f.Handle = "vaults/x/k" }), false},
+		"no target":                     {with(func(f *vaultV2Fields) { f.Target = "" }), false},
+		"another document":              {with(func(f *vaultV2Fields) { f.Document = &other }), false},
+		"another app's document":        {with(func(f *vaultV2Fields) { f.Document = &otherApp }), false},
+		"a document on a vault op":      {vaultV2Fields{Operation: "delete", Handle: "vaults/x/k", Members: []string{memberA}, Document: &doc}, false},
+		"app_recovery, not yet":         {vaultV2Fields{Operation: "app_recovery", Handle: "app:" + a.AppID + ":recover:r1", Target: a.Target}, false},
+		"a vault op with no members":    {vaultV2Fields{Operation: "promote", Handle: "vaults/x/k", Target: a.Target}, false},
+	} {
+		if _, err := checkVaultV2Fields(c.f, c.inBatch); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}

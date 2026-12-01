@@ -47,6 +47,10 @@ type vaultApprovalSummary struct {
 	Measurement   string `json:"measurement"`
 	PolicyVersion uint64 `json:"policy_version,omitempty"`
 
+	// Document is an app_policy's document exactly as signed (binding v2): a
+	// string, never re-encoded, so its bytes still hash to the target.
+	Document string `json:"document,omitempty"`
+
 	// Advisory context (initiator-supplied; not cryptographically bound).
 	AppName string `json:"app_name,omitempty"`
 	Version string `json:"version,omitempty"`
@@ -109,6 +113,15 @@ func (s vaultApprovalSummary) withVaultRelease(tag string) vaultApprovalSummary 
 func (s vaultApprovalSummary) withCurrentPolicy(v2 bool, current json.RawMessage) vaultApprovalSummary {
 	if v2 && len(current) > 0 && string(current) != "null" {
 		s.CurrentPolicy = current
+	}
+	return s
+}
+
+// withDocument carries an app_policy's document, exactly as signed, for the
+// wallet to show; begin checked its digest is the target.
+func (s vaultApprovalSummary) withDocument(v2 bool, doc *string) vaultApprovalSummary {
+	if v2 && doc != nil {
+		s.Document = *doc
 	}
 	return s
 }

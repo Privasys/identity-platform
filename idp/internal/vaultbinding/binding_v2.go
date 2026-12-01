@@ -102,13 +102,24 @@ const (
 	// replaces (UpdatePolicyFromTarget), so what changes can be shown and
 	// trusted. For vaults that list the capability update-policy-from-v1.
 	BindUpdatePolicyFrom BindingOp = "update_policy_from"
+	// BindAppPolicy and BindAppRecovery are approvals an app checks itself
+	// (wire formats §16): an app's policy document, a Drive tenant recovery.
+	// Their text names no vault (member count 0), so no vault takes them, and
+	// a vault's text, which always names its members, never verifies for an app.
+	BindAppPolicy   BindingOp = "app_policy"
+	BindAppRecovery BindingOp = "app_recovery"
 )
+
+// IsApp reports whether op is an approval an app checks, with no vaults named.
+func (o BindingOp) IsApp() bool {
+	return o == BindAppPolicy || o == BindAppRecovery
+}
 
 func (o BindingOp) valid() bool {
 	switch o {
 	case BindCreate, BindPromote, BindExport, BindExportAssembled, BindIssuerCreate,
 		BindIssuerUpdate, BindIssuerDelete, BindUpdatePolicy, BindDelete, BindReshare, BindRevokePending,
-		BindDeleteAfter, BindUpdatePolicyFrom:
+		BindDeleteAfter, BindUpdatePolicyFrom, BindAppPolicy, BindAppRecovery:
 		return true
 	}
 	return false
@@ -170,7 +181,11 @@ func OidcApprover(issuerIndex uint32, sub string) string {
 // Text is the binding's canonical text: what a phone signs, and what an issuer
 // approval's vault_op hashes.
 func (b BindingV2) Text() (string, error) {
-	if len(b.Members) == 0 {
+	// An app's approval names no vault, and a vault's always names its own.
+	if b.Op.IsApp() && len(b.Members) != 0 {
+		return "", errors.New("binding: an app approval names no members")
+	}
+	if !b.Op.IsApp() && len(b.Members) == 0 {
 		return "", errors.New("binding: no members")
 	}
 	members := append([]string(nil), b.Members...)

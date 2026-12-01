@@ -24,6 +24,7 @@ import (
 	_ "embed"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net"
@@ -338,6 +339,9 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 			// approval key; the caller collects that proof from /token.
 			HolderID   string `json:"holder_id"`
 			HolderHead string `json:"holder_head"`
+			// app_policy (binding v2) only: the policy document exactly as
+			// signed, for the wallet to show. Its SHA-256 must be the target.
+			Document *string `json:"document"`
 			// Advisory display context for the approver's wallet. Not part of the
 			// vault_op binding — the vault enforces only the operation tuple.
 			Context struct {
@@ -386,7 +390,7 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 			Operation: req.Operation, Handle: req.Handle, Target: req.Target, PolicyVersion: req.PolicyVersion,
 			Members: req.Members, IssuerIndex: req.IssuerIndex, NewPolicy: req.NewPolicy,
 			SuccessorHandle: req.SuccessorHandle, CurrentPolicy: req.CurrentPolicy,
-			HolderID: req.HolderID, HolderHead: req.HolderHead,
+			HolderID: req.HolderID, HolderHead: req.HolderHead, Document: req.Document,
 		}
 		if err := checkHolderFields(req.HolderID, req.HolderHead); err != nil {
 			errorJSON(w, http.StatusBadRequest, err.Error())
@@ -403,7 +407,14 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 		var v2Target string
 		if v2 {
 			if v2Target, err = checkVaultV2Fields(v2Fields, false); err == nil {
-				err = checkVaultMemberIdentities(req.Members, req.MemberIdentities)
+				if vaultbinding.BindingOp(req.Operation).IsApp() {
+					// An app approval names no vaults, so it relays none.
+					if len(req.MemberIdentities) != 0 {
+						err = errors.New("an app approval relays no member_identities")
+					}
+				} else {
+					err = checkVaultMemberIdentities(req.Members, req.MemberIdentities)
+				}
 			}
 			if err != nil {
 				errorJSON(w, http.StatusBadRequest, err.Error())
@@ -422,6 +433,13 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 			}
 		}
 		// v1 operations and what each binds. A v2 request was checked above.
+		// v1 is issued for an app's own approvals only (wire formats §16.4,
+		// condition 6): every vault operation is on binding v2, and the wallet
+		// signs no v1 vault approval.
+		if !v2 && req.Operation != "app-policy" && req.Operation != "app-recovery" {
+			errorJSON(w, http.StatusBadRequest, "binding v1 is for app-policy and app-recovery only: use binding_version 2")
+			return
+		}
 		if !v2 {
 			switch req.Operation {
 			case "export":
@@ -605,7 +623,7 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 		}.withReshare(req.Operation, req.Context.TargetMrenclave, req.Context.TargetVaults,
 			req.Context.Threshold, req.Context.Helpers, req.Context.PublicKey).
 			withBindingV2(v2Binding, req.MemberIdentities, req.NewPolicy).withCurrentPolicy(v2, req.CurrentPolicy).withV1Binding(v2, nonce, exp).
-			withSuccessor(v2, req.SuccessorHandle).withVaultRelease(req.Context.VaultRelease), pendingExp)
+			withSuccessor(v2, req.SuccessorHandle).withVaultRelease(req.Context.VaultRelease).withDocument(v2, req.Document), pendingExp)
 		// Log the REQUEST as well as the completion. Only /complete used to
 		// log ("vault-approval issued"), which reads like a request being
 		// created — so an operator watching the log could not tell an

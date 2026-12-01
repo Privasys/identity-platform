@@ -11,11 +11,17 @@ package fido2
 // adds who approves, a nonce and an expiry, and returns the fields, never a
 // digest to trust: the caller and the wallet each rebuild the text.
 //
-// v1 requests (no binding_version, or 1) are untouched.
+// An app's own approvals (app_policy; app_recovery once its target is settled
+// with Drive) are on the same text with no vaults named (wire formats §16):
+// an empty member set for them only, and never for a vault's operation.
+//
+// v1 requests (no binding_version, or 1) are for app-policy and app-recovery
+// only, until their callers move (wire formats §16.4, condition 6).
 
 import (
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -37,6 +43,12 @@ const (
 )
 
 var vaultHex64 = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// appPolicyHandle is an app policy's handle, app:<app id>:policy.
+var appPolicyHandle = regexp.MustCompile(`^app:([A-Za-z0-9_-]{1,64}):policy$`)
+
+// vaultV2MaxDocumentBytes bounds an app policy document carried for the wallet.
+const vaultV2MaxDocumentBytes = 64 << 10
 
 // vaultV2Fields is what a caller sends for one v2 operation.
 type vaultV2Fields struct {
@@ -60,6 +72,9 @@ type vaultV2Fields struct {
 	// owner's phone signs the text itself. Both empty for an issuer approval.
 	HolderID   string
 	HolderHead string
+	// Document, on an app_policy, is the policy document exactly as signed,
+	// carried for the wallet to show; its digest must be the target.
+	Document *string
 }
 
 // checkHolderFields accepts both holder fields as lowercase hex digests, or
@@ -95,8 +110,15 @@ func checkVaultV2Fields(f vaultV2Fields, inBatch bool) (string, error) {
 	if f.Handle == "" || len(f.Handle) > vaultBatchMaxHandleBytes {
 		return "", errors.New("handle required")
 	}
-	if len(f.Members) == 0 || len(f.Members) > vaultV2MaxMembers {
+	app := vaultbinding.BindingOp(f.Operation).IsApp()
+	if app && len(f.Members) != 0 {
+		return "", errors.New("an app approval names no members")
+	}
+	if !app && (len(f.Members) == 0 || len(f.Members) > vaultV2MaxMembers) {
 		return "", errors.New("members required")
+	}
+	if f.Document != nil && f.Operation != string(vaultbinding.BindAppPolicy) {
+		return "", errors.New("document is for app_policy only")
 	}
 	target := f.Target
 	if target == "-" {
@@ -212,10 +234,54 @@ func checkVaultV2Fields(f vaultV2Fields, inBatch bool) (string, error) {
 		if !vaultHex64.MatchString(target) {
 			return "", errors.New("target (64 lowercase hex) required for delete_after")
 		}
+	case vaultbinding.BindAppPolicy:
+		if inBatch {
+			return "", errors.New("app_policy is one approval each")
+		}
+		m := appPolicyHandle.FindStringSubmatch(f.Handle)
+		if m == nil {
+			return "", errors.New("app_policy handle must be app:<app id>:policy")
+		}
+		if !vaultHex64.MatchString(target) {
+			return "", errors.New("target (the document's SHA-256, 64 lowercase hex) required for app_policy")
+		}
+		if f.Document != nil {
+			if err := checkAppPolicyDocument(*f.Document, m[1], target, f.PolicyVersion); err != nil {
+				return "", err
+			}
+		}
+	case vaultbinding.BindAppRecovery:
+		// Its target is being settled with Drive (wire formats §16.4,
+		// condition 4): until then a recovery stays on v1.
+		return "", errors.New("app_recovery is not on binding v2 yet")
 	default:
 		return "", errors.New("unknown operation")
 	}
 	return target, nil
+}
+
+// checkAppPolicyDocument checks a document carried for the wallet is the one
+// the binding names: its bytes hash to the target, and it is this app's at
+// this seq.
+func checkAppPolicyDocument(doc, appID, target string, seq uint64) error {
+	if doc == "" || len(doc) > vaultV2MaxDocumentBytes {
+		return errors.New("document must be the policy document, at most 64 KiB")
+	}
+	sum := sha256.Sum256([]byte(doc))
+	if hex.EncodeToString(sum[:]) != target {
+		return errors.New("target is not the SHA-256 of document")
+	}
+	var head struct {
+		AppID string  `json:"app_id"`
+		Seq   *uint64 `json:"seq"`
+	}
+	if err := json.Unmarshal([]byte(doc), &head); err != nil {
+		return errors.New("document is not JSON")
+	}
+	if head.AppID != appID || head.Seq == nil || *head.Seq != seq {
+		return errors.New("document is not this app's policy at policy_version")
+	}
+	return nil
 }
 
 // checkVaultMemberIdentities checks the relayed vault identities agree with

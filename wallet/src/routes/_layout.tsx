@@ -34,6 +34,7 @@ import { useSessionsStore } from '@/stores/sessions';
 import { useSettingsStore } from '@/stores/settings';
 import { useTrustedAppsStore } from '@/stores/trusted-apps';
 import { useVaultApprovalsStore } from '@/stores/vaultApprovals';
+import { mailHolderRecord } from '@/services/holder-transport';
 import { isTabPath } from '@/services/app-lock';
 import { holderVerificationAvailable } from '@/services/biometrics';
 import { checkDeviceSecurity } from '@/services/security';
@@ -128,6 +129,8 @@ export default function RootLayout() {
             watchProfileForDevices();
             void (useProfileStore.getState().profile ? publishHolderKeys() : Promise.resolve())
                 .then(() => syncRegistry())
+                // The holder record, for the vaults (services/holder-transport).
+                .then(() => mailHolderRecord())
                 .then(() => pullRelay())
                 .then(() => requestSync())
                 .catch((e: any) => console.warn('[device-sync] start-up sync failed:', e?.message ?? e));

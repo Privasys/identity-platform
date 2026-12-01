@@ -522,12 +522,24 @@ function holderRequest(holderId: string, holderHead: string): VaultApprovalReque
 
 describe('approving as the holder', () => {
     let posted: { url: string; body: any }[];
+    let mailed: { url: string; body: any }[];
     beforeEach(() => {
         posted = [];
-        (global as any).fetch = jest.fn(async (url: string, init: { body: string }) => {
-            posted.push({ url, body: JSON.parse(init.body) });
+        mailed = [];
+        (global as any).fetch = jest.fn(async (url: string, init: { method?: string; body: string }) => {
+            // The holder record mailbox, for the vaults (services/holder-transport).
+            if (url.includes('/recovery/holder-record')) mailed.push({ url, body: JSON.parse(init.body) });
+            else posted.push({ url, body: JSON.parse(init.body) });
             return { ok: true, status: 200, text: async () => '' };
         });
+    });
+
+    it('leaves the record in the mailbox, for the vaults, after every change', async () => {
+        const { held } = await pinOn();
+        expect(mailed.at(-1)?.body).toEqual({ holder_id: held.holderId, statements: (await loadHolderRecord())!.statements.map(({ text, signature }) => ({ text, signature })) });
+        await (await prepareAddDevice(otherPhone('b').keys, 'Add a device'))!.commit();
+        expect(mailed.at(-1)?.body.statements).toHaveLength(2);
+        expect(mailed.at(-1)?.body.statements.every((s: any) => !('receivedAt' in s))).toBe(true);
     });
 
     it('tells a holder approval from an issuer one', async () => {

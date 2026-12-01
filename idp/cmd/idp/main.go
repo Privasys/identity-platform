@@ -666,6 +666,9 @@ func main() {
 	mux.HandleFunc("POST /recovery/identity/begin", recoveryHandler.HandleBeginIdentityRecovery)
 	mux.HandleFunc("PUT /recovery/identity-index", recoveryHandler.HandlePutIdentityIndex)
 	mux.HandleFunc("GET /recovery/identity-index", recoveryHandler.HandleGetIdentityIndex)
+	// A pinned holder's record, for the caller that puts it on the vaults.
+	mux.HandleFunc("PUT /recovery/holder-record", recoveryHandler.HandlePutHolderRecord)
+	mux.HandleFunc("GET /recovery/holder-record", recoveryHandler.HandleGetHolderRecord)
 	mux.HandleFunc("GET /guardians", recoveryHandler.HandleListGuardians)
 	mux.HandleFunc("POST /guardians/invite", recoveryHandler.HandleInviteGuardianByEmail)
 	mux.HandleFunc("GET /guardians/invite", recoveryHandler.HandleGuardianInvitePage)

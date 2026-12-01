@@ -213,6 +213,7 @@ var deleteUserStatements = []string{
 	`DELETE FROM sovereign_backups WHERE user_id = ?1`,
 	`DELETE FROM grants_indexes WHERE user_id = ?1`,
 	`DELETE FROM identity_indexes WHERE user_id = ?1`,
+	`DELETE FROM holder_records WHERE user_id = ?1`,
 	`DELETE FROM identity_recovery_keys WHERE user_id = ?1`,
 	`DELETE FROM session_encauth WHERE sid IN (SELECT sid FROM sessions WHERE user_id = ?1)`,
 	`DELETE FROM sessions WHERE user_id = ?1`,

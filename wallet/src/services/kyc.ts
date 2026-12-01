@@ -20,6 +20,7 @@
  * real eMRTD chip data here without changing this interface.
  */
 
+import { VerifierTimeoutError, withVerifierTimeout } from '@/services/verifier-timeout';
 import { p256 } from '@noble/curves/nist.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import * as Crypto from 'expo-crypto';
@@ -511,8 +512,9 @@ async function postToVerifier<T>(path: string, body: unknown, voucher?: string):
     console.log(`[KYC] POST ${path} -> ${origin} (${payload.length} bytes)`);
     let res: { status: number; body: string };
     try {
-        res = await NativeRaTls.post(host, port, path, payload, headers);
+        res = await withVerifierTimeout(NativeRaTls.post(host, port, path, payload, headers), path);
     } catch (e: any) {
+        if (e instanceof VerifierTimeoutError) throw e;
         // Older verifiers refuse a large body (e.g. the selfie) without draining
         // the request, so the refusal's status never reaches us — the socket
         // just breaks mid-write. Probe with a bodyless GET to report the app's

@@ -64,3 +64,12 @@ export const useAppLockStore = create<AppLockState>((set, get) => ({
         if (get().pushWaitUntil != null) set({ pushWaitUntil: null });
     },
 }));
+
+/**
+ * The wait for the push that launched the wallet starts as the wallet loads:
+ * before the push router has looked for it (services/push-router
+ * startPushHandling), which ends it, and before the lock screen can ask.
+ * Started any later, it could begin after the look-up had already ended it,
+ * and then ran its full time before Face ID was asked.
+ */
+useAppLockStore.getState().waitForPush();

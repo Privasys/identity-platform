@@ -98,12 +98,14 @@ export function AppLock({ onShown, onOpened }: { onShown?: () => void; onOpened?
 
     // The halves start closed. With the lock on, the start is a lock, and it
     // waits while the push that launched the wallet, if any, is looked for
-    // (services/push-router).
+    // (services/push-router). That wait began when the wallet loaded
+    // (stores/app-lock), not here: this screen mounts only once the stores are
+    // read, and a wait begun here after the look-up had already ended it ran
+    // its full four seconds before Face ID was asked (2026-12-01).
     const [launching, setLaunching] = useState(true);
     useEffect(() => {
         const store = useAppLockStore.getState();
         if (on) store.lock();
-        store.waitForPush();
         setLaunching(false);
         // Once, at start.
         // eslint-disable-next-line react-hooks/exhaustive-deps

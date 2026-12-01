@@ -72,3 +72,13 @@ it('a shorter wait never cuts a longer one short', () => {
     jest.advanceTimersByTime(1);
     expect(waiting()).toBe(false);
 });
+
+it('is already waiting for the launching push when the wallet loads, so the look-up can end it', () => {
+    jest.isolateModules(() => {
+        const fresh = require('../stores/app-lock') as typeof import('../stores/app-lock');
+        expect(fresh.useAppLockStore.getState().pushWaitUntil).not.toBeNull();
+        // The look-up finds no push that opens a screen without the unlock.
+        fresh.useAppLockStore.getState().endPushWait();
+        expect(fresh.useAppLockStore.getState().pushWaitUntil).toBeNull();
+    });
+});

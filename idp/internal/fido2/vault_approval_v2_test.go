@@ -4,8 +4,11 @@
 package fido2
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -277,7 +280,6 @@ func TestCheckVaultV2AppPolicy(t *testing.T) {
 	}{
 		"with members":                  {with(func(f *vaultV2Fields) { f.Members = []string{memberA} }), false},
 		"without its document":          {with(func(f *vaultV2Fields) { f.Document = nil }), false},
-		"in a batch":                    {base, true},
 		"a handle that is not a policy": {with(func(f *vaultV2Fields) { f.Handle = "vaults/x/k" }), false},
 		"no target":                     {with(func(f *vaultV2Fields) { f.Target = "" }), false},
 		"another document":              {with(func(f *vaultV2Fields) { f.Document = &other }), false},
@@ -363,6 +365,67 @@ func TestCheckVaultV2AppRecovery(t *testing.T) {
 	} {
 		if _, err := checkVaultV2Fields(c.f, c.inBatch); err == nil {
 			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+// A batch of app policies (wire formats §16.6): each entry its own text with no
+// vaults and its own document, of any app; never beside a vault operation, never
+// a recovery, and bounded in size.
+func TestVaultBatchV2AppPolicies(t *testing.T) {
+	doc := func(app string, seq uint64) (string, string) {
+		d := `{"v":1,"app_id":"` + app + `","seq":` + strconv.FormatUint(seq, 10) + `}`
+		sum := sha256.Sum256([]byte(d))
+		return d, hex.EncodeToString(sum[:])
+	}
+	entry := func(app string, seq uint64) vaultBatchEntry {
+		d, target := doc(app, seq)
+		return vaultBatchEntry{Operation: "app_policy", Handle: "app:" + app + ":policy", Target: target, PolicyVersion: seq, Document: &d}
+	}
+	a, b := strings.Repeat("a", 32), strings.Repeat("b", 32)
+	got, err := validateVaultBatchV2("Roll", []vaultBatchEntry{entry(b, 3), entry(a, 7)}, nil)
+	if err != nil || len(got) != 2 || got[0].Handle != "app:"+a+":policy" {
+		t.Fatalf("two apps' policies: %v %+v", err, got)
+	}
+	n := 0
+	nonce := func() (string, error) { n++; return strings.Repeat("A", 21) + string(rune('A'+n)), nil }
+	if _, _, err := bindVaultBatchV2("owner", "Roll", 1_000, 1_100, got, nonce); err != nil {
+		t.Fatalf("bind: %v", err)
+	}
+	for _, e := range got {
+		if e.Binding == nil || len(e.Binding.Members) != 0 || e.VaultOp == "" {
+			t.Fatalf("entry %s: %+v", e.Handle, e.Binding)
+		}
+	}
+
+	promote := vaultBatchEntry{Operation: "promote", Handle: "vaults/x/k", Target: strings.Repeat("ab", 32), Members: []string{memberA}}
+	noDoc := entry(a, 7)
+	noDoc.Document = nil
+	recovery := vaultBatchEntry{Operation: "app_recovery", Handle: "app:" + a + ":recover:3f2a6c1e-8b4d-4e2a-9c1f-0a1b2c3d4e5f", Target: strings.Repeat("ab", 32)}
+	big := strings.Repeat("x", 60<<10)
+	heavy := make([]vaultBatchEntry, 0, 20)
+	for i := 0; i < 20; i++ {
+		app := strings.Repeat(strconv.Itoa(i%10), 31) + string(rune('a'+i))
+		d := `{"v":1,"app_id":"` + app + `","seq":1,"pad":"` + big + `"}`
+		sum := sha256.Sum256([]byte(d))
+		heavy = append(heavy, vaultBatchEntry{Operation: "app_policy", Handle: "app:" + app + ":policy", Target: hex.EncodeToString(sum[:]), PolicyVersion: 1, Document: &d})
+	}
+	for name, c := range map[string]struct {
+		entries []vaultBatchEntry
+		ids     []vaultbinding.VaultIdentity
+	}{
+		"beside a vault operation": {[]vaultBatchEntry{entry(a, 7), promote}, nil},
+		"without its document":     {[]vaultBatchEntry{noDoc}, nil},
+		"a recovery":               {[]vaultBatchEntry{recovery}, nil},
+		"with vault identities":    {[]vaultBatchEntry{entry(a, 7)}, []vaultbinding.VaultIdentity{{MemberID: memberA}}},
+		"the same app twice":       {[]vaultBatchEntry{entry(a, 7), entry(a, 7)}, nil},
+		"over a MiB of documents":  {heavy, nil},
+	} {
+		_, err := validateVaultBatchV2("Roll", c.entries, c.ids)
+		if err == nil {
+			t.Errorf("%s: accepted", name)
+		} else if name == "over a MiB of documents" && !strings.Contains(err.Error(), "together") {
+			t.Errorf("%s: refused for another reason: %v", name, err)
 		}
 	}
 }

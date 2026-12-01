@@ -279,9 +279,6 @@ func checkVaultV2Fields(f vaultV2Fields, inBatch bool) (string, error) {
 			return "", errors.New("target (64 lowercase hex) required for delete_after")
 		}
 	case vaultbinding.BindAppPolicy:
-		if inBatch {
-			return "", errors.New("app_policy is one approval each")
-		}
 		m := appPolicyHandle.FindStringSubmatch(f.Handle)
 		if m == nil {
 			return "", errors.New("app_policy handle must be app:<app id>:policy")

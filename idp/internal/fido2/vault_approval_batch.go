@@ -56,6 +56,12 @@ const vaultBatchDomain = "privasys-vault-approval-batch-v1"
 const (
 	// vaultBatchMaxEntries fits a host roll and keeps the card readable.
 	vaultBatchMaxEntries = 32
+	// vaultBatchMaxDocumentBytes caps the app policy documents of one batch
+	// together (Security, wire formats §16.6): a host roll's policies are a
+	// few KiB each, so 32 of them fit well below it.
+	vaultBatchMaxDocumentBytes = 1 << 20
+	// vaultBatchMaxBodyBytes bounds a batch request, documents included.
+	vaultBatchMaxBodyBytes = 3 << 20
 	// vaultBatchMaxLabelRunes bounds the description shown as the card's title.
 	vaultBatchMaxLabelRunes = 120
 	// vaultBatchMaxHandleBytes bounds one handle in the binding.
@@ -100,6 +106,8 @@ type vaultBatchEntry struct {
 	// A delete_after for a created successor (no promote in the batch).
 	SuccessorHandle string              `json:"successor_handle,omitempty"`
 	Binding         *vaultBindingFields `json:"binding,omitempty"`
+	// An app_policy entry's document, exactly as signed (required, §16.5).
+	Document *string `json:"document,omitempty"`
 }
 
 // v2Fields is the entry as one v2 operation.
@@ -107,7 +115,7 @@ func (e vaultBatchEntry) v2Fields() vaultV2Fields {
 	return vaultV2Fields{
 		Operation: e.Operation, Handle: e.Handle, Target: e.Target, PolicyVersion: e.PolicyVersion,
 		Members: e.Members, IssuerIndex: e.IssuerIndex, NewPolicy: e.NewPolicy, TTLSeconds: e.TTLSeconds,
-		SuccessorHandle: e.SuccessorHandle,
+		SuccessorHandle: e.SuccessorHandle, Document: e.Document,
 	}
 }
 
@@ -422,7 +430,7 @@ func (h *Handler) VaultApprovalBatchBegin(iss *tokens.Issuer) http.HandlerFunc {
 			BindingVersion   int                          `json:"binding_version"`
 			MemberIdentities []vaultbinding.VaultIdentity `json:"member_identities"`
 		}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2<<20)).Decode(&req); err != nil {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, vaultBatchMaxBodyBytes)).Decode(&req); err != nil {
 			errorJSON(w, http.StatusBadRequest, "invalid body")
 			return
 		}
@@ -431,6 +439,16 @@ func (h *Handler) VaultApprovalBatchBegin(iss *tokens.Issuer) http.HandlerFunc {
 			return
 		}
 		v2 := req.BindingVersion == 2
+		// v1 is issued for app policies only (wire formats §16.4, condition 6):
+		// every vault operation is on binding v2.
+		if !v2 {
+			for i, e := range req.Entries {
+				if e.Operation != "app-policy" {
+					errorJSON(w, http.StatusBadRequest, fmt.Sprintf("entry %d: binding v1 is for app-policy only: use binding_version 2", i))
+					return
+				}
+			}
+		}
 		var entries []vaultBatchEntry
 		if v2 {
 			entries, err = validateVaultBatchV2(req.Label, req.Entries, req.MemberIdentities)

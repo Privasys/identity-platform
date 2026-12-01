@@ -36,6 +36,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SubPageHeader } from '@/components/SubPageHeader';
+import { MONO } from '@/constants/fonts';
 import { taskStyles } from '@/components/task-styles';
 import { Text, usePalette } from '@/components/Themed';
 import { freshBiometric } from '@/services/biometrics';
@@ -416,6 +417,16 @@ function GroupBlock({
                                   ? `${t('vaultApprovals.newKeyRules')} ${shortDigest(entry.measurementDigest)}`
                                   : `${digestLabel} ${shortDigest(entry.measurementDigest)}`}
                         </Text>
+                        {/* An app policy on the current text: its whole
+                            document, which the check found to be exactly what
+                            this entry binds. Nothing is behind a summary. */}
+                        {typeof entry.document === 'string' ? (
+                            <ScrollView style={extra.document} nestedScrollEnabled testID="vault-batch-document">
+                                <Text style={[extra.documentText, { color: p.textPrimary }]} selectable>
+                                    {prettyJson(entry.document)}
+                                </Text>
+                            </ScrollView>
+                        ) : null}
                     </RNView>
                 );
             })}
@@ -429,4 +440,15 @@ const extra = StyleSheet.create({
     groupHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     groupName: { flex: 1, fontWeight: '600' },
     op: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 12 },
+    document: { flexBasis: '100%', maxHeight: 180, marginTop: 6 },
+    documentText: { fontSize: 11, fontFamily: MONO, lineHeight: 16 },
 });
+
+/** A policy document laid out to read; as sent when it is not JSON. */
+function prettyJson(doc: string): string {
+    try {
+        return JSON.stringify(JSON.parse(doc), null, 2);
+    } catch {
+        return doc;
+    }
+}

@@ -14,6 +14,11 @@ package fido2
 // or upgrade, approved in the same tap as its successor's promote, and good
 // for longer than the batch so it can be presented once the migrate or
 // upgrade has succeeded. It is accepted only beside that promote.
+//
+// A v2 batch may instead hold app policies (wire formats §16.6): each entry its
+// own text with no vaults named and its own document, possibly of different
+// apps. A batch is either about apps or about keys, never both, and an app's
+// recovery is never batched.
 
 import (
 	"errors"
@@ -34,6 +39,7 @@ func validateVaultBatchV2(label string, entries []vaultBatchEntry, ids []vaultbi
 	out := make([]vaultBatchEntry, len(entries))
 	copy(out, entries)
 	seen := make(map[string]bool, len(out))
+	apps, documents := 0, 0
 	successors := map[string]bool{}
 	for i := range out {
 		e := &out[i]
@@ -47,6 +53,13 @@ func validateVaultBatchV2(label string, entries []vaultBatchEntry, ids []vaultbi
 		}
 		switch vaultbinding.BindingOp(e.Operation) {
 		case vaultbinding.BindPromote, vaultbinding.BindUpdatePolicy, vaultbinding.BindRevokePending, vaultbinding.BindDeleteAfter:
+		case vaultbinding.BindAppPolicy:
+			apps++
+			if e.Document != nil {
+				if documents += len(*e.Document); documents > vaultBatchMaxDocumentBytes {
+					return nil, fmt.Errorf("the documents of a batch are at most %d bytes together", vaultBatchMaxDocumentBytes)
+				}
+			}
 		default:
 			return nil, fmt.Errorf("entry %d: operation %q cannot be batched", i, e.Operation)
 		}
@@ -54,7 +67,11 @@ func validateVaultBatchV2(label string, entries []vaultBatchEntry, ids []vaultbi
 		if err != nil {
 			return nil, fmt.Errorf("entry %d: %v", i, err)
 		}
-		if err := checkVaultMemberIdentities(e.Members, ids); err != nil {
+		if e.Operation == string(vaultbinding.BindAppPolicy) {
+			if len(ids) != 0 {
+				return nil, errors.New("a batch of app policies relays no member_identities")
+			}
+		} else if err := checkVaultMemberIdentities(e.Members, ids); err != nil {
 			return nil, fmt.Errorf("entry %d: %v", i, err)
 		}
 		if e.SuccessorHandle != "" && e.Operation != string(vaultbinding.BindDeleteAfter) {
@@ -77,6 +94,9 @@ func validateVaultBatchV2(label string, entries []vaultBatchEntry, ids []vaultbi
 		seen[key] = true
 		e.Nonce, e.VaultOp, e.Binding = "", "", nil
 		e.Context.Summary = clipSummary(e.Context.Summary)
+	}
+	if apps != 0 && apps != len(out) {
+		return nil, errors.New("a batch is about apps or about keys: app_policy entries cannot sit beside vault operations")
 	}
 	for i := range out {
 		if out[i].Operation == string(vaultbinding.BindDeleteAfter) && out[i].SuccessorHandle == "" && !successors[out[i].Target] {

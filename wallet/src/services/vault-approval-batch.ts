@@ -29,6 +29,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 
 import { deleteAfterTarget } from './vault-binding';
 import { APPROVAL_MAX_SECONDS, verifyBoundEntry } from './vault-bound-check';
+import { checkAppPolicyV2 } from './app-approval';
 import { bytesToBase64url as base64url, dashedUuid } from '@/utils/encoding';
 
 const BATCH_DOMAIN = 'privasys-vault-approval-batch-v1';
@@ -85,7 +86,9 @@ export class VaultBatchRefused extends Error {
 }
 
 export interface VerifiedVaultBatchEntry {
-    operation: 'promote' | 'app-policy' | 'update_policy' | 'revoke_pending' | 'delete_after';
+    operation: 'promote' | 'app-policy' | 'app_policy' | 'update_policy' | 'revoke_pending' | 'delete_after';
+    /** An app policy on the current text: its document, exactly as signed, which the check found to hash to what it binds. */
+    document?: string;
     /** A binding v2 entry: when its own approval expires (a delete_after
      *  outlives the batch), and for a policy update the policy it installs. */
     v2?: { exp: number; newPolicy?: unknown; successor?: string };
@@ -253,6 +256,32 @@ function verifyV2Entry(
 }
 
 /**
+ * One app policy on the current text: the single approval's check
+ * (checkAppPolicyV2), its document included, and the batch's expiry. Any entry
+ * that fails refuses the whole batch (Security, wire formats §16.6).
+ */
+function verifyAppPolicyEntry(e: Record<string, unknown>, batchExp: number): VerifiedVaultBatchEntry {
+    const { handle, vault_op: vaultOp, binding, document } = e;
+    if (!validHandle(handle) || typeof vaultOp !== 'string' || typeof document !== 'string' || !binding || typeof binding !== 'object') {
+        throw new VaultBatchRefused('malformed');
+    }
+    const b = binding as { exp?: unknown; target?: unknown };
+    if (b.exp !== batchExp) throw new VaultBatchRefused('entry');
+    // The batch's own expiry is checked with the batch; here, that the entry
+    // lives exactly as long, and is otherwise what a single approval must be.
+    const checked = checkAppPolicyV2(vaultOp, { operation: 'app_policy', handle, binding: binding as never, document }, batchExp - 1);
+    if (!checked) throw new VaultBatchRefused('entry');
+    return {
+        operation: 'app_policy',
+        handle,
+        measurementDigest: b.target as string,
+        policyVersion: checked.seq,
+        vaultOp,
+        document: checked.document,
+    };
+}
+
+/**
  * Check a `batch/pending` answer against the batch id the wallet asked for.
  * Returns the list only when every value hashes to that id, and throws
  * `VaultBatchRefused` otherwise.
@@ -270,10 +299,14 @@ export function verifyVaultBatch(requestedBatchId: string, answer: unknown): Ver
         throw new VaultBatchRefused('malformed');
     }
 
-    // A batch is all vault operations on binding v2, or all app policies: never a mix.
+    // A batch is all vault operations on binding v2, all app policies on
+    // binding v2 (wire formats §16.6), or all app policies on v1: never a mix.
     const v2Count = entries.filter((e) => (e as Record<string, unknown> | null)?.binding != null).length;
     if (v2Count !== 0 && v2Count !== entries.length) throw new VaultBatchRefused('malformed');
-    const isV2Batch = v2Count > 0;
+    const appCount = entries.filter((e) => (e as Record<string, unknown> | null)?.operation === 'app_policy').length;
+    if (appCount !== 0 && (appCount !== entries.length || v2Count === 0)) throw new VaultBatchRefused('malformed');
+    const isAppBatch = appCount > 0;
+    const isV2Batch = v2Count > 0 && !isAppBatch;
     const builds = new Set<string>();
     const billingIds = new Set<string>();
     const successors = new Set<string>();
@@ -281,6 +314,10 @@ export function verifyVaultBatch(requestedBatchId: string, answer: unknown): Ver
     const verified: VerifiedVaultBatchEntry[] = [];
     for (const raw of entries) {
         const e = (raw ?? {}) as Record<string, unknown>;
+        if (isAppBatch) {
+            verified.push(verifyAppPolicyEntry(e, exp as number));
+            continue;
+        }
         if (isV2Batch) {
             const got = verifyV2Entry(e, exp as number, a.member_identities);
             for (const b of got.builds) builds.add(b);

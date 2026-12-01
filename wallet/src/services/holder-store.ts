@@ -22,7 +22,7 @@
 
 // The record's own modules, not its index: the index also brings the phrase
 // derivation, which this store never needs.
-import { checkApprovalHead, putStatements, resolveRecord, type Resolution } from '@/services/holder-record/conflicts';
+import { checkApprovalHead, putStatements, type ReceivedStatement, resolveRecord, type Resolution } from '@/services/holder-record/conflicts';
 import type { RecordState } from '@/services/holder-record/record';
 import { HolderRecordError, type SignedStatement } from '@/services/holder-record/statement';
 import * as SecureStore from '@/utils/storage';
@@ -52,10 +52,15 @@ export interface HolderDevice {
     aliases: HolderKeyAliases;
 }
 
-/** This phone's copy of a holder record: every statement kept, in receive order. */
+/**
+ * This phone's copy of a holder record: every statement kept, in receive
+ * order, each with when this phone received it (Unix seconds; absent for one
+ * kept before that was recorded), which the record's rules weigh as a vault
+ * does (holder-record/conflicts).
+ */
 export interface StoredRecord {
     holderId: string;
-    statements: SignedStatement[];
+    statements: ReceivedStatement[];
 }
 
 async function readJson<T>(key: string): Promise<T | null> {
@@ -102,13 +107,19 @@ export async function loadHolderRecord(): Promise<StoredRecord | null> {
     if (!holderId) return null;
     const count = Number(await SecureStore.getItemAsync(HOLDER_COUNT_KEY).catch(() => null));
     if (!Number.isSafeInteger(count) || count < 1 || count > MAX_STATEMENTS) return null;
-    const statements: SignedStatement[] = [];
+    const statements: ReceivedStatement[] = [];
     for (let i = 0; i < count; i++) {
-        const s = await readJson<SignedStatement>(HOLDER_STATEMENT_KEY + i);
+        const s = await readJson<ReceivedStatement>(HOLDER_STATEMENT_KEY + i);
         if (!s || typeof s.text !== 'string' || typeof s.signature !== 'string') return null;
-        statements.push({ text: s.text, signature: s.signature });
+        const receivedAt = typeof s.receivedAt === 'number' && Number.isSafeInteger(s.receivedAt) ? s.receivedAt : undefined;
+        statements.push({ text: s.text, signature: s.signature, ...(receivedAt !== undefined ? { receivedAt } : {}) });
     }
     return { holderId, statements };
+}
+
+/** A statement as it leaves this phone: its text and signature, never when this phone received it. */
+export function onTheWire(s: SignedStatement): SignedStatement {
+    return { text: s.text, signature: s.signature };
 }
 
 /** Replace this phone's record. */
@@ -117,7 +128,10 @@ async function saveHolderRecord(record: StoredRecord, previousCount: number): Pr
         throw new HolderRecordError('too-long', 'the record has more statements than a vault keeps');
     }
     for (const [i, s] of record.statements.entries()) {
-        await SecureStore.setItemAsync(HOLDER_STATEMENT_KEY + i, JSON.stringify({ text: s.text, signature: s.signature }));
+        await SecureStore.setItemAsync(
+            HOLDER_STATEMENT_KEY + i,
+            JSON.stringify({ text: s.text, signature: s.signature, ...(s.receivedAt !== undefined ? { receivedAt: s.receivedAt } : {}) })
+        );
     }
     await SecureStore.setItemAsync(HOLDER_ID_KEY, record.holderId);
     await SecureStore.setItemAsync(HOLDER_COUNT_KEY, String(record.statements.length));
@@ -131,11 +145,17 @@ async function saveHolderRecord(record: StoredRecord, previousCount: number): Pr
  * be valid (it may sit on a line that does not win); one that is refused
  * refuses the whole put and nothing is stored. A record of another holder is
  * replaced only when `replace` is set (a phrase recovery).
+ *
+ * With `skipRefused` (the record another phone sent, through the registry),
+ * a refused statement is left out and the rest are kept, as a vault keeps
+ * what it takes of a record sent to it: one statement this phone's rules
+ * refuse never holds back the others.
  */
 export async function addStatements(
     holderId: string,
     incoming: SignedStatement[],
-    replace = false
+    replace = false,
+    skipRefused = false
 ): Promise<{ record: StoredRecord; state: RecordState }> {
     const held = await loadHolderRecord();
     if (held && held.holderId !== holderId && !replace) {
@@ -145,7 +165,8 @@ export async function addStatements(
     if (base) base.head = resolveRecord(holderId, base.statements).state?.head ?? '';
     const put = putStatements(holderId, base, incoming);
     const refused = put.results.find((r) => r.outcome === 'refused');
-    if (refused) throw new HolderRecordError(refused.code ?? 'refused', refused.message ?? 'a statement was refused');
+    if (refused && skipRefused) console.warn('[holder] statements from another phone left out:', refused.message);
+    else if (refused) throw new HolderRecordError(refused.code ?? 'refused', refused.message ?? 'a statement was refused');
     const record = { holderId, statements: put.record.statements };
     await saveHolderRecord(record, held?.statements.length ?? 0);
     return { record, state: put.state };
@@ -177,7 +198,7 @@ export async function holderApprovalFor(
     if (!device) throw new HolderRecordError('not-enrolled', 'this phone has no approval key');
     checkApprovalHead(local.resolution, holderHead, device.deviceId);
     const at = local.resolution.lineHashes.indexOf(holderHead);
-    return { device, tail: local.resolution.line.slice(at + 1) };
+    return { device, tail: local.resolution.line.slice(at + 1).map(onTheWire) };
 }
 
 /** {@link holderApprovalFor} as a yes or no, for the card's check. */

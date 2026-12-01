@@ -878,10 +878,13 @@ describe('conflicts', () => {
         expect(resolveRecord('0'.repeat(64), [c.g]).refused[0]?.code).toBe('wrong-holder');
     });
 
-    it('two geneses: the earlier one wins', () => {
+    it('two geneses: the first received stands and the second is refused, as a vault does', () => {
         const g1 = genesis([A], 1764000000);
         const g2 = genesis([B], 1763999999);
-        expect(resolveRecord(HOLDER, [g1, g2]).state?.head).toBe(textHash(g2.text));
+        const r = resolveRecord(HOLDER, [g1, g2]);
+        expect(r.state?.head).toBe(textHash(g1.text));
+        expect(r.refused).toEqual([expect.objectContaining({ index: 1, code: 'has-genesis' })]);
+        expect(putStatements(HOLDER, { holderId: HOLDER, statements: [g1], head: textHash(g1.text) }, [g2]).results[0]).toMatchObject({ outcome: 'refused', code: 'has-genesis' });
     });
 });
 

@@ -22,7 +22,7 @@
 
 import { registrySession, syncRegistry } from '@/services/devices';
 import type { SignedStatement } from '@/services/holder-record/statement';
-import { loadHolderRecord } from '@/services/holder-store';
+import { loadHolderRecord, onTheWire } from '@/services/holder-store';
 
 /**
  * Send a holder's new statements on: to the holder's other phones through the
@@ -56,5 +56,5 @@ export async function publishStatements(
 /** A holder's record, every statement known, in receive order; null when none is found. This phone's copy for now. */
 export async function fetchRecord(holderId: string): Promise<SignedStatement[] | null> {
     const local = await loadHolderRecord();
-    return local && local.holderId === holderId ? local.statements : null;
+    return local && local.holderId === holderId ? local.statements.map(onTheWire) : null;
 }

@@ -563,7 +563,7 @@ async function adoptRegistryHolder(reg: Registry): Promise<void> {
     try {
         const held = await loadHolderRecord();
         if (held && held.holderId !== reg.holder.holderId) return;
-        const { state } = await addStatements(reg.holder.holderId, reg.holder.statements);
+        const { state } = await addStatements(reg.holder.holderId, reg.holder.statements, false, true);
         const keys = cleanHolderKeys((await ensureDevice()).holderKeys);
         const id = keys ? holderDeviceIdOf(hexToBytes(keys.approvalKey)) : undefined;
         if (id && state.devices.has(id)) await setHolderDeviceId(id);

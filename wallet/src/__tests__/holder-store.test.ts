@@ -105,8 +105,9 @@ it('keeps each statement in its own entry, in receive order', async () => {
     const { state } = await addStatements(h.id, [add]);
     expect(state.devices.has(B.deviceId)).toBe(true);
     expect(mockStorage.get('privasys.holder.count')).toBe('2');
-    expect(JSON.parse(mockStorage.get('privasys.holder.statement.1')!)).toEqual(add);
-    expect(await loadHolderRecord()).toEqual({ holderId: h.id, statements: [g, add] });
+    // With when this phone received it, which the record's rules weigh.
+    expect(JSON.parse(mockStorage.get('privasys.holder.statement.1')!)).toEqual({ ...add, receivedAt: expect.any(Number) });
+    expect(await loadHolderRecord()).toEqual({ holderId: h.id, statements: [g, add].map((x) => ({ ...x, receivedAt: expect.any(Number) })) });
     expect(await holderIdOnPhone()).toBe(h.id);
 });
 
@@ -116,7 +117,7 @@ it('refuses a statement that does not hold, and keeps the record as it was', asy
     await addStatements(h.id, [g]);
     const bad = { ...byRoot(h, g, 1, { kind: 'add_device', device: B }), signature: genesis(holder('2'), [A]).signature };
     await expect(addStatements(h.id, [bad])).rejects.toMatchObject({ code: 'bad-signature' });
-    expect((await loadHolderRecord())?.statements).toEqual([g]);
+    expect((await loadHolderRecord())?.statements).toEqual([{ ...g, receivedAt: expect.any(Number) }]);
 });
 
 it('replaces the record of another holder only when asked', async () => {

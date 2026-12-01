@@ -45,13 +45,18 @@ export {
 } from './record';
 export {
     checkApprovalHead,
+    FORK_WINDOW_SECS,
+    MAX_DEVICE_STATEMENTS,
+    MAX_PHONE_ADDITIONS,
     type HolderRecord,
     type PutOutcome,
     type PutResult,
     putStatements,
+    type ReceivedStatement,
     type Refusal,
     type Resolution,
-    resolveRecord
+    resolveRecord,
+    verifyHolderApproval
 } from './conflicts';
 export {
     type HolderApproval,

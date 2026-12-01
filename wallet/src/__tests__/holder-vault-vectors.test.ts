@@ -6,7 +6,7 @@
  * wallet's holder record, so the head this phone holds is the head a vault
  * holds. The file is the vault's, copied as published:
  * enclave-os-mini/crates/enclave-os-vault/testdata/holder_vectors.json
- * (1283426, with the root-date and removed-phone refusals). Test keys only.
+ * (151b0c5: root lines ordered by receipt, a removed phone never added back, a genesis's phones sorted). Test keys only.
  */
 
 jest.mock('expo-crypto', () => ({ getRandomBytesAsync: jest.fn(async (n: number) => new Uint8Array(n)) }));
@@ -41,7 +41,7 @@ function put(record: HolderRecord | null, step: Step): HolderRecord {
         expect(step.expect).toBe('accepted');
         return putStatements(HOLDER, null, [step.statement], step.received_at).record;
     }
-    const r = putStatements(HOLDER, record, [step.statement], step.received_at, { strictRootDates: true });
+    const r = putStatements(HOLDER, record, [step.statement], step.received_at);
     const [res] = r.results;
     if (step.expect === 'accepted') {
         expect(res).toMatchObject({ outcome: expect.stringMatching(/^(extends|outranks|kept)$/) });
@@ -113,5 +113,12 @@ describe("the vault's holder vectors", () => {
         const after = put(replayRecord(), rec.step as Step);
         expect(after.head).toBe(rec.head_after);
         check(after, rec.approval_on_the_old_line as Approval);
+    });
+
+    it('order two root lines by which was received first, never by their dates', () => {
+        const rec = v.recovery_after_record;
+        const after = put(put(replayRecord(), rec.step as Step), rec.a_root_line_received_later as Step);
+        expect(after.head).toBe(rec.head_after_both);
+        expect(rec.head_after_both).toBe(rec.head_after);
     });
 });

@@ -745,7 +745,7 @@ describe('conflicts', () => {
         expect(rule3a!.head).not.toBe(rule3b!.head);
     });
 
-    it('between two root lines, takes the earlier issued_at', async () => {
+    it('between two root lines, takes the one received first, whatever their dates', async () => {
         const c = await chain();
         const s1 = c.states[1] as RecordState;
         const early = await make(
@@ -760,32 +760,9 @@ describe('conflicts', () => {
             { root: R0.secretKey },
             1764000120
         );
-        expect(resolveRecord(HOLDER, [c.g, c.addB, late, early]).state?.head).toBe(
-            textHash(early.text)
-        );
-        expect(resolveRecord(HOLDER, [c.g, c.addB, early, late]).state?.head).toBe(
-            textHash(early.text)
-        );
-    });
-
-    it('between root lines at the same instant, takes the lower hash', async () => {
-        const c = await chain();
-        const s1 = c.states[1] as RecordState;
-        const x = await make(
-            s1,
-            { kind: 'add_device', device: D.entry },
-            { root: R0.secretKey },
-            1764000110
-        );
-        const y = await make(
-            s1,
-            { kind: 'add_device', device: E.entry },
-            { root: R0.secretKey },
-            1764000110
-        );
-        const lower = textHash(x.text) < textHash(y.text) ? x : y;
-        expect(resolveRecord(HOLDER, [c.g, c.addB, x, y]).state?.head).toBe(textHash(lower.text));
-        expect(resolveRecord(HOLDER, [c.g, c.addB, y, x]).state?.head).toBe(textHash(lower.text));
+        // issued_at is the signer's choice: only the order received decides.
+        expect(resolveRecord(HOLDER, [c.g, c.addB, late, early]).state?.head).toBe(textHash(late.text));
+        expect(resolveRecord(HOLDER, [c.g, c.addB, early, late]).state?.head).toBe(textHash(early.text));
     });
 
     it('a root statement anywhere down a line makes it a root line', async () => {

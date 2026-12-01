@@ -14,8 +14,8 @@
  * one replaces the line kept so far only when it beats it:
  *
  * 1. A line with a root-signed statement beats a line with none. Between two
- *    root lines, the one whose first root statement has the earlier issued_at
- *    wins, then the lower hash of that statement's text.
+ *    root lines, the one whose first root statement was received first wins.
+ *    issued_at never decides: its signer chooses it (Bertrand, 2026-12-01).
  * 2. Otherwise, a remove_device on one line voids what the removed phone
  *    signed on the other, and what phones it (transitively) added signed. A
  *    removal counts only if it is not itself voided, so a thief's phone cannot
@@ -50,21 +50,6 @@ export const FORK_WINDOW_SECS = 24 * 3600;
 export const MAX_DEVICE_STATEMENTS = 16;
 /** The phone-signed statements that are not removals a record takes. */
 export const MAX_PHONE_ADDITIONS = 512;
-/**
- * How far a vault lets a new root statement's issued_at be from the time it
- * receives it (enclave-os-holder ROOT_SKEW_SECS): rule 1 orders root lines by
- * that date. Checked here only with `strictRootDates`: a phone takes its
- * other phones' root statements late by design (through the registry, when
- * it next syncs), and refusing them would set it apart from its own holder.
- */
-export const ROOT_SKEW_SECS = 600;
-
-/** How a record takes statements: as a vault holding the record does, or as a phone. */
-export interface TakeOptions {
-    /** Refuse a root statement dated more than ROOT_SKEW_SECS from `now`, as a vault does. */
-    strictRootDates?: boolean;
-}
-
 /** A statement as a record keeps it: with when it was received (Unix seconds; 0 or absent when not known). */
 export interface ReceivedStatement extends SignedStatement {
     receivedAt?: number;
@@ -113,10 +98,7 @@ function beats(a: Step[], b: Step[]): boolean {
     const rb = firstRoot(b);
     if (ra && !rb) return true;
     if (!ra && rb) return false;
-    if (ra && rb) {
-        if (ra.parsed.issuedAt !== rb.parsed.issuedAt) return ra.parsed.issuedAt < rb.parsed.issuedAt;
-        return ra.hash < rb.hash;
-    }
+    if (ra && rb) return ra.index < rb.index;
     // Rule 2.
     const voided = (l: Step[], removed: Set<string>): boolean[] => {
         const tainted = new Set(removed);
@@ -285,7 +267,7 @@ const nowSecs = () => Math.floor(Date.now() / 1000);
  * `now`: the vault's HolderRecord::apply. Throws a HolderRecordError saying
  * why not. Returns false for a statement the record already has.
  */
-function take(holderId: string, taken: ReceivedStatement[], s: SignedStatement, now: number, opts: TakeOptions): boolean {
+function take(holderId: string, taken: ReceivedStatement[], s: SignedStatement, now: number): boolean {
     const parsed = parseStatement(s.text);
     if (parsed.holderId !== holderId) throw new HolderRecordError('wrong-holder', 'holder record: the statement names another holder');
     const hash = textHash(s.text);
@@ -300,15 +282,7 @@ function take(holderId: string, taken: ReceivedStatement[], s: SignedStatement, 
     const at = r.states.get(parsed.prev);
     if (!at) throw new HolderRecordError('unknown-prev', 'holder record: unknown prev: send the statements before it');
     applyStatement(at, s, parsed);
-    if (parsed.signer === 'root') {
-        if (opts.strictRootDates && Math.abs(parsed.issuedAt - now) > ROOT_SKEW_SECS) {
-            throw new HolderRecordError(
-                'root-date',
-                `holder record: a root statement must be dated within ${ROOT_SKEW_SECS} s of this vault's time`
-            );
-        }
-        return true;
-    }
+    if (parsed.signer === 'root') return true;
 
     const signer = parsed.signer;
     const current = r.state as RecordState;
@@ -350,8 +324,7 @@ export function putStatements(
     holderId: string,
     record: HolderRecord | null,
     incoming: SignedStatement[],
-    now: number = nowSecs(),
-    opts: TakeOptions = {}
+    now: number = nowSecs()
 ): PutResult {
     if (record !== null && record.holderId !== holderId) {
         throw new HolderRecordError('wrong-holder', 'the record is for another holder');
@@ -360,7 +333,7 @@ export function putStatements(
     const outcomes: ({ outcome: 'refused'; code: string; message: string } | { outcome: 'duplicate' } | { outcome: 'taken'; hash: string })[] = [];
     for (const s of incoming) {
         try {
-            if (take(holderId, taken, s, now, opts)) {
+            if (take(holderId, taken, s, now)) {
                 taken.push({ text: s.text, signature: s.signature, receivedAt: now });
                 outcomes.push({ outcome: 'taken', hash: textHash(s.text) });
             } else {

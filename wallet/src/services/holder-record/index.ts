@@ -47,8 +47,6 @@ export {
     FORK_WINDOW_SECS,
     MAX_DEVICE_STATEMENTS,
     MAX_PHONE_ADDITIONS,
-    ROOT_SKEW_SECS,
-    type TakeOptions,
     type HolderRecord,
     type PutOutcome,
     type PutResult,

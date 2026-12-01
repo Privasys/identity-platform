@@ -519,17 +519,13 @@ function holderDeviceIdIn(reg: Registry, target: RegistryDevice): string | undef
 
 /**
  * Revoke another phone of the holder. Asks for Face ID, and when the holder
- * has a holder record, for this phone's approval key too, showing `reason`,
- * to remove that phone from it first. When this phone cannot sign that
- * removal, this throws `needs-phrase` (services/holder) before anything
- * changes; called again with the holder's recovery `phrase`, the phrase's
- * root signs it.
+ * has a holder record, for this phone's approval key too (or its unlock, for
+ * the root), showing `reason`, to remove that phone from it first.
  */
 export async function revokeDevice(
     target: RegistryDevice,
     onProgress?: (p: InstallProgress) => void,
     reason = 'Remove device',
-    phrase?: string,
 ): Promise<RevokeOutcome> {
     const me = await ensureDevice();
     if (target.id === me.id) throw new DeviceError('not-ours', 'use Remove this phone');
@@ -537,7 +533,7 @@ export async function revokeDevice(
     const reg = await syncRegistry(sessionToken);
     // The record first: a phone the holder is removing must stop approving
     // whatever happens to the requests below.
-    await removeFromRecord(holderDeviceIdIn(reg, target), reason, phrase);
+    await removeFromRecord(holderDeviceIdIn(reg, target), reason);
     const { reg: moved, failed } = await revokeEverywhere(reg, (h) => [deviceTagFor(target.secret, h)], onProgress);
 
     // The main account: the session's own passkey is always kept.
@@ -561,15 +557,13 @@ export async function revokeDevice(
  * every identity and on the main account. The caller then clears the wallet.
  * The other phones keep everything, so no epoch moves: a phone leaving of its
  * own accord is not one the holder lost. When the holder has a holder record,
- * this phone first signs its own removal from it, showing `reason`; when it
- * cannot, this throws `needs-phrase` before anything changes, and called
- * again with the holder's recovery `phrase`, the phrase's root signs it.
+ * this phone first signs its own removal from it, showing `reason`.
  */
-export async function removeThisPhone(reason = 'Remove this device', phrase?: string): Promise<void> {
+export async function removeThisPhone(reason = 'Remove this device'): Promise<void> {
     const me = await ensureDevice();
     const { sessionToken } = await ensurePrivasysSession();
     const reg = await syncRegistry(sessionToken);
-    await removeFromRecord(await ownHolderDeviceId(), reason, phrase);
+    await removeFromRecord(await ownHolderDeviceId(), reason);
     const seed = useProfileStore.getState().profile?.pairwiseSeed;
     if (!seed) throw new DeviceError('no-seed', 'this wallet is not set up');
     for (const entry of reg.identities) {

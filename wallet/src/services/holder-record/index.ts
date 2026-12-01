@@ -11,8 +11,7 @@
 
 export { deviceId, holderId, textHash } from './ids';
 export {
-    deriveHolderRoot,
-    holderRootFromEntropy,
+    holderRootFromDataRoot,
     HOLDER_ROOT_INFO,
     type HolderRootKey
 } from './root';

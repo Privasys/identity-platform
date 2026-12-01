@@ -32,7 +32,7 @@ import { RecoveryPhraseCard } from '@/components/RecoveryPhraseCard';
 import { useTranslation } from 'react-i18next';
 import { ensurePrivasysSession } from '@/services/privasys-id';
 import { getRecoveryPhraseStatus } from '@/services/recovery-api';
-import { holderPhraseStep, isApprovalCancelled } from '@/services/holder';
+import { isApprovalCancelled, startPinningIfOff } from '@/services/holder';
 import { establishPhraseWithBackup } from '@/services/sovereign';
 import { useAuthStore } from '@/stores/auth';
 import { useProfileStore } from '@/stores/profile';
@@ -87,14 +87,9 @@ export default function SecureWalletScreen() {
                 setCreating(false);
                 return;
             }
-            // With a holder record, this phone also moves the record's root
-            // to the new phrase (Face ID) before the phrase is registered.
-            const r = await establishPhraseWithBackup(
-                sess.sessionToken,
-                sess.recoveryPhrase ?? null,
-                profile?.pairwiseSeed ?? null,
-                await holderPhraseStep(t('accountRecovery.regenerate'), sess.sessionToken),
-            );
+            const r = await establishPhraseWithBackup(sess.sessionToken, sess.recoveryPhrase ?? null, profile?.pairwiseSeed ?? null);
+            // Pinning is the default: the holder record starts here when it can.
+            void startPinningIfOff(sess.sessionToken, t('devices.pinTitle'));
             useAuthStore.getState().setRecoveryPhraseSaved(false);
             setPhrase(r.phrase);
             setBackupError(r.backupError ?? null);

@@ -52,7 +52,7 @@ import {
     type DeviceInfo,
 } from '@/services/recovery-api';
 import { ensurePrivasysSession, getPrivasysAccount } from '@/services/privasys-id';
-import { holderPhraseStep, isApprovalCancelled } from '@/services/holder';
+import { isApprovalCancelled, startPinningIfOff } from '@/services/holder';
 import { establishPhraseWithBackup } from '@/services/sovereign';
 import { useAuthStore } from '@/stores/auth';
 import { useGuardianRequestsStore } from '@/stores/guardian-requests';
@@ -211,14 +211,9 @@ export default function AccountRecoveryScreen() {
             // stored under whichever phrase the user is shown.
             if (result.registered || result.recoveryPhrase) {
                 setRecoveryPhraseSaved(false);
-                // Pinning is the default: the first phrase starts the holder
-                // record, enrolling this phone.
-                const r = await establishPhraseWithBackup(
-                    result.sessionToken,
-                    result.recoveryPhrase ?? null,
-                    profile?.pairwiseSeed ?? null,
-                    await holderPhraseStep(t('accountRecovery.regenerate'), result.sessionToken),
-                );
+                const r = await establishPhraseWithBackup(result.sessionToken, result.recoveryPhrase ?? null, profile?.pairwiseSeed ?? null);
+                // Pinning is the default: the holder record starts here when it can.
+                void startPinningIfOff(result.sessionToken, t('devices.pinTitle'));
                 setNewPhrase(r.phrase);
                 setPhraseStatus({ has_phrase: true });
                 if (r.backupError) {
@@ -258,14 +253,9 @@ export default function AccountRecoveryScreen() {
                             // phrase in the same breath (the old phrase stops
                             // recovering the account the instant the new hash
                             // lands). Shared ceremony: establishPhraseWithBackup.
-                            // With a holder record, this phone also moves the
-                            // record's root to the new phrase (Face ID) first.
-                            const r = await establishPhraseWithBackup(
-                                sess.sessionToken,
-                                null,
-                                profile?.pairwiseSeed ?? null,
-                                await holderPhraseStep(t('accountRecovery.regenerate'), sess.sessionToken),
-                            );
+                            // The holder record is not touched: its root comes from the
+                            // data root, which the backup carries whatever the phrase.
+                            const r = await establishPhraseWithBackup(sess.sessionToken, null, profile?.pairwiseSeed ?? null);
                             // A brand-new phrase is shown but not yet written
                             // down — un-confirm until the user taps "I've saved".
                             setRecoveryPhraseSaved(false);

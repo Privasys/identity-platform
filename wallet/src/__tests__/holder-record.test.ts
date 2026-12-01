@@ -21,11 +21,9 @@ import { p256 } from '@noble/curves/nist.js';
 import { hkdf } from '@noble/hashes/hkdf.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 
-import { entropyToMnemonic } from '@/services/bip39';
 import {
     applyStatement,
     checkApprovalHead,
-    deriveHolderRoot,
     deviceId,
     type DeviceEntry,
     foldRecord,
@@ -33,7 +31,7 @@ import {
     holderId,
     HolderRecordError,
     type HolderStatement,
-    holderRootFromEntropy,
+    holderRootFromDataRoot,
     HOLDER_ROOT_INFO,
     mayMoveRoot,
     parseStatement,
@@ -87,10 +85,11 @@ function testDevice(name: string, attestation: string | null = null): TestDevice
 const nativeSign = (secret: Uint8Array) => async (msg: Uint8Array) =>
     p256.sign(msg, secret, { format: 'der' });
 
-const PHRASE_0 = entropyToMnemonic(label('phrase 0')).join(' ');
-const PHRASE_1 = entropyToMnemonic(label('phrase 1')).join(' ');
-const R0 = deriveHolderRoot(PHRASE_0);
-const R1 = deriveHolderRoot(PHRASE_1);
+/** Two wallets' data roots, and the holder roots derived from them. */
+const DATA_ROOT_0 = label('data root 0');
+const DATA_ROOT_1 = label('data root 1');
+const R0 = holderRootFromDataRoot(DATA_ROOT_0);
+const R1 = holderRootFromDataRoot(DATA_ROOT_1);
 const HOLDER = holderId(R0.publicKey);
 const A = testDevice('A');
 const B = testDevice('B', bytesToBase64url(utf8('test-attestation')));
@@ -312,8 +311,8 @@ async function buildVectors() {
         c.removeB
     ]);
 
-    const phrase = (words: string, root: typeof R0) => ({
-        words,
+    const rootOf = (dataRoot: Uint8Array, root: typeof R0) => ({
+        data_root: bytesToHex(dataRoot),
         root_info: HOLDER_ROOT_INFO,
         root_secret: bytesToHex(root.secretKey),
         root_pub: bytesToHex(root.publicKey),
@@ -329,9 +328,9 @@ async function buildVectors() {
 
     return {
         description:
-            'Holder record vectors. Every text is UTF-8, lines joined by \\n, no trailing newline; hashes are hex SHA-256 of the text; root signatures are Ed25519, device signatures DER ECDSA P-256 SHA-256, both base64url. The holder_id is that of phrase_0 for the whole record.',
-        phrase_0: phrase(PHRASE_0, R0),
-        phrase_1: phrase(PHRASE_1, R1),
+            'Holder record vectors. Every text is UTF-8, lines joined by \\n, no trailing newline; hashes are hex SHA-256 of the text; root signatures are Ed25519, device signatures DER ECDSA P-256 SHA-256, both base64url. The holder_id is that of root_0 for the whole record. A root is the Ed25519 key of HKDF-SHA256(data root, info root_info).',
+        root_0: rootOf(DATA_ROOT_0, R0),
+        root_1: rootOf(DATA_ROOT_1, R1),
         devices: { A: dev(A), B: dev(B), C: dev(C), D: dev(D), E: dev(E) },
         chain: Object.entries(named).map(([name, s], i) => ({
             name,
@@ -410,37 +409,24 @@ describe('ids', () => {
     });
 });
 
-describe('the phrase root', () => {
-    it('is a function of the phrase entropy alone, under its own label', () => {
-        const entropy = label('phrase 0');
-        const seed = hkdf(sha256, entropy, undefined, utf8('privasys-holder-root/v1'), 32);
+describe('the holder root', () => {
+    it('is a function of the data root alone, under its own label', () => {
+        const seed = hkdf(sha256, DATA_ROOT_0, undefined, utf8('privasys-holder-root/v2'), 32);
         expect(bytesToHex(R0.secretKey)).toBe(bytesToHex(seed));
         expect(bytesToHex(R0.publicKey)).toBe(bytesToHex(ed25519.getPublicKey(seed)));
-        expect(bytesToHex(holderRootFromEntropy(entropy).publicKey)).toBe(bytesToHex(R0.publicKey));
+        expect(bytesToHex(holderRootFromDataRoot(DATA_ROOT_0).publicKey)).toBe(bytesToHex(R0.publicKey));
     });
 
-    it('forgives case and spacing, as the phrase normaliser does', () => {
-        const messy = `  ${PHRASE_0.toUpperCase().split(' ').join('   ')} `;
-        expect(bytesToHex(deriveHolderRoot(messy).publicKey)).toBe(bytesToHex(R0.publicKey));
-        expect(bytesToHex(deriveHolderRoot(PHRASE_0.split(' ')).publicKey)).toBe(
-            bytesToHex(R0.publicKey)
-        );
+    it('never coincides with the per-app keys of the same data root', () => {
+        const app = hkdf(sha256, DATA_ROOT_0, undefined, utf8('privasys-sovereign/W/v1'), 32);
+        expect(bytesToHex(app)).not.toBe(bytesToHex(R0.secretKey));
     });
 
-    it('never coincides with the backup key of the same entropy', () => {
-        const entropy = label('phrase 0');
-        const backup = hkdf(sha256, entropy, undefined, utf8('privasys-sovereign/backup/v1'), 32);
-        expect(bytesToHex(backup)).not.toBe(bytesToHex(R0.secretKey));
+    it('refuses a data root that is not 32 bytes', () => {
+        expect(() => holderRootFromDataRoot(new Uint8Array(31))).toThrow(/32 bytes/);
     });
 
-    it('refuses a phrase that does not decode', () => {
-        const words = PHRASE_0.split(' ');
-        words[0] = words[0] === 'abandon' ? 'ability' : 'abandon';
-        expect(() => deriveHolderRoot(words.join(' '))).toThrow(/not a valid 24-word phrase/);
-        expect(() => deriveHolderRoot('abandon abandon')).toThrow();
-    });
-
-    it('differs for different phrases', () => {
+    it('differs for different data roots', () => {
         expect(bytesToHex(R1.publicKey)).not.toBe(bytesToHex(R0.publicKey));
     });
 });
@@ -725,7 +711,7 @@ describe('record state', () => {
 
     it('starts only from a genesis whose root is the holder', () => {
         expect(() => foldRecord([])).toThrow(HolderRecordError);
-        const other = deriveHolderRoot(PHRASE_1);
+        const other = R1;
         const text = statementText({
             kind: 'genesis',
             holderId: HOLDER,

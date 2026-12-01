@@ -36,7 +36,7 @@ import { bip39ChecksumValid } from '@/services/bip39';
 import { useTranslation } from 'react-i18next';
 import { BIP39_WORDLIST, BIP39_WORDSET } from '@/services/bip39-wordlist';
 import { markSecurePending, runPendingSecure } from '@/services/device-flows';
-import { holderPhraseStep, recoverHolder } from '@/services/holder';
+import { recoverHolder, startPinningIfOff } from '@/services/holder';
 import { canonicalHandle as identityCanonicalHandle, restoreIdentityIndex } from '@/services/identities';
 import {
     establishPhraseWithBackup,
@@ -502,13 +502,13 @@ export default function RecoverAccountScreen() {
                     console.warn('[recover-account] sovereign restore failed:', e?.message);
                 }
             }
-            // The holder record, when the holder has one: the phrase's root
-            // removes every other phone and enrols this one. A phrase that is
-            // no longer the record's root signs nothing, and the holder is told.
-            if (phrase) {
+            // The holder record, when the holder has one: the root, from the
+            // data root the backup just restored, removes every other phone
+            // and enrols this one.
+            if (restored) {
                 try {
-                    const outcome = await recoverHolder(phrase, restored?.holderId ?? null);
-                    if (outcome === 'wrong-phrase') Alert.alert(t('recover.holderWrongPhrase'));
+                    const outcome = await recoverHolder(restored.holderId ?? null, t('devices.pinTitle'));
+                    if (outcome === 'other-root') console.warn('[recover-account] the holder record found has another root; left as it is');
                 } catch (e: any) {
                     console.warn('[recover-account] holder record not recovered:', e?.message);
                 }
@@ -562,14 +562,11 @@ export default function RecoverAccountScreen() {
             if (sessionToken) {
                 try {
                     if (restored) {
-                        const r = await establishPhraseWithBackup(
-                            sessionToken,
-                            result.recoveryPhrase ?? null,
-                            seedHex,
-                            await holderPhraseStep(t('accountRecovery.regenerate'), sessionToken),
-                        );
+                        const r = await establishPhraseWithBackup(sessionToken, result.recoveryPhrase ?? null, seedHex);
                         nextPhrase = r.phrase;
                         backupError = r.backupError;
+                        // Pinning is the default: a holder without a record starts it here.
+                        void startPinningIfOff(sessionToken, t('devices.pinTitle'));
                     } else {
                         nextPhrase = await mintPhraseOnly(sessionToken);
                     }

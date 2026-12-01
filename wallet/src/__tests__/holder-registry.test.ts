@@ -27,7 +27,6 @@ import { p256 } from '@noble/curves/nist.js';
 import { hkdf } from '@noble/hashes/hkdf.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 
-import { entropyToMnemonic } from '@/services/bip39';
 import {
     emptyRegistry,
     ensureDevice,
@@ -40,7 +39,7 @@ import {
     type RegistryHolder,
 } from '@/services/devices';
 import {
-    deriveHolderRoot,
+    holderRootFromDataRoot,
     deviceId,
     type DeviceEntry,
     holderId as holderIdOf,
@@ -55,8 +54,8 @@ import { addStatements, localResolution } from '@/services/holder-store';
 import { bytesToHex } from '@/utils/encoding';
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
-const PHRASE = entropyToMnemonic(sha256(utf8('holder registry'))).join(' ');
-const ROOT = deriveHolderRoot(PHRASE);
+
+const ROOT = holderRootFromDataRoot(sha256(utf8('holder registry')));
 const HOLDER = holderIdOf(ROOT.publicKey);
 
 /** A phone's approval and receive keys, made here. */

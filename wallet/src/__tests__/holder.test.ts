@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Pinned wallet keys on the phone: turning pinning on, changing the phrase,
- * adding and removing phones, recovering with the phrase, and approving as the
+ * Pinned wallet keys on the phone: turning pinning on (the root derived from
+ * the data root), adding and removing phones, recovering, and approving as the
  * holder. The phone's hardware keys are stood in for by P-256 keys held here,
  * so every statement is signed and verified for real.
  */
@@ -45,6 +45,7 @@ jest.mock('../../modules/native-keys/src/index', () => {
             return { signature: enc.bytesToBase64url(p256.sign(enc.base64urlToBytes(textB64), sk, { format: 'der' })) };
         }),
         isApprovalCancelled: (e: any) => e?.code === 'ERR_APPROVAL_CANCELLED',
+        APPROVAL_CANCELLED: 'ERR_APPROVAL_CANCELLED',
     };
 });
 
@@ -76,14 +77,13 @@ jest.mock('@/services/devices', () => ({
     }),
 }));
 
-/** The phrase the next ceremony makes, and what it was asked to do. */
-const mockCeremony = { phrase: '', registered: [] as string[] };
-jest.mock('@/services/sovereign', () => ({
-    establishPhraseWithBackup: jest.fn(async (_s: string, _m: string | null, _seed: string | null, step?: (p: string) => Promise<() => Promise<void>>) => {
-        const finish = step ? await step(mockCeremony.phrase) : null;
-        mockCeremony.registered.push(mockCeremony.phrase);
-        if (finish) await finish();
-        return { phrase: mockCeremony.phrase };
+/** The wallet's data root (the same on every phone of the holder), and the phone's unlock checks. */
+const mockWallet = { dataRoot: new Uint8Array(32).fill(7), unlocks: [] as string[], refuse: false };
+jest.mock('@/services/sovereign', () => ({ ensureDataRoot: jest.fn(async () => mockWallet.dataRoot) }));
+jest.mock('@/services/biometrics', () => ({
+    freshBiometric: jest.fn(async (reason: string) => {
+        mockWallet.unlocks.push(reason);
+        return !mockWallet.refuse;
     }),
 }));
 
@@ -92,14 +92,12 @@ import { createHash } from 'crypto';
 import { p256 } from '@noble/curves/nist.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 
-import { entropyToMnemonic } from '@/services/bip39';
 import { setHolderDeviceId, setHolderKeys } from '@/services/devices';
 import {
     adoptHolderRecord,
     approveAsHolder,
     ensureHolderDevice,
     HolderError,
-    holderPhraseStep,
     isHolderApproval,
     pairingHolderKeys,
     pinnedHolder,
@@ -107,14 +105,14 @@ import {
     publishHolderKeys,
     recoverHolder,
     removeFromRecord,
-    removeWithPhrase,
+    startPinningIfOff,
     turnOnPinning,
 } from '@/services/holder';
 import {
-    deriveHolderRoot,
     deviceId,
     holderApprovalText,
     holderId as holderIdOf,
+    holderRootFromDataRoot,
     parseStatement,
     resolveRecord,
     signAsRoot,
@@ -129,9 +127,8 @@ import type { VaultIdentity } from '@/services/vault-identity';
 import { base64urlToBytes, bytesToBase64url, bytesToHex } from '@/utils/encoding';
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
-const phraseOf = (label: string) => entropyToMnemonic(sha256(utf8(`holder flows ${label}`))).join(' ');
-const PHRASE_1 = phraseOf('1');
-const PHRASE_2 = phraseOf('2');
+/** The holder's root, as every phone of the holder derives it. */
+const rootNow = () => holderRootFromDataRoot(mockWallet.dataRoot);
 
 /** A phone's keys made elsewhere, as its pairing code carries them, and as it publishes them in the registry. */
 function otherPhone(label: string) {
@@ -163,8 +160,9 @@ beforeEach(() => {
     mockHardware.cancel = false;
     mockHardware.fail = false;
     mockHardware.reasons = [];
-    mockCeremony.phrase = PHRASE_1;
-    mockCeremony.registered = [];
+    mockWallet.dataRoot = new Uint8Array(32).fill(7);
+    mockWallet.unlocks = [];
+    mockWallet.refuse = false;
     mockRegistry.others = [];
     mockRegistry.syncs = [];
     mockRegistry.arrives = null;
@@ -176,10 +174,10 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 
 async function pinOn() {
-    const r = await turnOnPinning('session', 'seed');
+    await turnOnPinning('session', 'Turn on');
     const held = await pinnedHolder();
     if (!held) throw new Error('not pinned');
-    return { r, held };
+    return { held };
 }
 
 describe('this phone', () => {
@@ -214,35 +212,47 @@ describe('this phone', () => {
 });
 
 describe('turning pinning on', () => {
-    it('starts a record whose root is the new phrase and whose one phone is this one', async () => {
-        const { r, held } = await pinOn();
-        expect(r.phrase).toBe(PHRASE_1);
-        const root = deriveHolderRoot(PHRASE_1);
+    it('starts a record whose root comes from the data root, after the phone unlock, without a phrase', async () => {
+        const { held } = await pinOn();
+        const root = rootNow();
         expect(held.holderId).toBe(holderIdOf(root.publicKey));
         expect(held.state.rootPub).toBe(bytesToHex(root.publicKey));
         expect(held.enrolled).toBe(true);
         expect([...held.state.devices.keys()]).toEqual([held.device?.deviceId]);
         expect(setHolderDeviceId).toHaveBeenCalledWith(held.device?.deviceId);
-        // The root signs; the phone is never asked.
+        // The phone's unlock, once; the approval key is not asked.
+        expect(mockWallet.unlocks).toEqual(['Turn on']);
         expect(mockHardware.reasons).toEqual([]);
-        // Nothing of the phrase or the root is kept.
-        const kept = [...mockStorage.values()].join('\n');
-        expect(kept).not.toContain(PHRASE_1.split(' ')[0] + ' ' + PHRASE_1.split(' ')[1]);
+        // Nothing of the root's secret is kept.
+        expect([...mockStorage.values()].join('\n')).not.toContain(bytesToHex(root.secretKey));
+    });
+
+    it('gives every phone of the holder the same holder', async () => {
+        const { held } = await pinOn();
+        newPhone('phone-b');
+        const { held: again } = await pinOn();
+        expect(again.holderId).toBe(held.holderId);
+    });
+
+    it('signs nothing when the holder dismisses the unlock', async () => {
+        mockWallet.refuse = true;
+        await expect(turnOnPinning('session', 'Turn on')).rejects.toMatchObject({ code: 'ERR_APPROVAL_CANCELLED' });
+        expect(await loadHolderRecord()).toBeNull();
     });
 
     it('refuses a holder who already has a record', async () => {
         await pinOn();
-        await expect(turnOnPinning('session', 'seed')).rejects.toMatchObject({ reason: 'has-record' });
+        await expect(turnOnPinning('session', 'Turn on')).rejects.toMatchObject({ reason: 'has-record' });
     });
 
     it('refuses, naming them, while any phone has not published its keys, and signs nothing', async () => {
         listed('b');
         listed('c', false);
         mockRegistry.others.push({ id: 'phone-d', name: 'Phone D', createdAt: 3, secret: 's', holderKeys: { approvalKey: '04' + '00'.repeat(64), receiveKey: '04' + '11'.repeat(64) } });
-        const err = await turnOnPinning('session', 'seed').catch((e) => e);
+        const err = await turnOnPinning('session', 'Turn on').catch((e) => e);
         expect(err).toBeInstanceOf(HolderError);
         expect(err).toMatchObject({ reason: 'phones-not-ready', phones: ['Phone C', 'Phone D'] });
-        expect(mockCeremony.registered).toEqual([]);
+        expect(mockWallet.unlocks).toEqual([]);
         expect(await loadHolderRecord()).toBeNull();
         expect(mockRegistry.syncs).toEqual(['session']);
     });
@@ -256,19 +266,28 @@ describe('turning pinning on', () => {
         const genesis = parseStatement((await loadHolderRecord())!.statements[0].text);
         expect(genesis.kind === 'genesis' && genesis.devices.map((d) => d.deviceId)).toEqual(ids);
         expect(held.state.devices.get(b.deviceId)).toMatchObject({ approvalKey: b.published.approvalKey, receiveKey: b.published.receiveKey });
-        // Read before the ceremony, then the genesis goes out with the session given.
+        // Read before signing, then the genesis goes out with the session given.
         expect(mockRegistry.syncs).toEqual(['session', 'session']);
         expect(mockHardware.reasons).toEqual([]);
+    });
+
+    it('starts quietly when it can, as the default, and leaves it for Home when it cannot', async () => {
+        listed('c', false);
+        await expect(startPinningIfOff('session', 'Turn on')).resolves.toBeUndefined();
+        expect(await loadHolderRecord()).toBeNull();
+        mockRegistry.others = [];
+        await startPinningIfOff('session', 'Turn on');
+        expect((await pinnedHolder())?.enrolled).toBe(true);
     });
 });
 
 /**
- * Another phone turned pinning on with PHRASE_1, enrolling this one, and its
+ * Another phone of the holder turned pinning on, enrolling this one, and its
  * record reaches this phone at its next sync.
  */
 async function recordFromAnotherPhone() {
     const me = await ensureHolderDevice();
-    const root = deriveHolderRoot(PHRASE_1);
+    const root = rootNow();
     const holderId = holderIdOf(root.publicKey);
     const text = statementText({
         kind: 'genesis',
@@ -286,72 +305,13 @@ async function recordFromAnotherPhone() {
 }
 
 describe('a second phone, after another turned pinning on', () => {
-    it('mints no second phrase when turning pinning on: it takes the record instead', async () => {
+    it('signs no second genesis: it takes the record instead', async () => {
         const holderId = await recordFromAnotherPhone();
-        mockCeremony.phrase = PHRASE_2;
-        await expect(turnOnPinning('session', 'seed')).rejects.toMatchObject({ reason: 'has-record' });
-        expect(mockCeremony.registered).toEqual([]);
+        await expect(turnOnPinning('session', 'Turn on')).rejects.toMatchObject({ reason: 'has-record' });
+        expect(mockWallet.unlocks).toEqual([]);
         const held = await pinnedHolder();
         expect(held?.holderId).toBe(holderId);
         expect(held?.enrolled).toBe(true);
-    });
-
-    it('moves that record to a new phrase instead of starting another', async () => {
-        const holderId = await recordFromAnotherPhone();
-        const step = await holderPhraseStep('Regenerate Phrase', 'session');
-        const finish = await step!(PHRASE_2);
-        expect(mockHardware.reasons).toEqual(['Regenerate Phrase']);
-        await finish();
-        const held = await pinnedHolder();
-        expect(held?.holderId).toBe(holderId);
-        expect(held?.state.rootEpoch).toBe(1);
-        expect(held?.state.rootPub).toBe(bytesToHex(deriveHolderRoot(PHRASE_2).publicKey));
-    });
-});
-
-describe('changing the phrase', () => {
-    it('changes nothing for a holder without a record when no session is given', async () => {
-        expect(await holderPhraseStep('Regenerate')).toBeUndefined();
-    });
-
-    it('starts the record with the new phrase for a holder without one, pinning being the default', async () => {
-        const b = listed('b');
-        const step = await holderPhraseStep('Regenerate', 'session');
-        expect(step).toBeDefined();
-        const commit = await step!(PHRASE_1);
-        await commit();
-        const held = await pinnedHolder();
-        expect(held?.holderId).toBe(holderIdOf(deriveHolderRoot(PHRASE_1).publicKey));
-        expect([...held!.state.devices.keys()].sort()).toEqual([held!.device!.deviceId, b.deviceId].sort());
-        // The root signs the genesis; no Face ID is asked.
-        expect(mockHardware.reasons).toEqual([]);
-    });
-
-    it('leaves the phrase plain while a phone has not published its keys, for Home to offer later', async () => {
-        listed('c', false);
-        expect(await holderPhraseStep('Regenerate', 'session')).toBeUndefined();
-        expect(await loadHolderRecord()).toBeNull();
-    });
-
-    it('moves the root to the new phrase, signed by this phone with Face ID', async () => {
-        await pinOn();
-        const step = await holderPhraseStep('Regenerate Phrase');
-        const finish = await step!(PHRASE_2);
-        expect(mockHardware.reasons).toEqual(['Regenerate Phrase']);
-        // Prepared before the phrase is registered, kept only once finished.
-        expect((await pinnedHolder())?.state.rootEpoch).toBe(0);
-        await finish();
-        const after = await pinnedHolder();
-        expect(after?.state.rootEpoch).toBe(1);
-        expect(after?.state.rootPub).toBe(bytesToHex(deriveHolderRoot(PHRASE_2).publicKey));
-    });
-
-    it('signs nothing when the holder dismisses Face ID', async () => {
-        await pinOn();
-        mockHardware.cancel = true;
-        const step = await holderPhraseStep('Regenerate Phrase');
-        await expect(step!(PHRASE_2)).rejects.toMatchObject({ code: 'ERR_APPROVAL_CANCELLED' });
-        expect((await loadHolderRecord())?.statements).toHaveLength(1);
     });
 });
 
@@ -436,33 +396,35 @@ describe('removing a phone', () => {
         expect(mockHardware.reasons).toEqual([]);
     });
 
-    it('asks for the phrase when this phone cannot sign the removal, and the phrase root signs it', async () => {
+    it('signs with the root, after the unlock, when this phone is not enrolled', async () => {
         const b = listed('b');
         const { held } = await pinOn();
-        // This phone leaves the record, so it can no longer sign for it.
+        // This phone leaves the record, so its approval key can no longer sign for it.
         await removeFromRecord(held.device!.deviceId, 'Remove this device');
-        const before = (await loadHolderRecord())!.statements.length;
         mockHardware.reasons = [];
-        await expect(removeFromRecord(b.deviceId, 'Remove device')).rejects.toMatchObject({ reason: 'needs-phrase' });
-        expect((await loadHolderRecord())!.statements).toHaveLength(before);
-
-        // A phrase that is not the record's root, or not a phrase at all, signs nothing.
-        await expect(removeFromRecord(b.deviceId, 'Remove device', PHRASE_2)).rejects.toMatchObject({ reason: 'wrong-phrase' });
-        await expect(removeWithPhrase(b.deviceId, 'not a phrase')).rejects.toMatchObject({ reason: 'wrong-phrase' });
-        expect((await loadHolderRecord())!.statements).toHaveLength(before);
-
-        // The current phrase, typed loosely, does; no Face ID is asked.
+        mockWallet.unlocks = [];
         const syncs = mockRegistry.syncs.length;
-        expect(await removeFromRecord(b.deviceId, 'Remove device', `  ${PHRASE_1.toUpperCase()}  `)).toBe(true);
-        const after = await pinnedHolder();
-        expect(after?.state.removed.has(b.deviceId)).toBe(true);
+        expect(await removeFromRecord(b.deviceId, 'Remove device')).toBe(true);
+        expect((await pinnedHolder())?.state.removed.has(b.deviceId)).toBe(true);
         const last = (await loadHolderRecord())!.statements.at(-1)!;
         expect(parseStatement(last.text)).toMatchObject({ kind: 'remove_device', signer: 'root', deviceId: b.deviceId });
+        expect(mockWallet.unlocks).toEqual(['Remove device']);
         expect(mockHardware.reasons).toEqual([]);
         // The removal goes to the other phones.
         expect(mockRegistry.syncs.length).toBe(syncs + 1);
-        // Nothing of the phrase is kept.
-        expect([...mockStorage.values()].join('\n')).not.toContain(PHRASE_1.split(' ').slice(0, 2).join(' '));
+    });
+
+    it('signs nothing when the unlock is dismissed, or the record has another root', async () => {
+        const b = listed('b');
+        const { held } = await pinOn();
+        await removeFromRecord(held.device!.deviceId, 'Remove this device');
+        const before = (await loadHolderRecord())!.statements.length;
+        mockWallet.refuse = true;
+        await expect(removeFromRecord(b.deviceId, 'Remove device')).rejects.toMatchObject({ code: 'ERR_APPROVAL_CANCELLED' });
+        mockWallet.refuse = false;
+        mockWallet.dataRoot = new Uint8Array(32).fill(9);
+        await expect(removeFromRecord(b.deviceId, 'Remove device')).rejects.toMatchObject({ reason: 'other-root' });
+        expect((await loadHolderRecord())!.statements).toHaveLength(before);
     });
 });
 
@@ -474,10 +436,10 @@ describe('recovering with the phrase', () => {
     }
 
     it('finds nothing for a holder without a record', async () => {
-        expect(await recoverHolder(PHRASE_1)).toBe('none');
+        expect(await recoverHolder(null, 'Recover')).toBe('none');
     });
 
-    it('removes every enrolled phone and adds this one, with the root, and keeps no root', async () => {
+    it('removes every enrolled phone and adds this one, with the root, after the unlock', async () => {
         const held = await pinnedWithTwoPhones();
         // The record as the new phone finds it (the transport answers this phone's copy).
         const record = await loadHolderRecord();
@@ -488,28 +450,26 @@ describe('recovering with the phrase', () => {
         mockStorage.set('privasys.holder.id', record!.holderId);
         mockPhone.id = 'phone-new';
         mockHardware.reasons = [];
+        mockWallet.unlocks = [];
 
-        expect(await recoverHolder(PHRASE_1, held.holderId)).toBe('recovered');
+        expect(await recoverHolder(held.holderId, 'Recover')).toBe('recovered');
         const after = await pinnedHolder();
         expect(after?.enrolled).toBe(true);
         expect([...after!.state.devices.keys()]).toEqual([after!.device!.deviceId]);
         expect(after!.state.removed.size).toBe(2);
-        // The root signed: no Face ID was asked.
+        // The root signed, after the unlock; no approval key was asked.
+        expect(mockWallet.unlocks).toEqual(['Recover']);
         expect(mockHardware.reasons).toEqual([]);
         const kinds = (await loadHolderRecord())!.statements.slice(2).map((s) => [parseStatement(s.text).kind, parseStatement(s.text).signer]);
         expect(kinds).toEqual([['remove_device', 'root'], ['remove_device', 'root'], ['add_device', 'root']]);
     });
 
-    it('signs nothing with a phrase that is not the current root', async () => {
+    it('signs nothing for a record whose root is not this wallet root', async () => {
         await pinnedWithTwoPhones();
-        const step = await holderPhraseStep('Regenerate Phrase');
-        await (await step!(PHRASE_2))();
         const before = (await loadHolderRecord())!.statements.length;
-        expect(await recoverHolder(PHRASE_1)).toBe('wrong-phrase');
+        mockWallet.dataRoot = new Uint8Array(32).fill(9);
+        expect(await recoverHolder((await loadHolderRecord())!.holderId, 'Recover')).toBe('other-root');
         expect((await loadHolderRecord())!.statements).toHaveLength(before);
-        // The current phrase still works, found through the hint.
-        const id = (await loadHolderRecord())!.holderId;
-        expect(await recoverHolder(PHRASE_2, id)).toBe('recovered');
     });
 });
 
@@ -579,8 +539,8 @@ describe('approving as the holder', () => {
     it('signs the binding text with the approval key and posts the record after the head', async () => {
         const { held } = await pinOn();
         const genesisHead = held.state.head;
-        // The phrase changed since the caller read the head: the proof carries that statement.
-        await (await (await holderPhraseStep('Regenerate Phrase'))!(PHRASE_2))();
+        // A phone was added since the caller read the head: the proof carries that statement.
+        await (await prepareAddDevice(otherPhone('b').keys, 'Add a device'))!.commit();
         mockHardware.reasons = [];
 
         const req = holderRequest(held.holderId, genesisHead);
@@ -591,7 +551,7 @@ describe('approving as the holder', () => {
         const body = posted[0].body;
         expect(body.device_id).toBe(held.device!.deviceId);
         expect(body.statements).toHaveLength(1);
-        expect(parseStatement(body.statements[0].text).kind).toBe('move_root');
+        expect(parseStatement(body.statements[0].text).kind).toBe('add_device');
         const text = holderApprovalText({
             members: req.summary.binding!.members,
             op: 'export',
@@ -629,7 +589,7 @@ describe('approving as the holder', () => {
 
 it('the text vectors agree: a root statement built here verifies there', () => {
     // A sanity check of the test's own fixtures against the library.
-    const root = deriveHolderRoot(PHRASE_1);
+    const root = rootNow();
     const a = otherPhone('a');
     const text = statementText({
         kind: 'genesis',

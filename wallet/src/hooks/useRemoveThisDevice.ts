@@ -11,9 +11,7 @@
  * their other devices until it is removed there.
  *
  * With pinned wallet keys, this device signs its own removal from the holder
- * record first. When it cannot, the removal waits for the recovery phrase
- * (the screen shows the sheet this hook's `phrase` drives), whose root signs
- * it instead.
+ * record first (services/holder removeFromRecord).
  *
  * Passkeys this device made for other websites live in its secure chip only
  * and go with it; the confirmation says so before anything happens.
@@ -25,7 +23,7 @@ import { Alert } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { removeThisPhone } from '@/services/device-flows';
-import { HolderError, isApprovalCancelled } from '@/services/holder';
+import { isApprovalCancelled } from '@/services/holder';
 import { localWebsitePasskeyCount } from '@/services/website-passkeys';
 import { wipeWallet } from '@/services/wipe';
 
@@ -34,45 +32,22 @@ function isOffline(e: any): boolean {
     return e?.reason === 'network' || /network request failed|could not be reached|offline|internet/i.test(String(e?.message ?? ''));
 }
 
-/**
- * What the screen renders for the phrase: when this device cannot sign its own
- * removal from the holder record (pinned wallet keys), the removal waits for
- * the recovery phrase, typed into a HolderPhraseSheet.
- */
-export interface RemovePhrasePrompt {
-    visible: boolean;
-    busy: boolean;
-    onCancel: () => void;
-    onSubmit: (phrase: string) => void;
-}
-
-export function useRemoveThisDevice(): { confirm: () => void; busy: boolean; phrase: RemovePhrasePrompt } {
+export function useRemoveThisDevice(): { confirm: () => void; busy: boolean } {
     const { t } = useTranslation();
     const router = useRouter();
     const [busy, setBusy] = useState(false);
-    const [askPhrase, setAskPhrase] = useState(false);
 
     const clear = async () => {
         await wipeWallet();
         router.replace('/(tabs)');
     };
 
-    const remove = async (phrase?: string) => {
+    const remove = async () => {
         setBusy(true);
         try {
             try {
-                await removeThisPhone(t('devices.removeThis'), phrase);
-                setAskPhrase(false);
+                await removeThisPhone(t('devices.removeThis'));
             } catch (e: any) {
-                if (e instanceof HolderError && e.reason === 'needs-phrase') {
-                    setAskPhrase(true);
-                    return;
-                }
-                if (e instanceof HolderError && e.reason === 'wrong-phrase') {
-                    Alert.alert(t('devices.phraseWrong'));
-                    return;
-                }
-                setAskPhrase(false);
                 if (!isOffline(e)) throw e;
                 setBusy(false);
                 Alert.alert(t('devices.removeOfflineTitle'), t('devices.removeOfflineBody'), [
@@ -114,12 +89,5 @@ export function useRemoveThisDevice(): { confirm: () => void; busy: boolean; phr
             ),
         );
 
-    const phrase: RemovePhrasePrompt = {
-        visible: askPhrase,
-        busy,
-        onCancel: () => setAskPhrase(false),
-        onSubmit: (typed) => void remove(typed),
-    };
-
-    return { confirm, busy, phrase };
+    return { confirm, busy };
 }

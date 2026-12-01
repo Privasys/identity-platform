@@ -11,7 +11,7 @@ jest.mock('@/utils/storage', () => ({ getItemAsync: jest.fn(async () => null), s
 jest.mock('expo-crypto', () => ({ getRandomBytesAsync: jest.fn(async (n: number) => new Uint8Array(n)) }));
 
 import { appBindingText, appBindingVaultOp, bindingText } from '@/services/vault-binding';
-import { checkAppApproval, checkAppPolicyV2, isAppApproval } from '@/services/vault-approval-v2';
+import { appRecoveryTarget, checkAppApproval, checkAppPolicyV2, checkAppRecoveryV2, isAppApproval } from '@/services/vault-approval-v2';
 import { needsVaultCheck } from '@/services/vault-request-check';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -87,5 +87,40 @@ describe("an app's policy on the current text", () => {
         // A vault approval's vault_op is not this one's.
         const vault = v.refused.find((r: any) => r.where === 'runtime' && r.name.startsWith('a vault approval'));
         expect(checkAppPolicyV2(vault.vault_op, request().summary, NOW)).toBeNull();
+    });
+});
+
+describe('a Drive tenant recovery on the current text', () => {
+    const r = v.app_recovery;
+    const rhandle = `app:${r.app_id}:recover:${r.recovery_id}`;
+    const grant = { recovery_id: r.recovery_id, tenant_id: r.tenant_id, grantee_sub: r.grantee_sub, ttl_seconds: r.ttl_seconds, reason: r.reason };
+    const now = r.exp - 60;
+    function recovery(over: Record<string, unknown> = {}, binding: Record<string, unknown> = {}) {
+        return {
+            operation: 'app_recovery',
+            handle: rhandle,
+            measurement: r.target,
+            binding: { members: [], op: 'app_recovery', handle: rhandle, target: r.target, policy_version: 0, approver: r.approver, holder_head: '-', nonce: r.nonce, exp: r.exp, ...binding },
+            ...over,
+        } as any;
+    }
+
+    it('binds what it grants, the reason included, and passes the check', () => {
+        expect(appRecoveryTarget(grant)).toBe(r.target);
+        expect(appBindingText({ op: 'app_recovery', handle: rhandle, target: r.target, policyVersion: 0, approver: r.approver, nonce: r.nonce, exp: r.exp })).toBe(r.text);
+        expect(checkAppRecoveryV2(r.vault_op, recovery({ recovery: grant }), now)).toEqual({ appId: r.app_id, recoveryId: r.recovery_id, recovery: grant });
+        expect(checkAppApproval(r.vault_op, recovery(), now)).toBe(true);
+        expect(isAppApproval('app_recovery')).toBe(true);
+    });
+
+    it('refuses a longer grant, another reason, a version, or a recovery id that is not a UUID', () => {
+        expect(r.refused[0].vault_op).not.toBe(r.vault_op);
+        expect(checkAppRecoveryV2(r.refused[0].vault_op, recovery(), now)).toBeNull();
+        expect(checkAppRecoveryV2(r.vault_op, recovery({ recovery: { ...grant, ttl_seconds: 86400 } }), now)).toBeNull();
+        expect(checkAppRecoveryV2(r.vault_op, recovery({ recovery: { ...grant, reason: 'Something else' } }), now)).toBeNull();
+        expect(checkAppRecoveryV2(r.vault_op, recovery({}, { policy_version: 1 }), now)).toBeNull();
+        const notUuid = `app:${r.app_id}:recover:r1`;
+        expect(checkAppRecoveryV2(r.vault_op, recovery({ handle: notUuid }, { handle: notUuid }), now)).toBeNull();
+        expect(checkAppRecoveryV2(r.vault_op, recovery({}, { members: ['11'.repeat(32)] }), now)).toBeNull();
     });
 });

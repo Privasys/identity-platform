@@ -342,6 +342,9 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 			// app_policy (binding v2) only: the policy document exactly as
 			// signed, for the wallet to show. Its SHA-256 must be the target.
 			Document *string `json:"document"`
+			// app_recovery (binding v2) only: what the recovery grants, for the
+			// wallet to show. Its digest must be the target.
+			Recovery *appRecovery `json:"recovery"`
 			// Advisory display context for the approver's wallet. Not part of the
 			// vault_op binding — the vault enforces only the operation tuple.
 			Context struct {
@@ -390,7 +393,7 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 			Operation: req.Operation, Handle: req.Handle, Target: req.Target, PolicyVersion: req.PolicyVersion,
 			Members: req.Members, IssuerIndex: req.IssuerIndex, NewPolicy: req.NewPolicy,
 			SuccessorHandle: req.SuccessorHandle, CurrentPolicy: req.CurrentPolicy,
-			HolderID: req.HolderID, HolderHead: req.HolderHead, Document: req.Document,
+			HolderID: req.HolderID, HolderHead: req.HolderHead, Document: req.Document, Recovery: req.Recovery,
 		}
 		if err := checkHolderFields(req.HolderID, req.HolderHead); err != nil {
 			errorJSON(w, http.StatusBadRequest, err.Error())
@@ -623,7 +626,7 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 		}.withReshare(req.Operation, req.Context.TargetMrenclave, req.Context.TargetVaults,
 			req.Context.Threshold, req.Context.Helpers, req.Context.PublicKey).
 			withBindingV2(v2Binding, req.MemberIdentities, req.NewPolicy).withCurrentPolicy(v2, req.CurrentPolicy).withV1Binding(v2, nonce, exp).
-			withSuccessor(v2, req.SuccessorHandle).withVaultRelease(req.Context.VaultRelease).withDocument(v2, req.Document), pendingExp)
+			withSuccessor(v2, req.SuccessorHandle).withVaultRelease(req.Context.VaultRelease).withDocument(v2, req.Document).withRecovery(v2, req.Recovery), pendingExp)
 		// Log the REQUEST as well as the completion. Only /complete used to
 		// log ("vault-approval issued"), which reads like a request being
 		// created — so an operator watching the log could not tell an

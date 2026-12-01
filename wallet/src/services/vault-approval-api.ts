@@ -69,6 +69,9 @@ export interface VaultApprovalSummary {
     // An app policy (app_policy, binding v2 with no vaults): the document
     // exactly as signed, when the caller sent it. Its bytes hash to the target.
     document?: string;
+    // A Drive tenant recovery (app_recovery, binding v2): what it grants, when
+    // the caller sent it. Its digest is the target.
+    recovery?: import('./vault-approval-v2').AppRecoveryFields;
     // An app policy approval says what it binds (its nonce and expiry), so the
     // wallet recomputes the challenge from what the card shows.
     nonce?: string;

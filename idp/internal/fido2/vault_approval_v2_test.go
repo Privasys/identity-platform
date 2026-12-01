@@ -285,8 +285,82 @@ func TestCheckVaultV2AppPolicy(t *testing.T) {
 		"another document":              {with(func(f *vaultV2Fields) { f.Document = &other }), false},
 		"another app's document":        {with(func(f *vaultV2Fields) { f.Document = &otherApp }), false},
 		"a document on a vault op":      {vaultV2Fields{Operation: "delete", Handle: "vaults/x/k", Members: []string{memberA}, Document: &doc}, false},
-		"app_recovery, not yet":         {vaultV2Fields{Operation: "app_recovery", Handle: "app:" + a.AppID + ":recover:r1", Target: a.Target}, false},
+		"app_recovery, a recovery id not a UUID": {vaultV2Fields{Operation: "app_recovery", Handle: "app:" + a.AppID + ":recover:r1", Target: a.Target}, false},
 		"a vault op with no members":    {vaultV2Fields{Operation: "promote", Handle: "vaults/x/k", Target: a.Target}, false},
+	} {
+		if _, err := checkVaultV2Fields(c.f, c.inBatch); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+// A Drive tenant recovery on the current text (wire formats §16.1), against
+// Vaults' vector: the target binds what is granted, and the reason enters it.
+func TestCheckVaultV2AppRecovery(t *testing.T) {
+	raw, err := os.ReadFile("../vaultbinding/testdata/app_approval_vectors.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v struct {
+		R struct {
+			AppID      string `json:"app_id"`
+			Approver   string `json:"approver"`
+			Exp        int64  `json:"exp"`
+			GranteeSub string `json:"grantee_sub"`
+			Nonce      string `json:"nonce"`
+			Reason     string `json:"reason"`
+			RecoveryID string `json:"recovery_id"`
+			Target     string `json:"target"`
+			TenantID   string `json:"tenant_id"`
+			TTLSeconds int64  `json:"ttl_seconds"`
+			VaultOp    string `json:"vault_op"`
+			Refused    []struct {
+				VaultOp string `json:"vault_op"`
+			} `json:"refused"`
+		} `json:"app_recovery"`
+	}
+	if err := json.Unmarshal(raw, &v); err != nil {
+		t.Fatal(err)
+	}
+	r := v.R
+	rec := appRecovery{RecoveryID: r.RecoveryID, TenantID: r.TenantID, GranteeSub: r.GranteeSub, TTLSeconds: r.TTLSeconds, Reason: r.Reason}
+	if got, err := rec.Target(); err != nil || got != r.Target {
+		t.Fatalf("target %q, err %v; want %q", got, err, r.Target)
+	}
+	base := vaultV2Fields{Operation: "app_recovery", Handle: "app:" + r.AppID + ":recover:" + r.RecoveryID, Target: r.Target}
+	with := func(edit func(*vaultV2Fields)) vaultV2Fields { f := base; edit(&f); return f }
+	for name, f := range map[string]vaultV2Fields{"without recovery": base, "with recovery": with(func(f *vaultV2Fields) { f.Recovery = &rec })} {
+		if got, err := checkVaultV2Fields(f, false); err != nil || got != r.Target {
+			t.Errorf("%s: target %q, err %v", name, got, err)
+		}
+	}
+	_, _, op, err := bindVaultV2("test-subject-1", base, r.Target, r.Nonce, r.Exp)
+	if err != nil || op != r.VaultOp {
+		t.Fatalf("vault_op %q, err %v; want %q", op, err, r.VaultOp)
+	}
+	for _, x := range r.Refused {
+		if x.VaultOp == op {
+			t.Fatal("a refused recovery has the same vault_op")
+		}
+	}
+
+	longer, other := rec, rec
+	longer.TTLSeconds = 86400
+	other.RecoveryID = "00000000-0000-4000-8000-000000000000"
+	broken := rec
+	broken.Reason = "two\nlines"
+	for name, c := range map[string]struct {
+		f       vaultV2Fields
+		inBatch bool
+	}{
+		"with members":              {with(func(f *vaultV2Fields) { f.Members = []string{memberA} }), false},
+		"in a batch":                {base, true},
+		"a recovery id not a UUID":  {with(func(f *vaultV2Fields) { f.Handle = "app:" + r.AppID + ":recover:r1" }), false},
+		"a policy version":          {with(func(f *vaultV2Fields) { f.PolicyVersion = 1 }), false},
+		"a longer grant":            {with(func(f *vaultV2Fields) { f.Recovery = &longer }), false},
+		"another recovery's fields": {with(func(f *vaultV2Fields) { f.Recovery = &other }), false},
+		"a reason over two lines":   {with(func(f *vaultV2Fields) { f.Recovery = &broken }), false},
+		"recovery on a policy":      {vaultV2Fields{Operation: "app_policy", Handle: "app:" + r.AppID + ":policy", Target: r.Target, Recovery: &rec}, false},
 	} {
 		if _, err := checkVaultV2Fields(c.f, c.inBatch); err == nil {
 			t.Errorf("%s: accepted", name)

@@ -72,8 +72,87 @@ const OIDC_APPROVER = /^oidc:\d+:\S+$/;
 const APP_APPROVALS: Record<string, (handle: string) => boolean> = {
     [APP_POLICY]: (h) => h.startsWith('app:') && h.endsWith(':policy'),
     [APP_POLICY_V2]: (h) => APP_POLICY_HANDLE.test(h),
+    app_recovery: (h) => APP_RECOVERY_HANDLE.test(h),
     'app-recovery': (h) => /^app:[^:\s]+:recover:\S+$/.test(h),
 };
+
+/** A Drive tenant recovery on the current text (wire formats §16.1). */
+export const APP_RECOVERY_V2 = 'app_recovery';
+
+const APP_RECOVERY_HANDLE = /^app:([A-Za-z0-9_-]{1,64}):recover:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+
+/** What a Drive tenant recovery grants, as privasys.id relays it. */
+export interface AppRecoveryFields {
+    recovery_id: string;
+    tenant_id: string;
+    grantee_sub: string;
+    ttl_seconds: number;
+    reason: string;
+}
+
+/**
+ * A recovery's target: hex SHA-256 of "privasys-drive-recovery/v2\n" recovery
+ * id "\n" tenant id "\n" grantee sub "\nread\n" ttl seconds "\n" reason. Null
+ * when a field cannot be one line.
+ */
+export function appRecoveryTarget(r: AppRecoveryFields): string | null {
+    const lines = [r.recovery_id, r.tenant_id, r.grantee_sub, r.reason];
+    if (lines.some((v) => typeof v !== 'string' || v === '' || /[\n\r]/.test(v))) return null;
+    if (!Number.isSafeInteger(r.ttl_seconds) || r.ttl_seconds <= 0) return null;
+    const text = `privasys-drive-recovery/v2\n${r.recovery_id}\n${r.tenant_id}\n${r.grantee_sub}\nread\n${r.ttl_seconds}\n${r.reason}`;
+    return bytesToHex(sha256(new TextEncoder().encode(text)));
+}
+
+/** A recovery on the current text, as checked: its app, its id, and what it grants when that came with it. */
+export interface CheckedAppRecovery {
+    appId: string;
+    recoveryId: string;
+    /** What the recovery grants, its digest the target; absent when the caller sent none. */
+    recovery?: AppRecoveryFields;
+}
+
+/**
+ * A Drive tenant recovery on the current text (app_recovery), rebuilt from the
+ * fields the card shows, as an app policy is: no vaults, a recovery's handle,
+ * no policy version, an approver privasys.id signs for, and not expired. What
+ * it grants, when it came with it, must hash to the target. Null when anything
+ * disagrees.
+ */
+export function checkAppRecoveryV2(
+    vaultOp: string,
+    summary: Pick<VaultApprovalSummary, 'operation' | 'handle' | 'binding' | 'recovery'>,
+    nowSec: number = Math.floor(Date.now() / 1000),
+): CheckedAppRecovery | null {
+    const b = summary.binding;
+    if (summary.operation !== APP_RECOVERY_V2 || !b || b.op !== APP_RECOVERY_V2) return null;
+    if (!Array.isArray(b.members) || b.members.length !== 0 || b.handle !== summary.handle || b.policy_version !== 0) return null;
+    const m = APP_RECOVERY_HANDLE.exec(b.handle);
+    if (!m || !HEX64.test(b.target)) return null;
+    if (!OIDC_APPROVER.test(b.approver) || b.holder_head !== '-') return null;
+    if (!Number.isSafeInteger(b.exp) || b.exp <= nowSec || b.exp > nowSec + APPROVAL_MAX_SECONDS + CLOCK_MARGIN_SECONDS) return null;
+    let op: string;
+    try {
+        op = appBindingVaultOp({
+            op: APP_RECOVERY_V2,
+            handle: b.handle,
+            target: b.target,
+            policyVersion: 0,
+            approver: b.approver,
+            nonce: b.nonce,
+            exp: b.exp,
+        });
+    } catch {
+        return null;
+    }
+    if (op !== vaultOp) return null;
+    const out: CheckedAppRecovery = { appId: m[1] as string, recoveryId: m[2] as string };
+    if (summary.recovery !== undefined) {
+        const r = summary.recovery;
+        if (!r || r.recovery_id !== out.recoveryId || appRecoveryTarget(r) !== b.target) return null;
+        out.recovery = r;
+    }
+    return out;
+}
 
 /** An app policy on the current text, as checked: its app, its seq, and its document when it came with it. */
 export interface CheckedAppPolicy {
@@ -153,10 +232,12 @@ export function checkAppApproval(
         exp?: number;
         binding?: BindingFields;
         document?: string;
+        recovery?: AppRecoveryFields;
     },
     nowSec: number = Math.floor(Date.now() / 1000),
 ): boolean {
     if (summary.operation === APP_POLICY_V2) return checkAppPolicyV2(vaultOp, summary, nowSec) !== null;
+    if (summary.operation === APP_RECOVERY_V2) return checkAppRecoveryV2(vaultOp, summary, nowSec) !== null;
     const handleFits = Object.hasOwn(APP_APPROVALS, summary.operation) ? APP_APPROVALS[summary.operation] : undefined;
     if (!handleFits || !handleFits(summary.handle)) return false;
     if (typeof summary.nonce !== 'string' || !Number.isSafeInteger(summary.exp)) return false;

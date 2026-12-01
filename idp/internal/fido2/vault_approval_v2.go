@@ -11,8 +11,7 @@ package fido2
 // adds who approves, a nonce and an expiry, and returns the fields, never a
 // digest to trust: the caller and the wallet each rebuild the text.
 //
-// An app's own approvals (app_policy; app_recovery once its target is settled
-// with Drive) are on the same text with no vaults named (wire formats §16):
+// An app's own approvals (app_policy, app_recovery) are on the same text with no vaults named (wire formats §16):
 // an empty member set for them only, and never for a vault's operation.
 //
 // v1 requests (no binding_version, or 1) are for app-policy and app-recovery
@@ -27,6 +26,8 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strconv"
+	"strings"
 
 	"github.com/Privasys/idp/internal/vaultbinding"
 )
@@ -49,6 +50,43 @@ var appPolicyHandle = regexp.MustCompile(`^app:([A-Za-z0-9_-]{1,64}):policy$`)
 
 // vaultV2MaxDocumentBytes bounds an app policy document carried for the wallet.
 const vaultV2MaxDocumentBytes = 64 << 10
+
+// appRecoveryHandle is a Drive tenant recovery's handle,
+// app:<app id>:recover:<recovery id>, the recovery id a UUID.
+var appRecoveryHandle = regexp.MustCompile(`^app:([A-Za-z0-9_-]{1,64}):recover:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$`)
+
+// appRecoveryMaxReasonBytes bounds the reason a recovery states.
+const appRecoveryMaxReasonBytes = 500
+
+// appRecovery is what a Drive tenant recovery grants, carried for the wallet
+// to show. Its digest is the binding's target (wire formats §16.1); the reason
+// enters only the digest, never a line of the binding.
+type appRecovery struct {
+	RecoveryID string `json:"recovery_id"`
+	TenantID   string `json:"tenant_id"`
+	GranteeSub string `json:"grantee_sub"`
+	TTLSeconds int64  `json:"ttl_seconds"`
+	Reason     string `json:"reason"`
+}
+
+// Target is hex SHA-256 of "privasys-drive-recovery/v2\n" recovery id "\n"
+// tenant id "\n" grantee sub "\nread\n" ttl seconds "\n" reason.
+func (r appRecovery) Target() (string, error) {
+	for _, v := range []string{r.RecoveryID, r.TenantID, r.GranteeSub, r.Reason} {
+		if v == "" || strings.ContainsAny(v, "\n\r") {
+			return "", errors.New("recovery: every field is required, without line breaks")
+		}
+	}
+	if len(r.Reason) > appRecoveryMaxReasonBytes || len(r.TenantID) > 128 || len(r.GranteeSub) > 256 {
+		return "", errors.New("recovery: a field is too long")
+	}
+	if r.TTLSeconds <= 0 {
+		return "", errors.New("recovery: ttl_seconds must be positive")
+	}
+	sum := sha256.Sum256([]byte("privasys-drive-recovery/v2\n" + r.RecoveryID + "\n" + r.TenantID + "\n" + r.GranteeSub +
+		"\nread\n" + strconv.FormatInt(r.TTLSeconds, 10) + "\n" + r.Reason))
+	return hex.EncodeToString(sum[:]), nil
+}
 
 // vaultV2Fields is what a caller sends for one v2 operation.
 type vaultV2Fields struct {
@@ -75,6 +113,9 @@ type vaultV2Fields struct {
 	// Document, on an app_policy, is the policy document exactly as signed,
 	// carried for the wallet to show; its digest must be the target.
 	Document *string
+	// Recovery, on an app_recovery, is what the recovery grants, carried for
+	// the wallet to show; its digest must be the target.
+	Recovery *appRecovery
 }
 
 // checkHolderFields accepts both holder fields as lowercase hex digests, or
@@ -119,6 +160,9 @@ func checkVaultV2Fields(f vaultV2Fields, inBatch bool) (string, error) {
 	}
 	if f.Document != nil && f.Operation != string(vaultbinding.BindAppPolicy) {
 		return "", errors.New("document is for app_policy only")
+	}
+	if f.Recovery != nil && f.Operation != string(vaultbinding.BindAppRecovery) {
+		return "", errors.New("recovery is for app_recovery only")
 	}
 	target := f.Target
 	if target == "-" {
@@ -251,9 +295,34 @@ func checkVaultV2Fields(f vaultV2Fields, inBatch bool) (string, error) {
 			}
 		}
 	case vaultbinding.BindAppRecovery:
-		// Its target is being settled with Drive (wire formats §16.4,
-		// condition 4): until then a recovery stays on v1.
-		return "", errors.New("app_recovery is not on binding v2 yet")
+		// A Drive tenant recovery (wire formats §16.1): its target binds what
+		// the recovery grants, settled with Drive. One approval each, and it
+		// replaces no version.
+		if inBatch {
+			return "", errors.New("app_recovery is one approval each")
+		}
+		m := appRecoveryHandle.FindStringSubmatch(f.Handle)
+		if m == nil {
+			return "", errors.New("app_recovery handle must be app:<app id>:recover:<recovery id, a UUID>")
+		}
+		if f.PolicyVersion != 0 {
+			return "", errors.New("policy_version must be 0 for app_recovery")
+		}
+		if !vaultHex64.MatchString(target) {
+			return "", errors.New("target (64 lowercase hex) required for app_recovery")
+		}
+		if f.Recovery != nil {
+			if f.Recovery.RecoveryID != m[2] {
+				return "", errors.New("recovery.recovery_id is not the handle's")
+			}
+			want, err := f.Recovery.Target()
+			if err != nil {
+				return "", err
+			}
+			if want != target {
+				return "", errors.New("target is not the digest of recovery")
+			}
+		}
 	default:
 		return "", errors.New("unknown operation")
 	}

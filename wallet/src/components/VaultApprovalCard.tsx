@@ -21,7 +21,7 @@ import { VaultPolicyRows } from '@/components/VaultPolicyRows';
 import type { ReleaseProvenance } from '@/services/release-provenance';
 import type { VaultApprovalRequest } from '@/services/vault-approval-api';
 import { vaultApprovalCopy } from '@/services/vault-approval-copy';
-import { isAppPolicy } from '@/services/vault-approval-v2';
+import { APP_RECOVERY_V2, isAppPolicy } from '@/services/vault-approval-v2';
 import { checkAllowsApproval, type VaultCheck } from '@/services/vault-request-check';
 
 function shortHandle(handle: string): string {
@@ -115,6 +115,8 @@ export function VaultApprovalCard({
     // An app's own policy: its handle is a namespace, not a key, and its
     // digest is the document's, not a measurement.
     const isPolicy = isAppPolicy(s.operation);
+    // A Drive tenant recovery: what it grants is shown in its own rows.
+    const isRecovery = s.operation === APP_RECOVERY_V2;
     const isReshare = s.operation === 'reshare';
     const isKeyRules = s.operation === 'update_policy' || s.operation === 'update_policy_from';
     const isKeyCreate = s.operation === 'create';
@@ -242,6 +244,33 @@ export function VaultApprovalCard({
                 </RNView>
             ) : null}
 
+            {/* A recovery on the current text: what it grants, which the check
+                found to be exactly what the approval binds. */}
+            {isRecovery && s.recovery ? (
+                <RNView testID="vault-app-recovery">
+                    <RNView style={styles.row}>
+                        <Text style={styles.label}>{t('vaultApprovals.recoverySpace')}</Text>
+                        <Text style={styles.value} selectable>
+                            {s.recovery.tenant_id}
+                        </Text>
+                    </RNView>
+                    <RNView style={styles.row}>
+                        <Text style={styles.label}>{t('vaultApprovals.recoveryGrantee')}</Text>
+                        <Text style={styles.value} numberOfLines={1} ellipsizeMode="middle" selectable>
+                            {s.recovery.grantee_sub}
+                        </Text>
+                    </RNView>
+                    <RNView style={styles.row}>
+                        <Text style={styles.label}>{t('vaultApprovals.recoveryDuration')}</Text>
+                        <Text style={styles.value}>{t('appLock.minutes', { count: Math.ceil(s.recovery.ttl_seconds / 60) })}</Text>
+                    </RNView>
+                    <RNView style={styles.summaryBox}>
+                        <Text style={styles.summaryLabel}>{t('vaultApprovals.recoveryReason')}</Text>
+                        <Text style={styles.summaryText}>{s.recovery.reason}</Text>
+                    </RNView>
+                </RNView>
+            ) : null}
+
             {s.version && !isPolicy ? (
                 <RNView style={styles.row}>
                     <Text style={styles.label}>{t('vaultApprovals.version')}</Text>
@@ -277,7 +306,7 @@ export function VaultApprovalCard({
             {/* A renewal's digest is its resharing context, not a measurement:
                 the release row above says what it binds. The delete of an old
                 key binds the key that replaces it, which the row above names. */}
-            {s.measurement && !isReshare && !isOldKeyDelete ? (
+            {s.measurement && !isReshare && !isOldKeyDelete && !isRecovery ? (
                 <RNView style={styles.row}>
                     <Text style={styles.label}>
                         {isPolicy

@@ -51,6 +51,10 @@ type vaultApprovalSummary struct {
 	// string, never re-encoded, so its bytes still hash to the target.
 	Document string `json:"document,omitempty"`
 
+	// Recovery is what an app_recovery grants (binding v2), whose digest begin
+	// checked is the target.
+	Recovery *appRecovery `json:"recovery,omitempty"`
+
 	// Advisory context (initiator-supplied; not cryptographically bound).
 	AppName string `json:"app_name,omitempty"`
 	Version string `json:"version,omitempty"`
@@ -122,6 +126,14 @@ func (s vaultApprovalSummary) withCurrentPolicy(v2 bool, current json.RawMessage
 func (s vaultApprovalSummary) withDocument(v2 bool, doc *string) vaultApprovalSummary {
 	if v2 && doc != nil {
 		s.Document = *doc
+	}
+	return s
+}
+
+// withRecovery carries what an app_recovery grants, for the wallet to show.
+func (s vaultApprovalSummary) withRecovery(v2 bool, r *appRecovery) vaultApprovalSummary {
+	if v2 && r != nil {
+		s.Recovery = r
 	}
 	return s
 }

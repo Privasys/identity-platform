@@ -7,6 +7,10 @@ import { cleanDeviceLabel } from './session';
 
 const DEFAULT_TIMEOUT = 120_000;
 
+/** A relay connection that was open and dropped. The wallet may still answer
+ *  the identity provider directly. */
+export class RelayLostError extends Error {}
+
 /**
  * Main client for Privasys Wallet authentication from a browser.
  *
@@ -97,7 +101,11 @@ export class PrivasysAuth {
                 reject(new Error('Authentication timed out'));
             }, timeout);
 
+            let opened = false;
+            const lost = (message: string): Error => opened ? new RelayLostError(message) : new Error(message);
+
             ws.onopen = () => {
+                opened = true;
                 // Connected to broker, waiting for wallet peer
                 this.setState('waiting-for-scan');
             };
@@ -115,7 +123,7 @@ export class PrivasysAuth {
                 clearTimeout(timer);
                 this.setState('error');
                 this.cleanup(sessionId);
-                reject(new Error('WebSocket connection failed'));
+                reject(lost('WebSocket connection failed'));
             };
 
             ws.onclose = (event: CloseEvent) => {
@@ -124,7 +132,7 @@ export class PrivasysAuth {
                 // Normal close after successful auth is fine
                 if (event.code !== 1000) {
                     this.setState('error');
-                    reject(new Error(`Connection closed (code ${event.code})`));
+                    reject(lost(`Connection closed (code ${event.code})`));
                 }
             };
         });

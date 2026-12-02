@@ -101,6 +101,12 @@ const answer = JSON.stringify({ type: 'auth-result', sessionToken: 't', pushToke
   assert.deepEqual(closed.settled, { method: 'wallet' }, 'a relay that closes after the sign-in does not fail it');
   assert.ok(closed.took < 10000, 'and is not waited for: ' + closed.took);
 
+  const dropped = await run({ mobile: true, relay: (ws, authenticate) => {
+    setTimeout(() => ws.close({ code: 1011 }), 1000);
+    setTimeout(authenticate, 6000);
+  } });
+  assert.deepEqual(dropped.settled, { method: 'wallet' }, 'a relay that drops before the person approves does not end the sign-in');
+
   const silent = await run({ relay: signIn() });
   assert.deepEqual(silent.settled, { method: 'wallet' }, 'a relay that never answers still completes');
   assert.ok(!silent.sessionHasToken, 'without a push token');

@@ -3,7 +3,7 @@
 
 import { isGovVerified } from '../attributes';
 import { attributeLabel, assuranceLabel } from '../attributes-ui';
-import { PrivasysAuth } from '../client';
+import { PrivasysAuth, RelayLostError } from '../client';
 import { alternativeOrder, displayAppName, gateOrder } from '../gate';
 import { type GateChoice, type GateOptions, type GateProvider, finishOnSuccess } from '../gate-headless';
 import { providerButtonLabel, providerName } from '../providers';
@@ -92,6 +92,8 @@ export class AuthUI {
     private pushedTo: string | undefined;
     /** Running while a sign-in the poll saw complete waits for the relay. */
     private relayGrace: ReturnType<typeof setTimeout> | null = null;
+    /** Running while a flow whose relay dropped goes on by the poll alone. */
+    private relayLost: ReturnType<typeof setTimeout> | null = null;
 
     constructor(config: AuthUIConfig) {
         this.cfg = {
@@ -1212,14 +1214,7 @@ export class AuthUI {
                 this.sessionRelay = result.sessionRelay;
                 this.complete();
             },
-            (err) => {
-                // Signed in at the identity provider already: the relay's
-                // answer is not coming, so complete without it.
-                if (this.relayGrace) { this.completeFromPoll(); return; }
-                this.state = 'error';
-                this.errorMsg = err?.message ?? 'Push authentication failed';
-                this.render();
-            },
+            (err) => this.relayFailed(client, err, 'Push authentication failed'),
         );
     }
 
@@ -1245,14 +1240,7 @@ export class AuthUI {
                 this.sessionRelay = result.sessionRelay;
                 this.complete();
             },
-            (err) => {
-                // Signed in at the identity provider already: the relay's
-                // answer is not coming, so complete without it.
-                if (this.relayGrace) { this.completeFromPoll(); return; }
-                this.state = 'error';
-                this.errorMsg = err?.message ?? 'Wallet authentication failed';
-                this.render();
-            },
+            (err) => this.relayFailed(client, err, 'Wallet authentication failed'),
         );
     }
 
@@ -1402,6 +1390,7 @@ export class AuthUI {
                     // The relay may have answered, or the person moved on,
                     // while this check was in flight.
                     if (this.completeWatch !== watch) return;
+                    if (this.relayLost) { this.completeFromPoll(); return; }
                     this.stopCompleteWatch();
                     // The session is authenticated as soon as the passkey
                     // assertion lands; the wallet answers over the relay some
@@ -1425,6 +1414,28 @@ export class AuthUI {
         this.completeWatch = watch;
     }
 
+    /** The relay of the current wallet flow failed. */
+    private relayFailed(client: PrivasysAuth, err: unknown, fallback: string): void {
+        // A flow the person has left: its relay was torn down.
+        if (this.relayClient !== client) return;
+        // Signed in at the identity provider already: the relay's answer is
+        // not coming, so complete without it.
+        if (this.relayGrace) { this.completeFromPoll(); return; }
+        const fail = (message: string): void => {
+            this.stopCompleteWatch();
+            this.state = 'error';
+            this.errorMsg = message;
+            this.render();
+        };
+        // The connection dropped, as when a phone switches to the wallet. The
+        // person can still approve: the status poll will see it.
+        if (err instanceof RelayLostError && this.completeWatch) {
+            this.relayLost = setTimeout(() => fail('Authentication timed out'), this.cfg.timeout);
+            return;
+        }
+        fail(err instanceof Error ? err.message : fallback);
+    }
+
     /** Complete from the identity provider's state, without the relay. */
     private completeFromPoll(): void {
         this.stopCompleteWatch();
@@ -1439,6 +1450,10 @@ export class AuthUI {
     }
 
     private stopCompleteWatch(): void {
+        if (this.relayLost) {
+            clearTimeout(this.relayLost);
+            this.relayLost = null;
+        }
         if (this.relayGrace) {
             clearTimeout(this.relayGrace);
             this.relayGrace = null;

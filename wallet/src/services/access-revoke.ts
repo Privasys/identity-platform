@@ -101,6 +101,6 @@ export async function revokeRecords(records: CapabilityRecord[]): Promise<BulkOu
             out.failed.push({ record, error });
         }
     }
-    if (out.revoked > 0) void syncGrantsIndex();
+    if (out.revoked > 0) void syncGrantsIndex({ interactive: true });
     return out;
 }

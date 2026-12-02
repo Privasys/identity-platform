@@ -26,7 +26,7 @@ import {
     SetupSchemaError,
     type SetupRequirement,
 } from '@/services/capability-setup';
-import { tokenForHost } from '@/services/platform-token';
+import { cachedTokenForHost, tokenForHost } from '@/services/platform-token';
 import type { DeclaredConnection } from '@/stores/capabilities';
 import { walletCallHeaders } from '@/services/wallet-call';
 import { ensureWia } from '@/services/wia';
@@ -535,6 +535,9 @@ export function declaredConnection(src: Record<string, unknown> | undefined): De
     return out;
 }
 
+/** The wallet has no key for the service, and may not ask for Face ID to get one. */
+export class NoKeyError extends Error {}
+
 /**
  * What the resource service says the holder currently has with it.
  *
@@ -547,12 +550,17 @@ export function declaredConnection(src: Record<string, unknown> | undefined): De
  * It also gates revocation. A DELETE returning 404 from a service that serves
  * the list means the capability really is not held; the same 404 from a service
  * that does not serve it means only that the route is absent.
+ *
+ * `interactive` (the holder opened this grant) may mint a key, which asks for
+ * Face ID. Otherwise it throws NoKeyError without a cached one.
  */
 export async function listCapabilities(
     resourceHost: string,
     serviceUrl?: string,
+    { interactive = true }: { interactive?: boolean } = {},
 ): Promise<HeldCapability[] | null> {
-    const token = await tokenForHost(resourceHost);
+    const token = interactive ? await tokenForHost(resourceHost) : await cachedTokenForHost(resourceHost);
+    if (!token) throw new NoKeyError('no key to ask the service with yet');
     const raFetch = makeRaTlsFetch({ enclaveHost: resourceHost, platformFetch: fetch });
     // Bearer only, deliberately: this runs whenever a detail screen opens, and
     // a Face ID prompt to LOOK at your own grants would be hostile.

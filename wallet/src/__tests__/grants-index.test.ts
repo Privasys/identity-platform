@@ -18,6 +18,7 @@ jest.mock('@/services/wia', () => ({ ensureWia: jest.fn(async () => null) }));
 jest.mock('@/services/platform-token', () => ({
     callWithPlatformToken: jest.fn(async (call: (t: string) => Promise<Response>) => ({ res: await call('tok'), token: 'tok' })),
     tokenForHost: jest.fn(async () => 'tok'),
+    cachedTokenForHost: jest.fn(async () => 'tok'),
 }));
 jest.mock('@/services/wallet-call', () => ({
     walletCallHeaders: jest.fn(async () => ({ 'X-Privasys-Wallet-Proof': 'proof' })),
@@ -54,6 +55,7 @@ import {
     sealIndex,
     syncGrantsIndex,
 } from '@/services/grants-index';
+import { cachedTokenForHost, callWithPlatformToken, tokenForHost } from '@/services/platform-token';
 import { useCapabilitiesStore, type CapabilityRecord } from '@/stores/capabilities';
 
 const raTls = makeRaTlsFetch as unknown as jest.Mock;
@@ -276,6 +278,32 @@ describe('rebuildFromGrantsIndex', () => {
         expect(await rebuildFromGrantsIndex()).toBe(0);
     });
 
+    // Opening Access is not a request for Face ID (1.5.14 asked each time).
+    it('asks for no key of its own accord, and asks the service once there is one', async () => {
+        idpServes(sealIndex(mockRoot, buildIndex([rec()])));
+        servicesList({
+            'drive.example.org': [{ capability_id: 'cap-1', kind: 'storage.folder', permissions: ['read'], subject_app_id: APP }],
+        });
+        resolve.mockResolvedValue({ hostname: 'drive.example.org', display_name: 'Drive' });
+        (tokenForHost as jest.Mock).mockClear();
+        (cachedTokenForHost as jest.Mock).mockResolvedValueOnce(null);
+        expect(await rebuildFromGrantsIndex()).toBe(0);
+        expect((callWithPlatformToken as jest.Mock).mock.lastCall[1]).toEqual({ interactive: false });
+        expect(tokenForHost).not.toHaveBeenCalled();
+        // Not counted as this launch's run: the holder's Try again does it.
+        expect(await rebuildFromGrantsIndex({ interactive: true })).toBe(1);
+        expect(tokenForHost).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits for a key to read the index with', async () => {
+        idpServes(null);
+        (callWithPlatformToken as jest.Mock).mockResolvedValueOnce(null);
+        expect(await rebuildFromGrantsIndex()).toBe(0);
+        expect((global as any).fetch).not.toHaveBeenCalled();
+        await rebuildFromGrantsIndex();
+        expect((global as any).fetch).toHaveBeenCalledTimes(1);
+    });
+
     it('runs once per launch', async () => {
         idpServes(null);
         await rebuildFromGrantsIndex();
@@ -297,6 +325,18 @@ describe('syncGrantsIndex', () => {
         useCapabilitiesStore.setState({ records: [rec(), rec({ capabilityId: 'cap-2', resourceAppId: APP })], hydrated: true });
         await syncGrantsIndex();
         expect(put).toHaveBeenCalledTimes(2);
+    });
+
+    it('uploads nothing without a key, and does not count it as done', async () => {
+        const put = jest.fn(async () => ({ ok: true, status: 200 }));
+        (global as any).fetch = put;
+        useCapabilitiesStore.setState({ records: [rec({ capabilityId: 'cap-no-key', resourceAppId: APP })], hydrated: true });
+        (callWithPlatformToken as jest.Mock).mockResolvedValueOnce(null);
+        await syncGrantsIndex();
+        expect((callWithPlatformToken as jest.Mock).mock.lastCall[1]).toEqual({ interactive: false });
+        expect(put).not.toHaveBeenCalled();
+        await syncGrantsIndex({ interactive: true });
+        expect(put).toHaveBeenCalledTimes(1);
     });
 
     // A refused upload is not remembered as done, so it is retried.

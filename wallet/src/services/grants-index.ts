@@ -43,6 +43,7 @@ import {
     CAPABILITY_KINDS,
     declaredConnection,
     listCapabilities,
+    NoKeyError,
     PERMISSIONS,
     serviceUrlHost,
     type CapabilityKind,
@@ -167,19 +168,18 @@ export function openIndex(root: Uint8Array, blob: string): GrantsIndex | null {
 
 // ---------------------------------------------------------------- transport
 
-// The platform token, not the wallet session: it is cached for days, so a sync
-// never prompts for Face ID, and the IdP keys it on the same user id.
-// A token whose session was ended elsewhere is replaced (platform-token).
-async function getIndexBlob(): Promise<Response> {
+// The platform token, not the wallet session: it is cached, and the IdP keys it
+// on the same user id. Only the holder's own act (`interactive`) may mint one,
+// which asks for Face ID; opening a screen never does. Null without one.
+async function getIndexBlob(interactive: boolean): Promise<Response | null> {
     const called = await callWithPlatformToken(
         (token) => fetch(`${IDP_BASE}/recovery/grants-index`, { headers: { Authorization: `Bearer ${token}` } }),
-        { interactive: true },
+        { interactive },
     );
-    if (!called) throw new Error('no platform token');
-    return called.res;
+    return called?.res ?? null;
 }
 
-async function putIndexBlob(blob: string): Promise<Response> {
+async function putIndexBlob(blob: string, interactive: boolean): Promise<Response | null> {
     const called = await callWithPlatformToken(
         (token) =>
             fetch(`${IDP_BASE}/recovery/grants-index`, {
@@ -187,10 +187,9 @@ async function putIndexBlob(blob: string): Promise<Response> {
                 headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
                 body: JSON.stringify({ blob }),
             }),
-        { interactive: true },
+        { interactive },
     );
-    if (!called) throw new Error('no platform token');
-    return called.res;
+    return called?.res ?? null;
 }
 
 // ---------------------------------------------------------------- sync
@@ -200,9 +199,10 @@ let syncing: Promise<void> | null = null;
 /**
  * Upload the index if it changed since this device last uploaded it. Called
  * after every approval and revocation, and when the Access tab opens so a
- * failed upload catches up. Never throws.
+ * failed upload catches up. `interactive` right after the holder approved or
+ * revoked something; otherwise it waits for a cached key. Never throws.
  */
-export function syncGrantsIndex(): Promise<void> {
+export function syncGrantsIndex({ interactive = false }: { interactive?: boolean } = {}): Promise<void> {
     if (syncing) return syncing;
     syncing = (async () => {
         try {
@@ -212,7 +212,8 @@ export function syncGrantsIndex(): Promise<void> {
             if ((await SecureStore.getItemAsync(LAST_SYNCED_KEY)) === fingerprint) return;
 
             const root = await ensureDataRoot();
-            const res = await putIndexBlob(sealIndex(root, index));
+            const res = await putIndexBlob(sealIndex(root, index), interactive);
+            if (!res) return;
             if (!res.ok) {
                 console.warn(`[GRANTS-INDEX] upload refused: HTTP ${res.status}`);
                 return;
@@ -285,13 +286,20 @@ let rebuiltThisLaunch = false;
  * Runs once per launch when the Access tab opens. Merges rather than replaces,
  * so it serves a recovered phone and a second phone alike, and it never
  * resurrects a revoked grant: a service does not list what it no longer holds.
- * Never throws.
+ *
+ * By itself it uses the keys the wallet has, so it never asks for Face ID. What
+ * it could not ask for want of one, it asks the next time, or when the holder
+ * taps Try again (`interactive`). Never throws.
  */
-export async function rebuildFromGrantsIndex(): Promise<number> {
+export async function rebuildFromGrantsIndex({ interactive = false }: { interactive?: boolean } = {}): Promise<number> {
     if (rebuiltThisLaunch) return 0;
     rebuiltThisLaunch = true;
     try {
-        const res = await getIndexBlob();
+        const res = await getIndexBlob(interactive);
+        if (!res) {
+            rebuiltThisLaunch = false;
+            return 0;
+        }
         if (res.status === 404) return 0;
         if (!res.ok) {
             rebuiltThisLaunch = false;
@@ -325,7 +333,7 @@ export async function rebuildFromGrantsIndex(): Promise<number> {
                     host = resolved.hostname;
                     resourceAppName = resolved.display_name || resolved.name;
                 }
-                const held = await listCapabilities(host, service.serviceUrl);
+                const held = await listCapabilities(host, service.serviceUrl, { interactive });
                 if (!held) continue;
                 for (const h of held) {
                     if (known.has(h.capability_id)) continue;
@@ -343,6 +351,10 @@ export async function rebuildFromGrantsIndex(): Promise<number> {
                     added++;
                 }
             } catch (e) {
+                if (e instanceof NoKeyError) {
+                    rebuiltThisLaunch = false;
+                    continue;
+                }
                 // One unreachable service must not cost the holder the rest.
                 console.warn('[GRANTS-INDEX] a service could not be asked:', e instanceof Error ? e.message : e);
             }

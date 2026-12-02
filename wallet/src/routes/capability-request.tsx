@@ -627,7 +627,7 @@ export default function CapabilityRequestScreen() {
             // So a recovered phone knows to ask this service what it holds.
             // Best effort, off the holder's path: it never throws, and a failed
             // upload is retried the next time the Access tab opens.
-            void syncGrantsIndex();
+            void syncGrantsIndex({ interactive: true });
             void useCapabilityAsksStore.getState().dismiss(nonce);
 
             // Tell the app that asked. A capability minted at a service_url

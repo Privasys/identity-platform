@@ -24,7 +24,7 @@ import { inspectAttestation, attestEnclave, type AttestationResult } from '@/ser
 import { apiBasesForHost, appIdFromOids, OID_WORKLOAD_IMAGE_DIGEST } from '@/services/release-provenance';
 import { approvalNeeded, obtainApproval, refusalFor } from '@/services/drive-key-approval';
 import { audienceFor } from '@/services/platforms';
-import { callWithPlatformToken, getDriveToken, rememberDriveAppId, rememberDriveHost, tokenForHost } from '@/services/platform-token';
+import { cachedDriveToken, callWithPlatformToken, getDriveToken, rememberDriveAppId, rememberDriveHost } from '@/services/platform-token';
 import { useSettingsStore, type VerificationMode } from '@/stores/settings';
 import { makeRaTlsFetch } from '../../modules/native-ratls/src/index';
 
@@ -172,7 +172,7 @@ export async function attestDrive(forceMode?: VerificationMode): Promise<DriveAt
     // measurements and validity from the verified result.
     const attestation: AttestationResult = { ...inspected, ...outcome.result };
     lastAttest = { origin: d.origin, appId };
-    void rememberDriveAppId(appId);
+    await rememberDriveAppId(appId);
     return {
         origin: d.origin,
         displayName: DRIVE_DISPLAY,
@@ -191,24 +191,34 @@ export interface DriveSession {
 }
 
 let session: DriveSession | null = null;
-let inflight: Promise<DriveSession | null> | null = null;
+let inflight: { run: Promise<DriveSession | null>; interactive: boolean } | null = null;
 
 /**
  * Connect + set up the caller's personal drive, once per session. Idempotent:
  * returns the cached session on subsequent calls. Involves a platform-token
  * mint (may require a wallet sign-in) + RA-TLS + the mgmt data-key grant, so
  * call it from a user-initiated flow. Returns null when Drive is unavailable.
+ *
+ * With `interactive: false` nothing is asked of the holder, neither Face ID nor
+ * an approval: it throws unless the wallet has the keys it needs.
  */
-export async function ensureDrive(): Promise<DriveSession | null> {
+export async function ensureDrive({ interactive = true }: { interactive?: boolean } = {}): Promise<DriveSession | null> {
     // The demo has no Drive to connect to; every Drive call a screen makes is
     // answered by its own switch point instead.
     if (isDemo()) return null;
     if (session) return session;
-    if (inflight) return inflight;
-    inflight = setup().finally(() => {
+    if (inflight) {
+        if (!interactive || inflight.interactive) return inflight.run;
+        // A quiet connection is under way and may stop for want of a key. The
+        // holder's own act does not stop there with it.
+        await inflight.run.catch(() => null);
+        return ensureDrive({ interactive });
+    }
+    const run = setup(interactive).finally(() => {
         inflight = null;
     });
-    return inflight;
+    inflight = { run, interactive };
+    return run;
 }
 
 /** The current connected drive session, if setup already ran this session. */
@@ -216,7 +226,8 @@ export function currentDrive(): DriveSession | null {
     return session;
 }
 
-async function setup(): Promise<DriveSession | null> {
+async function setup(interactive: boolean): Promise<DriveSession | null> {
+    if (!interactive && !(await cachedDriveToken())) throw new Error('no key for Drive on this phone yet');
     const d = await resolveDrive();
 
     // Attestation is the gate. Reuse the result from a recent attestDrive()
@@ -232,7 +243,8 @@ async function setup(): Promise<DriveSession | null> {
 
     // Drive's own key: Drive knows the holder by the identifier its sign-in
     // gives (per-app subjects), and the control plane by the account.
-    const token = await getDriveToken(d.origin);
+    const token = interactive ? await getDriveToken(appId) : await cachedDriveToken();
+    if (!token) throw new Error('no key for Drive on this phone yet');
     const drive = PrivasysDrive.connect({
         baseUrl: `https://${d.origin}`,
         token,
@@ -240,7 +252,7 @@ async function setup(): Promise<DriveSession | null> {
         // over the platform fetch. The SDK sends the bearer on both legs.
         fetch: makeRaTlsFetch({ enclaveHost: d.origin, platformFetch: fetch })
     });
-    const { tenant } = await setupDriveAt(drive, PLATFORM_API_BASE, appId);
+    const { tenant } = await setupDriveAt(drive, PLATFORM_API_BASE, appId, interactive);
 
     session = { drive, tenant, origin: d.origin };
     return session;
@@ -271,11 +283,14 @@ export interface RemoteShareRequest {
  * after send) still shows up here — just without attributes until the
  * referential knows the sub.
  */
-export async function listShareRequests(): Promise<{ tenantId: string; requests: RemoteShareRequest[] }> {
+export async function listShareRequests(
+    { interactive = true }: { interactive?: boolean } = {},
+): Promise<{ tenantId: string; requests: RemoteShareRequest[] }> {
     if (isDemo()) return demo().listShareRequests();
-    const s = await ensureDrive();
+    const s = await ensureDrive({ interactive });
     if (!s) throw new Error('Drive is unavailable');
-    const token = await getDriveToken(s.origin);
+    const token = interactive ? await getDriveToken() : await cachedDriveToken();
+    if (!token) throw new Error('no key for Drive on this phone yet');
     const raFetch = makeRaTlsFetch({ enclaveHost: s.origin, platformFetch: fetch });
     const res = await raFetch(
         `https://${s.origin}/v1/tenants/${encodeURIComponent(s.tenant.id)}/link-requests`,
@@ -300,7 +315,7 @@ export async function decideShareRequest(
 ): Promise<void> {
     const s = await ensureDrive();
     if (!s) throw new Error('Drive is unavailable');
-    const token = await getDriveToken(s.origin);
+    const token = await getDriveToken();
     const raFetch = makeRaTlsFetch({ enclaveHost: s.origin, platformFetch: fetch });
     const res = await raFetch(
         `https://${s.origin}/v1/tenants/${encodeURIComponent(tenantId)}/link-requests/${encodeURIComponent(requestId)}/${decision}`,
@@ -335,7 +350,7 @@ export async function rearmTenantKeyAt(args: {
     appId: string;
     appHost?: string;
 }): Promise<{ status: string; handle: string }> {
-    const token = await tokenForHost(args.host);
+    const token = await getDriveToken(args.appId);
     const drive = PrivasysDrive.connect({
         baseUrl: `https://${args.host}`,
         token,
@@ -364,6 +379,7 @@ async function setupDriveAt(
     drive: PrivasysDrive,
     mgmtBaseUrl: string,
     appId: string,
+    interactive = true,
 ): Promise<{ tenant: Tenant; key: { status: string; handle: string } }> {
     const tenant = await drive.ensurePersonalTenant();
     // A token whose session was ended elsewhere is replaced (platform-token).
@@ -373,7 +389,7 @@ async function setupDriveAt(
                 method: 'POST',
                 headers: { Authorization: `Bearer ${token}` },
             }),
-        { interactive: true, target: mgmtBaseUrl },
+        { interactive, target: mgmtBaseUrl },
     );
     if (!called) throw new Error('data-key grant: no platform token');
     const { res } = called;
@@ -400,7 +416,7 @@ async function setupDriveAt(
         // holder can add it: the wallet asks privasys.id for that approval and
         // gives Drive the approval alone (services/drive-key-approval).
         const approval = e instanceof DriveError ? approvalNeeded(e.status, e.message) : null;
-        if (!approval) throw e;
+        if (!approval || !interactive) throw e;
         const refused = refusalFor(approval, appId, await audienceFor(mgmtBaseUrl));
         if (refused) throw new Error(`Drive asked for an approval the wallet will not request: ${refused}`);
         const approvalToken = await obtainApproval(approval, mgmtBaseUrl);

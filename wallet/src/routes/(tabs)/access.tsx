@@ -89,6 +89,7 @@ export default function AccessScreen() {
         try {
             await refreshAppMessages({ interactive: true });
             await refreshAsks({ interactive: true });
+            await rebuildFromGrantsIndex({ interactive: true });
         } finally {
             setRetrying(false);
         }
@@ -108,8 +109,8 @@ export default function AccessScreen() {
         // Local rows first, then any this phone is missing from the services
         // the grants index names (a recovered or a second phone), then make
         // sure the index reflects what this phone now holds. Once per launch,
-        // off the render path, and silent: a service that cannot be reached
-        // leaves the rows the phone already had.
+        // off the render path, and silent: it never asks for Face ID, and a
+        // service that cannot be reached leaves the rows the phone already had.
         void hydrateCapabilities()
             .then(() => rebuildFromGrantsIndex())
             .then(() => syncGrantsIndex());
@@ -155,7 +156,9 @@ export default function AccessScreen() {
         const store = useDriveNotificationsStore.getState();
         await store.hydrate();
         try {
-            const { tenantId, requests } = await listShareRequests();
+            // The holder only opened a tab: no Face ID, so only with Drive's key
+            // already on this phone.
+            const { tenantId, requests } = await listShareRequests({ interactive: false });
             useDriveNotificationsStore.getState().syncServer(tenantId, requests);
         } catch {
             // No drive on this wallet, or it could not be reached: whatever the

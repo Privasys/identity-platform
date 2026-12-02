@@ -58,6 +58,7 @@ jest.mock('../../modules/native-keys/src/index', () => ({
 }));
 
 import { relaySessionToken } from '@/services/broker';
+import { setPushToken } from '@/services/push-token';
 import { finishSignIn, sanitizeRelayExpiresAt, type SignInFinish } from '@/services/sign-in-finish';
 import type { QRPayload } from '@/services/sign-in-payload';
 import { useAuthStore } from '@/stores/auth';
@@ -130,6 +131,13 @@ describe('finishing a sign-in', () => {
         const out = await finishSignIn(input());
         expect(out).toEqual({ relayed: true, attributes: { name: 'Alex Example' } });
         expect(calls).toEqual(['relaying', 'resolve', 'voucher', 'patch', 'relay', 'push', 'spend']);
+    });
+
+    it('uses the push token that arrived while the sign-in was under way', async () => {
+        setPushToken('late-token');
+        await finishSignIn(input({ pushToken: null }));
+        expect((relaySessionToken as jest.Mock).mock.calls[0][3]).toBe('late-token');
+        expect(calls).toContain('push');
     });
 
     it('relays nothing without every essential attribute', async () => {

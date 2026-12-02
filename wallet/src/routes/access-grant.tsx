@@ -157,7 +157,7 @@ export default function AccessGrantScreen() {
                             // that account (services/access-revoke).
                             await revokeRecord(record, host);
                             setChecked('gone');
-                            void syncGrantsIndex();
+                            void syncGrantsIndex({ interactive: true });
                         } catch (e) {
                             // Files still open: nothing was revoked and nothing
                             // is wrong. Say that, rather than a status code.

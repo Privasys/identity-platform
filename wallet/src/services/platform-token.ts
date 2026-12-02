@@ -37,9 +37,13 @@ const STORE_KEY = 'privasys.platform-token';
  * Drive's OIDC client. Every app sees the holder by its own identifier (the
  * IdP's per-app subjects), and Drive's is the one its sign-in gives, so the
  * wallet calls Drive with a key minted FOR Drive's client: the same
- * identifier Drive's web sign-in carries. While Drive's client is still in
- * the IdP's legacy shared mode, or not registered, the IdP mints the account
- * key as before, so this is safe ahead of Drive's move.
+ * identifier Drive's web sign-in carries.
+ *
+ * The key is addressed to that one Drive (`app:<its attested app id>`), never
+ * to the platform: Drive refuses a platform key. While Drive's client is in
+ * the IdP's legacy shared mode the key names the account, as Drive knows the
+ * holder today; once it has subjects of its own, the IdP addresses the key to
+ * the client instead.
  */
 const DRIVE_CLIENT_ID = process.env['EXPO_PUBLIC_DRIVE_CLIENT_ID'] || 'privasys-drive';
 /** The Drive host the wallet last resolved (services/drive.ts records it). */
@@ -93,23 +97,94 @@ export async function isDriveHost(host: string): Promise<boolean> {
  * the platform key everywhere else (the control plane, connectors).
  */
 export async function tokenForHost(host: string): Promise<string> {
-    const audience = await audienceFor(host);
-    return (await isDriveHost(host)) ? getPlatformToken(audience, DRIVE_CLIENT_ID) : getPlatformToken(audience);
+    if (await isDriveHost(host)) return getDriveToken();
+    return getPlatformToken(await audienceFor(host));
 }
 
-/** Drive's own key, for calls to the Drive enclave at `host`. */
-export async function getDriveToken(host: string): Promise<string> {
-    return getPlatformToken(await audienceFor(host), DRIVE_CLIENT_ID);
+/**
+ * The same bearer when one is cached, or null: for a list the wallet reads by
+ * itself, which must not ask for Face ID.
+ */
+export async function cachedTokenForHost(host: string): Promise<string | null> {
+    try {
+        if (await isDriveHost(host)) return await cachedDriveToken();
+        return await getCachedPlatformToken(await audienceFor(host));
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * The audience of a key for the Drive whose attested app id is `appId`, or
+ * the wallet's own Drive as it last attested it.
+ */
+async function driveAudience(appId?: string): Promise<string> {
+    const id = normaliseAppId(appId ?? (await SecureStore.getItemAsync(DRIVE_APP_KEY)) ?? '');
+    if (!/^[0-9a-f]{32}$/.test(id)) throw new Error('Drive has not been attested yet');
+    return `app:${id}`;
+}
+
+/** Drive's own key, for calls to the Drive enclave with this attested app id. */
+export async function getDriveToken(appId?: string): Promise<string> {
+    return getPlatformToken(await driveAudience(appId), DRIVE_CLIENT_ID);
+}
+
+/** Drive's own key when one is cached, or null. Never asks for Face ID. */
+export async function cachedDriveToken(): Promise<string | null> {
+    try {
+        return await getCachedPlatformToken(await driveAudience(), DRIVE_CLIENT_ID);
+    } catch {
+        return null;
+    }
 }
 
 /**
  * Where a key is cached. Each audience has its own slot, so a call to one
  * platform never evicts the other's key (and asks for Face ID to mint it
  * back). The platform's own audience keeps the slot it always had.
+ *
+ * Secure storage takes letters, digits, ".", "-" and "_" in a name and throws
+ * on anything else. Until 1.5.15 the audience followed an "@", so no key but
+ * the default platform's was ever kept, and each use asked for Face ID again.
+ * The audience is also in the value and checked on reading, so two that map to
+ * one name are never mistaken for each other.
  */
 function storeKeyFor(clientId?: string, audience: string = PLATFORM_AUDIENCE): string {
     const base = clientId ? `${STORE_KEY}.${clientId}` : STORE_KEY;
-    return audience === PLATFORM_AUDIENCE ? base : `${base}@${audience}`;
+    return audience === PLATFORM_AUDIENCE ? base : `${base}_${audience.replace(/[^A-Za-z0-9._-]/g, '_')}`;
+}
+
+/** The names of every key kept, so the wipe finds them all. */
+const SLOTS_KEY = 'privasys.platform-token.slots';
+
+async function keptSlots(): Promise<string[]> {
+    try {
+        const list = JSON.parse((await SecureStore.getItemAsync(SLOTS_KEY)) ?? '[]') as unknown;
+        return Array.isArray(list) ? list.filter((k): k is string => typeof k === 'string') : [];
+    } catch {
+        return [];
+    }
+}
+
+/** One at a time, so two keys kept together are both listed. */
+let keeping: Promise<void> = Promise.resolve();
+
+function keep(slot: string, stored: StoredToken): Promise<void> {
+    keeping = keeping
+        .then(async () => {
+            const slots = await keptSlots();
+            // Listed first: a name without a key is harmless, a key no wipe
+            // finds is not.
+            if (!slots.includes(slot)) await SecureStore.setItemAsync(SLOTS_KEY, JSON.stringify([...slots, slot]));
+            await SecureStore.setItemAsync(slot, JSON.stringify(stored));
+            // Drive's key before 1.5.15 was an account key Drive refuses.
+            if (stored.clientId === DRIVE_CLIENT_ID) await SecureStore.deleteItemAsync(storeKeyFor(DRIVE_CLIENT_ID));
+        })
+        .catch((e) => {
+            // The call goes on with the key it has; the next one asks again.
+            console.warn('[platform-token] a key could not be kept:', e instanceof Error ? e.message : e);
+        });
+    return keeping;
 }
 /** Re-mint this long before expiry so a call never rides an about-to-die token. */
 const REFRESH_SKEW_MS = 24 * 60 * 60 * 1000; // 1 day
@@ -192,7 +267,8 @@ export async function clearPlatformToken(): Promise<void> {
         storeKeyFor(undefined, a),
         storeKeyFor(DRIVE_CLIENT_ID, a),
     ]);
-    for (const key of [...keys, DRIVE_HOST_KEY, DRIVE_APP_KEY]) {
+    await keeping;
+    for (const key of new Set([...keys, ...(await keptSlots()), SLOTS_KEY, DRIVE_HOST_KEY, DRIVE_APP_KEY])) {
         try {
             await SecureStore.deleteItemAsync(key);
         } catch {
@@ -244,7 +320,7 @@ async function mint(audience: string, clientId?: string): Promise<string> {
         clientId,
         mintedBy: activePlatformCredentialId()
     };
-    await SecureStore.setItemAsync(storeKeyFor(clientId, audience), JSON.stringify(stored)).catch(() => {});
+    await keep(storeKeyFor(clientId, audience), stored);
     return body.token;
 }
 

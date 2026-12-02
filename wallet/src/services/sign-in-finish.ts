@@ -16,6 +16,7 @@ import { deviceLabel } from '@/services/devices';
 import type { SessionRelayBinding } from '@/services/fido2';
 import { identitySealPub } from '@/services/notify-seal';
 import { registerPushTokenWithIdp } from '@/services/push-registration';
+import { getPushToken } from '@/services/push-token';
 import { appIdFromOids } from '@/services/release-provenance';
 import { assuranceFor, undeliveredEssentials } from '@/services/sign-in-attributes';
 import { patchSessionAttributesFirst, resolveRequestedAttributes } from '@/services/sign-in-disclosure';
@@ -362,7 +363,9 @@ export type SignInFinishOutcome =
  * nothing is kept for a sign-in the browser never received.
  */
 export async function finishSignIn(input: SignInFinish): Promise<SignInFinishOutcome> {
-    const { payload, ceremony, pushToken, trust } = input;
+    const { payload, ceremony, trust } = input;
+    // A sign-in begun as the wallet starts can be ahead of the push token.
+    const pushToken = input.pushToken ?? getPushToken();
     input.onRelaying();
 
     const attributes = await resolveRequestedAttributes(

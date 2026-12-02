@@ -16,6 +16,15 @@ import { ICON_LOGO, ICON_PASSKEY, ICON_CHECK_CIRCLE, ICON_X_CIRCLE, ICON_PHONE, 
 import { renderQRSvg } from './qr-render';
 import { MODAL_CSS } from './styles';
 
+/** How long a sign-in the status poll saw complete waits for the wallet's
+ *  relay answer. The wallet first uploads its voucher and gives its attribute
+ *  patch up to 8 s. */
+const RELAY_GRACE_MS = 15_000;
+
+/** On a phone the wallet is usually on the same device: it has answered by the
+ *  time the person is back on the page, or the relay died in the app switch. */
+const RELAY_GRACE_MOBILE_MS = 3_000;
+
 /**
  * Built-in authentication UI overlay for Privasys enclaves.
  *
@@ -79,6 +88,10 @@ export class AuthUI {
     // Completion watcher (same-device recovery, see cfg.checkComplete).
     private completeWatch: { timer: ReturnType<typeof setInterval>; onVis: () => void } | null = null;
     private viaPoll = false;
+    /** The wallet this flow was pushed to; none when it runs over a QR code. */
+    private pushedTo: string | undefined;
+    /** Running while a sign-in the poll saw complete waits for the relay. */
+    private relayGrace: ReturnType<typeof setTimeout> | null = null;
 
     constructor(config: AuthUIConfig) {
         this.cfg = {
@@ -1175,6 +1188,7 @@ export class AuthUI {
 
     private startPush(): void {
         this.method = 'wallet';
+        this.pushedTo = this.cfg.pushToken;
         const client = this.getRelayClient();
         this.state = 'push-waiting';
         this.render();
@@ -1192,13 +1206,16 @@ export class AuthUI {
                 this.sessionId = result.sessionId;
                 // The wallet reached by this push: its answer may come before
                 // it has loaded its own push token.
-                this.pushToken = result.pushToken || this.cfg.pushToken;
+                this.pushToken = result.pushToken || this.pushedTo;
                 this.deviceLabel = result.deviceLabel;
                 this.attributes = result.attributes;
                 this.sessionRelay = result.sessionRelay;
                 this.complete();
             },
             (err) => {
+                // Signed in at the identity provider already: the relay's
+                // answer is not coming, so complete without it.
+                if (this.relayGrace) { this.completeFromPoll(); return; }
                 this.state = 'error';
                 this.errorMsg = err?.message ?? 'Push authentication failed';
                 this.render();
@@ -1208,6 +1225,7 @@ export class AuthUI {
 
     private startWallet(): void {
         this.method = 'wallet';
+        this.pushedTo = undefined;
         const client = this.getRelayClient();
         const { sessionId, payload } = client.createQR(this.cfg.sessionId, this.cfg.sessionRelay);
         this.sessionId = sessionId;
@@ -1228,6 +1246,9 @@ export class AuthUI {
                 this.complete();
             },
             (err) => {
+                // Signed in at the identity provider already: the relay's
+                // answer is not coming, so complete without it.
+                if (this.relayGrace) { this.completeFromPoll(); return; }
                 this.state = 'error';
                 this.errorMsg = err?.message ?? 'Wallet authentication failed';
                 this.render();
@@ -1293,6 +1314,7 @@ export class AuthUI {
     }
 
     private complete(): void {
+        this.stopCompleteWatch();
         this.state = 'success';
         this.render();
 
@@ -1377,16 +1399,19 @@ export class AuthUI {
             inFlight = true;
             try {
                 if (await this.cfg.checkComplete!()) {
+                    // The relay may have answered, or the person moved on,
+                    // while this check was in flight.
+                    if (this.completeWatch !== watch) return;
                     this.stopCompleteWatch();
-                    // The relay may be dead; the IdP session is the truth.
-                    // Tear the relay down and complete from server state.
-                    if (this.relayClient) {
-                        this.relayClient.destroy();
-                        this.relayClient = null;
-                    }
-                    this.method = 'wallet';
-                    this.viaPoll = true;
-                    this.complete();
+                    // The session is authenticated as soon as the passkey
+                    // assertion lands; the wallet answers over the relay some
+                    // seconds later, and only that answer carries its push
+                    // token and name. Wait for it, but not for ever: the
+                    // relay may be dead.
+                    this.state = 'authenticating';
+                    this.relayGrace = setTimeout(() => this.completeFromPoll(),
+                        isMobileDevice() ? RELAY_GRACE_MOBILE_MS : RELAY_GRACE_MS);
+                    this.render();
                 }
             } catch { /* transient poll failure — next tick retries */ }
             finally { inFlight = false; }
@@ -1396,10 +1421,28 @@ export class AuthUI {
             if (document.visibilityState === 'visible') void check();
         };
         document.addEventListener('visibilitychange', onVis);
-        this.completeWatch = { timer, onVis };
+        const watch = { timer, onVis };
+        this.completeWatch = watch;
+    }
+
+    /** Complete from the identity provider's state, without the relay. */
+    private completeFromPoll(): void {
+        this.stopCompleteWatch();
+        if (this.relayClient) {
+            this.relayClient.destroy();
+            this.relayClient = null;
+        }
+        this.method = 'wallet';
+        this.viaPoll = true;
+        this.pushToken = this.pushedTo;
+        this.complete();
     }
 
     private stopCompleteWatch(): void {
+        if (this.relayGrace) {
+            clearTimeout(this.relayGrace);
+            this.relayGrace = null;
+        }
         if (!this.completeWatch) return;
         clearInterval(this.completeWatch.timer);
         document.removeEventListener('visibilitychange', this.completeWatch.onVis);

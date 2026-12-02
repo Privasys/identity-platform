@@ -1,19 +1,38 @@
 {
-    "project_info": {
-        "project_number": "861748287087",
-        "project_id": "privasys-wallet",
-        "storage_bucket": "privasys-wallet.firebasestorage.app"
-    },
-    "client": [
-        {
-            "client_info": {
-                "mobilesdk_app_id": "1:861748287087:android:70c275fb4fa06a8353df9a",
-                "android_client_info": { "package_name": "org.privasys.wallet" }
-            },
-            "oauth_client": [],
-            "api_key": [{ "current_key": "AIzaSyDgBFH5KIonzwacbeQT-5bJd9ye87X08WM" }],
-            "services": { "appinvite_service": { "other_platform_oauth_client": [] } }
+  "project_info": {
+    "project_number": "433739883330",
+    "project_id": "privasys-production",
+    "storage_bucket": "privasys-production.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:433739883330:android:90b5755b1cfbb0b838dedb",
+        "android_client_info": {
+          "package_name": "org.privasys.wallet"
         }
-    ],
-    "configuration_version": "1"
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCagKDB-3hD1nxYTJNnyger0XAIIHD1L70"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "433739883330-2i1ef9chjj6lgsj84ukso2378g7ake2k.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "org.privasys.wallet",
+                "app_store_id": "6761209489"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
 }

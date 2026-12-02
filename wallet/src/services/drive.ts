@@ -127,31 +127,32 @@ let lastAttest: { origin: string; appId: string } | null = null;
 
 /**
  * Resolve + inspect + attest the Drive enclave and return the result for the
- * approval screen, WITHOUT connecting. Mirrors kyc.ts attestVerifier: pins the
- * published image digest (OID 4.2), reads the management app id (OID 4.1) off
- * the attested leaf, and verifies through the attestation service in the user's
- * mode (or a forced `challenge` when they tap "Challenge this enclave"). Throws
- * on a missing/mismatched digest or a failed verification.
+ * approval screen, WITHOUT connecting. Pins the published image digest (OID
+ * 4.2) and verifies through the attestation service in the user's mode (or a
+ * forced `challenge` when they tap "Challenge this enclave"). Throws on a
+ * missing/mismatched digest or a failed verification.
+ *
+ * The app id (OID 4.1) decides whose key the host gets, so it and the digest
+ * are read from what was VERIFIED. The inspection before it is another
+ * connection that verifies no quote: it only tells a stale published digest
+ * early, and fills in the screen.
  */
 export async function attestDrive(forceMode?: VerificationMode): Promise<DriveAttestation> {
     if (isDemo()) return demo().attestDrive(forceMode);
     let d = await resolveDrive();
-    const inspected = await inspectAttestation(d.origin);
-    const appId = appIdFromOids(inspected.custom_oids);
-    if (!appId) throw new Error('Drive enclave attestation is missing its app id (OID 4.1)');
-    if (d.imageDigest) {
-        const digestOf = (r: ResolvedDrive) =>
-            inspected.custom_oids?.find((o) => o.oid === r.imageOid)?.value_hex?.toLowerCase();
-        if (digestOf(d) !== d.imageDigest) {
-            // The published digest is cached for the app session, so a Drive
-            // upgrade while the wallet stays open leaves us comparing against
-            // the PREVIOUS build — a mismatch that looks like a compromised
-            // enclave but is only a stale cache. Re-resolve once and re-check
-            // before refusing; a genuine mismatch still fails closed.
-            d = await resolveDrive(true);
-            if (digestOf(d) !== d.imageDigest) {
-                throw new Error('Drive enclave image digest does not match the published build');
-            }
+    let inspected = await inspectAttestation(d.origin);
+    const isPublishedBuild = (a: AttestationResult) =>
+        !!d.imageDigest && a.custom_oids?.find((o) => o.oid === d.imageOid)?.value_hex?.toLowerCase() === d.imageDigest;
+    if (!isPublishedBuild(inspected)) {
+        // The published digest is cached for the app session, so a Drive
+        // upgrade while the wallet stays open leaves us comparing against
+        // the PREVIOUS build — a mismatch that looks like a compromised
+        // enclave but is only a stale cache. Re-resolve once and look again,
+        // at the host that answer names, before refusing.
+        d = await resolveDrive(true);
+        inspected = await inspectAttestation(d.origin);
+        if (!isPublishedBuild(inspected)) {
+            throw new Error('Drive enclave image digest does not match the published build');
         }
     }
 
@@ -167,6 +168,14 @@ export async function attestDrive(forceMode?: VerificationMode): Promise<DriveAt
             `Drive enclave attestation ${outcome.status}${outcome.message ? `: ${outcome.message}` : ''}`
         );
     }
+
+    // From the verified result alone, never the merge below: a result with no
+    // extensions leaves them out, and the merge would keep the inspected ones.
+    if (!isPublishedBuild(outcome.result)) {
+        throw new Error('The verified Drive enclave is not the published build');
+    }
+    const appId = appIdFromOids(outcome.result.custom_oids);
+    if (!appId) throw new Error('The verified Drive enclave names no app id (OID 4.1)');
 
     // Rich display fields (cert, extensions) from inspect; authoritative
     // measurements and validity from the verified result.

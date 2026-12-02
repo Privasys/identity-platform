@@ -7,7 +7,19 @@
  */
 
 const DRIVE = '11111111-2222-4333-8444-555555555555';
-let mockAppId = '11111111-2222-4333-8444-555555555555';
+const OTHER = '99999999-2222-4333-8444-555555555555';
+/** What each host shows: to the inspection, and to the verification. */
+type Shown = { app?: string; digest?: string };
+let mockHosts: Record<string, { inspected: Shown; verified: Shown }> = {};
+const mockOids = (s: Shown) => {
+    const oids = [
+        ...(s.app ? [{ oid: 'app', value_hex: s.app }] : []),
+        ...(s.digest ? [{ oid: 'digest', value_hex: s.digest }] : []),
+    ];
+    // As the native side does: no extensions, no field.
+    return oids.length ? { custom_oids: oids } : {};
+};
+const mockRemember = jest.fn(async (_host: string, _appId: string) => undefined);
 const mockCached = jest.fn(async (_appId: string): Promise<string | null> => null);
 const mockMint = jest.fn(async (_appId?: string) => 'drive-key');
 const mockCall = jest.fn();
@@ -16,7 +28,7 @@ jest.mock('@/services/platform-token', () => ({
     cachedDriveToken: (appId: string) => mockCached(appId),
     getDriveToken: (appId?: string) => mockMint(appId),
     callWithPlatformToken: (...a: unknown[]) => mockCall(...a),
-    rememberAttestedDrive: jest.fn(async () => undefined),
+    rememberAttestedDrive: (h: string, a: string) => mockRemember(h, a),
     rememberDriveHost: jest.fn(async () => undefined),
 }));
 const mockProvision = jest.fn();
@@ -31,14 +43,14 @@ jest.mock('@privasys/drive-sdk', () => ({
     },
 }), { virtual: true });
 jest.mock('@/services/app-attest', () => ({ getAttestationServerToken: jest.fn(async () => 'as') }));
-const mockInspect = jest.fn(async () => ({ tee_type: 'tdx', custom_oids: [{ oid: 'digest', value_hex: 'aa' }] }));
+const mockInspect = jest.fn(async (host: string) => ({ tee_type: 'tdx', ...mockOids(mockHosts[host].inspected) }));
 jest.mock('@/services/attestation', () => ({
-    inspectAttestation: () => mockInspect(),
-    attestEnclave: jest.fn(async () => ({ status: 'verified', result: {}, mode: 'deterministic', challenged: false })),
+    inspectAttestation: (h: string) => mockInspect(h),
+    attestEnclave: jest.fn(async (h: string) => ({ status: 'verified', result: mockOids(mockHosts[h].verified), mode: 'deterministic', challenged: false })),
 }));
 jest.mock('@/services/release-provenance', () => ({
     apiBasesForHost: () => ['https://api.example'],
-    appIdFromOids: () => mockAppId,
+    appIdFromOids: (oids?: { oid: string; value_hex: string }[]) => oids?.find((o) => o.oid === 'app')?.value_hex,
     OID_WORKLOAD_IMAGE_DIGEST: 'digest',
 }));
 const mockObtain = jest.fn(async () => 'approval');
@@ -55,14 +67,16 @@ jest.mock('../../modules/native-ratls/src/index', () => ({
 }));
 
 import { DriveError } from '@privasys/drive-sdk';
-import { clearDrive, ensureDrive, listShareRequests, rearmTenantKeyAt } from '@/services/drive';
+import { attestDrive, clearDrive, ensureDrive, listShareRequests, rearmTenantKeyAt } from '@/services/drive';
 
 const needsApproval = () => new (DriveError as unknown as new (m: string) => Error)('approval needed');
 
 beforeEach(() => {
     clearDrive();
     jest.clearAllMocks();
-    mockAppId = DRIVE;
+    const real = { app: DRIVE, digest: 'aa' };
+    mockHosts = { 'drive.example': { inspected: real, verified: real } };
+    mockMint.mockResolvedValue('drive-key');
     mockCached.mockResolvedValue(null);
     mockProvision.mockReset().mockResolvedValue({ status: 'ready', handle: 'h' });
     mockCall.mockResolvedValue({ res: { ok: true, json: async () => ({}) }, token: 'p' });
@@ -88,14 +102,78 @@ it('with one, reads the requests and mints nothing', async () => {
 });
 
 it("a host that answers as another app never gets Drive's key, quietly or on a tap", async () => {
-    mockAppId = '99999999-2222-4333-8444-555555555555';
+    const other = { app: OTHER, digest: 'aa' };
+    mockHosts['drive.example'] = { inspected: other, verified: other };
     mockCached.mockImplementation(async (id) => (id === DRIVE ? 'drive-key' : null));
     mockMint.mockImplementation(async (id) => `key ${id}`);
     await expect(listShareRequests({ interactive: false })).rejects.toThrow('no key');
     expect(mockConnect).not.toHaveBeenCalled();
-    expect(await ensureDrive()).toMatchObject({ appId: mockAppId });
-    expect(mockConnect.mock.calls[0][0].token).toBe(`key ${mockAppId}`);
+    expect(await ensureDrive()).toMatchObject({ appId: OTHER });
+    expect(mockConnect.mock.calls[0][0].token).toBe(`key ${OTHER}`);
     expect(mockMint).not.toHaveBeenCalledWith(DRIVE);
+});
+
+describe('attestDrive records only what it verified', () => {
+    /** What the control plane answers from now on. */
+    const published = ([hostname, image_digest]: [string, string]) => {
+        (global.fetch as jest.Mock).mockImplementation(async () => ({
+            ok: true,
+            json: async () => ({ hostname, image_digest, image_oid: 'digest' }),
+        }));
+    };
+    // resolveDrive keeps its answer for the session: start each from a forced one.
+    const stale = async () => {
+        published(['drive.example', 'aa']);
+        await attestDrive();
+        clearDrive();
+        mockRemember.mockClear();
+    };
+
+    it('follows an upgrade of the real Drive', async () => {
+        await stale();
+        const next = { app: DRIVE, digest: 'bb' };
+        mockHosts['drive.example'] = { inspected: next, verified: next };
+        published(['drive.example', 'bb']);
+        expect((await attestDrive()).appId).toBe(DRIVE);
+        expect(mockRemember).toHaveBeenCalledWith('drive.example', DRIVE);
+        published(['drive.example', 'aa']);
+        const real = { app: DRIVE, digest: 'aa' };
+        mockHosts['drive.example'] = { inspected: real, verified: real };
+        await attestDrive();
+    });
+
+    it('a second answer naming another host is looked at itself', async () => {
+        await stale();
+        const other = { app: OTHER, digest: 'cc' };
+        // Drive moved on, so the first look fails and the wallet asks again.
+        mockHosts['drive.example'].inspected = { app: DRIVE, digest: 'bb' };
+        mockHosts['evil.example'] = { inspected: other, verified: other };
+        published(['evil.example', 'bb']);
+        await expect(attestDrive()).rejects.toThrow('published build');
+        expect(mockRemember).not.toHaveBeenCalled();
+        published(['drive.example', 'aa']);
+        mockHosts['drive.example'].inspected = { app: DRIVE, digest: 'aa' };
+        await attestDrive();
+    });
+
+    it.each<[string, Shown]>([
+        ['another enclave', { app: OTHER, digest: 'cc' }],
+        ['no extensions', {}],
+        ['no app id', { digest: 'aa' }],
+        ['no digest', { app: DRIVE }],
+    ])("a host that shows Drive to the inspection and %s to the verification is refused", async (_n, verified) => {
+        mockHosts['drive.example'].verified = verified;
+        await expect(attestDrive()).rejects.toThrow('verified Drive enclave');
+        expect(mockRemember).not.toHaveBeenCalled();
+        await expect(ensureDrive()).rejects.toThrow('verified Drive enclave');
+        expect(mockMint).not.toHaveBeenCalled();
+    });
+
+    it('names the app that was verified, not the one inspected', async () => {
+        mockHosts['drive.example'].verified = { app: OTHER, digest: 'aa' };
+        expect((await attestDrive()).appId).toBe(OTHER);
+        expect(mockRemember).toHaveBeenCalledWith('drive.example', OTHER);
+    });
 });
 
 it('never opens an approval card by itself, and does on a tap', async () => {

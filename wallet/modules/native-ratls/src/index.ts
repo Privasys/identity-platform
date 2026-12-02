@@ -130,13 +130,14 @@ export async function post(
         console.error(`[RA-TLS] post NATIVE THREW: ${e.message}`, e);
         throw e;
     }
-    console.log(`[RA-TLS] post raw response (${json.length} chars): ${json.substring(0, 500)}`);
     const result: PostResult | AttestationError = JSON.parse(json);
     if ('error' in result) {
         console.error(`[RA-TLS] post error from native: ${result.error}${result.kind ? ` (${result.kind})` : ''}`);
         throw new RaTlsError(result);
     }
-    console.log(`[RA-TLS] post OK — status=${result.status}, body=${result.body.substring(0, 200)}`);
+    // Never the body: an enclave answers with disclosure tokens and identity
+    // details, and the log is kept on disk and sent to support.
+    console.log(`[RA-TLS] post OK — status=${result.status} (${result.body.length} chars)`);
     return result;
 }
 

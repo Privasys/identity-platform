@@ -9,7 +9,8 @@
  * The buffer is bounded so it cannot grow without limit on long
  * sessions; the oldest entries are dropped first.
  *
- * It is also kept on disk, in the app's own sandbox: the current session in
+ * It is also kept on disk, in the app's cache folder, which neither iCloud nor
+ * Android backs up (it names the apps the holder used): the current session in
  * one file, written a second after each line (at once for a warning or an
  * error), and the session before it in another. A tester who restarted the
  * app after a problem exported an empty log (2026-12-01); the export now
@@ -45,6 +46,9 @@ let previous = '';
 let flushTimer: ReturnType<typeof setTimeout> | undefined;
 
 const LOG_DIR = 'logs';
+/** The longest one line may be, and the most one session's file may hold. */
+const MAX_LINE_CHARS = 2_000;
+export const MAX_FILE_CHARS = 256 * 1024;
 
 /** The two log files, or null where there is no file system (tests, web). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -55,7 +59,7 @@ function logFiles(): { dir: any; current: any; previous: any } | null {
         // tests there is no native file system.
         // eslint-disable-next-line @typescript-eslint/no-require-imports
         const { Directory, File, Paths } = require('expo-file-system');
-        const dir = new Directory(Paths.document, LOG_DIR);
+        const dir = new Directory(Paths.cache, LOG_DIR);
         return { dir, current: new File(dir, 'current.log'), previous: new File(dir, 'previous.log') };
     } catch {
         return null;
@@ -70,7 +74,7 @@ function flush(): void {
         if (!f) return;
         if (!f.dir.exists) f.dir.create({ intermediates: true });
         if (!f.current.exists) f.current.create();
-        f.current.write(formatLogs(buffer));
+        f.current.write(formatLogs(buffer).slice(-MAX_FILE_CHARS));
     } catch {
         // Never let logging crash the app.
     }
@@ -85,8 +89,25 @@ function scheduleFlush(level: LogLevel): void {
     if (!flushTimer) flushTimer = setTimeout(flush, 1000);
 }
 
+/**
+ * 1.5.13 and 1.5.14 kept the log in the document folder, which iCloud backs up,
+ * and with the start of what enclaves answered. Deleted, never carried over.
+ */
+function deleteBackedUpLogs(): void {
+    if (Platform.OS === 'web') return;
+    try {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { Directory, Paths } = require('expo-file-system');
+        const old = new Directory(Paths.document, LOG_DIR);
+        if (old.exists) old.delete();
+    } catch {
+        /* none, or no file system */
+    }
+}
+
 /** At start: the last session's file becomes the previous one. */
 function rotate(): void {
+    deleteBackedUpLogs();
     try {
         const f = logFiles();
         if (!f || !f.current.exists) return;
@@ -113,7 +134,8 @@ function stringifyArg(arg: unknown): string {
 }
 
 function push(level: LogLevel, args: unknown[]): void {
-    const msg = args.map(stringifyArg).join(' ');
+    const full = args.map(stringifyArg).join(' ');
+    const msg = full.length > MAX_LINE_CHARS ? `${full.slice(0, MAX_LINE_CHARS)}…` : full;
     buffer.push({ ts: Date.now(), level, msg });
     if (buffer.length > MAX_ENTRIES) {
         buffer.splice(0, buffer.length - MAX_ENTRIES);

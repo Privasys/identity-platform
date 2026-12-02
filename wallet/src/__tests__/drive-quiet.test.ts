@@ -7,14 +7,16 @@
  */
 
 const DRIVE = '11111111-2222-4333-8444-555555555555';
-const mockCached = jest.fn(async (): Promise<string | null> => null);
+let mockAppId = '11111111-2222-4333-8444-555555555555';
+const mockCached = jest.fn(async (_appId: string): Promise<string | null> => null);
 const mockMint = jest.fn(async (_appId?: string) => 'drive-key');
 const mockCall = jest.fn();
 jest.mock('@/services/platform-token', () => ({
-    cachedDriveToken: () => mockCached(),
+    attestedDrive: jest.fn(async () => ({ host: 'drive.example', appId: '11111111-2222-4333-8444-555555555555' })),
+    cachedDriveToken: (appId: string) => mockCached(appId),
     getDriveToken: (appId?: string) => mockMint(appId),
     callWithPlatformToken: (...a: unknown[]) => mockCall(...a),
-    rememberDriveAppId: jest.fn(async () => undefined),
+    rememberAttestedDrive: jest.fn(async () => undefined),
     rememberDriveHost: jest.fn(async () => undefined),
 }));
 const mockProvision = jest.fn();
@@ -36,7 +38,7 @@ jest.mock('@/services/attestation', () => ({
 }));
 jest.mock('@/services/release-provenance', () => ({
     apiBasesForHost: () => ['https://api.example'],
-    appIdFromOids: () => '11111111-2222-4333-8444-555555555555',
+    appIdFromOids: () => mockAppId,
     OID_WORKLOAD_IMAGE_DIGEST: 'digest',
 }));
 const mockObtain = jest.fn(async () => 'approval');
@@ -60,6 +62,7 @@ const needsApproval = () => new (DriveError as unknown as new (m: string) => Err
 beforeEach(() => {
     clearDrive();
     jest.clearAllMocks();
+    mockAppId = DRIVE;
     mockCached.mockResolvedValue(null);
     mockProvision.mockReset().mockResolvedValue({ status: 'ready', handle: 'h' });
     mockCall.mockResolvedValue({ res: { ok: true, json: async () => ({}) }, token: 'p' });
@@ -82,6 +85,17 @@ it('with one, reads the requests and mints nothing', async () => {
     expect(mockConnect.mock.calls[0][0].token).toBe('kept');
     expect(mockMint).not.toHaveBeenCalled();
     expect(mockCall.mock.calls[0][1]).toMatchObject({ interactive: false });
+});
+
+it("a host that answers as another app never gets Drive's key, quietly or on a tap", async () => {
+    mockAppId = '99999999-2222-4333-8444-555555555555';
+    mockCached.mockImplementation(async (id) => (id === DRIVE ? 'drive-key' : null));
+    mockMint.mockImplementation(async (id) => `key ${id}`);
+    await expect(listShareRequests({ interactive: false })).rejects.toThrow('no key');
+    expect(mockConnect).not.toHaveBeenCalled();
+    expect(await ensureDrive()).toMatchObject({ appId: mockAppId });
+    expect(mockConnect.mock.calls[0][0].token).toBe(`key ${mockAppId}`);
+    expect(mockMint).not.toHaveBeenCalledWith(DRIVE);
 });
 
 it('never opens an approval card by itself, and does on a tap', async () => {

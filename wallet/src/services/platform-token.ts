@@ -46,7 +46,11 @@ const STORE_KEY = 'privasys.platform-token';
  * the client instead.
  */
 const DRIVE_CLIENT_ID = process.env['EXPO_PUBLIC_DRIVE_CLIENT_ID'] || 'privasys-drive';
-/** The Drive host the wallet last resolved (services/drive.ts records it). */
+/**
+ * The Drive host the wallet last resolved (services/drive.ts records it): the
+ * control plane's word, so it only says which screen a push opens. Never where
+ * a key goes.
+ */
 const DRIVE_HOST_KEY = 'privasys.drive.host';
 
 /** Recorded by services/drive.ts whenever it resolves Drive's host. */
@@ -63,12 +67,39 @@ const DRIVE_APP_KEY = 'privasys.drive.appId';
 
 const normaliseAppId = (id: string) => id.toLowerCase().replace(/-/g, '');
 
-/** Recorded by services/drive.ts from Drive's attested app id (OID 4.1). */
-export async function rememberDriveAppId(appId: string): Promise<void> {
+/**
+ * The wallet's Drive as it attested it: this host, as this app. One record,
+ * written only once the attestation of that host carried that app id, because
+ * Drive's key opens the holder's files at whoever holds it. A host from
+ * anywhere else (the control plane's answer, a stored grant) never gets it.
+ */
+const DRIVE_ATTESTED_KEY = 'privasys.drive.attested';
+
+interface AttestedDrive {
+    host: string;
+    appId: string;
+}
+
+/** Recorded by services/drive.ts attestDrive, from what it just verified. */
+export async function rememberAttestedDrive(host: string, appId: string): Promise<void> {
+    const id = normaliseAppId(appId);
     try {
-        await SecureStore.setItemAsync(DRIVE_APP_KEY, normaliseAppId(appId));
+        // Where an earlier attestation stands, it must not outlive this one.
+        await SecureStore.deleteItemAsync(DRIVE_ATTESTED_KEY);
+        await SecureStore.setItemAsync(DRIVE_ATTESTED_KEY, JSON.stringify({ host, appId: id }));
+        await SecureStore.setItemAsync(DRIVE_APP_KEY, id);
     } catch {
         /* the next attestation records it again */
+    }
+}
+
+/** The Drive this wallet attested, or null. */
+export async function attestedDrive(): Promise<AttestedDrive | null> {
+    try {
+        const d = JSON.parse((await SecureStore.getItemAsync(DRIVE_ATTESTED_KEY)) ?? 'null') as Partial<AttestedDrive> | null;
+        return typeof d?.host === 'string' && d.host && typeof d.appId === 'string' ? { host: d.host, appId: d.appId } : null;
+    } catch {
+        return null;
     }
 }
 
@@ -93,11 +124,13 @@ export async function isDriveHost(host: string): Promise<boolean> {
 }
 
 /**
- * The bearer to present to a service at `host`: Drive's own key at Drive,
- * the platform key everywhere else (the control plane, connectors).
+ * The bearer to present to a service at `host`: Drive's own key at the very
+ * host this wallet attested as Drive, the platform key everywhere else (the
+ * control plane, connectors).
  */
 export async function tokenForHost(host: string): Promise<string> {
-    if (await isDriveHost(host)) return getDriveToken();
+    const drive = await attestedDrive();
+    if (drive?.host === host) return getDriveToken(drive.appId);
     return getPlatformToken(await audienceFor(host));
 }
 
@@ -107,32 +140,33 @@ export async function tokenForHost(host: string): Promise<string> {
  */
 export async function cachedTokenForHost(host: string): Promise<string | null> {
     try {
-        if (await isDriveHost(host)) return await cachedDriveToken();
+        const drive = await attestedDrive();
+        if (drive?.host === host) return await cachedDriveToken(drive.appId);
         return await getCachedPlatformToken(await audienceFor(host));
     } catch {
         return null;
     }
 }
 
-/**
- * The audience of a key for the Drive whose attested app id is `appId`, or
- * the wallet's own Drive as it last attested it.
- */
-async function driveAudience(appId?: string): Promise<string> {
-    const id = normaliseAppId(appId ?? (await SecureStore.getItemAsync(DRIVE_APP_KEY)) ?? '');
-    if (!/^[0-9a-f]{32}$/.test(id)) throw new Error('Drive has not been attested yet');
+/** The audience of a key for the Drive with this attested app id. */
+function driveAudience(appId: string): string {
+    const id = normaliseAppId(appId);
+    if (!/^[0-9a-f]{32}$/.test(id)) throw new Error('not an app id');
     return `app:${id}`;
 }
 
-/** Drive's own key, for calls to the Drive enclave with this attested app id. */
-export async function getDriveToken(appId?: string): Promise<string> {
-    return getPlatformToken(await driveAudience(appId), DRIVE_CLIENT_ID);
+/**
+ * A Drive's own key. `appId` is the one attested at the host the caller is
+ * about to send it to: the caller's to know, so it is never looked up here.
+ */
+export async function getDriveToken(appId: string): Promise<string> {
+    return getPlatformToken(driveAudience(appId), DRIVE_CLIENT_ID);
 }
 
-/** Drive's own key when one is cached, or null. Never asks for Face ID. */
-export async function cachedDriveToken(): Promise<string | null> {
+/** The same key when one is cached, or null. Never asks for Face ID. */
+export async function cachedDriveToken(appId: string): Promise<string | null> {
     try {
-        return await getCachedPlatformToken(await driveAudience(), DRIVE_CLIENT_ID);
+        return await getCachedPlatformToken(driveAudience(appId), DRIVE_CLIENT_ID);
     } catch {
         return null;
     }
@@ -268,7 +302,7 @@ export async function clearPlatformToken(): Promise<void> {
         storeKeyFor(DRIVE_CLIENT_ID, a),
     ]);
     await keeping;
-    for (const key of new Set([...keys, ...(await keptSlots()), SLOTS_KEY, DRIVE_HOST_KEY, DRIVE_APP_KEY])) {
+    for (const key of new Set([...keys, ...(await keptSlots()), SLOTS_KEY, DRIVE_HOST_KEY, DRIVE_APP_KEY, DRIVE_ATTESTED_KEY])) {
         try {
             await SecureStore.deleteItemAsync(key);
         } catch {

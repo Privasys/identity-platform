@@ -36,7 +36,7 @@ import {
     cachedTokenForHost,
     clearPlatformToken,
     getDriveToken,
-    rememberDriveAppId,
+    rememberAttestedDrive,
     rememberDriveHost,
     tokenForHost,
 } from '@/services/platform-token';
@@ -79,11 +79,10 @@ beforeEach(async () => {
     forgetPlatforms();
     bodies.length = 0;
     mockAuthenticate.mockClear();
-    await rememberDriveHost('drive.example');
 });
 
 it('gives Drive a key for that Drive alone and everyone else the platform key', async () => {
-    await rememberDriveAppId(DRIVE);
+    await rememberAttestedDrive('drive.example', DRIVE);
     expect(await tokenForHost('drive.example')).toBe(`key ${DRIVE_AUD}`);
     expect(await tokenForHost('mail.example')).toBe('key privasys-platform');
     expect(bodies).toEqual([
@@ -94,14 +93,23 @@ it('gives Drive a key for that Drive alone and everyone else the platform key', 
     expect(await getDriveToken(OTHER_DRIVE)).toBe('key app:99999999222243338444555555555555');
 });
 
-it('sends Drive nothing before it was attested', async () => {
-    await expect(tokenForHost('drive.example')).rejects.toThrow('attested');
-    expect(await cachedTokenForHost('drive.example')).toBeNull();
-    expect(bodies).toEqual([]);
+it("never gives Drive's key to a host the wallet did not attest as Drive", async () => {
+    await rememberAttestedDrive('drive.example', DRIVE);
+    await tokenForHost('drive.example');
+    // The control plane now says Drive is at another app's host.
+    await rememberDriveHost('other-app.example');
+    expect(await cachedTokenForHost('other-app.example')).toBeNull();
+    expect(await tokenForHost('other-app.example')).toBe('key privasys-platform');
+    expect(await cachedTokenForHost('other-app.example')).toBe('key privasys-platform');
+    // Attested there as another app, it gets a key for that app alone.
+    await rememberAttestedDrive('other-app.example', OTHER_DRIVE);
+    expect(await cachedTokenForHost('other-app.example')).toBeNull();
+    expect(await tokenForHost('other-app.example')).toBe('key app:99999999222243338444555555555555');
+    expect(await tokenForHost('drive.example')).toBe('key privasys-platform');
 });
 
 it('keeps the key of every platform, so only the first use asks for Face ID', async () => {
-    await rememberDriveAppId(DRIVE);
+    await rememberAttestedDrive('drive.example', DRIVE);
     for (const host of ['a.test.example', 'b.test.example', 'drive.example', 'mail.example']) await tokenForHost(host);
     expect(mockAuthenticate).toHaveBeenCalledTimes(3);
     for (const host of ['a.test.example', 'b.test.example', 'drive.example', 'mail.example']) await tokenForHost(host);
@@ -109,27 +117,27 @@ it('keeps the key of every platform, so only the first use asks for Face ID', as
 });
 
 it('reads a kept key without ever asking for Face ID', async () => {
-    await rememberDriveAppId(DRIVE);
+    await rememberAttestedDrive('drive.example', DRIVE);
     expect(await cachedTokenForHost('a.test.example')).toBeNull();
-    expect(await cachedDriveToken()).toBeNull();
+    expect(await cachedDriveToken(DRIVE)).toBeNull();
     expect(mockAuthenticate).not.toHaveBeenCalled();
     await tokenForHost('a.test.example');
     await tokenForHost('drive.example');
     expect(await cachedTokenForHost('b.test.example')).toBe('key privasys-platform-test');
-    expect(await cachedDriveToken()).toBe(`key ${DRIVE_AUD}`);
+    expect(await cachedDriveToken(DRIVE)).toBe(`key ${DRIVE_AUD}`);
 });
 
 it("drops the account key Drive used to get, and never uses it", async () => {
-    await rememberDriveAppId(DRIVE);
+    await rememberAttestedDrive('drive.example', DRIVE);
     const old = 'privasys.platform-token.privasys-drive';
     mockStore[old] = JSON.stringify({ token: 'account', expiresAt: Date.now() + 1e11, audience: 'privasys-platform', mintedBy: 'c1' });
-    expect(await getDriveToken()).toBe(`key ${DRIVE_AUD}`);
+    expect(await getDriveToken(DRIVE)).toBe(`key ${DRIVE_AUD}`);
     expect(mockStore[old]).toBeUndefined();
 });
 
 it('the wipe finds every key, two kept at once and other Drives included', async () => {
-    await rememberDriveAppId(DRIVE);
-    await Promise.all([getDriveToken(), getDriveToken(OTHER_DRIVE), tokenForHost('a.test.example'), tokenForHost('mail.example')]);
+    await rememberAttestedDrive('drive.example', DRIVE);
+    await Promise.all([getDriveToken(DRIVE), getDriveToken(OTHER_DRIVE), tokenForHost('a.test.example'), tokenForHost('mail.example')]);
     expect(Object.keys(mockStore).filter((k) => k.startsWith('privasys.platform-token'))).toHaveLength(5);
     await clearPlatformToken();
     expect(Object.keys(mockStore).filter((k) => /platform-token|drive/.test(k))).toEqual([]);

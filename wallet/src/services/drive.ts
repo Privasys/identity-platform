@@ -24,7 +24,7 @@ import { inspectAttestation, attestEnclave, type AttestationResult } from '@/ser
 import { apiBasesForHost, appIdFromOids, OID_WORKLOAD_IMAGE_DIGEST } from '@/services/release-provenance';
 import { approvalNeeded, obtainApproval, refusalFor } from '@/services/drive-key-approval';
 import { audienceFor } from '@/services/platforms';
-import { cachedDriveToken, callWithPlatformToken, getDriveToken, rememberDriveAppId, rememberDriveHost } from '@/services/platform-token';
+import { attestedDrive, cachedDriveToken, callWithPlatformToken, getDriveToken, rememberAttestedDrive, rememberDriveHost } from '@/services/platform-token';
 import { useSettingsStore, type VerificationMode } from '@/stores/settings';
 import { makeRaTlsFetch } from '../../modules/native-ratls/src/index';
 
@@ -172,7 +172,7 @@ export async function attestDrive(forceMode?: VerificationMode): Promise<DriveAt
     // measurements and validity from the verified result.
     const attestation: AttestationResult = { ...inspected, ...outcome.result };
     lastAttest = { origin: d.origin, appId };
-    await rememberDriveAppId(appId);
+    await rememberAttestedDrive(d.origin, appId);
     return {
         origin: d.origin,
         displayName: DRIVE_DISPLAY,
@@ -188,6 +188,8 @@ export interface DriveSession {
     drive: PrivasysDrive;
     tenant: Tenant;
     origin: string;
+    /** The app id attested at `origin`: whose key its calls carry. */
+    appId: string;
 }
 
 let session: DriveSession | null = null;
@@ -227,7 +229,8 @@ export function currentDrive(): DriveSession | null {
 }
 
 async function setup(interactive: boolean): Promise<DriveSession | null> {
-    if (!interactive && !(await cachedDriveToken())) throw new Error('no key for Drive on this phone yet');
+    const known = interactive ? null : await attestedDrive();
+    if (!interactive && !(known && (await cachedDriveToken(known.appId)))) throw new Error('no key for Drive on this phone yet');
     const d = await resolveDrive();
 
     // Attestation is the gate. Reuse the result from a recent attestDrive()
@@ -243,7 +246,7 @@ async function setup(interactive: boolean): Promise<DriveSession | null> {
 
     // Drive's own key: Drive knows the holder by the identifier its sign-in
     // gives (per-app subjects), and the control plane by the account.
-    const token = interactive ? await getDriveToken(appId) : await cachedDriveToken();
+    const token = interactive ? await getDriveToken(appId) : await cachedDriveToken(appId);
     if (!token) throw new Error('no key for Drive on this phone yet');
     const drive = PrivasysDrive.connect({
         baseUrl: `https://${d.origin}`,
@@ -254,7 +257,7 @@ async function setup(interactive: boolean): Promise<DriveSession | null> {
     });
     const { tenant } = await setupDriveAt(drive, PLATFORM_API_BASE, appId, interactive);
 
-    session = { drive, tenant, origin: d.origin };
+    session = { drive, tenant, origin: d.origin, appId };
     return session;
 }
 
@@ -289,7 +292,7 @@ export async function listShareRequests(
     if (isDemo()) return demo().listShareRequests();
     const s = await ensureDrive({ interactive });
     if (!s) throw new Error('Drive is unavailable');
-    const token = interactive ? await getDriveToken() : await cachedDriveToken();
+    const token = interactive ? await getDriveToken(s.appId) : await cachedDriveToken(s.appId);
     if (!token) throw new Error('no key for Drive on this phone yet');
     const raFetch = makeRaTlsFetch({ enclaveHost: s.origin, platformFetch: fetch });
     const res = await raFetch(
@@ -315,7 +318,7 @@ export async function decideShareRequest(
 ): Promise<void> {
     const s = await ensureDrive();
     if (!s) throw new Error('Drive is unavailable');
-    const token = await getDriveToken();
+    const token = await getDriveToken(s.appId);
     const raFetch = makeRaTlsFetch({ enclaveHost: s.origin, platformFetch: fetch });
     const res = await raFetch(
         `https://${s.origin}/v1/tenants/${encodeURIComponent(tenantId)}/link-requests/${encodeURIComponent(requestId)}/${decision}`,
@@ -429,6 +432,7 @@ async function setupDriveAt(
 /** Drop the cached drive session (e.g. on sign-out). */
 export function clearDrive(): void {
     session = null;
+    lastAttest = null;
 }
 
 export type { DriveNode, Tenant };

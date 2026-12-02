@@ -204,10 +204,12 @@ function firstLine(textB64url: string): string | null {
  *
  * On Android the hardware signature does not present its own prompt, so callers
  * should gate with the OS biometric directly rather than calling this.
+ *
+ * `allowPasscode` lets the phone's passcode stand in, for the app lock only.
  */
-export async function authenticateForSigning(reason: string): Promise<boolean> {
+export async function authenticateForSigning(reason: string, allowPasscode = false): Promise<boolean> {
     if (!NativeKeys) throw new Error('NativeKeys is not available on web');
-    return NativeKeys.authenticateForSigning(reason);
+    return NativeKeys.authenticateForSigning(reason, allowPasscode);
 }
 
 // ── Website passkeys (modules/passkey-provider) ──────────────────────────

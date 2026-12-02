@@ -14,7 +14,7 @@ import * as LocalAuthentication from 'expo-local-authentication';
 import { Platform } from 'react-native';
 import { useAppLockStore } from '@/stores/app-lock';
 import * as NativeKeys from '../../modules/native-keys/src/index';
-import { withPrompt } from './app-lock';
+import { markVerified, withPrompt } from './app-lock';
 import { keyProtectionFor, type KeyProtection } from './key-protection';
 
 export { keyProtectionFor, type KeyProtection };
@@ -112,6 +112,9 @@ export async function freshBiometric(prompt: string, cancel: string): Promise<bo
         return r.success;
     });
     // The holder was just verified: the app lock need not ask again.
-    if (ok) useAppLockStore.getState().unlock();
+    if (ok) {
+        markVerified();
+        useAppLockStore.getState().unlock();
+    }
     return ok;
 }

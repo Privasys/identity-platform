@@ -48,6 +48,25 @@ export function isTabPath(pathname: string): boolean {
 }
 
 /*
+ * When the holder last passed a Face ID the next signature may ride (iOS: one
+ * verification covers the signatures of the minute after it, modules/native-keys).
+ * A signature inside that minute shows nothing, so a screen that counts on the
+ * prompt to ask the holder has to ask some other way.
+ */
+const SIGNING_WINDOW_MS = 60_000;
+let verifiedAt: number | null = null;
+
+export function markVerified(): void {
+    verifiedAt = Date.now();
+}
+
+/** Whether a signature now may go through without asking the holder. */
+export function signsSilently(): boolean {
+    // A few seconds over, so it never ends before the window itself does.
+    return verifiedAt != null && Math.abs(Date.now() - verifiedAt) < SIGNING_WINDOW_MS + 5_000;
+}
+
+/*
  * Face ID prompts the wallet itself opens. On iOS a prompt makes the app
  * inactive, which is also the moment the app-switcher cover goes up; while one
  * of these is open the cover stays down, so the holder still sees what they

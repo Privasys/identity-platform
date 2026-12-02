@@ -40,6 +40,7 @@ import * as Crypto from 'expo-crypto';
 
 import { buildErrorReport } from '@/utils/logs';
 import { appName } from '@/utils/app-name';
+import { signsSilently } from '@/services/app-lock';
 import { freshBiometric } from '@/services/biometrics';
 import { sendErrorReport, ReportSendError, REPORT_INBOX, type ReportFailure } from '@/services/error-report';
 
@@ -101,6 +102,7 @@ import {
     type SignInFinish,
 } from '@/services/sign-in-finish';
 import { snapshotDisclosed } from '@/services/consent';
+import { whenUnlocked } from '@/stores/app-lock';
 import { useAuthStore } from '@/stores/auth';
 import { useConsentStore } from '@/stores/consent';
 import { useProfileStore } from '@/stores/profile';
@@ -305,6 +307,14 @@ function ConnectFlow() {
     const startFlow = useCallback(
         async (payload: QRPayload) => {
             setStep('verifying');
+            // A code scanned with the phone's camera opens a locked wallet:
+            // nothing is signed behind the lock.
+            await whenUnlocked();
+            // Whether to ask "Sign in?" first. A scanned code normally needs no
+            // question, as the signature shows its own Face ID. Just after an
+            // unlock or another signature it would show nothing, and a code
+            // someone else put there would sign them in unasked.
+            const askFirst = () => (isFromPush ? !checkUnlocked() : signsSilently());
             attestStep.reset();
             // Attribute step-up (push): consent on the DELTA plus one bound
             // signature. The ceremony host is the IdP (no enclave to attest)
@@ -313,7 +323,7 @@ function ConnectFlow() {
             // below applies.
             if (payload.mode === 'attribute-step-up') {
                 attestStep.markNonEnclave();
-                if (isFromPush && !checkUnlocked()) {
+                if (askFirst()) {
                     setStep('confirm');
                     return;
                 }
@@ -349,8 +359,8 @@ function ConnectFlow() {
                 const credential = getCredentialForRp(payload.rpId);
                 if (credential) {
                     setIsTrusted(true);
-                    if (isFromPush && !checkUnlocked()) {
-                        // Push-initiated outside grace period: show "Sign in?" confirmation
+                    if (askFirst()) {
+                        // Show "Sign in?" first
                         setStep('confirm');
                         return;
                     }
@@ -409,7 +419,7 @@ function ConnectFlow() {
                     // for a voucher that never arrives, and a change that moves
                     // only the RTMRs keeps cachedMatch true.
                     if (payload.mode === 'voucher-only') {
-                        if (isFromPush && !checkUnlocked()) {
+                        if (askFirst()) {
                             setStep('confirm');
                             return;
                         }
@@ -418,8 +428,8 @@ function ConnectFlow() {
                     }
                     const credential = getCredentialForRp(payload.rpId);
                     if (credential) {
-                        if (isFromPush && !checkUnlocked()) {
-                            // Push-initiated outside grace period: show "Sign in?" confirmation
+                        if (askFirst()) {
+                            // Show "Sign in?" first
                             setStep('confirm');
                             return;
                         }

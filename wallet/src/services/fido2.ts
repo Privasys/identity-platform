@@ -15,6 +15,7 @@ import { Platform } from 'react-native';
 
 import * as NativeKeys from '../../modules/native-keys/src/index';
 import * as NativeRaTls from '../../modules/native-ratls/src/index';
+import { markVerified } from './app-lock';
 import { isAttestableHost } from './attestation';
 import { myDeviceTag } from './devices';
 import { serverIdOf } from './identities';
@@ -388,6 +389,7 @@ export async function register(
     // Signature is not carried in a fmt:"none" attestation, but signing here
     // gates the ceremony behind the biometric and proves the new key is usable.
     await NativeKeys.sign(keyAlias, signedDataB64);
+    markVerified();
 
     // 6. Build attestation object CBOR: { "fmt": "none", "attStmt": {}, "authData": <bytes> }
     const attestationObject = buildAttestationObject(authData);
@@ -531,6 +533,7 @@ export async function authenticate(
     const signedDataB64 = base64urlEncode(signedData);
     await gateAndroidSignature('Confirm sign-in');
     const sigResult = await NativeKeys.sign(keyAlias, signedDataB64);
+    markVerified();
 
     // 5. Complete authentication — send standard WebAuthn assertion response
     let completePath = `/fido2/authenticate/complete?challenge=${encodeURIComponent(options.challenge)}`;
@@ -603,6 +606,7 @@ export async function signBoundApproval(
     const clientDataHash = sha256(clientDataBytes);
     const signedData = concat([authData, clientDataHash]);
     const sigResult = await NativeKeys.sign(keyAlias, base64urlEncode(signedData));
+    markVerified();
 
     return {
         id: credentialId,

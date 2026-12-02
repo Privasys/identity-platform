@@ -43,10 +43,11 @@ import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useShared
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
+import * as NativeKeys from '../../modules/native-keys/src/index';
 import * as PrivacyCover from '../../modules/privacy-cover/src/index';
 import { taskStyles } from '@/components/task-styles';
 import { Text, usePalette, type Palette } from '@/components/Themed';
-import { locksOnReturn, lockExempt, promptOpen, withPrompt } from '@/services/app-lock';
+import { locksOnReturn, lockExempt, markVerified, promptOpen, withPrompt } from '@/services/app-lock';
 import { isDemo } from '@/services/demo/gate';
 import { PUSH_LAND_MS, useAppLockStore } from '@/stores/app-lock';
 import { useProfileStore } from '@/stores/profile';
@@ -62,14 +63,25 @@ const GAP = 20;
 const OPEN_MS = 450;
 const CLOSE_MS = 300;
 
-/** Ask for Face ID to open the wallet. True once the holder is verified. */
+/**
+ * Ask for Face ID to open the wallet. True once the holder is verified.
+ *
+ * On iOS the same Face ID covers a signature in the minute after it, so a
+ * sign-in that opened the wallet asks once, not twice. Not when the holder set
+ * the biometric grace period to always ask.
+ */
 export async function unlockWallet(prompt: string, cancel: string, beforeUnlock?: () => void): Promise<boolean> {
-    const r = await withPrompt(() => LocalAuthentication.authenticateAsync({ promptMessage: prompt, cancelLabel: cancel }));
-    if (r.success) {
+    const shared = Platform.OS === 'ios' && useSettingsStore.getState().gracePeriodSec > 0;
+    const ok = await withPrompt(async () => {
+        if (shared) return NativeKeys.authenticateForSigning(prompt, true);
+        return (await LocalAuthentication.authenticateAsync({ promptMessage: prompt, cancelLabel: cancel })).success;
+    });
+    if (ok) {
+        if (shared) markVerified();
         beforeUnlock?.();
         useAppLockStore.getState().unlock();
     }
-    return r.success;
+    return ok;
 }
 
 type Mode = 'shut' | 'closing' | 'opening' | 'gone';

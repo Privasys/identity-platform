@@ -66,6 +66,24 @@ export const useAppLockStore = create<AppLockState>((set, get) => ({
 }));
 
 /**
+ * Resolves once the wallet is open. What a link or a push starts by itself
+ * waits here: behind a closed lock it would ask for a second Face ID over the
+ * unlock's, and act for someone who has not been verified.
+ */
+export async function whenUnlocked(): Promise<void> {
+    // At start the lock closes as the first screens mount: let it.
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    if (!useAppLockStore.getState().locked) return;
+    await new Promise<void>((resolve) => {
+        const stop = useAppLockStore.subscribe((s) => {
+            if (s.locked) return;
+            stop();
+            resolve();
+        });
+    });
+}
+
+/**
  * The wait for the push that launched the wallet starts as the wallet loads:
  * before the push router has looked for it (services/push-router
  * startPushHandling), which ends it, and before the lock screen can ask.

@@ -59,10 +59,16 @@ public class NativeKeysModule: Module {
     // use this context, so they never prompt.
     private static var signingContext = makeSigningContext()
 
+    // When the holder was last verified on signingContext, or nil. The window is
+    // kept here too: after it the context is replaced, so a signature never
+    // rides a Face ID older than this, whatever the system would allow.
+    private static var signingVerifiedAt: Date?
+    private static let signingWindow: TimeInterval = 60
+
     private static func makeSigningContext() -> LAContext {
         let ctx = LAContext()
         ctx.touchIDAuthenticationAllowableReuseDuration =
-            min(60, LATouchIDAuthenticationMaximumAllowableReuseDuration)
+            min(signingWindow, LATouchIDAuthenticationMaximumAllowableReuseDuration)
         return ctx
     }
 
@@ -155,12 +161,19 @@ public class NativeKeysModule: Module {
             // So a failure is retried exactly once on a FRESH context, which is
             // guaranteed unspent and prompts. The burst optimisation is intact:
             // the retry only runs when the fast path has already failed.
+            if let at = Self.signingVerifiedAt, !(0..<Self.signingWindow).contains(Date().timeIntervalSince(at)) {
+                Self.signingContext = Self.makeSigningContext()
+                Self.signingVerifiedAt = nil
+            }
             if let sig = Self.trySign(tag: tag, data: data, context: Self.signingContext) {
+                if Self.signingVerifiedAt == nil { Self.signingVerifiedAt = Date() }
                 return "{\"signature\":\"\(Self.base64urlEncode(sig))\"}"
             }
             let fresh = Self.makeSigningContext()
             Self.signingContext = fresh
+            Self.signingVerifiedAt = nil
             if let sig = Self.trySign(tag: tag, data: data, context: fresh) {
+                Self.signingVerifiedAt = Date()
                 return "{\"signature\":\"\(Self.base64urlEncode(sig))\"}"
             }
             throw KeyOperationException(Self.lastSignError)
@@ -173,16 +186,20 @@ public class NativeKeysModule: Module {
         // prompt also authorises the operation-bound signature, instead of the
         // caller showing its own biometric gate AND the Secure Enclave prompting
         // again on the signature (two Face IDs). Resolves false on cancel or
-        // when biometry is unavailable.
-        AsyncFunction("authenticateForSigning") { (reason: String, promise: Promise) in
+        // when biometry is unavailable. With allowPasscode (the app lock) the
+        // phone's passcode may stand in for a Face ID that does not recognise
+        // the holder; a key bound to the biometric then still asks for it.
+        AsyncFunction("authenticateForSigning") { (reason: String, allowPasscode: Bool, promise: Promise) in
             let ctx = Self.makeSigningContext()
             Self.signingContext = ctx
+            Self.signingVerifiedAt = nil
             // Biometrics when the phone has them; the device passcode otherwise
             // (the key itself is passcode-gated on such a phone, see generateKey).
-            let policy: LAPolicy = Self.biometricsAvailable()
+            let policy: LAPolicy = Self.biometricsAvailable() && !allowPasscode
                 ? .deviceOwnerAuthenticationWithBiometrics
                 : .deviceOwnerAuthentication
             ctx.evaluatePolicy(policy, localizedReason: reason) { success, _ in
+                if success && Self.signingContext === ctx { Self.signingVerifiedAt = Date() }
                 promise.resolve(success)
             }
         }

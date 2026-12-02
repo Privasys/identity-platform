@@ -291,7 +291,12 @@ function ConnectFlow() {
             return;
         }
 
-        console.log('[CONNECT] QR parsed:', JSON.stringify(parsed));
+        // Never the payload itself: it can carry disclosure vouchers, a step-up
+        // capability and the browser's address, and the log is kept on disk.
+        console.log(
+            `[CONNECT] QR parsed: mode=${parsed.mode ?? 'default'} app=${parsed.appName ?? '-'} rpId=${parsed.rpId} ` +
+                `appHost=${parsed.appHost ?? '-'} attributes=${parsed.requestedAttributes?.length ?? 0}`,
+        );
         qrReadAt.current = Date.now();
         setQr(parsed);
         startFlow(parsed);

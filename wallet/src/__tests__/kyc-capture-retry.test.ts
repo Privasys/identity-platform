@@ -85,3 +85,13 @@ describe('isRetryableCapture', () => {
         expect(isRetryableCapture(thrown)).toBe(false);
     });
 });
+
+describe('what a verifier failure says in the log', () => {
+    it('is its status and code, never what the verifier answered', () => {
+        const e = new VerifierHttpError(400, '{"error":"no match for JANE DOE 1980-01-01","code":"face_mismatch"}');
+        expect(e.message).toBe('Identity verifier returned HTTP 400 (face_mismatch)');
+        expect(e.detail).toBe('no match for JANE DOE 1980-01-01');
+        expect(new VerifierHttpError(500, 'JANE DOE').message).toBe('Identity verifier returned HTTP 500');
+        expect(new VerifierHttpError(400, '{"code":"JANE DOE"}').message).toBe('Identity verifier returned HTTP 400');
+    });
+});

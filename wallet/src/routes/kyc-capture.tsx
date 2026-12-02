@@ -746,7 +746,7 @@ export default function KycCaptureScreen() {
             setSelected(new Set(cands.map((c) => c.key)));
             setStep('select');
         } catch (e: any) {
-            Alert.alert(t('kyc.verificationFailed'), e.message);
+            Alert.alert(t('kyc.verificationFailed'), e?.detail || e?.message);
             setStep('selfie');
         } finally {
             setBusy(false);

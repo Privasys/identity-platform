@@ -14,19 +14,25 @@
  * A non-2xx answer from the verifier enclave, carrying the status so a caller
  * can distinguish "the capture was unreadable, retry helps" (422) from a gate
  * refusal or transport failure, where retrying the same thing cannot help.
+ *
+ * `message` is what callers log, so it holds the status and the verifier's
+ * error code only. What the verifier said is in `detail`, for the screen.
  */
 export class VerifierHttpError extends Error {
     readonly status: number;
     readonly detail: string;
     constructor(status: number, body: string) {
         let detail = (body || '').slice(0, 300);
+        let code = '';
         try {
-            const parsed = JSON.parse(body) as { error?: string };
-            if (parsed?.error) detail = parsed.error;
+            const parsed = JSON.parse(body) as { error?: unknown; code?: unknown };
+            if (typeof parsed?.error === 'string' && parsed.error) detail = parsed.error;
+            // A code, never a sentence: a sentence could repeat what was sent.
+            if (typeof parsed?.code === 'string' && /^[A-Za-z0-9_.-]{1,64}$/.test(parsed.code)) code = parsed.code;
         } catch {
             // not JSON: keep the raw snippet
         }
-        super(`Identity verifier returned HTTP ${status}: ${detail}`);
+        super(`Identity verifier returned HTTP ${status}${code ? ` (${code})` : ''}`);
         this.name = 'VerifierHttpError';
         this.status = status;
         this.detail = detail;

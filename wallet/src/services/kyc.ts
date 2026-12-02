@@ -533,12 +533,13 @@ async function postToVerifier<T>(path: string, body: unknown, voucher?: string):
         );
     }
     if (res.status < 200 || res.status >= 300) {
-        console.warn(`[KYC] POST ${path} -> HTTP ${res.status}: ${res.body.slice(0, 200)}`);
         // Typed so callers can tell a retryable capture problem (422: the OCR
         // could not read the MRZ) from one retrying cannot fix (a rejected
         // attestation, a gate refusal). Presenting the latter as "retake the
         // photo" traps the user in a loop that cannot succeed.
-        throw new VerifierHttpError(res.status, res.body);
+        const failure = new VerifierHttpError(res.status, res.body);
+        console.warn(`[KYC] POST ${path}: ${failure.message}`);
+        throw failure;
     }
     return JSON.parse(res.body) as T;
 }

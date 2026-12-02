@@ -133,8 +133,21 @@ function stringifyArg(arg: unknown): string {
     }
 }
 
+/**
+ * The backstop: whatever a line was given, nothing shaped like a token reaches
+ * the log. A JWT or SD-JWT, whole or cut off, with its disclosures, and any run
+ * of 100 base64 characters or more. A measurement is 64 or 96 hex characters,
+ * so it stays. Not a licence to log content: names and dates have no shape.
+ */
+export function redactTokens(s: string): string {
+    return s
+        .replace(/eyJ[A-Za-z0-9_-]{5,}(?:[.~][A-Za-z0-9_-]*)*/g, '[removed]')
+        .replace(/[A-Za-z0-9+/_-]{100,}={0,2}/g, '[removed]');
+}
+
 function push(level: LogLevel, args: unknown[]): void {
-    const full = args.map(stringifyArg).join(' ');
+    // Before the cut, so a token cannot be shortened below its shape.
+    const full = redactTokens(args.map(stringifyArg).join(' '));
     const msg = full.length > MAX_LINE_CHARS ? `${full.slice(0, MAX_LINE_CHARS)}…` : full;
     buffer.push({ ts: Date.now(), level, msg });
     if (buffer.length > MAX_ENTRIES) {

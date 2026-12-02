@@ -82,3 +82,27 @@ it('deletes the log an older version left where backups reach, and caps what it 
         warn.mockRestore();
     });
 });
+
+it('never writes a token to the file, whole or cut off, and keeps measurements', () => {
+    mockDisk.clear();
+    jest.isolateModules(() => {
+        const logs = require('@/utils/logs') as typeof import('@/utils/logs');
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+        logs.installLogCapture();
+        const jwt = 'eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJhbGljZSJ9.c2lnbmF0dXJl';
+        const disclosure = 'WyJzYWx0IiwiZW1haWwiLCJhQGIuYyJd';
+        console.warn(`plain ${jwt}~${disclosure}~`);
+        console.warn('in an object', { body: JSON.stringify({ token: jwt }) });
+        console.warn('cut off', jwt.slice(0, 30));
+        console.warn('across the cut', 'x '.repeat(990) + jwt);
+        console.warn('long', 'Ab9_'.repeat(30));
+        console.warn('in an error', new Error(`refused ${jwt}`));
+        console.warn('measurements', 'ab'.repeat(32), 'cd'.repeat(48));
+        const file = mockDisk.get('cache/logs/current.log')!;
+        for (const secret of ['eyJ', 'c2lnbmF0dXJl', disclosure, 'Ab9_'.repeat(5)]) expect(file).not.toContain(secret);
+        expect(file).toContain('[removed]');
+        expect(file).toContain('ab'.repeat(32));
+        expect(file).toContain('cd'.repeat(48));
+        warn.mockRestore();
+    });
+});

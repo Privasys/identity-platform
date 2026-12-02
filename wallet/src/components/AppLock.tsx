@@ -47,7 +47,7 @@ import * as NativeKeys from '../../modules/native-keys/src/index';
 import * as PrivacyCover from '../../modules/privacy-cover/src/index';
 import { taskStyles } from '@/components/task-styles';
 import { Text, usePalette, type Palette } from '@/components/Themed';
-import { locksOnReturn, lockExempt, markVerified, promptOpen, withPrompt } from '@/services/app-lock';
+import { locksOnReturn, lockExempt, promptOpen, withPrompt } from '@/services/app-lock';
 import { isDemo } from '@/services/demo/gate';
 import { PUSH_LAND_MS, useAppLockStore } from '@/stores/app-lock';
 import { useProfileStore } from '@/stores/profile';
@@ -77,7 +77,6 @@ export async function unlockWallet(prompt: string, cancel: string, beforeUnlock?
         return (await LocalAuthentication.authenticateAsync({ promptMessage: prompt, cancelLabel: cancel })).success;
     });
     if (ok) {
-        if (shared) markVerified();
         beforeUnlock?.();
         useAppLockStore.getState().unlock();
     }

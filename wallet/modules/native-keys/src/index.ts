@@ -3,6 +3,7 @@
 
 import { Platform } from 'react-native';
 import { requireNativeModule } from 'expo-modules-core';
+import { markVerified } from './signing-window';
 import type { KeyInfo, KeyKind, SignatureResult } from './NativeKeys.types.js';
 
 // On both platforms a failed key operation rejects, with the platform's
@@ -46,6 +47,7 @@ export async function generateKey(keyId: string, requireBiometric = true): Promi
 export async function sign(keyId: string, data: string): Promise<SignatureResult> {
     if (!NativeKeys) throw new Error('NativeKeys is not available on web');
     const json: string = await NativeKeys.sign(keyId, data);
+    markVerified();
     return JSON.parse(json) as SignatureResult;
 }
 
@@ -209,7 +211,9 @@ function firstLine(textB64url: string): string | null {
  */
 export async function authenticateForSigning(reason: string, allowPasscode = false): Promise<boolean> {
     if (!NativeKeys) throw new Error('NativeKeys is not available on web');
-    return NativeKeys.authenticateForSigning(reason, allowPasscode);
+    const ok: boolean = await NativeKeys.authenticateForSigning(reason, allowPasscode);
+    if (ok) markVerified();
+    return ok;
 }
 
 // ── Website passkeys (modules/passkey-provider) ──────────────────────────

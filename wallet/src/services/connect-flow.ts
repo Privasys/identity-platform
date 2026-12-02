@@ -58,6 +58,26 @@ export type AcquisitionResume =
     | { kind: 'ceremony'; run: Continuation }
     | { kind: 'relay'; pending: PendingRelay };
 
+/**
+ * A sign-in with no enclave to approve: the holder's passkey when there is one,
+ * a new one otherwise. Either may be signed without a prompt, so with
+ * `askFirst` it asks "Sign in?" and does nothing more; the holder's yes runs it
+ * again without.
+ */
+export async function signInOrRegister<C>(o: {
+    credential: C | undefined;
+    askFirst: boolean;
+    ask: () => void;
+    authenticate: (credential: C) => Promise<void>;
+    register: () => Promise<void>;
+}): Promise<void> {
+    if (o.askFirst) {
+        o.ask();
+        return;
+    }
+    await (o.credential ? o.authenticate(o.credential) : o.register());
+}
+
 /** The steps that carry nothing but their name. */
 export type PlainStep =
     | 'verifying'

@@ -40,7 +40,6 @@ import * as Crypto from 'expo-crypto';
 
 import { buildErrorReport } from '@/utils/logs';
 import { appName } from '@/utils/app-name';
-import { signsSilently } from '@/services/app-lock';
 import { freshBiometric } from '@/services/biometrics';
 import { sendErrorReport, ReportSendError, REPORT_INBOX, type ReportFailure } from '@/services/error-report';
 
@@ -92,7 +91,9 @@ import {
     type AcquisitionResume,
     type Continuation,
     type PlainStep,
+    signInOrRegister,
 } from '@/services/connect-flow';
+import { signsSilently } from '../../modules/native-keys/src/signing-window';
 import type { QRPayload, SealedExtraApp } from '@/services/sign-in-payload';
 import {
     finishSignIn,
@@ -357,20 +358,17 @@ function ConnectFlow() {
             const proceedWithoutAttestation = async () => {
                 attestStep.markNonEnclave();
                 const credential = getCredentialForRp(payload.rpId);
-                if (credential) {
-                    setIsTrusted(true);
-                    if (askFirst()) {
-                        // Show "Sign in?" first
-                        setStep('confirm');
-                        return;
-                    }
-                    await ensureConsentThen(payload, null, () =>
-                        doAuthenticate(payload, NOT_ATTESTED, credential.keyAlias, credential.credentialId, credential.serverRpId),
-                    );
-                    return;
-                }
-                // First time — register (FIDO2 handles biometric via NativeKeys)
-                await ensureConsentThen(payload, null, () => doRegister(payload, NOT_ATTESTED));
+                if (credential) setIsTrusted(true);
+                await signInOrRegister({
+                    credential,
+                    askFirst: askFirst(),
+                    ask: () => setStep('confirm'),
+                    authenticate: (c) =>
+                        ensureConsentThen(payload, null, () =>
+                            doAuthenticate(payload, NOT_ATTESTED, c.keyAlias, c.credentialId, c.serverRpId),
+                        ),
+                    register: () => ensureConsentThen(payload, null, () => doRegister(payload, NOT_ATTESTED)),
+                });
             };
 
             // RA-TLS v2 asks the caller to state whether it expects an attested
@@ -811,14 +809,17 @@ function ConnectFlow() {
             await startStepUp(qr);
             return;
         }
-        const credential = getCredentialForRp(qr.rpId);
-        if (!credential) return;
-
         try {
             // Consent first — the disclosure step is gated by what it approves.
-            await ensureConsentThen(qr, attested.result, async () => {
-                // Go directly to FIDO2 — NativeKeys.sign() handles biometric.
-                await doAuthenticate(qr, attested, credential.keyAlias, credential.credentialId, credential.serverRpId);
+            await signInOrRegister({
+                credential: getCredentialForRp(qr.rpId),
+                askFirst: false,
+                ask: () => undefined,
+                authenticate: (c) =>
+                    ensureConsentThen(qr, attested.result, () =>
+                        doAuthenticate(qr, attested, c.keyAlias, c.credentialId, c.serverRpId),
+                    ),
+                register: () => ensureConsentThen(qr, attested.result, () => doRegister(qr, attested)),
             });
         } catch (e: any) {
             console.error('[CONNECT] confirm FAILED:', e?.message, e);

@@ -14,7 +14,8 @@ import * as LocalAuthentication from 'expo-local-authentication';
 import { Platform } from 'react-native';
 import { useAppLockStore } from '@/stores/app-lock';
 import * as NativeKeys from '../../modules/native-keys/src/index';
-import { markVerified, withPrompt } from './app-lock';
+import { markVerified } from '../../modules/native-keys/src/signing-window';
+import { withPrompt } from './app-lock';
 import { keyProtectionFor, type KeyProtection } from './key-protection';
 
 export { keyProtectionFor, type KeyProtection };

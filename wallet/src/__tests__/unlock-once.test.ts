@@ -7,8 +7,17 @@
  * nothing, the wallet must know to ask "Sign in?" itself.
  */
 
-import { markVerified, signsSilently } from '@/services/app-lock';
+import { signInOrRegister } from '@/services/connect-flow';
 import { useAppLockStore, whenUnlocked } from '@/stores/app-lock';
+import * as NativeKeys from '../../modules/native-keys/src/index';
+import { signsSilently } from '../../modules/native-keys/src/signing-window';
+
+const mockSign = jest.fn(async () => '{"signature":"s"}');
+const mockVerify = jest.fn(async () => true);
+jest.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
+jest.mock('expo-modules-core', () => ({
+    requireNativeModule: () => ({ sign: () => mockSign(), authenticateForSigning: () => mockVerify() }),
+}));
 
 beforeEach(() => jest.useFakeTimers({ now: 1_800_000_000_000 }));
 afterEach(() => {
@@ -53,12 +62,48 @@ describe('whenUnlocked', () => {
     });
 });
 
-it('a signature may be silent for the minute after a Face ID, and no longer', () => {
+// Whoever signs: the sign-in, a wallet attestation, a voucher, an ID check.
+it.each([
+    ['any signature', () => NativeKeys.sign('k', 'd')],
+    ['the unlock', () => NativeKeys.authenticateForSigning('p', true)],
+])('a signature may be silent for the minute after %s, and no longer', async (_name, open) => {
+    jest.setSystemTime(Date.now() + 3_600_000 * (_name === 'the unlock' ? 2 : 1));
     expect(signsSilently()).toBe(false);
-    markVerified();
+    await open();
     expect(signsSilently()).toBe(true);
     jest.setSystemTime(Date.now() + 60_000);
     expect(signsSilently()).toBe(true);
     jest.setSystemTime(Date.now() + 10_000);
     expect(signsSilently()).toBe(false);
+});
+
+it('a refused Face ID or signature opens nothing', async () => {
+    jest.setSystemTime(Date.now() + 3_600_000 * 5);
+    mockVerify.mockResolvedValueOnce(false);
+    expect(await NativeKeys.authenticateForSigning('p')).toBe(false);
+    mockSign.mockRejectedValueOnce(new Error('cancelled'));
+    await expect(NativeKeys.sign('k', 'd')).rejects.toThrow('cancelled');
+    expect(signsSilently()).toBe(false);
+});
+
+describe('signInOrRegister', () => {
+    const flow = () => ({ ask: jest.fn(), authenticate: jest.fn(async () => undefined), register: jest.fn(async () => undefined) });
+
+    it.each([['a first sign-in', undefined], ['a known one', 'passkey']])('asks before %s, and signs nothing', async (_n, credential) => {
+        const f = flow();
+        await signInOrRegister({ credential, askFirst: true, ...f });
+        expect(f.ask).toHaveBeenCalledTimes(1);
+        expect(f.authenticate).not.toHaveBeenCalled();
+        expect(f.register).not.toHaveBeenCalled();
+    });
+
+    it('on the yes, registers when there is no passkey and signs in when there is', async () => {
+        const first = flow();
+        await signInOrRegister({ credential: undefined, askFirst: false, ...first });
+        expect(first.register).toHaveBeenCalledTimes(1);
+        const known = flow();
+        await signInOrRegister({ credential: 'passkey', askFirst: false, ...known });
+        expect(known.authenticate).toHaveBeenCalledWith('passkey');
+        expect(known.register).not.toHaveBeenCalled();
+    });
 });

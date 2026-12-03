@@ -209,6 +209,23 @@ test('a stream cut short, even with a terminator, is an error', async () => {
     }
 });
 
+test('a stream that fails gives its connection back', async () => {
+    const enclave = new Enclave(() => ({ status: 200, chunks: ['one', 'two'] }));
+    const s = await enclave.session();
+    let cancelled = false;
+    enclave.tamper = async (r) => {
+        const bytes = new Uint8Array(await r.arrayBuffer());
+        bytes[bytes.byteLength - 10] ^= 1; // in the end frame, and the server keeps the connection open
+        return new Response(new ReadableStream<Uint8Array>({
+            start: (c) => { c.enqueue(bytes); },
+            cancel: () => { cancelled = true; },
+        }), { headers: r.headers });
+    };
+    await assert.rejects(s.stream('GET', '/x').then((r) => textOf(r.body)));
+    await new Promise((r) => setTimeout(r, 5));
+    assert.ok(cancelled);
+});
+
 test('the answer to one request is refused as the answer to another', async () => {
     const enclave = new Enclave((r) => ({ status: 200, body: r.target }));
     const s = await enclave.session();

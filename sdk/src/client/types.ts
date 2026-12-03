@@ -207,7 +207,9 @@ export class UnsealedAnswerError extends Error {
  * the call with an {@link UnsealedAnswerError} otherwise. Anything on the way
  * can cause such a status, so never delete local data or sign the person out
  * because of it, and never resend a write by itself after a 5xx: the app may
- * have run it.
+ * have run it. The SDK itself sends a request again, once, when a 401 that is
+ * not sealed says that the enclave has forgotten the session: give a write
+ * that must not run twice a key the app can recognise it by.
  */
 export interface AppResponse {
     status: number;

@@ -1380,6 +1380,8 @@ function streamFrom(iter: AsyncGenerator<Uint8Array>, reader: ReadableStreamDefa
                 else controller.enqueue(value);
             } catch (e) {
                 controller.error(e);
+                // The rest is of no use: do not keep the connection open.
+                reader.cancel(e).catch(() => undefined);
             }
         },
         cancel(reason) {

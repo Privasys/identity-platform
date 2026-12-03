@@ -69,7 +69,9 @@ export type VerifyErrorKind =
     | 'connection'
     | 'quote_invalid'
     | 'as_unreachable'
-    | 'as_rejected';
+    | 'as_rejected'
+    /** The host is not the app the request was for (RequestOptions.app_id). */
+    | 'app_mismatch';
 
 export interface AttestationError {
     error: string;

@@ -20,6 +20,7 @@ import { ensurePrivasysSession } from './privasys-id';
 import { isDemo } from '@/services/demo/gate';
 import { useAuthStore } from '@/stores/auth';
 import { DEFAULT_AUDIENCE, audienceFor, knownAudiences } from '@/services/platforms';
+import { base64urlToBytes } from '@/utils/encoding';
 import { withTimeout } from '@/utils/timeout';
 
 const IDP_BASE_URL = process.env['EXPO_PUBLIC_IDP_URL'] || 'https://privasys.id';
@@ -270,6 +271,7 @@ export async function clearPlatformToken(): Promise<void> {
         storeKeyFor(DRIVE_CLIENT_ID, a),
     ]);
     await keeping;
+    toEnd.clear();
     for (const key of new Set([...keys, ...(await keptSlots()), SLOTS_KEY, DRIVE_HOST_KEY, DRIVE_APP_KEY, DRIVE_ATTESTED_KEY])) {
         try {
             await SecureStore.deleteItemAsync(key);
@@ -323,6 +325,7 @@ async function mint(audience: string, clientId?: string): Promise<string> {
         mintedBy: activePlatformCredentialId()
     };
     await keep(storeKeyFor(clientId, audience), stored);
+    if (toEnd.size > 0) void endWaiting(`wallet:${sessionToken}`);
     return body.token;
 }
 
@@ -430,9 +433,63 @@ async function callWithKey<R extends Answer>(
     const res = await call(token);
     if (res.status !== 401 || !(await ended(token))) return { res, token };
     await dropPlatformToken(token, key.clientId, key.audience);
+    void endKey(token, key.clientId === undefined);
     if (!interactive) return null;
     const fresh = await getPlatformToken(key.audience, key.clientId);
     return { res: await call(fresh), token: fresh };
+}
+
+/** The sessions of keys this wallet dropped, until privasys.id has ended them. */
+const toEnd = new Set<string>();
+
+/**
+ * End a key the wallet dropped: a 401 may have another reason, and the key
+ * would then stay good for the rest of its year. Best effort, and it never
+ * asks for anything. A platform key can end itself. Drive's own cannot, as
+ * privasys.id takes it from no one: a platform key that is kept does it, or the
+ * session that makes the next key (mint).
+ */
+async function endKey(token: string, isPlatformKey: boolean): Promise<void> {
+    const sid = sidOf(token);
+    if (!sid) return;
+    toEnd.add(sid);
+    if (isPlatformKey) return endWaiting(token, sid);
+    for (const audience of await knownAudiences().catch(() => [PLATFORM_AUDIENCE])) {
+        const platformKey = await getCachedPlatformToken(audience);
+        if (platformKey) return endWaiting(platformKey);
+    }
+}
+
+/** End what waits, as whoever `bearer` names; `own` is its own session when it
+ *  is one of them. Never throws. */
+async function endWaiting(bearer: string, own?: string): Promise<void> {
+    for (const sid of [...toEnd]) {
+        try {
+            const res = await withTimeout(
+                fetch(`${IDP_BASE_URL}/sessions/${encodeURIComponent(sid)}/revoke`, {
+                    method: 'POST',
+                    headers: { Authorization: `Bearer ${bearer}` },
+                }),
+                10_000,
+                'end key',
+            );
+            // 404: ended before. A 401 is about the bearer: the same when it is
+            // the bearer's own session, and otherwise this one waits on.
+            if (res.ok || res.status === 404 || (res.status === 401 && sid === own)) toEnd.delete(sid);
+        } catch {
+            /* the next key made tries again */
+        }
+    }
+}
+
+/** The session a key names, or null. Read for privasys.id, which checks it. */
+function sidOf(token: string): string | null {
+    try {
+        const claims = JSON.parse(new TextDecoder().decode(base64urlToBytes(token.split('.')[1]))) as { sid?: unknown };
+        return typeof claims.sid === 'string' && claims.sid ? claims.sid : null;
+    } catch {
+        return null;
+    }
 }
 
 /**
@@ -454,14 +511,17 @@ export async function callWithDriveKey<R extends Answer>(
  * connectors). Drive's key is for Drive alone, so Drive's word on it is enough.
  * The platform key is shared by every other service, so one of them refusing it
  * does not end it: privasys.id is asked first.
+ *
+ * With Drive's key `call` is also given the app id it is for, to pin on the
+ * connection that carries it.
  */
 export async function callWithHostKey<R extends Answer>(
     host: string,
-    call: (token: string) => Promise<R>,
+    call: (token: string, appId?: string) => Promise<R>,
     opts: { interactive: boolean },
 ): Promise<{ res: R; token: string } | null> {
     const drive = await attestedDrive();
-    if (drive?.host === host) return callWithDriveKey(drive.appId, call, opts);
+    if (drive?.host === host) return callWithDriveKey(drive.appId, (token) => call(token, drive.appId), opts);
     let audience: string;
     try {
         audience = await audienceFor(host);
@@ -469,7 +529,7 @@ export async function callWithHostKey<R extends Answer>(
         if (opts.interactive) throw e;
         return null;
     }
-    return callWithKey(call, { audience }, opts.interactive, platformKeyEnded);
+    return callWithKey((token) => call(token), { audience }, opts.interactive, platformKeyEnded);
 }
 
 /** Whether privasys.id refuses this platform key. No answer is not a refusal. */

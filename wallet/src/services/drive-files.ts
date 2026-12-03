@@ -141,6 +141,8 @@ export async function readFile(tenantId: string, fileId: string): Promise<Uint8A
                 `/v1/tenants/${encodeURIComponent(tenantId)}/files/${encodeURIComponent(fileId)}`,
                 '',
                 { Authorization: `Bearer ${token}` },
+                undefined,
+                { app_id: s.appId },
             ),
         { interactive: true },
     );

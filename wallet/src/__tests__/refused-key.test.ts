@@ -46,6 +46,7 @@ jest.mock('expo-file-system', () => ({ Directory: jest.fn(), File: jest.fn(), Pa
 
 interface Sent {
     host: string;
+    appId?: string;
     method: string;
     path: string;
     key: string;
@@ -56,9 +57,13 @@ const mockSent: Sent[] = [];
 const mockEnded = new Set<string>();
 /** A service that refuses every key, for a reason of its own. */
 let mockBroken = false;
-const mockAnswer = (method: string, host: string, path: string, headers: Record<string, string>, body?: string) => {
+/** The app that answers at Drive's name. */
+let mockDriveApp = '';
+const mockAnswer = (method: string, host: string, path: string, headers: Record<string, string>, body?: string, appId?: string) => {
+    // As the library does: the wrong app is sent nothing.
+    if (appId && appId.replace(/-/g, '') !== mockDriveApp) throw new Error('the host is another app');
     const key = headers.Authorization.replace('Bearer ', '');
-    mockSent.push({ host, method, path, key, headers, body });
+    mockSent.push({ host, method, path, key, headers, body, appId });
     if (mockBroken || mockEnded.has(key)) return { status: 401, text: 'credential revoked' };
     const json = path.endsWith('/link-requests')
         ? { requests: [] }
@@ -70,13 +75,13 @@ const mockAnswer = (method: string, host: string, path: string, headers: Record<
     return { status: 200, text: JSON.stringify(json) };
 };
 jest.mock('../../modules/native-ratls/src/index', () => ({
-    makeRaTlsFetch: () => async (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => {
+    makeRaTlsFetch: (o: { appId?: string }) => async (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => {
         const u = new URL(url);
-        const a = mockAnswer(init?.method ?? 'GET', u.hostname, u.pathname, init?.headers ?? {}, init?.body);
+        const a = mockAnswer(init?.method ?? 'GET', u.hostname, u.pathname, init?.headers ?? {}, init?.body, o.appId);
         return new Response(a.text, { status: a.status });
     },
-    requestBytes: async (method: string, host: string, _port: number, path: string, _body: string, headers: Record<string, string>) => {
-        const a = mockAnswer(method, host, path, headers);
+    requestBytes: async (method: string, host: string, _port: number, path: string, _body: string, headers: Record<string, string>, _ca?: string, o?: { app_id?: string }) => {
+        const a = mockAnswer(method, host, path, headers, undefined, o?.app_id);
         return { status: a.status, body: new TextEncoder().encode(a.text) };
     },
 }));
@@ -112,6 +117,10 @@ import { listFolder, readFile } from '@/services/drive-files';
 const DRIVE = '11111111-2222-4333-8444-555555555555';
 const CONNECTOR = 'mail.example';
 let minted = 0;
+/** What privasys.id was asked to end: the session, and as whom. */
+const revoked: { sid: string; bearer: string }[] = [];
+const sidIn = (key: string) => JSON.parse(atob(key.split('.')[1])).sid as string;
+const settle = () => new Promise((r) => setTimeout(r, 20));
 
 /** The keys the calls to a host were made with, in order, without repeats in a row. */
 const keysAt = (host: string) => mockSent.filter((s) => s.host === host).map((s) => s.key).filter((k, i, all) => k !== all[i - 1]);
@@ -121,6 +130,8 @@ beforeEach(() => {
     mockSent.length = 0;
     mockEnded.clear();
     mockBroken = false;
+    mockDriveApp = '11111111222243338444555555555555';
+    revoked.length = 0;
     mockFaceId.mockClear();
     minted = 0;
     clearDrive();
@@ -130,9 +141,16 @@ beforeEach(() => {
         if (url.endsWith('/resolve')) return answer(200, { hostname: 'drive.example', image_digest: 'aa', image_oid: 'digest' });
         if (url.endsWith('/sessions/me')) return answer(mockEnded.has(init!.headers!.Authorization.replace('Bearer ', '')) ? 401 : 200, {});
         if (url.endsWith('/data-keys/grant')) return answer(200, { grant: 'g' });
+        if (url.endsWith('/revoke')) {
+            const bearer = init!.headers!.Authorization.replace('Bearer ', '');
+            if (mockEnded.has(bearer) || bearer.startsWith('drive-')) return answer(401, {});
+            revoked.push({ sid: url.split('/').at(-2)!, bearer });
+            return answer(200, {});
+        }
         if (url.endsWith('/api-keys')) {
             const aud = JSON.parse(init!.body!).audience.startsWith('app:') ? 'drive' : 'platform';
-            return answer(201, { token: `${aud}-${++minted}`, expires_at: Math.floor(Date.now() / 1000) + 365 * 86400 });
+            const n = ++minted;
+            return answer(201, { token: `${aud}-${n}.${btoa(JSON.stringify({ sid: `s${n}` }))}.sig`, expires_at: Math.floor(Date.now() / 1000) + 365 * 86400 });
         }
         throw new Error(`unexpected ${url}`);
     }) as unknown as typeof fetch;
@@ -207,6 +225,68 @@ describe("Drive's key", () => {
         expect(mockFaceId).toHaveBeenCalledTimes(1);
     });
 
+    it.each<[string, () => Promise<unknown>]>([
+        ['the share requests', () => listShareRequests()],
+        ['a folder', () => listFolder('t1')],
+        ['a file', () => readFile('t1', 'f1')],
+        ['a backup', () => currentDrive()!.drive.listRoot('t1')],
+        ['a grant over it', () => listCapabilities('drive.example')],
+        ['a revocation there', () => revokeCapability('drive.example', 'cap-1')],
+    ])('is sent to no other app that answers at its name: %s', async (_n, act) => {
+        await ensureDrive();
+        mockSent.length = 0;
+        await act();
+        expect(mockSent.length).toBeGreaterThan(0);
+        for (const s of mockSent) expect(s.appId?.replace(/-/g, '')).toBe(mockDriveApp);
+        mockSent.length = 0;
+        mockDriveApp = '99999999222243338444555555555555';
+        await expect(act()).rejects.toThrow('another app');
+        expect(mockSent).toEqual([]);
+    });
+
+    it('is ended when it is dropped, whatever Drive refused it for, as the account whose key it is', async () => {
+        await ensureDrive();
+        const [key] = keysAt('drive.example');
+        const platform = JSON.parse(mockStore.get('privasys.platform-token')!).token;
+        mockBroken = true;
+        await expect(listFolder('t1')).rejects.toThrow('401');
+        await settle();
+        expect(revoked).toEqual([{ sid: sidIn(key), bearer: platform }]);
+    });
+
+    it('is ended by the session that makes the new one when no platform key is kept', async () => {
+        const old = await openThenEnded();
+        mockStore.delete('privasys.platform-token');
+        await listFolder('t1');
+        await settle();
+        expect(revoked).toEqual([{ sid: sidIn(old), bearer: 'wallet:wallet-session' }]);
+        expect(mockFaceId).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits for that session in the background, and asks for nothing', async () => {
+        const old = await openThenEnded();
+        mockStore.delete('privasys.platform-token');
+        await expect(listShareRequests({ interactive: false })).rejects.toThrow('no key for Drive');
+        await settle();
+        expect(revoked).toEqual([]);
+        expect(mockFaceId).not.toHaveBeenCalled();
+        await listFolder('t1');
+        await settle();
+        expect(revoked).toEqual([{ sid: sidIn(old), bearer: 'wallet:wallet-session' }]);
+    });
+
+    it('is still replaced when it cannot be ended', async () => {
+        await openThenEnded();
+        const answers = (global.fetch as jest.Mock).getMockImplementation()!;
+        (global.fetch as jest.Mock).mockImplementation(async (url: string, init: unknown) => {
+            if (url.endsWith('/revoke')) throw new Error('offline');
+            return answers(url, init);
+        });
+        await listFolder('t1');
+        await settle();
+        expect(mockFaceId).toHaveBeenCalledTimes(1);
+    });
+
     it('goes to Drive alone', async () => {
         const drive = (await ensureDrive())!.drive as unknown as { fetcher: typeof fetch };
         mockSent.length = 0;
@@ -273,6 +353,7 @@ describe('the platform key at a service', () => {
         mockBroken = false;
         await listCapabilities(CONNECTOR, serviceUrl);
         expect(mockSent[1].key).toBe(key);
+        expect(revoked).toEqual([]);
     });
 
     it('is kept when privasys.id cannot be asked', async () => {

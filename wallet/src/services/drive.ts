@@ -209,7 +209,9 @@ const NO_KEY = 'no key for Drive on this phone yet';
  * so nothing that holds this has to be made again.
  */
 export function driveFetchAt(host: string, appId: string, interactive: boolean): typeof fetch {
-    const raFetch = makeRaTlsFetch({ enclaveHost: host });
+    // Attested when the wallet connected; pinned on each connection since, so
+    // another app that answers at this name is sent nothing.
+    const raFetch = makeRaTlsFetch({ enclaveHost: host, appId });
     return (async (input: string, init?: RequestInit) => {
         if (new URL(input).hostname !== host) throw new Error("Drive's key goes to Drive alone");
         const called = await callWithDriveKey(

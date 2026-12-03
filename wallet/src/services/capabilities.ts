@@ -426,11 +426,10 @@ async function callAsHolder(
     serviceUrl: string | undefined,
     init: { method: string; body?: string; headers?: Record<string, string> },
 ): Promise<Response> {
-    const raFetch = makeRaTlsFetch({ enclaveHost: host, platformFetch: fetch });
     const called = await callWithHostKey(
         host,
-        async (token) =>
-            raFetch(url, {
+        async (token, appId) =>
+            makeRaTlsFetch({ enclaveHost: host, platformFetch: fetch, appId })(url, {
                 ...init,
                 headers: {
                     ...init.headers,
@@ -583,12 +582,14 @@ export async function listCapabilities(
     serviceUrl?: string,
     { interactive = true }: { interactive?: boolean } = {},
 ): Promise<HeldCapability[] | null> {
-    const raFetch = makeRaTlsFetch({ enclaveHost: resourceHost, platformFetch: fetch });
     // Bearer only, deliberately: this runs whenever a detail screen opens, and
     // a Face ID prompt to LOOK at your own grants would be hostile.
     const called = await callWithHostKey(
         resourceHost,
-        (token) => raFetch(capabilitiesUrl(resourceHost, serviceUrl), { headers: { Authorization: `Bearer ${token}` } }),
+        (token, appId) =>
+            makeRaTlsFetch({ enclaveHost: resourceHost, platformFetch: fetch, appId })(capabilitiesUrl(resourceHost, serviceUrl), {
+                headers: { Authorization: `Bearer ${token}` },
+            }),
         { interactive },
     );
     if (!called) throw new NoKeyError('no key to ask the service with yet');

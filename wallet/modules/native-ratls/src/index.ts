@@ -13,6 +13,10 @@ const NativeRaTls = Platform.OS !== 'web' ? requireNativeModule('NativeRaTls') :
 export interface RequestOptions {
     attestation?: 'challenge' | 'deterministic' | 'none';
     trust?: 'auto' | 'fleet' | 'public';
+    /** The only app this request may go to: the workload app id (OID 4.1) the
+     *  certificate of this very connection must carry. Otherwise nothing is
+     *  sent and it fails as `app_mismatch`. Library v0.16.3 and later. */
+    app_id?: string;
 }
 
 export class RaTlsError extends Error {
@@ -240,6 +244,8 @@ export function makeRaTlsFetch(opts: {
     port?: number;
     caCertPath?: string;
     platformFetch?: typeof fetch;
+    /** Send nothing unless the enclave is this app (RequestOptions.app_id). */
+    appId?: string;
 }): typeof fetch {
     const platformFetch = opts.platformFetch ?? fetch;
     const port = opts.port ?? 443;
@@ -267,7 +273,8 @@ export function makeRaTlsFetch(opts: {
         }
         const res = await request(
             method, opts.enclaveHost, port,
-            url.pathname + url.search, body, headers, opts.caCertPath
+            url.pathname + url.search, body, headers, opts.caCertPath,
+            opts.appId ? { app_id: opts.appId } : undefined
         );
         return new Response(res.body, {
             status: res.status,

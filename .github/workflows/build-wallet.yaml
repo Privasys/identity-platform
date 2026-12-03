@@ -158,7 +158,7 @@ env:
   # v0.15.2 is the same code built for iOS 16 and later: before it the
   # library's C and assembly were built for the SDK's own iOS version, newer
   # than the wallet's deployment target.
-  RATLS_VERSION: v0.15.2
+  RATLS_VERSION: v0.16.3
 
 jobs:
   # ─── Type-check & lint (runs on all PRs) ──────────────────────────

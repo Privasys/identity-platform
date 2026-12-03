@@ -84,6 +84,48 @@ describe('callWithPlatformToken', () => {
     });
 });
 
+describe('a dropped platform key', () => {
+    const jwt = (sid: string) => `h.${btoa(JSON.stringify({ sid }))}.s`;
+    const revokes = () =>
+        (global.fetch as jest.Mock).mock.calls.filter(([u]) => u.endsWith('/revoke')).map(([u, i]) => [u.split('/').at(-2), i.headers.Authorization]);
+    const refuse = { interactive: false };
+    const settle = () => new Promise((r) => setTimeout(r, 10));
+
+    it('ends itself; one that could not be ended is ended with the next key made', async () => {
+        const mints = (global.fetch as jest.Mock).getMockImplementation()!;
+        let offline = true;
+        (global.fetch as jest.Mock).mockImplementation(async (url: string) => {
+            if (!url.endsWith('/revoke')) return mints(url);
+            if (offline) throw new Error('offline');
+            return response(200);
+        });
+        cache(jwt('s-old'));
+        await callWithPlatformToken(async () => response(401), refuse);
+        await settle();
+        expect(revokes()).toEqual([['s-old', `Bearer ${jwt('s-old')}`]]);
+        offline = false;
+        await callWithPlatformToken(async () => response(200), { interactive: true });
+        await settle();
+        expect(revokes().at(-1)).toEqual(['s-old', 'Bearer wallet:wallet-session']);
+        // Ended: not asked for again.
+        mockStore.clear();
+        await callWithPlatformToken(async () => response(200), { interactive: true });
+        await settle();
+        expect(revokes()).toHaveLength(2);
+    });
+
+    it('is left alone once privasys.id refuses it too', async () => {
+        const mints = (global.fetch as jest.Mock).getMockImplementation()!;
+        (global.fetch as jest.Mock).mockImplementation(async (url: string) => (url.endsWith('/revoke') ? response(401) : mints(url)));
+        cache(jwt('s-ended'));
+        await callWithPlatformToken(async () => response(401), refuse);
+        await settle();
+        await callWithPlatformToken(async () => response(200), { interactive: true });
+        await settle();
+        expect(revokes()).toHaveLength(1);
+    });
+});
+
 describe('dropPlatformToken', () => {
     it('never drops a token minted since the refused one', async () => {
         cache('newer');

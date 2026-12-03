@@ -336,7 +336,8 @@ test('a request is not sent again five minutes after it was first sent, by eithe
 test('the relay\'s own refusals are errors that say whether the app ran', async () => {
     const codes: [number, string, string][] = [
         [400, 'invalid', 'no'], [431, 'too-large', 'no'], [502, 'response-too-large', 'yes'],
-        [409, 'replay', 'unknown'], [409, 'already-accepted', 'unknown'], [409, 'resend-unknown', 'unknown'], [418, 'later', 'unknown'],
+        [409, 'replay', 'unknown'], [409, 'already-accepted', 'unknown'], [409, 'resend-unknown', 'unknown'],
+        [400, 'resend-invalid', 'unknown'], [400, 'version', 'unknown'], [418, 'later', 'unknown'],
     ];
     for (const [status, code, ran] of codes) {
         const enclave = new Enclave(() => ({ status, headers: [['x-privasys-refused', code]], body: 'x' }));

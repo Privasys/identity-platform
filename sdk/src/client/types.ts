@@ -207,7 +207,8 @@ export class RequestRefusedError extends Error {
     /** The HTTP status of the refusal. */
     readonly status: number;
     /** Why: 'invalid', 'too-large', 'response-too-large', 'replay',
-     *  'already-accepted' or 'resend-unknown'; or 'resend-too-late', when the
+     *  'already-accepted', 'resend-unknown' or 'resend-invalid'; or
+     *  'resend-too-late', when the
      *  SDK did not send the request again because too much time had passed. */
     readonly code: string;
     /** Whether the app ran the request. 'unknown': it may have, so do not
@@ -218,7 +219,7 @@ export class RequestRefusedError extends Error {
         this.name = 'RequestRefusedError';
         this.status = status;
         this.code = code;
-        this.ran = code === 'invalid' || code === 'version' || code === 'too-large' ? 'no'
+        this.ran = code === 'invalid' || code === 'too-large' ? 'no'
             : code === 'response-too-large' ? 'yes' : 'unknown';
     }
 }

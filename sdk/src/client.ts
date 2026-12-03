@@ -113,7 +113,7 @@ export class PrivasysAuth {
             ws.onmessage = (event: MessageEvent) => {
                 try {
                     const msg = JSON.parse(typeof event.data === 'string' ? event.data : '{}');
-                    this.handleMessage(sessionId, msg, resolve, timer);
+                    this.handleMessage(sessionId, msg, resolve, reject, timer);
                 } catch (err) {
                     // Ignore malformed messages
                 }
@@ -129,11 +129,10 @@ export class PrivasysAuth {
             ws.onclose = (event: CloseEvent) => {
                 clearTimeout(timer);
                 this.cleanup(sessionId);
-                // Normal close after successful auth is fine
-                if (event.code !== 1000) {
-                    this.setState('error');
-                    reject(lost(`Connection closed (code ${event.code})`));
-                }
+                // After an answer or a teardown this changes nothing: the
+                // promise is settled, or its caller has moved on.
+                if (event.code !== 1000) this.setState('error');
+                reject(lost(`Connection closed (code ${event.code})`));
             };
         });
     }
@@ -237,6 +236,7 @@ export class PrivasysAuth {
         sessionId: string,
         msg: Record<string, unknown>,
         resolve: (result: AuthResult) => void,
+        reject: (err: Error) => void,
         timer: ReturnType<typeof setTimeout>,
     ): void {
         switch (msg.type) {
@@ -271,6 +271,7 @@ export class PrivasysAuth {
                 this.cleanup(sessionId);
                 const err = new Error((msg.message as string) ?? 'Authentication failed');
                 this.events.onError?.(err);
+                reject(err);
                 break;
             }
 

@@ -21,7 +21,7 @@ const answer = JSON.stringify({ type: 'auth-result', sessionToken: 't', pushToke
 
   // One sign-in in a browser of its own. `relay(ws, authenticate)` plays the
   // wallet once the page is connected; `push` remembers a wallet first.
-  const run = async ({ relay, push, mobile }) => {
+  const run = async ({ relay, push, mobile, onceShown }) => {
     const ctx = await browser.newContext(mobile
       ? { userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36' } : {});
     await ctx.addInitScript(() => {
@@ -78,11 +78,12 @@ const answer = JSON.stringify({ type: 'auth-result', sessionToken: 't', pushToke
         await trust.first().click({ timeout: 1000 }).catch(() => undefined);
       }
       shown = await gate.locator('[data-privasys-auth]').evaluate((h) => [...h.shadowRoot.children].filter((c) => c.tagName !== 'STYLE').map((c) => c.textContent).join(' '), null, { timeout: 500 }).catch(() => shown);
+      if (onceShown && onceShown.test(shown)) break;
       await page.waitForTimeout(100);
     }
     const { settled, stored } = await page.evaluate(() => ({ settled: window.settled, stored: { ...localStorage } }));
     const session = Object.entries(stored).filter(([k]) => k !== HINTS).map(([, v]) => v).join();
-    const result = { settled, asked, notified, completions, took: Date.now() - authenticated,
+    const result = { matched: !!onceShown && onceShown.test(shown), settled, asked, notified, completions, took: Date.now() - authenticated,
       sessionHasToken: session.includes(TOKEN), remembered: (stored[HINTS] || '').includes(TOKEN) };
     if (process.env.DEBUG) console.log(result, Object.keys(stored), settled ? '' : shown);
     await ctx.close();
@@ -106,6 +107,17 @@ const answer = JSON.stringify({ type: 'auth-result', sessionToken: 't', pushToke
     setTimeout(authenticate, 6000);
   } });
   assert.deepEqual(dropped.settled, { method: 'wallet' }, 'a relay that drops before the person approves does not end the sign-in');
+
+  const ended = await run({ relay: (ws, authenticate) => {
+    setTimeout(() => ws.close({ code: 1000 }), 1000);
+    setTimeout(authenticate, 4000);
+  } });
+  assert.deepEqual(ended.settled, { method: 'wallet' }, 'nor does one that closes normally without an answer');
+
+  const refused = await run({ onceShown: /the wallet refused/, relay: (ws) => {
+    setTimeout(() => ws.send(JSON.stringify({ type: 'auth-error', message: 'the wallet refused' })), 1000);
+  } });
+  assert.ok(refused.matched, 'an error the wallet reports is shown');
 
   const silent = await run({ relay: signIn() });
   assert.deepEqual(silent.settled, { method: 'wallet' }, 'a relay that never answers still completes');

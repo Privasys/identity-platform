@@ -1430,7 +1430,7 @@ export class AuthUI {
         // The connection dropped, as when a phone switches to the wallet. The
         // person can still approve: the status poll will see it.
         if (err instanceof RelayLostError && this.completeWatch) {
-            this.relayLost = setTimeout(() => fail('Authentication timed out'), this.cfg.timeout);
+            this.relayLost = setTimeout(() => fail('Authentication timed out'), this.cfg.timeout ?? 120_000);
             return;
         }
         fail(err instanceof Error ? err.message : fallback);

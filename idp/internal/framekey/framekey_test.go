@@ -14,7 +14,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 )
@@ -102,8 +101,6 @@ func TestAProofIsRefusedUnlessItIsForThisRequest(t *testing.T) {
 		"another method":      func(p *proof) { p.claims["htm"] = "GET" },
 		"another path":        func(p *proof) { p.claims["htu"] = issuer + "/authorize" },
 		"another host":        func(p *proof) { p.claims["htu"] = "https://evil.example.test/token" },
-		"no jti":              func(p *proof) { delete(p.claims, "jti") },
-		"a long jti":          func(p *proof) { p.claims["jti"] = strings.Repeat("a", 129) },
 		"a token not asked":   func(p *proof) { p.claims["ath"] = hashOf([]byte("t")) },
 		"an SDK key":          func(p *proof) { p.claims["spk"] = hashOf([]byte("k")) },
 		"a changed signature": func(p *proof) { p.tamper = func(s string) string { return s[:len(s)-4] + "AAAA" } },
@@ -169,39 +166,6 @@ func TestTheTimeIsTheServersOwn(t *testing.T) {
 	v.SetNonce(rec)
 	if !v.nonceCurrent(rec.Header().Get(NonceHeader)) {
 		t.Error("the nonce of an answer is not current")
-	}
-}
-
-func TestAProofIsAcceptedOnce(t *testing.T) {
-	v := New(issuer, []byte("secret"))
-	req := good(t, v, newKey(t)).request(t)
-	var wg sync.WaitGroup
-	var mu sync.Mutex
-	accepted := 0
-	for range 50 {
-		wg.Go(func() {
-			if _, err := v.Verify(req.Clone(t.Context()), Expect{}); err == nil {
-				mu.Lock()
-				accepted++
-				mu.Unlock()
-			}
-		})
-	}
-	wg.Wait()
-	if accepted != 1 {
-		t.Fatalf("accepted %d times", accepted)
-	}
-	// It is remembered for longer than its nonce can be current.
-	start := time.Now()
-	v.now = func() time.Time { return start.Add(nonceTTL - time.Second) }
-	if _, err := v.Verify(req, Expect{}); err == nil {
-		t.Fatal("accepted again while its nonce was current")
-	}
-	// And then forgotten.
-	v.now = func() time.Time { return start.Add(2 * nonceTTL) }
-	_, _ = v.Verify(good(t, v, newKey(t)).request(t), Expect{})
-	if len(v.seen) != 1 {
-		t.Fatalf("%d proofs remembered, want the last one", len(v.seen))
 	}
 }
 

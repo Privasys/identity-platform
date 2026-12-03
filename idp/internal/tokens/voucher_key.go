@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"os"
 	"time"
 )
 
@@ -29,23 +30,28 @@ const (
 // ErrNoVoucherKey is returned when no voucher key is configured.
 var ErrNoVoucherKey = errors.New("no voucher key is configured")
 
-// UseVoucherKey loads the voucher key from keyPath, or creates it. It is then
-// published in the JWKS, after the token key. With first it is published
-// before the token key, and signs vouchers too.
+// UseVoucherKey loads the voucher key from keyPath and returns its key ID. The
+// key is then published in the JWKS, after the token key. With first it is
+// published before the token key, and signs vouchers too: first is set by the
+// rollout plan, once every runtime accepts both keys.
 //
-// Runtimes that choose the voucher's key by its place in the set accept only
-// what the first key signed, so first is set once no host needs the vouchers
-// of the token key any more.
-func (iss *Issuer) UseVoucherKey(keyPath string, first bool) error {
+// A missing key is created only while it is second. Once it is first, every
+// voucher depends on it, and a lost file must stop the start.
+func (iss *Issuer) UseVoucherKey(keyPath string, first bool) (kid string, err error) {
+	if first {
+		if _, err := os.Stat(keyPath); err != nil {
+			return "", fmt.Errorf("voucher key: %w", err)
+		}
+	}
 	key, err := loadOrCreateKey(keyPath)
 	if err != nil {
-		return fmt.Errorf("voucher key: %w", err)
+		return "", fmt.Errorf("voucher key: %w", err)
 	}
 	if key.Equal(iss.privateKey) {
-		return errors.New("the voucher key is the token key")
+		return "", errors.New("the voucher key is the token key")
 	}
 	iss.voucherKey, iss.voucherFirst = key, first
-	return nil
+	return keyIDOf(&key.PublicKey), nil
 }
 
 // publishedKeys are the public keys of the JWKS, in order.

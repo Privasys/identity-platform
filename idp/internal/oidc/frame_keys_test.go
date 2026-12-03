@@ -42,7 +42,7 @@ type idpEnv struct {
 func newIDP(t *testing.T, mode, legacyUntil string) *idpEnv {
 	t.Helper()
 	reg, db, iss := newDeviceTestEnv(t)
-	if err := iss.UseVoucherKey(filepath.Join(t.TempDir(), "voucher.pem"), false); err != nil {
+	if _, err := iss.UseVoucherKey(filepath.Join(t.TempDir(), "voucher.pem"), false); err != nil {
 		t.Fatal(err)
 	}
 	sess, err := idpsessions.New(db)
@@ -128,7 +128,8 @@ func (b *browser) token(form url.Values, withProof bool) (int, map[string]any) {
 			continue
 		}
 		if code == http.StatusOK {
-			b.access, b.refresh = body["access_token"].(string), body["refresh_token"].(string)
+			b.access = body["access_token"].(string)
+			b.refresh, _ = body["refresh_token"].(string)
 			b.sid, _ = claimsOf(b.e.t, b.access)["sid"].(string)
 		}
 		return code, body
@@ -137,8 +138,10 @@ func (b *browser) token(form url.Values, withProof bool) (int, map[string]any) {
 
 // code runs a sign-in to its authorization code. With frame, it is the
 // frame's own flow; otherwise a redirect flow of the same client.
-func (b *browser) code(frame bool) url.Values {
-	q := url.Values{"client_id": {"privasys-cli"}, "response_type": {"code"}, "scope": {"openid offline_access"}, "code_challenge": {testPKCEChallenge}}
+func (b *browser) code(frame bool) url.Values { return b.codeFor(frame, "openid offline_access") }
+
+func (b *browser) codeFor(frame bool, scope string) url.Values {
+	q := url.Values{"client_id": {"privasys-cli"}, "response_type": {"code"}, "scope": {scope}, "code_challenge": {testPKCEChallenge}}
 	redirect := "http://127.0.0.1/callback"
 	if frame {
 		q.Set("parent_origin", "https://site.example.test")
@@ -277,6 +280,36 @@ func TestTheFrameUsesAVoucherWithAStatementForItsSDKKey(t *testing.T) {
 	}
 }
 
+// The scope is the site's to choose: a sign-in without offline_access has no
+// refresh to add its key later.
+func TestASignInThatCannotBeRefreshedUsesVouchersToo(t *testing.T) {
+	e := newIDP(t, "tie", "")
+	b := e.browser()
+	b.mustToken(b.codeFor(true, "openid"), true)
+	if b.refresh != "" {
+		t.Fatal("precondition: no refresh token")
+	}
+	b.voucher()
+	if code, out := b.use(useOpts{}); code != http.StatusOK {
+		t.Fatalf("use: %d %v", code, out)
+	}
+}
+
+func TestDeletingAnAccountDeletesItsFrameKeys(t *testing.T) {
+	e := newIDP(t, "record", "")
+	b := e.browser()
+	b.mustToken(b.code(true), true)
+	if b.frameKeys() != 1 {
+		t.Fatal("precondition: one key")
+	}
+	if err := e.db.DeleteUserData("acct-1"); err != nil {
+		t.Fatal(err)
+	}
+	if b.frameKeys() != 0 {
+		t.Fatal("the frame keys outlive the account")
+	}
+}
+
 func TestNobodyElseGetsAVoucher(t *testing.T) {
 	e := newIDP(t, "record", "")
 	b := e.browser()
@@ -314,14 +347,21 @@ func TestNobodyElseGetsAVoucher(t *testing.T) {
 	refused("a page that is not the frame", b, useOpts{}, http.StatusForbidden)
 	b.header = map[string]string{"Sec-Fetch-Site": "same-origin"}
 
-	// A replayed request.
+	// A proof sent again serves the same SDK key and no other.
 	sdk, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	sdkPub, _ := sdk.PublicKey.Bytes()
 	proof := b.proof("POST", "/sessions/"+b.sid+"/encauth/use", map[string]any{"ath": hash([]byte(b.access)), "spk": hash(sdkPub)})
-	if code, out := b.use(useOpts{sdkPub: sdkPub, proof: proof}); code != http.StatusOK {
-		t.Fatalf("the first use of a proof: %d %v", code, out)
+	for range 2 {
+		code, out := b.use(useOpts{sdkPub: sdkPub, proof: proof})
+		claims := jwt.MapClaims{}
+		if code == http.StatusOK {
+			_, _, _ = jwt.NewParser().ParseUnverified(out["bind"].(string), claims)
+		}
+		if claims["spk"] != hash(sdkPub) {
+			t.Fatalf("a proof for its own SDK key: %d %v", code, out)
+		}
 	}
-	refused("the same proof again", b, useOpts{sdkPub: sdkPub, proof: proof}, http.StatusUnauthorized)
+	refused("the same proof with another SDK key", b, useOpts{proof: proof}, http.StatusUnauthorized)
 
 	// The old route gives a voucher to the session's own token only.
 	for _, c := range []struct {

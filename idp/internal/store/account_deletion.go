@@ -216,6 +216,7 @@ var deleteUserStatements = []string{
 	`DELETE FROM holder_records WHERE user_id = ?1`,
 	`DELETE FROM identity_recovery_keys WHERE user_id = ?1`,
 	`DELETE FROM session_encauth WHERE sid IN (SELECT sid FROM sessions WHERE user_id = ?1)`,
+	`DELETE FROM session_frame_keys WHERE sid IN (SELECT sid FROM sessions WHERE user_id = ?1)`,
 	`DELETE FROM sessions WHERE user_id = ?1`,
 	`DELETE FROM app_holders WHERE user_id = ?1`,
 	`DELETE FROM spend_consents WHERE user_id = ?1`,

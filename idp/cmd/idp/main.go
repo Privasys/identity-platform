@@ -80,10 +80,11 @@ func main() {
 	// The key of sealed-session vouchers, beside the token key and never in
 	// its place.
 	if cfg.VoucherKeyPath != "" {
-		if err := issuer.UseVoucherKey(cfg.VoucherKeyPath, cfg.VoucherKeyFirst); err != nil {
-			log.Fatalf("voucher key: %v", err)
+		kid, err := issuer.UseVoucherKey(cfg.VoucherKeyPath, cfg.VoucherKeyFirst)
+		if err != nil {
+			log.Fatalf("%v", err)
 		}
-		log.Printf("voucher key published (first=%t)", cfg.VoucherKeyFirst)
+		log.Printf("voucher key %s published (first=%t)", kid, cfg.VoucherKeyFirst)
 	}
 	frameVerifier := framekey.New(cfg.IssuerURL, issuer.DeriveSecret("frame-nonce/v1"))
 	frameKeys, err := oidc.NewFrameKeys(frameVerifier, cfg.FrameKeys, cfg.FrameKeysLegacyDate)

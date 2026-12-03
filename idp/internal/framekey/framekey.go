@@ -22,7 +22,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -33,10 +32,6 @@ const (
 	proofTyp    = "dpop+jwt"
 	nonceTTL    = 5 * time.Minute
 	maxProof    = 4096
-	maxJTI      = 128
-	// maxSeen bounds the remembered proofs. A full table refuses new ones
-	// rather than forget one that could then be used again.
-	maxSeen = 200_000
 )
 
 var (
@@ -54,19 +49,12 @@ type Verifier struct {
 	issuerURL string
 	secret    []byte
 	now       func() time.Time
-
-	mu    sync.Mutex
-	seen  map[string]time.Time // thumbprint and jti, until when it is refused
-	swept time.Time
 }
 
 // New makes a verifier. secret keys the nonces; every instance of the server
 // must use the same one.
 func New(issuerURL string, secret []byte) *Verifier {
-	return &Verifier{
-		issuerURL: strings.TrimRight(issuerURL, "/"), secret: secret,
-		now: time.Now, seen: make(map[string]time.Time),
-	}
+	return &Verifier{issuerURL: strings.TrimRight(issuerURL, "/"), secret: secret, now: time.Now}
 }
 
 // Expect is what a proof must be bound to, beside the request itself. An
@@ -126,14 +114,18 @@ type jwk struct {
 type claims struct {
 	HTM   string `json:"htm"`
 	HTU   string `json:"htu"`
-	JTI   string `json:"jti"`
 	Nonce string `json:"nonce"`
 	ATH   string `json:"ath"`
 	SPK   string `json:"spk"`
 }
 
 // Verify checks the request's proof and returns the thumbprint (RFC 7638) of
-// the key that made it. A proof is accepted once.
+// the key that made it.
+//
+// A proof is not remembered, so it can be sent again until its nonce is too
+// old. Nothing is gained by it: each request that takes one is single-use by
+// its code or refresh token, or gives the same answer for the same SDK key.
+// And anyone can make proofs, so a table of them could be filled.
 func (v *Verifier) Verify(r *http.Request, want Expect) (string, error) {
 	proofs := r.Header.Values(Header)
 	if len(proofs) == 0 {
@@ -170,7 +162,7 @@ func (v *Verifier) Verify(r *http.Request, want Expect) (string, error) {
 	if !ecdsa.Verify(pub, digest[:], new(big.Int).SetBytes(sig[:32]), new(big.Int).SetBytes(sig[32:])) {
 		return "", ErrProof
 	}
-	if c.HTM != r.Method || !v.isThisURL(c.HTU, r.URL) || c.JTI == "" || len(c.JTI) > maxJTI {
+	if c.HTM != r.Method || !v.isThisURL(c.HTU, r.URL) {
 		return "", ErrProof
 	}
 	if c.ATH != hashOf([]byte(want.AccessToken)) || c.SPK != hashOf(want.SDKPub) {
@@ -179,9 +171,6 @@ func (v *Verifier) Verify(r *http.Request, want Expect) (string, error) {
 	// Last, so that a nonce is asked for only where a new one would help.
 	if !v.nonceCurrent(c.Nonce) {
 		return "", ErrNonce
-	}
-	if !v.first(jkt + "." + c.JTI) {
-		return "", ErrProof
 	}
 	return jkt, nil
 }
@@ -194,29 +183,6 @@ func (v *Verifier) isThisURL(htu string, u *url.URL) bool {
 		return false
 	}
 	return p.Scheme+"://"+p.Host == v.issuerURL && p.EscapedPath() == u.EscapedPath()
-}
-
-// first reports whether key was not seen while its nonce could be current.
-func (v *Verifier) first(key string) bool {
-	now := v.now()
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	if now.Sub(v.swept) > time.Minute {
-		v.swept = now
-		for k, until := range v.seen {
-			if now.After(until) {
-				delete(v.seen, k)
-			}
-		}
-	}
-	if until, ok := v.seen[key]; ok && !now.After(until) {
-		return false
-	}
-	if len(v.seen) >= maxSeen {
-		return false
-	}
-	v.seen[key] = now.Add(nonceTTL + time.Minute)
-	return true
 }
 
 func decode(part string, into any) error {

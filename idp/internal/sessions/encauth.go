@@ -471,7 +471,7 @@ func (s *Store) HandleGetEncAuth(issuer *tokens.Issuer) http.HandlerFunc {
 		if sess == nil {
 			return
 		}
-		log.Printf("sessions/encauth: voucher read without a proof, client %s", sess.ClientID)
+		log.Printf("sessions/encauth: old route used, client %s", sess.ClientID)
 		// Optional selectors: ?host=<hostname> (the browser SDK's selector) or
 		// ?app_id=<base64url 32B> (query-param name kept for wire back-compat;
 		// the value is the workload digest); omitted returns the most-recent

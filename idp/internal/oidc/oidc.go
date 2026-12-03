@@ -1365,6 +1365,10 @@ func issueTokensForCode(w http.ResponseWriter, ac *AuthCode,
 		}
 	}
 
+	// The frame's key belongs to the session, whether or not the sign-in can
+	// be refreshed.
+	frameKey = frames.record(sess, sid, frameKey)
+
 	// Record the attribute set this grant covered, so a later /authorize
 	// carrying a session_hint can compute the delta of a widened request
 	// (attribute step-up by push). Recorded as the effective REQUESTED set
@@ -1455,7 +1459,7 @@ func issueTokensForCode(w http.ResponseWriter, ac *AuthCode,
 		}
 		refreshToken, err := issueRefreshToken(db, store.RefreshToken{
 			UserID: ac.UserID, ClientID: ac.ClientID, Scope: ac.Scope, SID: sid,
-			Origin: origin, FrameKey: frames.record(sess, sid, frameKey),
+			Origin: origin, FrameKey: frameKey,
 		})
 		if err != nil {
 			log.Printf("token: refresh token issuance failed: %v", err)

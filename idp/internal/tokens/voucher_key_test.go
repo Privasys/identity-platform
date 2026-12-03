@@ -69,11 +69,11 @@ func TestTheVoucherKeyIsBesideTheTokenKey(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := iss.UseVoucherKey(voucherPath, first); err != nil {
-			t.Fatal(err)
+		voucherKid, err := iss.UseVoucherKey(voucherPath, first)
+		if err != nil || voucherKid != keyIDOf(&iss.voucherKey.PublicKey) {
+			t.Fatalf("kid %q: %v", voucherKid, err)
 		}
 		kids := kidsOf(t, iss)
-		voucherKid := keyIDOf(&iss.voucherKey.PublicKey)
 		want := []string{tokenKid, voucherKid}
 		signer := iss.PublicKey()
 		if first {
@@ -104,8 +104,16 @@ func TestTheVoucherKeyIsBesideTheTokenKey(t *testing.T) {
 	if now, _ := os.ReadFile(keyPath); !bytes.Equal(now, tokenKey) {
 		t.Fatal("the token key file changed")
 	}
-	if err := without.UseVoucherKey(keyPath, false); err == nil {
+	if _, err := without.UseVoucherKey(keyPath, false); err == nil {
 		t.Fatal("the token key was accepted as the voucher key")
+	}
+	// Once it is first, a missing file stops the start.
+	lost := filepath.Join(dir, "lost.pem")
+	if _, err := without.UseVoucherKey(lost, true); err == nil {
+		t.Fatal("a lost voucher key was replaced")
+	}
+	if _, err := os.Stat(lost); err == nil {
+		t.Fatal("a key file was created in place of the lost one")
 	}
 }
 
@@ -115,7 +123,7 @@ func TestTheStatementSaysWhatItTiesAndIsNoBearer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := iss.UseVoucherKey(filepath.Join(dir, "voucher.pem"), false); err != nil {
+	if _, err := iss.UseVoucherKey(filepath.Join(dir, "voucher.pem"), false); err != nil {
 		t.Fatal(err)
 	}
 	payload, sdkPub := []byte("payload"), []byte("sdk pub")

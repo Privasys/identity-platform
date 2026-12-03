@@ -23,7 +23,12 @@ jest.mock('@/services/fido2', () => ({ authenticate: jest.fn(async () => ({ sess
 jest.mock('@/services/privasys-id', () => ({ ensurePrivasysSession: jest.fn(async () => ({ sessionToken: 'sess' })) }));
 
 import { audienceFor, forgetPlatforms } from '@/services/platforms';
-import { callWithPlatformToken, clearPlatformToken, tokenForHost } from '@/services/platform-token';
+import { callWithHostKey, callWithPlatformToken, clearPlatformToken } from '@/services/platform-token';
+
+/** The key a call to this host, or this Drive, is made with. */
+const ok = async () => ({ status: 200 });
+const tokenForHost = async (host: string) => (await callWithHostKey(host, ok, { interactive: true }))!.token;
+
 import { useAuthStore } from '@/stores/auth';
 
 const { mockStore } = jest.requireMock('@/utils/storage') as { mockStore: Record<string, string> };

@@ -33,14 +33,19 @@ jest.mock('@/services/privasys-id', () => ({ ensurePrivasysSession: jest.fn(asyn
 import { forgetPlatforms } from '@/services/platforms';
 import {
     cachedDriveToken,
-    cachedTokenForHost,
+    callWithDriveKey,
+    callWithHostKey,
     clearPlatformToken,
-    getDriveToken,
     rememberAttestedDrive,
     rememberDriveHost,
-    tokenForHost,
 } from '@/services/platform-token';
 import { useAuthStore } from '@/stores/auth';
+
+/** The key a call to this host, or this Drive, is made with. */
+const ok = async () => ({ status: 200 });
+const tokenForHost = async (host: string) => (await callWithHostKey(host, ok, { interactive: true }))!.token;
+const cachedTokenForHost = async (host: string) => (await callWithHostKey(host, ok, { interactive: false }))?.token ?? null;
+const getDriveToken = async (appId: string) => (await callWithDriveKey(appId, ok, { interactive: true }))!.token;
 
 const DRIVE = '11111111-2222-4333-8444-555555555555';
 const DRIVE_AUD = 'app:11111111222243338444555555555555';

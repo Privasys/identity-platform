@@ -17,7 +17,7 @@ jest.mock('../../modules/native-ratls/src/index', () => ({ makeRaTlsFetch: jest.
 // asks it to make sure an attestation is in place.
 jest.mock('@/services/wia', () => ({ ensureWia: jest.fn(async () => null) }));
 jest.mock('@/services/platform-token', () => ({
-    tokenForHost: jest.fn(async () => 'tok'),
+    callWithHostKey: jest.fn(async (_host: string, call: (t: string) => Promise<Response>) => ({ res: await call('tok'), token: 'tok' })),
 }));
 jest.mock('@/services/wallet-call', () => ({
     walletCallHeaders: jest.fn(async (method: string, path: string) => ({

@@ -26,7 +26,7 @@ import {
     SetupSchemaError,
     type SetupRequirement,
 } from '@/services/capability-setup';
-import { cachedTokenForHost, tokenForHost } from '@/services/platform-token';
+import { callWithHostKey } from '@/services/platform-token';
 import type { DeclaredConnection } from '@/stores/capabilities';
 import { walletCallHeaders } from '@/services/wallet-call';
 import { ensureWia } from '@/services/wia';
@@ -415,6 +415,36 @@ function refusalMessage(body: string): string {
 }
 
 /**
+ * The holder's own act at a resource service, with the key that service gets.
+ * A key that was ended is replaced and the call made once more: a service looks
+ * at the key before anything else, so nothing was done the first time. The
+ * instance proof is for one request, so each call makes its own.
+ */
+async function callAsHolder(
+    host: string,
+    url: string,
+    serviceUrl: string | undefined,
+    init: { method: string; body?: string; headers?: Record<string, string> },
+): Promise<Response> {
+    const raFetch = makeRaTlsFetch({ enclaveHost: host, platformFetch: fetch });
+    const called = await callWithHostKey(
+        host,
+        async (token) =>
+            raFetch(url, {
+                ...init,
+                headers: {
+                    ...init.headers,
+                    Authorization: `Bearer ${token}`,
+                    ...(await instanceProof(init.method, url, serviceUrl)),
+                },
+            }),
+        { interactive: true },
+    );
+    if (!called) throw new NoKeyError('no key to ask the service with');
+    return called.res;
+}
+
+/**
  * Create the capability at the RESOURCE service, as the holder.
  *
  * `subjectAppId` is the id the wallet verified from the requesting app's
@@ -433,16 +463,10 @@ export async function createCapability(args: {
     expiresUnix: number;
     setup?: Record<string, unknown>;
 }): Promise<MintOutcome> {
-    const token = await tokenForHost(args.resourceHost);
     const url = capabilitiesUrl(args.resourceHost, args.pending.service_url);
-    const raFetch = makeRaTlsFetch({ enclaveHost: args.resourceHost, platformFetch: fetch });
-    const res = await raFetch(url, {
+    const res = await callAsHolder(args.resourceHost, url, args.pending.service_url, {
         method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-            ...(await instanceProof('POST', url, args.pending.service_url)),
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
             nonce: args.pending.nonce,
             subject_app_id: args.subjectAppId,
@@ -559,14 +583,16 @@ export async function listCapabilities(
     serviceUrl?: string,
     { interactive = true }: { interactive?: boolean } = {},
 ): Promise<HeldCapability[] | null> {
-    const token = interactive ? await tokenForHost(resourceHost) : await cachedTokenForHost(resourceHost);
-    if (!token) throw new NoKeyError('no key to ask the service with yet');
     const raFetch = makeRaTlsFetch({ enclaveHost: resourceHost, platformFetch: fetch });
     // Bearer only, deliberately: this runs whenever a detail screen opens, and
     // a Face ID prompt to LOOK at your own grants would be hostile.
-    const res = await raFetch(capabilitiesUrl(resourceHost, serviceUrl), {
-        headers: { Authorization: `Bearer ${token}` },
-    });
+    const called = await callWithHostKey(
+        resourceHost,
+        (token) => raFetch(capabilitiesUrl(resourceHost, serviceUrl), { headers: { Authorization: `Bearer ${token}` } }),
+        { interactive },
+    );
+    if (!called) throw new NoKeyError('no key to ask the service with yet');
+    const { res } = called;
     if (res.status === 404 || res.status === 405) return null;
     if (!res.ok) {
         throw new CapabilityError(`the service could not be asked (${res.status})`, {
@@ -598,16 +624,8 @@ export async function revokeCapability(
     capabilityId: string,
     serviceUrl?: string,
 ): Promise<void> {
-    const token = await tokenForHost(resourceHost);
-    const raFetch = makeRaTlsFetch({ enclaveHost: resourceHost, platformFetch: fetch });
     const url = `${capabilitiesUrl(resourceHost, serviceUrl)}/${encodeURIComponent(capabilityId)}`;
-    const res = await raFetch(url, {
-        method: 'DELETE',
-        headers: {
-            Authorization: `Bearer ${token}`,
-            ...(await instanceProof('DELETE', url, serviceUrl)),
-        },
-    });
+    const res = await callAsHolder(resourceHost, url, serviceUrl, { method: 'DELETE' });
     // 410 is the service saying it was already gone, which is the outcome the
     // holder asked for. 404 is not: from a service that serves the list it
     // means the same thing, and the caller checks that before calling.

@@ -4,7 +4,6 @@
 jest.mock('expo-file-system', () => ({ Directory: jest.fn(), File: jest.fn(), Paths: { cache: 'cache' } }));
 jest.mock('../services/drive', () => ({ ensureDrive: jest.fn() }));
 jest.mock('../services/platform-token', () => ({
-    getDriveToken: jest.fn(async () => 'tok'),
     isDriveHost: jest.fn(async (h: string) => h === 'drive-demo.apps.test.privasys.org'),
     isDriveAppId: jest.fn(async (id: string) => id === 'drive-app-id'),
 }));

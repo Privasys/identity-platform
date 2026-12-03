@@ -23,9 +23,9 @@ import { Directory, File, Paths } from 'expo-file-system';
 import type { TFunction } from 'i18next';
 
 import { demo, isDemo } from '@/services/demo/gate';
-import { ensureDrive } from '@/services/drive';
-import { getDriveToken, isDriveAppId, isDriveHost } from '@/services/platform-token';
-import { makeRaTlsFetch, requestBytes } from '../../modules/native-ratls/src/index';
+import { driveFetchAt, ensureDrive } from '@/services/drive';
+import { callWithDriveKey, isDriveAppId, isDriveHost } from '@/services/platform-token';
+import { requestBytes } from '../../modules/native-ratls/src/index';
 
 /** A file or folder as the wallet lists it. */
 export interface StoredItem {
@@ -50,12 +50,7 @@ export const DRIVE_ID = /^[A-Za-z0-9-]{1,64}$/;
 async function driveFetch(path: string, init?: RequestInit): Promise<Response> {
     const s = await ensureDrive();
     if (!s) throw new Error('Drive is unavailable');
-    const token = await getDriveToken(s.appId);
-    const raFetch = makeRaTlsFetch({ enclaveHost: s.origin, platformFetch: fetch });
-    return raFetch(`https://${s.origin}${path}`, {
-        ...init,
-        headers: { ...(init?.headers as Record<string, string> | undefined), Authorization: `Bearer ${token}` },
-    });
+    return driveFetchAt(s.origin, s.appId, true)(`https://${s.origin}${path}`, init);
 }
 
 async function json<T>(res: Response, what: string): Promise<T> {
@@ -136,15 +131,21 @@ export async function readFile(tenantId: string, fileId: string): Promise<Uint8A
     if (isDemo()) return demo().readFile(tenantId, fileId);
     const s = await ensureDrive();
     if (!s) throw new Error('Drive is unavailable');
-    const token = await getDriveToken(s.appId);
-    const res = await requestBytes(
-        'GET',
-        s.origin,
-        443,
-        `/v1/tenants/${encodeURIComponent(tenantId)}/files/${encodeURIComponent(fileId)}`,
-        '',
-        { Authorization: `Bearer ${token}` },
+    const called = await callWithDriveKey(
+        s.appId,
+        (token) =>
+            requestBytes(
+                'GET',
+                s.origin,
+                443,
+                `/v1/tenants/${encodeURIComponent(tenantId)}/files/${encodeURIComponent(fileId)}`,
+                '',
+                { Authorization: `Bearer ${token}` },
+            ),
+        { interactive: true },
     );
+    if (!called) throw new Error('read failed: no key for Drive');
+    const { res } = called;
     if (res.status < 200 || res.status >= 300) throw new Error(`read failed (${res.status})`);
     return res.body;
 }

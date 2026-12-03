@@ -24,7 +24,7 @@ import { inspectAttestation, attestEnclave, type AttestationResult } from '@/ser
 import { apiBasesForHost, appIdFromOids, OID_WORKLOAD_IMAGE_DIGEST } from '@/services/release-provenance';
 import { approvalNeeded, obtainApproval, refusalFor } from '@/services/drive-key-approval';
 import { audienceFor } from '@/services/platforms';
-import { attestedDrive, cachedDriveToken, callWithPlatformToken, getDriveToken, rememberAttestedDrive, rememberDriveHost } from '@/services/platform-token';
+import { attestedDrive, cachedDriveToken, callWithDriveKey, callWithPlatformToken, rememberAttestedDrive, rememberDriveHost } from '@/services/platform-token';
 import { useSettingsStore, type VerificationMode } from '@/stores/settings';
 import { makeRaTlsFetch } from '../../modules/native-ratls/src/index';
 
@@ -201,6 +201,41 @@ export interface DriveSession {
     appId: string;
 }
 
+const NO_KEY = 'no key for Drive on this phone yet';
+
+/**
+ * `fetch` for the Drive attested at `host` as `appId`, with that Drive's key
+ * as it is at each request: one Drive refuses is replaced (callWithDriveKey),
+ * so nothing that holds this has to be made again.
+ */
+export function driveFetchAt(host: string, appId: string, interactive: boolean): typeof fetch {
+    const raFetch = makeRaTlsFetch({ enclaveHost: host });
+    return (async (input: string, init?: RequestInit) => {
+        if (new URL(input).hostname !== host) throw new Error("Drive's key goes to Drive alone");
+        const called = await callWithDriveKey(
+            appId,
+            (token) =>
+                raFetch(input, {
+                    ...init,
+                    headers: { ...(init?.headers as Record<string, string> | undefined), Authorization: `Bearer ${token}` },
+                }),
+            { interactive },
+        );
+        if (!called) throw new Error(NO_KEY);
+        return called.res;
+    }) as typeof fetch;
+}
+
+function connectAt(host: string, appId: string, interactive: boolean): PrivasysDrive {
+    // The SDK's own token is not used: each request gets the current key.
+    return PrivasysDrive.connect({ baseUrl: `https://${host}`, token: '', fetch: driveFetchAt(host, appId, interactive) });
+}
+
+/** The session for a caller who may, or may not, ask the holder for Face ID. */
+function sessionFor(s: DriveSession | null, interactive: boolean): DriveSession | null {
+    return s && { ...s, drive: connectAt(s.origin, s.appId, interactive) };
+}
+
 let session: DriveSession | null = null;
 let inflight: { run: Promise<DriveSession | null>; interactive: boolean } | null = null;
 
@@ -217,9 +252,9 @@ export async function ensureDrive({ interactive = true }: { interactive?: boolea
     // The demo has no Drive to connect to; every Drive call a screen makes is
     // answered by its own switch point instead.
     if (isDemo()) return null;
-    if (session) return session;
+    if (session) return sessionFor(session, interactive);
     if (inflight) {
-        if (!interactive || inflight.interactive) return inflight.run;
+        if (!interactive || inflight.interactive) return sessionFor(await inflight.run, interactive);
         // A quiet connection is under way and may stop for want of a key. The
         // holder's own act does not stop there with it.
         await inflight.run.catch(() => null);
@@ -232,14 +267,15 @@ export async function ensureDrive({ interactive = true }: { interactive?: boolea
     return run;
 }
 
-/** The current connected drive session, if setup already ran this session. */
+/** The current connected drive session, if setup already ran this session. It
+ *  never asks for Face ID. */
 export function currentDrive(): DriveSession | null {
-    return session;
+    return sessionFor(session, false);
 }
 
 async function setup(interactive: boolean): Promise<DriveSession | null> {
     const known = interactive ? null : await attestedDrive();
-    if (!interactive && !(known && (await cachedDriveToken(known.appId)))) throw new Error('no key for Drive on this phone yet');
+    if (!interactive && !(known && (await cachedDriveToken(known.appId)))) throw new Error(NO_KEY);
     const d = await resolveDrive();
 
     // Attestation is the gate. Reuse the result from a recent attestDrive()
@@ -255,15 +291,7 @@ async function setup(interactive: boolean): Promise<DriveSession | null> {
 
     // Drive's own key: Drive knows the holder by the identifier its sign-in
     // gives (per-app subjects), and the control plane by the account.
-    const token = interactive ? await getDriveToken(appId) : await cachedDriveToken(appId);
-    if (!token) throw new Error('no key for Drive on this phone yet');
-    const drive = PrivasysDrive.connect({
-        baseUrl: `https://${d.origin}`,
-        token,
-        // Route the enclave host over RA-TLS; the mgmt data-keys/grant host goes
-        // over the platform fetch. The SDK sends the bearer on both legs.
-        fetch: makeRaTlsFetch({ enclaveHost: d.origin, platformFetch: fetch })
-    });
+    const drive = connectAt(d.origin, appId, interactive);
     const { tenant } = await setupDriveAt(drive, PLATFORM_API_BASE, appId, interactive);
 
     session = { drive, tenant, origin: d.origin, appId };
@@ -301,12 +329,8 @@ export async function listShareRequests(
     if (isDemo()) return demo().listShareRequests();
     const s = await ensureDrive({ interactive });
     if (!s) throw new Error('Drive is unavailable');
-    const token = interactive ? await getDriveToken(s.appId) : await cachedDriveToken(s.appId);
-    if (!token) throw new Error('no key for Drive on this phone yet');
-    const raFetch = makeRaTlsFetch({ enclaveHost: s.origin, platformFetch: fetch });
-    const res = await raFetch(
-        `https://${s.origin}/v1/tenants/${encodeURIComponent(s.tenant.id)}/link-requests`,
-        { headers: { Authorization: `Bearer ${token}` } }
+    const res = await driveFetchAt(s.origin, s.appId, interactive)(
+        `https://${s.origin}/v1/tenants/${encodeURIComponent(s.tenant.id)}/link-requests`
     );
     if (!res.ok) {
         throw new Error(`list requests failed (${res.status})`);
@@ -327,14 +351,9 @@ export async function decideShareRequest(
 ): Promise<void> {
     const s = await ensureDrive();
     if (!s) throw new Error('Drive is unavailable');
-    const token = await getDriveToken(s.appId);
-    const raFetch = makeRaTlsFetch({ enclaveHost: s.origin, platformFetch: fetch });
-    const res = await raFetch(
+    const res = await driveFetchAt(s.origin, s.appId, true)(
         `https://${s.origin}/v1/tenants/${encodeURIComponent(tenantId)}/link-requests/${encodeURIComponent(requestId)}/${decision}`,
-        {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${token}` }
-        }
+        { method: 'POST' }
     );
     if (!res.ok) {
         const body = await res.text().catch(() => '');
@@ -362,12 +381,7 @@ export async function rearmTenantKeyAt(args: {
     appId: string;
     appHost?: string;
 }): Promise<{ status: string; handle: string }> {
-    const token = await getDriveToken(args.appId);
-    const drive = PrivasysDrive.connect({
-        baseUrl: `https://${args.host}`,
-        token,
-        fetch: makeRaTlsFetch({ enclaveHost: args.host, platformFetch: fetch }),
-    });
+    const drive = connectAt(args.host, args.appId, true);
     let lastErr: unknown = new Error('no control plane knows this app');
     for (const mgmtBaseUrl of apiBasesForHost(args.appHost ?? args.host)) {
         try {
@@ -382,8 +396,8 @@ export async function rearmTenantKeyAt(args: {
 
 /**
  * The login setup, split so each leg carries the right key: the personal
- * tenant and its key on the Drive enclave with Drive's own key (`drive` was
- * connected with it), the data-key grant from the control plane with the
+ * tenant and its key on the Drive enclave with Drive's own key (`drive` sends
+ * it), the data-key grant from the control plane with the
  * platform key, which names the account the vault key belongs to. The SDK's
  * one-call setupPersonalDrive would send Drive's key to the control plane.
  */

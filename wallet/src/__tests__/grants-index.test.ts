@@ -17,8 +17,7 @@ jest.mock('../../modules/native-ratls/src/index', () => ({ makeRaTlsFetch: jest.
 jest.mock('@/services/wia', () => ({ ensureWia: jest.fn(async () => null) }));
 jest.mock('@/services/platform-token', () => ({
     callWithPlatformToken: jest.fn(async (call: (t: string) => Promise<Response>) => ({ res: await call('tok'), token: 'tok' })),
-    tokenForHost: jest.fn(async () => 'tok'),
-    cachedTokenForHost: jest.fn(async () => 'tok'),
+    callWithHostKey: jest.fn(async (_host: string, call: (t: string) => Promise<Response>) => ({ res: await call('tok'), token: 'tok' })),
 }));
 jest.mock('@/services/wallet-call', () => ({
     walletCallHeaders: jest.fn(async () => ({ 'X-Privasys-Wallet-Proof': 'proof' })),
@@ -55,7 +54,7 @@ import {
     sealIndex,
     syncGrantsIndex,
 } from '@/services/grants-index';
-import { cachedTokenForHost, callWithPlatformToken, tokenForHost } from '@/services/platform-token';
+import { callWithHostKey, callWithPlatformToken } from '@/services/platform-token';
 import { useCapabilitiesStore, type CapabilityRecord } from '@/stores/capabilities';
 
 const raTls = makeRaTlsFetch as unknown as jest.Mock;
@@ -285,14 +284,14 @@ describe('rebuildFromGrantsIndex', () => {
             'drive.example.org': [{ capability_id: 'cap-1', kind: 'storage.folder', permissions: ['read'], subject_app_id: APP }],
         });
         resolve.mockResolvedValue({ hostname: 'drive.example.org', display_name: 'Drive' });
-        (tokenForHost as jest.Mock).mockClear();
-        (cachedTokenForHost as jest.Mock).mockResolvedValueOnce(null);
+        (callWithHostKey as jest.Mock).mockClear();
+        (callWithHostKey as jest.Mock).mockResolvedValueOnce(null);
         expect(await rebuildFromGrantsIndex()).toBe(0);
         expect((callWithPlatformToken as jest.Mock).mock.lastCall[1]).toEqual({ interactive: false });
-        expect(tokenForHost).not.toHaveBeenCalled();
+        expect((callWithHostKey as jest.Mock).mock.lastCall[2]).toEqual({ interactive: false });
         // Not counted as this launch's run: the holder's Try again does it.
         expect(await rebuildFromGrantsIndex({ interactive: true })).toBe(1);
-        expect(tokenForHost).toHaveBeenCalledTimes(1);
+        expect((callWithHostKey as jest.Mock).mock.lastCall[2]).toEqual({ interactive: true });
     });
 
     it('waits for a key to read the index with', async () => {

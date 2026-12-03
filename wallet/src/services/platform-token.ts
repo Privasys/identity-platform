@@ -20,6 +20,7 @@ import { ensurePrivasysSession } from './privasys-id';
 import { isDemo } from '@/services/demo/gate';
 import { useAuthStore } from '@/stores/auth';
 import { DEFAULT_AUDIENCE, audienceFor, knownAudiences } from '@/services/platforms';
+import { withTimeout } from '@/utils/timeout';
 
 const IDP_BASE_URL = process.env['EXPO_PUBLIC_IDP_URL'] || 'https://privasys.id';
 
@@ -123,31 +124,6 @@ export async function isDriveHost(host: string): Promise<boolean> {
     }
 }
 
-/**
- * The bearer to present to a service at `host`: Drive's own key at the very
- * host this wallet attested as Drive, the platform key everywhere else (the
- * control plane, connectors).
- */
-export async function tokenForHost(host: string): Promise<string> {
-    const drive = await attestedDrive();
-    if (drive?.host === host) return getDriveToken(drive.appId);
-    return getPlatformToken(await audienceFor(host));
-}
-
-/**
- * The same bearer when one is cached, or null: for a list the wallet reads by
- * itself, which must not ask for Face ID.
- */
-export async function cachedTokenForHost(host: string): Promise<string | null> {
-    try {
-        const drive = await attestedDrive();
-        if (drive?.host === host) return await cachedDriveToken(drive.appId);
-        return await getCachedPlatformToken(await audienceFor(host));
-    } catch {
-        return null;
-    }
-}
-
 /** The audience of a key for the Drive with this attested app id. */
 function driveAudience(appId: string): string {
     const id = normaliseAppId(appId);
@@ -155,15 +131,7 @@ function driveAudience(appId: string): string {
     return `app:${id}`;
 }
 
-/**
- * A Drive's own key. `appId` is the one attested at the host the caller is
- * about to send it to: the caller's to know, so it is never looked up here.
- */
-export async function getDriveToken(appId: string): Promise<string> {
-    return getPlatformToken(driveAudience(appId), DRIVE_CLIENT_ID);
-}
-
-/** The same key when one is cached, or null. Never asks for Face ID. */
+/** A Drive's own key when one is cached, or null. Never asks for Face ID. */
 export async function cachedDriveToken(appId: string): Promise<string | null> {
     try {
         return await getCachedPlatformToken(driveAudience(appId), DRIVE_CLIENT_ID);
@@ -436,12 +404,84 @@ export async function callWithPlatformToken(
             return null;
         }
     }
-    const token = interactive ? await getPlatformToken(audience, clientId) : await getCachedPlatformToken(audience, clientId);
+    return callWithKey(call, { audience, clientId }, interactive);
+}
+
+interface Answer {
+    status: number;
+}
+
+/**
+ * The rule for every call that carries a key: a refused key (401) is dropped,
+ * and when `interactive` a new one is made and the call made once more. `ended`
+ * says whether the key is why, where the one who refused it cannot tell. `call`
+ * may run twice, so it makes anything that is for one request (a proof) itself.
+ */
+async function callWithKey<R extends Answer>(
+    call: (token: string) => Promise<R>,
+    key: { audience: string; clientId?: string },
+    interactive: boolean,
+    ended: (token: string) => Promise<boolean> = async () => true,
+): Promise<{ res: R; token: string } | null> {
+    const token = interactive
+        ? await getPlatformToken(key.audience, key.clientId)
+        : await getCachedPlatformToken(key.audience, key.clientId);
     if (!token) return null;
     const res = await call(token);
-    if (res.status !== 401) return { res, token };
-    await dropPlatformToken(token, clientId, audience);
+    if (res.status !== 401 || !(await ended(token))) return { res, token };
+    await dropPlatformToken(token, key.clientId, key.audience);
     if (!interactive) return null;
-    const fresh = await getPlatformToken(audience, clientId);
+    const fresh = await getPlatformToken(key.audience, key.clientId);
     return { res: await call(fresh), token: fresh };
+}
+
+/**
+ * callWithPlatformToken's rule, for a call to a Drive with that Drive's own key.
+ * `appId` is the one attested at the host the call goes to: the caller's to
+ * know, so it is never looked up here.
+ */
+export async function callWithDriveKey<R extends Answer>(
+    appId: string,
+    call: (token: string) => Promise<R>,
+    opts: { interactive: boolean },
+): Promise<{ res: R; token: string } | null> {
+    return callWithKey(call, { audience: driveAudience(appId), clientId: DRIVE_CLIENT_ID }, opts.interactive);
+}
+
+/**
+ * The same rule for a call to the service at `host`: with Drive's own key at the
+ * very host this wallet attested as Drive, the platform key everywhere else (the
+ * connectors). Drive's key is for Drive alone, so Drive's word on it is enough.
+ * The platform key is shared by every other service, so one of them refusing it
+ * does not end it: privasys.id is asked first.
+ */
+export async function callWithHostKey<R extends Answer>(
+    host: string,
+    call: (token: string) => Promise<R>,
+    opts: { interactive: boolean },
+): Promise<{ res: R; token: string } | null> {
+    const drive = await attestedDrive();
+    if (drive?.host === host) return callWithDriveKey(drive.appId, call, opts);
+    let audience: string;
+    try {
+        audience = await audienceFor(host);
+    } catch (e) {
+        if (opts.interactive) throw e;
+        return null;
+    }
+    return callWithKey(call, { audience }, opts.interactive, platformKeyEnded);
+}
+
+/** Whether privasys.id refuses this platform key. No answer is not a refusal. */
+async function platformKeyEnded(token: string): Promise<boolean> {
+    try {
+        const res = await withTimeout(
+            fetch(`${IDP_BASE_URL}/sessions/me`, { headers: { Authorization: `Bearer ${token}` } }),
+            10_000,
+            'key check',
+        );
+        return res.status === 401;
+    } catch {
+        return false;
+    }
 }

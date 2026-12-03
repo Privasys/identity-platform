@@ -26,18 +26,25 @@ const mockCall = jest.fn();
 jest.mock('@/services/platform-token', () => ({
     attestedDrive: jest.fn(async () => ({ host: 'drive.example', appId: '11111111-2222-4333-8444-555555555555' })),
     cachedDriveToken: (appId: string) => mockCached(appId),
-    getDriveToken: (appId?: string) => mockMint(appId),
+    callWithDriveKey: async (appId: string, call: (t: string) => Promise<Response>, o: { interactive: boolean }) => {
+        const token = o.interactive ? await mockMint(appId) : await mockCached(appId);
+        return token ? { res: await call(token), token } : null;
+    },
     callWithPlatformToken: (...a: unknown[]) => mockCall(...a),
     rememberAttestedDrive: (h: string, a: string) => mockRemember(h, a),
     rememberDriveHost: jest.fn(async () => undefined),
 }));
 const mockProvision = jest.fn();
-const mockConnect = jest.fn((_opts: { token: string }) => ({
-    ensurePersonalTenant: async () => ({ id: 't1' }),
+type MockOptions = { token: string; baseUrl: string; fetch: (url: string) => Promise<unknown> };
+const mockConnect = jest.fn((o: MockOptions) => ({
+    ensurePersonalTenant: async () => {
+        await o.fetch(`${o.baseUrl}/v1/me/tenant`);
+        return { id: 't1' };
+    },
     provisionTenantKey: mockProvision,
 }));
 jest.mock('@privasys/drive-sdk', () => ({
-    PrivasysDrive: { connect: (o: { token: string }) => mockConnect(o) },
+    PrivasysDrive: { connect: (o: MockOptions) => mockConnect(o) },
     DriveError: class DriveError extends Error {
         status = 409;
     },
@@ -62,8 +69,13 @@ jest.mock('@/services/drive-key-approval', () => ({
 jest.mock('@/services/platforms', () => ({ audienceFor: jest.fn(async () => 'privasys-platform') }));
 jest.mock('@/stores/settings', () => ({ useSettingsStore: { getState: () => ({ verificationMode: 'deterministic' }) } }));
 jest.mock('@/services/demo/gate', () => ({ isDemo: () => false, demo: jest.fn() }));
+/** The keys sent, and where. */
+const mockSent: string[] = [];
 jest.mock('../../modules/native-ratls/src/index', () => ({
-    makeRaTlsFetch: () => async () => ({ ok: true, json: async () => ({ requests: [] }) }),
+    makeRaTlsFetch: () => async (url: string, init: { headers: { Authorization: string } }) => {
+        mockSent.push(`${new URL(url).hostname} ${init.headers.Authorization}`);
+        return { ok: true, status: 200, json: async () => ({ requests: [] }) };
+    },
 }));
 
 import { DriveError } from '@privasys/drive-sdk';
@@ -74,6 +86,7 @@ const needsApproval = () => new (DriveError as unknown as new (m: string) => Err
 beforeEach(() => {
     clearDrive();
     jest.clearAllMocks();
+    mockSent.length = 0;
     const real = { app: DRIVE, digest: 'aa' };
     mockHosts = { 'drive.example': { inspected: real, verified: real } };
     mockMint.mockResolvedValue('drive-key');
@@ -96,7 +109,7 @@ it('without a key on this phone, does not reach Drive at all', async () => {
 it('with one, reads the requests and mints nothing', async () => {
     mockCached.mockResolvedValue('kept');
     expect(await listShareRequests({ interactive: false })).toEqual({ tenantId: 't1', requests: [] });
-    expect(mockConnect.mock.calls[0][0].token).toBe('kept');
+    expect(new Set(mockSent)).toEqual(new Set(['drive.example Bearer kept']));
     expect(mockMint).not.toHaveBeenCalled();
     expect(mockCall.mock.calls[0][1]).toMatchObject({ interactive: false });
 });
@@ -107,9 +120,9 @@ it("a host that answers as another app never gets Drive's key, quietly or on a t
     mockCached.mockImplementation(async (id) => (id === DRIVE ? 'drive-key' : null));
     mockMint.mockImplementation(async (id) => `key ${id}`);
     await expect(listShareRequests({ interactive: false })).rejects.toThrow('no key');
-    expect(mockConnect).not.toHaveBeenCalled();
+    expect(mockSent).toEqual([]);
     expect(await ensureDrive()).toMatchObject({ appId: OTHER });
-    expect(mockConnect.mock.calls[0][0].token).toBe(`key ${OTHER}`);
+    expect(mockSent).toEqual([`drive.example Bearer key ${OTHER}`]);
     expect(mockMint).not.toHaveBeenCalledWith(DRIVE);
 });
 

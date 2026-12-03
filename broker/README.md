@@ -22,10 +22,10 @@ The app-token endpoints are only enabled when a signing key is configured.
 go build -o auth-broker ./cmd/broker
 ```
 
-Cross-compile for Linux deployment:
+The Linux binary we deploy is built by CI. A `broker-v*` tag on `main` runs [build-broker.yaml](../.github/workflows/build-broker.yaml), which releases `auth-broker-linux-amd64` with its checksum and a provenance attestation. Check a downloaded binary with:
 
 ```bash
-GOOS=linux GOARCH=amd64 go build -o auth-broker ./cmd/broker
+gh attestation verify auth-broker-linux-amd64 --repo Privasys/identity-platform --source-ref refs/tags/<tag>
 ```
 
 ## Configuration

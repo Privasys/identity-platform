@@ -10,6 +10,7 @@
 // Run after `npm run build`: `node e2e/app-channel.cjs`.
 const fs = require('fs');
 const assert = require('assert/strict');
+const { createECDH, randomBytes } = require('crypto');
 const { chromium } = require(process.cwd() + '/node_modules/playwright');
 
 const frameBundle = fs.readFileSync('dist/privasys-auth-frame.iife.js', 'utf8');
@@ -27,6 +28,11 @@ const CORS = {
 };
 
 (async () => {
+  // enc4.test accepts its approval: the voucher (CBOR, enc_pub at key 6) and
+  // the bootstrap name the same key.
+  const encPub = createECDH('prime256v1').generateKeys();
+  const voucherPayload = Buffer.concat([Buffer.from([0xaa]), ...[...Array(10).keys()].map((k) =>
+    k === 6 ? Buffer.concat([Buffer.from([k, 0x58, 65]), encPub]) : Buffer.from([k, 0]))]).toString('base64url');
   const browser = await chromium.launch();
   const ctx = await browser.newContext();
   let refreshes = 0;
@@ -54,6 +60,7 @@ const CORS = {
         encauthCalls.push({ host, auth: req.headers()['authorization'] || '' });
         // enc.test has no approval until the wallet answers the push;
         // enc2.test has one, which its enclave refuses.
+        if (host === 'enc4.test') return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ v: 1, payload: voucherPayload, hw_sig: '', idp_sig: '' }) });
         const approved = host === 'enc2.test' || notified.some((b) => b.appHost === host);
         if (!approved) return r.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"no voucher"}' });
         const round = notified.filter((b) => b.appHost === host).length;
@@ -69,7 +76,13 @@ const CORS = {
       bootstraps.push(u.host);
       // enc.test is still booting; enc2.test's platform changed.
       if (u.host === 'enc.test') return r.fulfill({ status: 503, headers: CORS, body: '' });
+      if (u.host === 'enc4.test') return r.fulfill({ headers: CORS, contentType: 'application/json', body: JSON.stringify({
+        session_id: randomBytes(16).toString('base64url'), enc_pub: encPub.toString('base64url'), sub: 'u' }) });
       return r.fulfill({ headers: CORS, contentType: 'application/json', body: JSON.stringify({ encauth_reject: 'enc-changed' }) });
+    }
+    // Answers a gateway could write itself: nothing in them is sealed.
+    if (u.host === 'enc4.test') {
+      return r.fulfill({ status: Number(u.pathname.slice(1)), headers: CORS, contentType: 'application/json', body: '{"forged":true}' });
     }
     if (u.host === 'app.test') {
       appCalls.push({ path: u.pathname, auth: req.headers()['authorization'] || '' });
@@ -148,6 +161,28 @@ const CORS = {
   assert.equal(notified[0].sid, 'sid-1', 'on the session\'s sign-in');
   assert.ok(bootstraps.includes('enc.test'), 'the approval is used to resume');
   assert.equal(sealed.error, 'unavailable', 'a host that cannot answer fails app(): ' + sealed.error);
+
+  // ── Sealed: answers the app did not seal ──
+  const unsealed = await page.evaluate(async () => {
+    const ch = await window.sealed.app('enc4.test');
+    const fail = (p) => p.then(() => 'answered', (e) => ({ named: e instanceof Privasys.UnsealedAnswerError, status: e.status }));
+    const r = await ch.request('POST', '/403', {});
+    const s = await ch.stream('POST', '/503', {});
+    return {
+      transport: ch.transport,
+      request: await fail(ch.request('POST', '/200', {})),
+      stream: await fail(ch.stream('POST', '/404', {})),
+      kept: [r.status, r.body.byteLength, Object.keys(r.headers).length],
+      keptStream: [s.status, (await s.body.getReader().read()).done],
+    };
+  });
+  assert.deepEqual(unsealed, {
+    transport: 'sealed',
+    request: { named: true, status: 200 },
+    stream: { named: true, status: 404 },
+    kept: [403, 0, 0],
+    keptStream: [503, true],
+  }, 'an unsealed answer is not the app\'s: ' + JSON.stringify(unsealed));
 
   // ── Sealed: an approval the enclave refuses ──
   const refused = await page.evaluate(async () => {

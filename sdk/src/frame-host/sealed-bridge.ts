@@ -8,6 +8,7 @@
  * keys never leave this frame.
  */
 
+import { UnsealedAnswerError } from '../client/types';
 import { PrivasysSession, type EncAuthEnvelope, type SealedWebSocket } from '../enclave-session';
 import { sessionKeyId, type SessionKey } from '../session';
 import type { AuthSession } from '../types';
@@ -353,6 +354,15 @@ function sealedFor(data: { host?: unknown }): PrivasysSession | null {
     return host ? sealedSessions.get(host)?.session ?? null : null;
 }
 
+/** An error as the page gets it: an error object does not keep its class or
+ *  its fields over postMessage. */
+function errorPayload(err: unknown): { error: string; unsealedStatus?: number } {
+    return {
+        error: err instanceof Error ? err.message : String(err),
+        ...(err instanceof UnsealedAnswerError ? { unsealedStatus: err.status } : {}),
+    };
+}
+
 // A sealed request: only this frame holds the keys, so the page never sees
 // the sealed traffic.
 export async function onSessionRequest({ e, data }: MessageContext): Promise<void> {
@@ -375,7 +385,7 @@ export async function onSessionRequest({ e, data }: MessageContext): Promise<voi
         resp.headers.forEach((v, k) => { headers[k] = v; });
         reply({ status: resp.status, headers, body: resp.body, sealed: resp.sealed });
     } catch (err) {
-        reply({ error: err instanceof Error ? err.message : String(err) });
+        reply(errorPayload(err));
     }
 }
 
@@ -432,7 +442,7 @@ export async function onSessionStreamRequest({ e, data }: MessageContext): Promi
             streamReaders.delete(streamId);
         }
     } catch (err) {
-        post('privasys:session:stream-error', { error: err instanceof Error ? err.message : String(err) });
+        post('privasys:session:stream-error', errorPayload(err));
     }
 }
 

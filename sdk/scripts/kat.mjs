@@ -6,7 +6,7 @@
 // reference vectors pinned in
 // enclave-os-virtual/internal/sessionrelay/kats_test.go.
 //
-// Run with:  npm run build && node scripts/kat.mjs
+// Run with:  npm run test:kat  (`npm test` runs it too)
 //
 // Exercises the REAL production path end-to-end: JWK key import →
 // PrivasysSession.fromHandshake (ECDH + HKDF + prefix derivation) →
@@ -15,7 +15,7 @@
 
 import { webcrypto as crypto } from 'node:crypto';
 import { createHash } from 'node:crypto';
-import { PrivasysSession } from '../dist/enclave-session.js';
+import { PrivasysSession } from '../src/enclave-session';
 
 // ── Pinned vectors (Go reference) ───────────────────────────────────
 

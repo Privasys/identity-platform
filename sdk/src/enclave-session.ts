@@ -35,6 +35,8 @@
  * same K can safely be used in both directions.
  */
 
+import { UnsealedAnswerError } from './client/types';
+
 const SEALED_CONTENT_TYPE = 'application/privasys-sealed+cbor';
 // Envelope-in-header transport for bodyless methods (GET/HEAD): fetch
 // refuses a body on those, so the sealed envelope rides base64url in
@@ -409,10 +411,12 @@ export class PrivasysSession {
             ...(bodyless ? {} : { body: reqBody as BodyInit }),
         });
 
-        const respBody = new Uint8Array(await resp.arrayBuffer());
-        // Allow plaintext error responses (e.g. 502 from the gateway with no
-        // session-relay context). The caller can branch on status + sealed.
         const respCT = resp.headers.get('content-type') ?? '';
+        if (!isSealedAnswer(respCT)) {
+            discard(resp);
+            return { status: recoveryStatus(resp.status), sealed: false, body: new Uint8Array(0), headers: new Headers() };
+        }
+        const respBody = new Uint8Array(await resp.arrayBuffer());
         if (respCT.startsWith(SEALED_STREAM_CONTENT_TYPE)) {
             // Drain the stream into a single Uint8Array so request() retains
             // its single-shot semantics. For SSE callers, use stream() below.
@@ -422,9 +426,6 @@ export class PrivasysSession {
             }
             const inner = parseInnerStatus(resp.headers, resp.status);
             return { status: inner, sealed: true, body: concat(chunks), headers: resp.headers };
-        }
-        if (!respCT.startsWith(SEALED_CONTENT_TYPE)) {
-            return { status: resp.status, sealed: false, body: respBody, headers: resp.headers };
         }
 
         const sealed = decodeSealed(respBody);
@@ -680,34 +681,22 @@ export class PrivasysSession {
         });
 
         const respCT = resp.headers.get('content-type') ?? '';
+        if (!isSealedAnswer(respCT)) {
+            discard(resp);
+            return { status: recoveryStatus(resp.status), sealed: false, headers: new Headers(), body: streamOf() };
+        }
         if (!respCT.startsWith(SEALED_STREAM_CONTENT_TYPE)) {
-            // Fall back: drain as single envelope (or raw passthrough) and
-            // expose it as a one-chunk stream.
-            const buf = new Uint8Array(await resp.arrayBuffer());
-            let chunks: Uint8Array[] = [buf];
-            let sealed = false;
-            let status = resp.status;
-            if (respCT.startsWith(SEALED_CONTENT_TYPE)) {
-                const env = decodeSealed(buf);
-                const respNonce = makeNonce(keys.s2cPrefix, env.ctr);
-                const pt = new Uint8Array(
-                    await crypto.subtle.decrypt(
-                        { name: 'AES-GCM', iv: respNonce as BufferSource, additionalData: ad as BufferSource },
-                        keys.aead,
-                        env.ct as BufferSource,
-                    ),
-                );
-                chunks = [pt];
-                sealed = true;
-                status = parseInnerStatus(resp.headers, resp.status);
-            }
-            const single = new ReadableStream<Uint8Array>({
-                start(controller) {
-                    for (const c of chunks) controller.enqueue(c);
-                    controller.close();
-                },
-            });
-            return { status, sealed, headers: resp.headers, body: single };
+            // The relay answered with a single envelope: a one-chunk stream.
+            const env = decodeSealed(new Uint8Array(await resp.arrayBuffer()));
+            const respNonce = makeNonce(keys.s2cPrefix, env.ctr);
+            const pt = new Uint8Array(
+                await crypto.subtle.decrypt(
+                    { name: 'AES-GCM', iv: respNonce as BufferSource, additionalData: ad as BufferSource },
+                    keys.aead,
+                    env.ct as BufferSource,
+                ),
+            );
+            return { status: parseInnerStatus(resp.headers, resp.status), sealed: true, headers: resp.headers, body: streamOf(pt) };
         }
 
         const aead = keys.aead;
@@ -749,6 +738,7 @@ export class PrivasysSession {
 
 export interface SealedStreamResponse {
     status: number;
+    /** As in {@link SealedResponse}. */
     sealed: boolean;
     headers: Headers;
     body: ReadableStream<Uint8Array>;
@@ -756,7 +746,8 @@ export interface SealedStreamResponse {
 
 export interface SealedResponse {
     status: number;
-    /** True if the response body has been decrypted; false for raw passthrough (gateway 5xx). */
+    /** False when the answer was not sealed, so not the app's: only its status
+     *  (401, 403, 429 or 5xx) is given, with no body and no headers. */
     sealed: boolean;
     body: Uint8Array;
     headers: Headers;
@@ -1277,6 +1268,36 @@ function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
     let diff = 0;
     for (let i = 0; i < a.byteLength; i++) diff |= a[i] ^ b[i];
     return diff === 0;
+}
+
+function isSealedAnswer(contentType: string): boolean {
+    return contentType.startsWith(SEALED_CONTENT_TYPE) || contentType.startsWith(SEALED_STREAM_CONTENT_TYPE);
+}
+
+/**
+ * The status of an answer that is not sealed. Such an answer is not the
+ * app's: the relay gives it before it has opened the request, or the gateway
+ * does, and a gateway that tampers could write anything in it. So only the
+ * few statuses a caller recovers from reach it; any other is a transport
+ * error.
+ */
+function recoveryStatus(status: number): number {
+    if (status === 401 || status === 403 || status === 429 || status >= 500) return status;
+    throw new UnsealedAnswerError(status);
+}
+
+/** Drop a response nobody will read. */
+function discard(resp: Response): void {
+    resp.body?.cancel().catch(() => undefined);
+}
+
+function streamOf(...chunks: Uint8Array[]): ReadableStream<Uint8Array> {
+    return new ReadableStream<Uint8Array>({
+        start(controller) {
+            for (const c of chunks) controller.enqueue(c);
+            controller.close();
+        },
+    });
 }
 
 function serializePlaintext(body: unknown): Uint8Array {

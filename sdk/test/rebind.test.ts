@@ -192,8 +192,9 @@ test('a late 401 from a session already rebound retries without a second bootstr
             return new Response('unknown or expired session', { status: 401, headers: { 'Content-Type': 'text/plain' } });
         }
         if (live.has(onSession)) {
-            // A live session's reply; the test only checks the status.
-            return new Response(null, { status: 204 });
+            // A live session's reply; the test only checks the status, and
+            // 503 is one that passes without a seal.
+            return new Response(null, { status: 503 });
         }
         return new Response('unknown or expired session', { status: 401, headers: { 'Content-Type': 'text/plain' } });
     };
@@ -209,10 +210,10 @@ test('a late 401 from a session already rebound retries without a second bootstr
 
     const slow = session.request('GET', '/api/slow');
     const fast = await session.request('GET', '/api/fast'); // rebinds the session in place
-    assert.equal(fast.status, 204);
+    assert.equal(fast.status, 503);
     assert.equal(bootstraps, 1);
     const r = await slow;
-    assert.equal(r.status, 204, 'the straggler was retried on the live session');
+    assert.equal(r.status, 503, 'the straggler was retried on the live session');
     assert.equal(bootstraps, 1, 'its late 401 did not start a second bootstrap');
 });
 

@@ -11,7 +11,7 @@
 import { DirectWebSocket, headerRecord, sendDirect } from '../direct-request';
 import { cloneableInit } from './session';
 import type { SessionFrame } from './session-frame';
-import type { AppChannel, AppResponse, AppStreamResponse, AppWebSocket } from './types';
+import { UnsealedAnswerError, type AppChannel, type AppResponse, type AppStreamResponse, type AppWebSocket } from './types';
 
 type ChannelState = AppChannel['state'];
 
@@ -203,6 +203,11 @@ interface StreamSlot {
     reject?: (e: Error) => void;
 }
 
+/** The error a failed sealed call reports, as the frame describes it. */
+function sealedError(data: Record<string, unknown>, message: string): Error {
+    return typeof data.unsealedStatus === 'number' ? new UnsealedAnswerError(data.unsealedStatus) : new Error(message);
+}
+
 /**
  * The page's side of every sealed channel of one persistent frame: the
  * requests, streams and sockets in flight, by id, and the frame's events
@@ -226,7 +231,7 @@ export class SealedBridge {
                     'privasys:session:response',
                     0,
                 );
-                if (typeof r.error === 'string') throw new Error(r.error);
+                if (typeof r.error === 'string') throw sealedError(r, r.error);
                 return {
                     status: r.status as number,
                     headers: (r.headers as Record<string, string>) || {},
@@ -310,7 +315,7 @@ export class SealedBridge {
             }
             case 'privasys:session:stream-error': {
                 const slot = this.streams.get(id);
-                const err = new Error(String(data.error || 'sealed stream failed'));
+                const err = sealedError(data, String(data.error || 'sealed stream failed'));
                 if (slot?.reject) slot.reject(err);
                 else slot?.controller?.error(err);
                 this.streams.delete(id);

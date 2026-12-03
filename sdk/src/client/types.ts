@@ -185,7 +185,30 @@ export interface AuthFrameConfig extends GateAppearance {
     privacyPolicyUrl?: string;
 }
 
-/** A response from an enclave app, whichever way it travelled. */
+/**
+ * A request on a sealed channel got an answer the app did not seal. It came
+ * from something on the way, so it says nothing about the app or its data.
+ */
+export class UnsealedAnswerError extends Error {
+    /** The HTTP status of that answer. */
+    readonly status: number;
+    constructor(status: number) {
+        super(`the answer was not sealed by the app (HTTP ${status})`);
+        this.name = 'UnsealedAnswerError';
+        this.status = status;
+    }
+}
+
+/**
+ * A response from an enclave app, whichever way it travelled.
+ *
+ * On a sealed channel, an answer the app did not seal gives its status only
+ * when that is 401, 403, 429 or 5xx, with no body and no headers, and fails
+ * the call with an {@link UnsealedAnswerError} otherwise. Anything on the way
+ * can cause such a status, so never delete local data or sign the person out
+ * because of it, and never resend a write by itself after a 5xx: the app may
+ * have run it.
+ */
 export interface AppResponse {
     status: number;
     headers: Record<string, string>;

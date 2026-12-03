@@ -86,6 +86,17 @@ export interface QRPayload {
     spend?: { cap?: number };
 }
 
+/**
+ * Read a request, however it came. It names its session in a string (a
+ * voucher-only one names its `sid`). Throws otherwise.
+ */
+export function readSignInPayload(json: string): QRPayload {
+    const p = JSON.parse(json) as QRPayload | null;
+    const id: unknown = p?.mode === 'voucher-only' ? p.sid : p?.sessionId;
+    if (!p || typeof id !== 'string' || id.trim() === '') throw new Error('the request names no session');
+    return p;
+}
+
 /** A companion enclave sealed in the same ceremony (multi-app attestation). */
 export interface SealedExtraApp {
     host: string;

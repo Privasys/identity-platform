@@ -95,7 +95,7 @@ import {
     signInOrRegister,
 } from '@/services/connect-flow';
 import { signsSilently } from '../../modules/native-keys/src/signing-window';
-import type { QRPayload, SealedExtraApp } from '@/services/sign-in-payload';
+import { readSignInPayload, type QRPayload, type SealedExtraApp } from '@/services/sign-in-payload';
 import {
     finishSignIn,
     recordCeremonyTrace,
@@ -285,7 +285,7 @@ function ConnectFlow() {
         let parsed: QRPayload;
         try {
             if (params.payload) {
-                parsed = JSON.parse(params.payload);
+                parsed = readSignInPayload(params.payload);
             } else {
                 fail(t('connect.noPayload'));
                 return;

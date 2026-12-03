@@ -85,6 +85,7 @@ import {
 } from '@/services/sign-in-attributes';
 import { resolveRequestedAttributes } from '@/services/sign-in-disclosure';
 import {
+    asksFirst,
     flow,
     flowReducer,
     INITIAL_FLOW,
@@ -311,11 +312,10 @@ function ConnectFlow() {
             // A code scanned with the phone's camera opens a locked wallet:
             // nothing is signed behind the lock.
             await whenUnlocked();
-            // Whether to ask "Sign in?" first. A scanned code normally needs no
-            // question, as the signature shows its own Face ID. Just after an
-            // unlock or another signature it would show nothing, and a code
-            // someone else put there would sign them in unasked.
-            const askFirst = () => (isFromPush ? !checkUnlocked() : signsSilently());
+            // Read when it is needed: attesting takes a while, and the window
+            // may have opened or closed meanwhile.
+            const askFirst = () =>
+                asksFirst({ fromPush: isFromPush, inGrace: checkUnlocked(), silent: signsSilently() });
             attestStep.reset();
             // Attribute step-up (push): consent on the DELTA plus one bound
             // signature. The ceremony host is the IdP (no enclave to attest)

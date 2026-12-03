@@ -7,7 +7,7 @@
  * nothing, the wallet must know to ask "Sign in?" itself.
  */
 
-import { signInOrRegister } from '@/services/connect-flow';
+import { asksFirst, signInOrRegister } from '@/services/connect-flow';
 import { useAppLockStore, whenUnlocked } from '@/stores/app-lock';
 import * as NativeKeys from '../../modules/native-keys/src/index';
 import { signsSilently } from '../../modules/native-keys/src/signing-window';
@@ -84,6 +84,20 @@ it('a refused Face ID or signature opens nothing', async () => {
     mockSign.mockRejectedValueOnce(new Error('cancelled'));
     await expect(NativeKeys.sign('k', 'd')).rejects.toThrow('cancelled');
     expect(signsSilently()).toBe(false);
+});
+
+it.each([
+    // fromPush, inGrace, silent, asks
+    [true, true, true, true],
+    [true, true, false, false],
+    [true, false, true, true],
+    [true, false, false, true],
+    [false, true, true, true],
+    [false, false, true, true],
+    [false, true, false, false],
+    [false, false, false, false],
+])('when to ask "Sign in?" (push %s, grace %s, silent %s)', (fromPush, inGrace, silent, asks) => {
+    expect(asksFirst({ fromPush, inGrace, silent })).toBe(asks);
 });
 
 describe('signInOrRegister', () => {

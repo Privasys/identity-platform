@@ -59,6 +59,14 @@ export type AcquisitionResume =
     | { kind: 'relay'; pending: PendingRelay };
 
 /**
+ * Whether to ask "Sign in?" before a sign-in: when the signature has no prompt
+ * of its own, and for a notification outside the grace period.
+ */
+export function asksFirst(o: { fromPush: boolean; inGrace: boolean; silent: boolean }): boolean {
+    return o.silent || (o.fromPush && !o.inGrace);
+}
+
+/**
  * A sign-in with no enclave to approve: the holder's passkey when there is one,
  * a new one otherwise. Either may be signed without a prompt, so with
  * `askFirst` it asks "Sign in?" and does nothing more; the holder's yes runs it

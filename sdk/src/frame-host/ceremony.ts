@@ -14,6 +14,7 @@ import { sanitiseTheme } from '../theme';
 import type { AuthSession } from '../types';
 import { AuthUI, type AuthUIConfig, type SignInResult } from '../ui';
 import { DEVICE_POPUP_URL, deviceLabels, shown, askDevicePopup } from './device-popup';
+import { postToken } from './frame-key';
 import { type DeviceRequest, deviceGate, lookupDeviceRequest, operationGate, sanitiseOperation, waitAuthenticated } from './idp-approvals';
 import { sessions } from './page-scope';
 import type { MessageContext } from './router';
@@ -93,15 +94,11 @@ export async function exchangeCode(
     clientId: string,
     codeVerifier: string,
 ): Promise<{ access_token: string; id_token?: string; refresh_token?: string; expires_in: number }> {
-    const resp = await fetch(`${idpBase}/token`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({
-            grant_type: 'authorization_code',
-            code,
-            client_id: clientId,
-            code_verifier: codeVerifier,
-        }),
+    const resp = await postToken(`${idpBase}/token`, {
+        grant_type: 'authorization_code',
+        code,
+        client_id: clientId,
+        code_verifier: codeVerifier,
     });
     if (!resp.ok) {
         const body = await resp.json().catch(() => ({ error: resp.statusText }));

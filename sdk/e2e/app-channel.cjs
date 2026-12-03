@@ -55,14 +55,14 @@ const CORS = {
         return r.fulfill({ contentType: 'application/json', body: JSON.stringify({
           access_token: jwtFor(aud ? aud[1] : 'privasys-platform', refreshes), refresh_token: `rt-${refreshes}`, token_type: 'Bearer', expires_in: 900 }) });
       }
-      if (u.pathname === '/sessions/sid-1/encauth') {
-        const host = u.searchParams.get('host');
+      if (u.pathname === '/sessions/sid-1/encauth/use') {
+        const { host } = JSON.parse(req.postData());
         encauthCalls.push({ host, auth: req.headers()['authorization'] || '' });
         // enc.test has no approval until the wallet answers the push;
         // enc2.test has one, which its enclave refuses.
         if (host === 'enc4.test') return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ v: 1, payload: voucherPayload, hw_sig: '', idp_sig: '' }) });
         const approved = host === 'enc2.test' || notified.some((b) => b.appHost === host);
-        if (!approved) return r.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"no voucher"}' });
+        if (!approved) return r.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"encauth not found"}' });
         const round = notified.filter((b) => b.appHost === host).length;
         return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ v: 1, payload: `p${round}`, hw_sig: '', idp_sig: '' }) });
       }

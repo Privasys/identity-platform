@@ -10,10 +10,12 @@
 
 import { RequestRefusedError, UnsealedAnswerError } from '../client/types';
 import { PrivasysSession, type EncAuthEnvelope, type SealedWebSocket } from '../enclave-session';
+import { base64UrlEncode } from '../sealed-encoding';
 import { sessionKeyId, type SessionKey } from '../session';
 import type { AuthSession } from '../types';
+import { postWithProof } from './frame-key';
 import { sessions, sessionForPage } from './page-scope';
-import { needsRenewal, onWatchedSessionChange, renewIfNeeded, watches } from './renewal';
+import { needsRenewal, onWatchedSessionChange, renewIfNeeded, renewSession, watches } from './renewal';
 import type { MessageContext } from './router';
 import { tokenSid } from './tokens';
 
@@ -109,14 +111,54 @@ export async function hasSpendConsent(key: SessionKey, host: string): Promise<bo
     }
 }
 
+/** Sign-ins this frame has renewed to have its key recorded. */
+const keyRecorded = new Set<string>();
+const recordingKey = new Map<string, Promise<void>>();
+
+/** Renew the sign-in so that the identity provider records this frame's key
+ *  for it: once for all the hosts that ask together, and once per sign-in,
+ *  unless the renewal could not run. */
+function recordFrameKey(key: SessionKey, sid: string, token: string): Promise<void> {
+    if (keyRecorded.has(sid)) return Promise.resolve();
+    let pending = recordingKey.get(sid);
+    if (!pending) {
+        pending = renewSession(key, watches.get(sessionKeyId(key))?.parentOrigin ?? '', undefined, true)
+            .then((s) => { if (s?.token !== token) keyRecorded.add(sid); })
+            .finally(() => recordingKey.delete(sid));
+        recordingKey.set(sid, pending);
+    }
+    return pending;
+}
+
+/** The voucher of a host for one use with this SDK key, null when the wallet
+ *  has approved none, or why the identity provider gave no answer to that. */
+async function useVoucher(
+    sid: string, token: string, host: string, sdkPub: Uint8Array,
+): Promise<EncAuthEnvelope | null | 'unknown-key' | 'unanswered'> {
+    const resp = await postWithProof(
+        `${globalThis.location.origin}/sessions/${encodeURIComponent(sid)}/encauth/use`,
+        {
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ host, sdk_pub: base64UrlEncode(sdkPub) }),
+        },
+        { accessToken: token, sdkPub },
+    );
+    if (resp.ok) return (await resp.json()) as EncAuthEnvelope;
+    const error = (await resp.json().catch(() => null) as { error?: string } | null)?.error;
+    if (resp.status === 403 && error === 'frame_key_unknown') return 'unknown-key';
+    if (resp.status === 410 || (resp.status === 404 && error === 'encauth not found')) return null;
+    return 'unanswered';
+}
+
 /**
- * The EncAuth voucher fetcher for a host. Reads the freshest bearer token of
- * the session `key` names at call time (renewal may have rotated it) and
- * fetches the wallet-signed envelope from the identity provider. Returns null
- * when there is no session, no `sid` claim or no stored voucher.
+ * The EncAuth voucher fetcher for a host. Each call is for one bootstrap, with
+ * the SDK key of that bootstrap. It reads the freshest bearer token of the
+ * session `key` names (renewal may have rotated it). Returns null when there
+ * is no session, no `sid` claim or no stored voucher, and throws when the
+ * identity provider cannot answer now.
  */
-export function makeGetEncAuth(key: SessionKey, host: string): () => Promise<EncAuthEnvelope | null> {
-    return async () => {
+export function makeGetEncAuth(key: SessionKey, host: string): (sdkPub: Uint8Array) => Promise<EncAuthEnvelope | null> {
+    return async (sdkPub) => {
         let session = sessions.get(key);
         if (!session?.token) return null;
         // A tab that wakes from a long sleep may rebind before its renewal
@@ -129,11 +171,26 @@ export function makeGetEncAuth(key: SessionKey, host: string): () => Promise<Enc
         if (!sid) return null;
         // One voucher per host on the same sid: the host selects it. The
         // enclave re-verifies the voucher's app id when it consumes it.
-        // no-store: a cached answer would be replayed forever.
+        let used = await useVoucher(sid, session.token, host, sdkPub);
+        // Asked again after the renewal that records the key, whether this
+        // call starts it or another host's has finished it meanwhile.
+        if (used === 'unknown-key' && session.refreshToken
+            && (!keyRecorded.has(sid) || sessions.get(key)?.token !== session.token)) {
+            await recordFrameKey(key, sid, session.token);
+            session = sessions.get(key);
+            if (!session?.token || tokenSid(session.token) !== sid) return null;
+            used = await useVoucher(sid, session.token, host, sdkPub);
+        }
+        if (typeof used !== 'string') return used;
+
+        // The voucher without the statement for this SDK key, for as long as
+        // the identity provider serves it: it does not know frame keys yet,
+        // or not this one.
         const resp = await fetch(
             `${globalThis.location.origin}/sessions/${encodeURIComponent(sid)}/encauth?host=${encodeURIComponent(host)}`,
             { headers: { Authorization: `Bearer ${session.token}` }, cache: 'no-store' },
         );
+        if (resp.status === 429 || resp.status >= 500) throw new Error(`the approval could not be read: ${resp.status}`);
         if (!resp.ok) return null;
         return (await resp.json()) as EncAuthEnvelope;
     };
@@ -208,24 +265,16 @@ export async function requestVoucherPush(opts: { key: SessionKey; appName: strin
 
     // The voucher there before the push, so a new one can be told apart: a
     // stale voucher the enclave already refused must not end the wait.
-    const encauthURL =
-        `${globalThis.location.origin}/sessions/${encodeURIComponent(sid)}/encauth` +
-        `?host=${encodeURIComponent(opts.host)}`;
-    const fetchEnvelope = async (): Promise<string | null> => {
-        const r = await fetch(encauthURL, {
-            headers: { Authorization: `Bearer ${session.token}` },
-            cache: 'no-store',
-        });
-        if (!r.ok) return null;
-        const body = await r.json().catch(() => null);
-        return body ? JSON.stringify(body) : null;
+    // The key is a throwaway: the wallet completes the enclave bootstrap with
+    // it, to read the enc_pub the voucher binds. The sealed session itself is
+    // made with a fresh key when it resumes.
+    const { sdkPub, sdkPubB64 } = await generateSdkKeyPair();
+    const getEncAuth = makeGetEncAuth(opts.key, opts.host);
+    const stored = async (): Promise<string | null> => {
+        const env = await getEncAuth(sdkPub);
+        return env && `${env.payload}.${env.hw_sig}`;
     };
-    const before = await fetchEnvelope();
-
-    // A throwaway key the wallet completes the enclave bootstrap with, to
-    // read the enc_pub the voucher binds. The sealed session itself is made
-    // with a fresh key when it resumes.
-    const { sdkPubB64 } = await generateSdkKeyPair();
+    const before = await stored();
 
     const brokerBase = String(session.brokerUrl)
         .replace('wss://', 'https://')
@@ -258,13 +307,13 @@ export async function requestVoucherPush(opts: { key: SessionKey; appName: strin
     const deadline = Date.now() + 120_000;
     while (Date.now() < deadline) {
         await new Promise((r) => setTimeout(r, 2_500));
-        const now = await fetchEnvelope();
+        const now = await stored().catch(() => null);
         if (now && now !== before) return;
     }
     throw new Error('timeout');
 }
 
-export async function generateSdkKeyPair(): Promise<{ keyPair: CryptoKeyPair; sdkPubB64: string }> {
+export async function generateSdkKeyPair(): Promise<{ keyPair: CryptoKeyPair; sdkPub: Uint8Array; sdkPubB64: string }> {
     const keyPair = (await crypto.subtle.generateKey(
         { name: 'ECDH', namedCurve: 'P-256' },
         false, // non-extractable: the private key stays in this origin
@@ -274,10 +323,7 @@ export async function generateSdkKeyPair(): Promise<{ keyPair: CryptoKeyPair; sd
     if (raw.byteLength !== 65 || raw[0] !== 0x04) {
         throw new Error('frame-host: unexpected SEC1 encoding for SDK pubkey');
     }
-    let s = '';
-    for (let i = 0; i < raw.byteLength; i++) s += String.fromCharCode(raw[i]);
-    const sdkPubB64 = btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-    return { keyPair, sdkPubB64 };
+    return { keyPair, sdkPub: raw, sdkPubB64: base64UrlEncode(raw) };
 }
 
 // One tap in the wallet approves one more host for the session; the page

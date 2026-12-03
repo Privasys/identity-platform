@@ -334,3 +334,41 @@ test('a bootstrap the enclave forbids is still a refusal', async () => {
     assert.equal(counts.bootstraps, 1);
     assert.deepEqual(states.at(-1), { status: 'reapproval-required', reason: 'rejected' });
 });
+
+test('each bootstrap asks for a voucher with its own key, and sends that key', async () => {
+    const enclave = await encKey();
+    const asked: string[] = [];
+    const sent: { sdk_pub: string; encauth: EncAuthEnvelope }[] = [];
+    const fetchImpl: typeof fetch = async (input, init) => {
+        if (!String(input).endsWith('/__privasys/session-bootstrap')) return new Response('unknown session', { status: 401 });
+        sent.push(JSON.parse(String(init?.body)));
+        return sent.length === 2 ? new Response('not ready', { status: 503 }) : accepted(enclave.pubRaw);
+    };
+    const getEncAuth = async (sdkPub: Uint8Array) => {
+        asked.push(b64u(sdkPub));
+        // The identity provider cannot answer once, in the middle of the rebind.
+        if (asked.length === 3) throw new Error('502');
+        return { ...voucherFor(enclave.pubRaw), bind: `for ${b64u(sdkPub)}` };
+    };
+    const r = await PrivasysSession.resume({ host: 'app.example.test', getEncAuth, fetchImpl });
+    assert.ok('session' in r);
+    (r.session as unknown as { rebindUnavailableWaitsMs: number[] }).rebindUnavailableWaitsMs = [1, 1, 1];
+    const states: SealedSessionState[] = [];
+    r.session.onStateChange = (s) => states.push(s);
+    await r.session.request('GET', '/x');
+    assert.equal(asked.length, 4);
+    assert.equal(new Set(asked).size, 4, 'never the same key twice');
+    assert.deepEqual(sent.map((b) => b.sdk_pub), [asked[0], asked[1], asked[3]]);
+    for (const b of sent) assert.equal(b.encauth.bind, `for ${b.sdk_pub}`);
+    assert.equal(states.at(-1)?.status, 'ok', 'and no approval was asked for');
+});
+
+test('a voucher that is gone in the middle of a rebind asks for an approval', async () => {
+    const { session, states, counts } = await restartedHost(() => new Response('not ready', { status: 503 }));
+    const s = session as unknown as { getEncAuth: () => Promise<EncAuthEnvelope | null> };
+    const get = s.getEncAuth;
+    s.getEncAuth = async () => (counts.vouchers === 2 ? null : get());
+    await session.request('GET', '/x');
+    assert.equal(counts.bootstraps, 2);
+    assert.deepEqual(states.at(-1), { status: 'reapproval-required', reason: 'no-voucher' });
+});

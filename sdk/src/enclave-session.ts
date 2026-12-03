@@ -73,12 +73,6 @@ const SEALED_WS_SUBPROTOCOL = 'privasys.sealed.v1';
 const INIT_PATH = '/__privasys/session-bootstrap';
 
 /**
- * EncAuthEnvelope is the wallet-signed silent-rebind voucher returned
- * by `GET /sessions/{sid}/encauth`. The SDK forwards it verbatim to
- * the enclave's `/__privasys/session-bootstrap` endpoint; verification
- * happens entirely inside the enclave.
- */
-/**
  * Stable reason the enclave gives for refusing an EncAuth voucher
  * (crypto-contract §8.4). `workload-changed` = the app's code or
  * configuration changed since the user verified it; `enc-changed` = the
@@ -107,12 +101,28 @@ function parseRejectReason(v: string | undefined): EncAuthRejectReason | undefin
         : undefined;
 }
 
+/**
+ * The wallet-signed silent-rebind voucher, as the identity provider hands it
+ * out for one use. The SDK forwards it verbatim to the enclave's
+ * `/__privasys/session-bootstrap` endpoint; verification happens entirely
+ * inside the enclave.
+ */
 export interface EncAuthEnvelope {
     v: 1;
     payload: string;  // base64url(canonical CBOR)
     hw_sig: string;   // base64url(64 B R||S)
     idp_sig: string;  // base64url(64 B R||S)
+    /** The identity provider's statement that this voucher is used with the
+     *  SDK key of this bootstrap (a JWT). */
+    bind?: string;
 }
+
+/**
+ * Gets the voucher for one bootstrap, made with the SDK key `sdkPub` (SEC1
+ * uncompressed P-256). Null when there is none; it throws when that cannot be
+ * told now.
+ */
+export type GetEncAuth = (sdkPub: Uint8Array) => Promise<EncAuthEnvelope | null | undefined>;
 
 /**
  * Liveness of a sealed session, as the SDK sees it:
@@ -205,7 +215,7 @@ export class PrivasysSession {
     private readonly fetchImpl: typeof fetch;
     private c2sCtr = 0n;
     private s2cCtr = 0n;
-    private getEncAuth?: () => Promise<EncAuthEnvelope | null | undefined>;
+    private getEncAuth?: GetEncAuth;
     /** The voucher-backed rebind in flight: it replaces this session's id
      *  and keys, so one runs at a time and every caller shares it. */
     private rebindInFlight: Promise<boolean> | null = null;
@@ -243,22 +253,14 @@ export class PrivasysSession {
      */
     static async resume(opts: {
         host: string;
-        getEncAuth: () => Promise<EncAuthEnvelope | null | undefined>;
+        getEncAuth: GetEncAuth;
         fetchImpl?: typeof fetch;
     }): Promise<
         | { session: PrivasysSession }
         | { error: 'no-voucher' | 'rejected' | 'unavailable' | 'rate-limited' | 'downgraded'; reason?: EncAuthRejectReason }
     > {
         const fetchImpl = opts.fetchImpl ?? fetch.bind(globalThis);
-        let env: EncAuthEnvelope | null | undefined;
-        try {
-            env = await opts.getEncAuth();
-        } catch {
-            return { error: 'unavailable' };
-        }
-        if (!env) return { error: 'no-voucher' };
-
-        const handshake = await bootstrapWithEncAuth(opts.host, env, fetchImpl);
+        const handshake = await bootstrapWithEncAuth(opts.host, opts.getEncAuth, fetchImpl);
         if (!handshake.ok) return { error: handshake.error, reason: handshake.reason };
 
         const session = await PrivasysSession.fromHandshake({
@@ -290,7 +292,7 @@ export class PrivasysSession {
         fetchImpl?: typeof fetch;
         /** Fetches a fresh voucher, so the session can rebind silently when
          *  the enclave forgets it. */
-        getEncAuth?: () => Promise<EncAuthEnvelope | null | undefined>;
+        getEncAuth?: GetEncAuth;
     }): Promise<PrivasysSession> {
         const fetchImpl = opts.fetchImpl ?? fetch.bind(globalThis);
 
@@ -596,20 +598,7 @@ export class PrivasysSession {
     private async rebindOnce(): Promise<boolean> {
         if (!this.getEncAuth) return false;
         this.setState({ status: 'recovering' });
-        let env: EncAuthEnvelope | null | undefined;
-        try {
-            env = await this.getEncAuth();
-        } catch {
-            this.setState({ status: 'recovering', reason: 'unavailable' });
-            return false;
-        }
-        if (!env) {
-            this.rebindRefused = true;
-            this.setState({ status: 'reapproval-required', reason: 'no-voucher' });
-            return false;
-        }
-
-        let handshake = await bootstrapWithEncAuth(this.host, env, this.fetchImpl);
+        let handshake = await bootstrapWithEncAuth(this.host, this.getEncAuth, this.fetchImpl);
         const rateLimitWaits = [...REBIND_RATE_LIMIT_WAITS_MS];
         const unavailableWaits = [...this.rebindUnavailableWaitsMs];
         while (!handshake.ok) {
@@ -619,20 +608,12 @@ export class PrivasysSession {
             if (wait === undefined) break;
             this.setState({ status: 'recovering', reason: handshake.error });
             await new Promise((r) => setTimeout(r, wait));
-            if (handshake.error === 'unavailable') {
-                // The wait can outlast the voucher: ask for a current one.
-                try {
-                    env = (await this.getEncAuth()) ?? env;
-                } catch {
-                    /* keep the one we hold; the enclave judges it */
-                }
-            }
-            handshake = await bootstrapWithEncAuth(this.host, env, this.fetchImpl);
+            handshake = await bootstrapWithEncAuth(this.host, this.getEncAuth, this.fetchImpl);
         }
         if (!handshake.ok) {
-            if (handshake.error === 'rejected') {
+            if (handshake.error === 'rejected' || handshake.error === 'no-voucher') {
                 this.rebindRefused = true;
-                this.setState({ status: 'reapproval-required', reason: handshake.reason ?? 'rejected' });
+                this.setState({ status: 'reapproval-required', reason: handshake.reason ?? handshake.error });
             } else {
                 this.downgraded = handshake.error === 'downgraded';
                 this.setState({ status: 'recovering', reason: handshake.error });
@@ -1212,8 +1193,8 @@ class SealedWebSocketImpl implements SealedWebSocket {
 
 /**
  * Run an EncAuth-vouched bootstrap against the enclave: generate a fresh
- * ephemeral SDK keypair, POST it with the voucher, and return the
- * handshake inputs. Shared by silent rebind (`tryRebind`) and cold
+ * ephemeral SDK keypair, get the voucher for that key, POST both, and return
+ * the handshake inputs. Shared by silent rebind (`tryRebind`) and cold
  * resume (`PrivasysSession.resume`).
  *
  * `rejected` means the enclave actively refused the voucher — the
@@ -1224,17 +1205,18 @@ class SealedWebSocketImpl implements SealedWebSocket {
  * browser JS), `reason` carries the stable token so the UI can explain
  * the wake: `workload-changed` (the app was updated), `enc-changed`
  * (the hosting platform changed), `voucher-expired`, `voucher-invalid`.
- * `unavailable` is a transport/parse failure, or an answer from a host that
- * is not ready to judge the voucher (see isBootstrapUnavailable): worth
- * retrying, with nothing for the holder to approve yet.
+ * `no-voucher` means there is none to use. `unavailable` is a transport/parse
+ * failure, for the voucher too, or an answer from a host that is not ready to
+ * judge it (see isBootstrapUnavailable): worth retrying, with nothing for the
+ * holder to approve yet.
  */
 async function bootstrapWithEncAuth(
     host: string,
-    env: EncAuthEnvelope,
+    getEncAuth: GetEncAuth,
     fetchImpl: typeof fetch,
 ): Promise<
     | { ok: true; sessionId: string; encPub: string; sdkPrivateKey: CryptoKey; v2Voucher?: Uint8Array }
-    | { ok: false; error: 'rejected' | 'unavailable' | 'rate-limited' | 'downgraded'; reason?: EncAuthRejectReason }
+    | { ok: false; error: 'no-voucher' | 'rejected' | 'unavailable' | 'rate-limited' | 'downgraded'; reason?: EncAuthRejectReason }
 > {
     try {
         const sdkKeyPair = (await crypto.subtle.generateKey(
@@ -1244,6 +1226,8 @@ async function bootstrapWithEncAuth(
         )) as CryptoKeyPair;
         const sdkPubRaw = new Uint8Array(await crypto.subtle.exportKey('raw', sdkKeyPair.publicKey));
         const sdkPubB64 = base64UrlEncode(sdkPubRaw);
+        const env = await getEncAuth(sdkPubRaw);
+        if (!env) return { ok: false, error: 'no-voucher' };
 
         const url = `https://${host}${INIT_PATH}`;
         const resp = await fetchImpl(url, {

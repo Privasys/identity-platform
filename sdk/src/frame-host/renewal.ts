@@ -9,6 +9,7 @@
 
 import { SESSIONS_STORAGE_KEY, sessionKeyId, type SessionKey } from '../session';
 import type { AuthSession } from '../types';
+import { postToken } from './frame-key';
 import { methodOf, pageIsClients, sessions, sessionForPage } from './page-scope';
 import type { MessageContext } from './router';
 import { tokenExpMs, tokenAudienceIs, isTokenExpired, tokenSid } from './tokens';
@@ -189,11 +190,12 @@ export type GrantResult =
  * stored one. With `scope` it mints a token for another audience: only the
  * rotated refresh token is stored, since the minted access token is bound to
  * that audience. `due`, when given, skips the grant for a session that does
- * not need it. A dead chain is removed, which the watching page is told.
+ * not need it. `addKey` gives the sign-in this frame's key, for its
+ * approvals. A dead chain is removed, which the watching page is told.
  */
 export async function refreshGrant(
     key: SessionKey,
-    opts: { parentOrigin: string; scope?: string; due?: (s: AuthSession) => boolean },
+    opts: { parentOrigin: string; scope?: string; due?: (s: AuthSession) => boolean; addKey?: boolean },
 ): Promise<GrantResult> {
     return withRefreshLock(key, async (): Promise<GrantResult> => {
         const session = sessions.get(key);
@@ -213,16 +215,12 @@ export async function refreshGrant(
         signal('start');
         let resp: Response;
         try {
-            resp = await fetch(`${globalThis.location.origin}/token`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                body: new URLSearchParams({
-                    grant_type: 'refresh_token',
-                    refresh_token: usedRefreshToken,
-                    client_id: key.clientId,
-                    ...(opts.scope ? { scope: opts.scope } : {}),
-                }),
-            });
+            resp = await postToken(`${globalThis.location.origin}/token`, {
+                grant_type: 'refresh_token',
+                refresh_token: usedRefreshToken,
+                client_id: key.clientId,
+                ...(opts.scope ? { scope: opts.scope } : {}),
+            }, { sessionId: sessionKeyId(key), addKey: opts.addKey });
         } catch (err) {
             signal('end');
             return { kind: 'failed', session, error: err instanceof Error ? err.message : 'network error' };
@@ -268,8 +266,9 @@ export async function renewSession(
     key: SessionKey,
     parentOrigin: string,
     due?: (s: AuthSession) => boolean,
+    addKey?: boolean,
 ): Promise<AuthSession | undefined> {
-    const r = await refreshGrant(key, { parentOrigin, due });
+    const r = await refreshGrant(key, { parentOrigin, due, addKey });
     switch (r.kind) {
         case 'none':
             return sessions.get(key);

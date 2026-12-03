@@ -944,9 +944,9 @@ async function streamKeysV2(
  * which resolves `ready`. Application data flows from ctr 1 in both
  * directions, strictly monotonic.
  *
- * Both chains await `keys`, which only resolves after the socket is open and
- * the stream open is on the wire — so queued sends stay ordered across the
- * open boundary and behind the open frame.
+ * Sends wait for the ack: a socket can be refused after its open, and what
+ * was queued then goes out on the next one. Inbound frames are opened with
+ * the keys of the socket they came on.
  */
 class SealedWebSocketImpl implements SealedWebSocket {
     readonly ready: Promise<void>;
@@ -954,6 +954,7 @@ class SealedWebSocketImpl implements SealedWebSocket {
     private rejectReady!: (e: Error) => void;
     private readyPending = true;
 
+    /** The keys of the stream the enclave acknowledged. */
     private readonly keys: Promise<StreamKeys>;
     private resolveKeys!: (m: StreamKeys) => void;
     private rejectKeys!: (e: Error) => void;
@@ -972,7 +973,6 @@ class SealedWebSocketImpl implements SealedWebSocket {
     private readonly errCbs = new Set<(e: Error) => void>();
 
     private ws: WebSocket;
-    private deriveKeys: () => Promise<StreamKeys>;
     /** One transparent re-open per socket, after a rebind. */
     private reopened = false;
 
@@ -989,23 +989,22 @@ class SealedWebSocketImpl implements SealedWebSocket {
         // the close/error callbacks carry the signal too.
         this.ready.catch(() => undefined);
         this.keys.catch(() => undefined);
-        const { ws, keys } = cfg.connect();
-        this.deriveKeys = keys;
-        this.ws = this.attach(ws);
+        this.ws = this.attach(cfg.connect());
     }
 
-    private attach(ws: WebSocket): WebSocket {
+    private attach({ ws, keys }: ReturnType<SealedWSConfig['connect']>): WebSocket {
+        let stream: Promise<StreamKeys | null> = Promise.resolve(null);
         ws.onopen = () => {
             this.opened = true;
-            void this.openStream();
+            stream = this.openStream(ws, keys);
         };
-        ws.onmessage = (ev: MessageEvent) => this.onWireMessage(ev);
+        ws.onmessage = (ev: MessageEvent) => this.onWireMessage(ev, stream);
         ws.onerror = () => this.emitError(new Error('sealed websocket transport error'));
         ws.onclose = (ev: CloseEvent) => {
             // The enclave forgot the session: rebind (coalesced with any
             // request doing the same) and re-open on the new session, once.
-            // Queued sends stay queued: `keys` is left pending until the new
-            // stream is open, so nothing is lost or reordered.
+            // Queued sends stay queued: `keys` is left pending until a stream
+            // is acknowledged, so nothing is lost or reordered.
             if (this.readyPending && !this.closedLocally && !this.reopened && isSessionRefused(ev)) {
                 this.reopened = true;
                 void this.reopen(ev);
@@ -1023,9 +1022,7 @@ class SealedWebSocketImpl implements SealedWebSocket {
             return;
         }
         this.opened = false;
-        const { ws, keys } = this.cfg.connect();
-        this.deriveKeys = keys;
-        this.ws = this.attach(ws);
+        this.ws = this.attach(this.cfg.connect());
     }
 
     private finishClose(ev: { code: number; reason: string; wasClean: boolean }): void {
@@ -1042,34 +1039,37 @@ class SealedWebSocketImpl implements SealedWebSocket {
         }
     }
 
-    /** Derive the per-stream keystream and put the sealed stream open on the
-     *  wire before any queued data. */
-    private async openStream(): Promise<void> {
+    /** Derive the stream's keys and send its sealed open. Null when the
+     *  stream cannot go on. */
+    private async openStream(ws: WebSocket, deriveKeys: () => Promise<StreamKeys>): Promise<StreamKeys | null> {
         try {
-            if (this.ws.protocol !== SEALED_WS_SUBPROTOCOL) {
-                throw new Error(`sealed websocket: server did not accept the sealed subprotocol (got ${JSON.stringify(this.ws.protocol)})`);
+            if (ws.protocol !== SEALED_WS_SUBPROTOCOL) {
+                throw new Error(`sealed websocket: server did not accept the sealed subprotocol (got ${JSON.stringify(ws.protocol)})`);
             }
-            const keys = await this.deriveKeys();
+            const keys = await deriveKeys();
             // Sealed stream open (ctr 0): authenticates the
             // (path, session, stream) tuple end-to-end — the gateway's
             // routing header only works if the enclave derives the same
             // AAD and keystream from it.
             const openFrame = await keys.seal(keys.open, 0n);
-            if (this.ws.readyState !== 1) throw new Error('sealed websocket closed during stream open');
-            this.ws.send(openFrame.buffer as ArrayBuffer);
-            if (this.keysPending) {
-                this.keysPending = false;
-                this.resolveKeys(keys);
-            }
-            // `ready` resolves on the enclave's sealed ack.
+            // Closed meanwhile: its close event decides what happens next.
+            if (ws.readyState !== 1) return null;
+            ws.send(openFrame.buffer as ArrayBuffer);
+            return keys;
         } catch (e) {
             const err = e instanceof Error ? e : new Error('sealed websocket: open failed');
             this.emitError(err);
             this.close(1002, 'open failed');
+            return null;
         }
     }
 
-    private settleReady(): void {
+    /** The enclave acknowledged the stream: what was queued may go. */
+    private settleReady(keys: StreamKeys): void {
+        if (this.keysPending) {
+            this.keysPending = false;
+            this.resolveKeys(keys);
+        }
         if (this.readyPending) {
             this.readyPending = false;
             this.resolveReady();
@@ -1105,7 +1105,7 @@ class SealedWebSocketImpl implements SealedWebSocket {
         this.outChain = this.outChain.catch(() => undefined);
     }
 
-    private onWireMessage(ev: MessageEvent): void {
+    private onWireMessage(ev: MessageEvent, stream: Promise<StreamKeys | null>): void {
         const raw = ev.data;
         if (typeof raw === 'string') {
             this.emitError(new Error('sealed websocket: text frame rejected (binary sealed frames only)'));
@@ -1114,8 +1114,8 @@ class SealedWebSocketImpl implements SealedWebSocket {
         }
         this.inChain = this.inChain.then(async () => {
             if (this.closedLocally) return;
-            let k: StreamKeys;
-            try { k = await this.keys; } catch { return; }
+            const k = await stream;
+            if (!k) return;
             let plaintext: Uint8Array;
             try {
                 const bytes = raw instanceof ArrayBuffer ? new Uint8Array(raw) : new Uint8Array(await (raw as Blob).arrayBuffer());
@@ -1137,7 +1137,7 @@ class SealedWebSocketImpl implements SealedWebSocket {
                         throw new Error('sealed websocket: invalid stream ack');
                     }
                     this.ackSeen = true;
-                    this.settleReady();
+                    this.settleReady(k);
                     return;
                 }
             } catch (e) {

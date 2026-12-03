@@ -66,6 +66,16 @@ class Enclave {
         return Buffer.from(hkdfSync('sha256', this.shared, this.salt, `privasys-session/v2/${info}`, 32));
     }
 
+    /** The relay's acknowledgement of the stream open on /ws. */
+    ack(sid: string, stream: string, v2: boolean): Buffer {
+        if (v2) return this.seal(this.key(`ws-s2c/${stream}`), 0, Buffer.from('ack'), `privasys-sealed/v2:ws:/ws:${sid}:${stream}`);
+        const v1 = (info: string, n: number) => Buffer.from(hkdfSync('sha256', this.shared, Buffer.from(sid, 'base64url'), info, n));
+        const c = createCipheriv('aes-256-gcm', v1('privasys-session/v1', 32), Buffer.concat([v1(`privasys-dir/ws-s2c/${stream}`, 4), Buffer.alloc(8)]))
+            .setAAD(Buffer.from(`WS:/ws:${sid}:${stream}`));
+        const ct = Buffer.concat([c.update('ack'), c.final(), c.getAuthTag()]);
+        return Buffer.concat([Buffer.from([0xa3]), tstr('v'), head(0, 1), tstr('ctr'), head(0, 0), tstr('ct'), bstr(ct)]);
+    }
+
     seal(key: Buffer, ctr: number, pt: Buffer, aad: string): Buffer {
         const nonce = Buffer.alloc(12);
         nonce.writeUInt32BE(ctr, 8);
@@ -281,6 +291,47 @@ test('version 1 is used, and said, when the enclave does not offer 2', async () 
     }
     assert.equal(warned.length, 1, 'once per host');
     assert.match(warned[0], /app\.example\.test/);
+});
+
+test('a WebSocket refused after its open is opened again, with what was queued', async () => {
+    for (const offer of [[1, 2], [1]]) {
+        const enclave = new Enclave(() => ({ status: 200 }));
+        enclave.offer = offer;
+        const s = await enclave.session();
+        const sockets: { protocols: string[]; sent: Buffer[] }[] = [];
+        class Socket {
+            readyState = 1;
+            protocol = 'privasys.sealed.v1';
+            sent: Buffer[] = [];
+            onopen?: () => void;
+            onmessage?: (e: { data: ArrayBuffer }) => void;
+            onclose?: (e: { code: number; reason: string; wasClean: boolean }) => void;
+            constructor(readonly url: string, readonly protocols: string[]) {
+                sockets.push(this);
+                setTimeout(() => this.onopen?.(), 1);
+            }
+            send(d: ArrayBuffer): void {
+                this.sent.push(Buffer.from(d));
+                if (this.sent.length > 1) return;
+                setTimeout(() => {
+                    if (sockets.length === 1) {
+                        this.readyState = 3;
+                        this.onclose?.({ code: 1008, reason: 'unknown or expired session', wasClean: true });
+                        return;
+                    }
+                    this.onmessage?.({ data: new Uint8Array(enclave.ack(this.protocols[1], this.protocols[2], offer.includes(2))).buffer });
+                }, 10);
+            }
+            close(): void { this.readyState = 3; }
+        }
+        const ws = s.openWebSocket('/ws', { WebSocketImpl: Socket as unknown as typeof WebSocket });
+        ws.send('queued');
+        await ws.ready;
+        await new Promise((r) => setTimeout(r, 10));
+        assert.deepEqual(sockets.map((x) => x.sent.length), [1, 2], `the open alone, then the open and the message (${offer})`);
+        assert.equal(sockets[1].protocols[1], s.sessionId);
+        assert.equal(enclave.bootstraps, 2);
+    }
 });
 
 test('a WebSocket seals its query and headers in its first frame', async () => {

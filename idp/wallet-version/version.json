@@ -1,217 +1,217 @@
 {
   "schema": 1,
-  "issuedAt": "2026-11-25T23:40:45Z",
+  "issuedAt": "2026-12-03T10:25:11Z",
   "platforms": {
     "ios": {
-      "minimum": "1.5.0",
+      "minimum": "1.5.15",
       "level": "required"
     },
     "android": {
-      "minimum": "1.5.0",
+      "minimum": "1.5.15",
       "level": "required"
     }
   },
   "notice": {
-    "id": "2026-11-25-wallet-1.5.0",
+    "id": "2026-12-03-wallet-1.5.15",
     "text": {
       "en-GB": {
         "title": "Update to keep using Privasys Wallet",
-        "body": "This version cannot show or check the newer approvals that protect your keys. The update keeps your identities and data.",
+        "body": "This version can no longer open Privasys Drive. The update keeps your identities and data.",
         "changes": [
-          "Approvals for a key show exactly what changes before you approve",
-          "A notification you answer on one device clears from your others"
+          "The wallet asks for your face or fingerprint less often",
+          "When you scan a code just after signing in, the wallet asks before it signs you in again"
         ]
       },
       "bg": {
         "title": "Актуализирайте, за да продължите да използвате Privasys Wallet",
-        "body": "Тази версия не може да показва или проверява по-новите одобрения, които защитават вашите ключове. Актуализацията запазва вашите идентичности и данни.",
+        "body": "Тази версия вече не може да отваря Privasys Drive. Актуализацията запазва вашите идентичности и данни.",
         "changes": [
-          "Одобренията за ключ показват точно какво се променя, преди да одобрите",
-          "Известие, на което отговорите на едно устройство, изчезва от другите ви устройства"
+          "Портфейлът иска лицето или пръстовия ви отпечатък по-рядко",
+          "Когато сканирате код веднага след вписване, портфейлът пита, преди да ви впише отново"
         ]
       },
       "cs": {
         "title": "Aktualizujte, abyste mohli dál používat Privasys Wallet",
-        "body": "Tato verze neumí zobrazit ani ověřit novější schválení, která chrání vaše klíče. Aktualizace zachová vaše identity i data.",
+        "body": "Tato verze už nedokáže otevřít Privasys Drive. Aktualizace zachová vaše identity i data.",
         "changes": [
-          "Schválení pro klíč ukazují přesně, co se mění, ještě než schválíte",
-          "Oznámení, na které odpovíte na jednom zařízení, zmizí i z ostatních"
+          "Peněženka vás méně často žádá o obličej nebo otisk prstu",
+          "Když naskenujete kód hned po přihlášení, peněženka se zeptá, než vás znovu přihlásí"
         ]
       },
       "cy": {
         "title": "Diweddarwch i barhau i ddefnyddio Privasys Wallet",
-        "body": "Ni all y fersiwn hon ddangos na gwirio’r cymeradwyaethau mwy newydd sy’n diogelu eich allweddi. Mae’r diweddariad yn cadw eich hunaniaethau a’ch data.",
+        "body": "Ni all y fersiwn hon agor Privasys Drive mwyach. Mae’r diweddariad yn cadw eich hunaniaethau a’ch data.",
         "changes": [
-          "Mae cymeradwyaethau ar gyfer allwedd yn dangos yn union beth sy’n newid cyn i chi gymeradwyo",
-          "Mae hysbysiad rydych chi’n ei ateb ar un ddyfais yn diflannu o’ch dyfeisiau eraill"
+          "Mae’r waled yn gofyn am eich wyneb neu’ch ôl bys yn llai aml",
+          "Pan fyddwch chi’n sganio cod yn syth ar ôl mewngofnodi, mae’r waled yn gofyn cyn eich mewngofnodi eto"
         ]
       },
       "da": {
         "title": "Opdater for at blive ved med at bruge Privasys Wallet",
-        "body": "Denne version kan ikke vise eller kontrollere de nyere godkendelser, der beskytter dine nøgler. Opdateringen bevarer dine identiteter og data.",
+        "body": "Denne version kan ikke længere åbne Privasys Drive. Opdateringen bevarer dine identiteter og data.",
         "changes": [
-          "Godkendelser for en nøgle viser præcis, hvad der ændres, før du godkender",
-          "En notifikation, du besvarer på én enhed, forsvinder fra dine andre"
+          "Walleten beder sjældnere om dit ansigt eller fingeraftryk",
+          "Når du scanner en kode lige efter en login, spørger walleten, før den logger dig ind igen"
         ]
       },
       "de": {
         "title": "Aktualisieren Sie, um Privasys Wallet weiter zu nutzen",
-        "body": "Diese Version kann die neueren Freigaben, die Ihre Schlüssel schützen, weder anzeigen noch prüfen. Das Update behält Ihre Identitäten und Daten.",
+        "body": "Diese Version kann Privasys Drive nicht mehr öffnen. Das Update behält Ihre Identitäten und Daten.",
         "changes": [
-          "Freigaben für einen Schlüssel zeigen genau, was sich ändert, bevor Sie zustimmen",
-          "Eine Mitteilung, die Sie auf einem Gerät beantworten, verschwindet auch von Ihren anderen"
+          "Die Wallet fragt seltener nach Ihrem Gesicht oder Fingerabdruck",
+          "Wenn Sie kurz nach einer Anmeldung einen Code scannen, fragt die Wallet, bevor sie Sie erneut anmeldet"
         ]
       },
       "el": {
         "title": "Ενημερώστε για να συνεχίσετε να χρησιμοποιείτε το Privasys Wallet",
-        "body": "Αυτή η έκδοση δεν μπορεί να εμφανίσει ή να ελέγξει τις νεότερες εγκρίσεις που προστατεύουν τα κλειδιά σας. Η ενημέρωση διατηρεί τις ταυτότητες και τα δεδομένα σας.",
+        "body": "Αυτή η έκδοση δεν μπορεί πλέον να ανοίξει το Privasys Drive. Η ενημέρωση διατηρεί τις ταυτότητες και τα δεδομένα σας.",
         "changes": [
-          "Οι εγκρίσεις για ένα κλειδί δείχνουν ακριβώς τι αλλάζει πριν εγκρίνετε",
-          "Μια ειδοποίηση που απαντάτε σε μία συσκευή εξαφανίζεται από τις υπόλοιπες"
+          "Το πορτοφόλι ζητά το πρόσωπο ή το δακτυλικό σας αποτύπωμα λιγότερο συχνά",
+          "Όταν σαρώνετε έναν κωδικό αμέσως μετά από σύνδεση, το πορτοφόλι ρωτά πριν σας συνδέσει ξανά"
         ]
       },
       "es": {
         "title": "Actualiza para seguir usando Privasys Wallet",
-        "body": "Esta versión no puede mostrar ni comprobar las aprobaciones más recientes que protegen tus claves. La actualización conserva tus identidades y tus datos.",
+        "body": "Esta versión ya no puede abrir Privasys Drive. La actualización conserva tus identidades y tus datos.",
         "changes": [
-          "Las aprobaciones de una clave muestran exactamente qué cambia antes de que apruebes",
-          "Una notificación que respondes en un dispositivo desaparece de los demás"
+          "La cartera te pide la cara o la huella con menos frecuencia",
+          "Cuando escaneas un código justo después de iniciar sesión, la cartera pregunta antes de volver a iniciarla"
         ]
       },
       "et": {
         "title": "Uuendage, et Privasys Walletit edasi kasutada",
-        "body": "See versioon ei saa näidata ega kontrollida uuemaid kinnitusi, mis kaitsevad teie võtmeid. Uuendus säilitab teie identiteedid ja andmed.",
+        "body": "See versioon ei saa enam Privasys Drive’i avada. Uuendus säilitab teie identiteedid ja andmed.",
         "changes": [
-          "Võtme kinnitused näitavad enne kinnitamist täpselt, mis muutub",
-          "Ühes seadmes vastatud teavitus kaob ka teistest seadmetest"
+          "Rahakott küsib teie nägu või sõrmejälge harvemini",
+          "Kui skannite koodi kohe pärast sisselogimist, küsib rahakott enne, kui teid uuesti sisse logib"
         ]
       },
       "fi": {
         "title": "Päivitä, jotta voit jatkaa Privasys Walletin käyttöä",
-        "body": "Tämä versio ei voi näyttää eikä tarkistaa uudempia hyväksyntöjä, jotka suojaavat avaimiasi. Päivitys säilyttää identiteettisi ja tietosi.",
+        "body": "Tämä versio ei voi enää avata Privasys Drivea. Päivitys säilyttää identiteettisi ja tietosi.",
         "changes": [
-          "Avaimen hyväksynnät näyttävät tarkalleen, mikä muuttuu, ennen kuin hyväksyt",
-          "Yhdellä laitteella vastattu ilmoitus poistuu myös muilta laitteilta"
+          "Lompakko pyytää kasvojasi tai sormenjälkeäsi harvemmin",
+          "Kun skannaat koodin heti kirjautumisen jälkeen, lompakko kysyy ennen kuin se kirjaa sinut uudelleen sisään"
         ]
       },
       "fr": {
         "title": "Mettez à jour pour continuer à utiliser Privasys Wallet",
-        "body": "Cette version ne peut ni afficher ni vérifier les nouvelles approbations qui protègent vos clés. La mise à jour conserve vos identités et vos données.",
+        "body": "Cette version ne peut plus ouvrir Privasys Drive. La mise à jour conserve vos identités et vos données.",
         "changes": [
-          "Les approbations d’une clé montrent exactement ce qui change avant que vous approuviez",
-          "Une notification à laquelle vous répondez sur un appareil disparaît des autres"
+          "Le portefeuille demande moins souvent votre visage ou votre empreinte",
+          "Quand vous scannez un code juste après une connexion, le portefeuille demande avant de vous connecter à nouveau"
         ]
       },
       "ga": {
         "title": "Nuashonraigh chun leanúint ar aghaidh ag úsáid Privasys Wallet",
-        "body": "Ní féidir leis an leagan seo na ceaduithe níos nuaí a chosnaíonn d’eochracha a thaispeáint ná a sheiceáil. Coinníonn an nuashonrú d’aitheantais agus do shonraí.",
+        "body": "Ní féidir leis an leagan seo Privasys Drive a oscailt a thuilleadh. Coinníonn an nuashonrú d’aitheantais agus do shonraí.",
         "changes": [
-          "Taispeánann ceaduithe d’eochair go beacht cad a athraíonn sula gceadaíonn tú",
-          "Imíonn fógra a fhreagraíonn tú ar ghléas amháin ó do ghléasanna eile"
+          "Iarrann an sparán d’aghaidh nó do mhéarlorg níos annaimhe",
+          "Nuair a scanann tú cód díreach tar éis síniú isteach, fiafraíonn an sparán díot sula síníonn sé isteach arís thú"
         ]
       },
       "hr": {
         "title": "Ažurirajte kako biste nastavili koristiti Privasys Wallet",
-        "body": "Ova verzija ne može prikazati ni provjeriti novija odobrenja koja štite vaše ključeve. Ažuriranje čuva vaše identitete i podatke.",
+        "body": "Ova verzija više ne može otvoriti Privasys Drive. Ažuriranje čuva vaše identitete i podatke.",
         "changes": [
-          "Odobrenja za ključ pokazuju točno što se mijenja prije nego što odobrite",
-          "Obavijest na koju odgovorite na jednom uređaju nestaje s ostalih"
+          "Novčanik rjeđe traži vaše lice ili otisak prsta",
+          "Kad skenirate kôd odmah nakon prijave, novčanik pita prije nego što vas ponovno prijavi"
         ]
       },
       "hu": {
         "title": "Frissítsen, hogy továbbra is használhassa a Privasys Walletet",
-        "body": "Ez a verzió nem tudja megjeleníteni és ellenőrizni a kulcsait védő újabb jóváhagyásokat. A frissítés megőrzi az identitásait és az adatait.",
+        "body": "Ez a verzió már nem tudja megnyitni a Privasys Drive-ot. A frissítés megőrzi az identitásait és az adatait.",
         "changes": [
-          "Egy kulcs jóváhagyásai pontosan megmutatják, mi változik, mielőtt jóváhagyná",
-          "Az egyik eszközön megválaszolt értesítés a többiről is eltűnik"
+          "A tárca ritkábban kéri az arcát vagy az ujjlenyomatát",
+          "Ha közvetlenül bejelentkezés után olvas be egy kódot, a tárca rákérdez, mielőtt újra bejelentkeztetné"
         ]
       },
       "it": {
         "title": "Aggiorna per continuare a usare Privasys Wallet",
-        "body": "Questa versione non può mostrare né verificare le approvazioni più recenti che proteggono le tue chiavi. L’aggiornamento conserva le tue identità e i tuoi dati.",
+        "body": "Questa versione non può più aprire Privasys Drive. L’aggiornamento conserva le tue identità e i tuoi dati.",
         "changes": [
-          "Le approvazioni per una chiave mostrano esattamente cosa cambia prima che tu approvi",
-          "Una notifica a cui rispondi su un dispositivo scompare dagli altri"
+          "Il portafoglio chiede il volto o l’impronta meno spesso",
+          "Quando scansioni un codice subito dopo un accesso, il portafoglio chiede prima di farti accedere di nuovo"
         ]
       },
       "lt": {
         "title": "Atnaujinkite, kad galėtumėte toliau naudoti Privasys Wallet",
-        "body": "Ši versija negali rodyti ar tikrinti naujesnių patvirtinimų, kurie saugo jūsų raktus. Atnaujinimas išsaugo jūsų tapatybes ir duomenis.",
+        "body": "Ši versija nebegali atidaryti „Privasys Drive“. Atnaujinimas išsaugo jūsų tapatybes ir duomenis.",
         "changes": [
-          "Rakto patvirtinimai prieš patvirtinant tiksliai parodo, kas keičiasi",
-          "Pranešimas, į kurį atsakote viename įrenginyje, dingsta ir kituose"
+          "Piniginė rečiau prašo jūsų veido arba piršto atspaudo",
+          "Kai nuskaitote kodą iškart po prisijungimo, piniginė paklausia prieš prijungdama jus dar kartą"
         ]
       },
       "lv": {
         "title": "Atjauniniet, lai turpinātu lietot Privasys Wallet",
-        "body": "Šī versija nevar parādīt vai pārbaudīt jaunākos apstiprinājumus, kas aizsargā jūsu atslēgas. Atjauninājums saglabā jūsu identitātes un datus.",
+        "body": "Šī versija vairs nevar atvērt Privasys Drive. Atjauninājums saglabā jūsu identitātes un datus.",
         "changes": [
-          "Atslēgas apstiprinājumi pirms apstiprināšanas precīzi parāda, kas mainās",
-          "Paziņojums, uz kuru atbildat vienā ierīcē, pazūd arī no pārējām"
+          "Maks retāk prasa jūsu seju vai pirkstu nospiedumu",
+          "Kad skenējat kodu tūlīt pēc pierakstīšanās, maks pajautā, pirms pieraksta jūs vēlreiz"
         ]
       },
       "mt": {
         "title": "Aġġorna biex tibqa’ tuża Privasys Wallet",
-        "body": "Din il-verżjoni ma tistax turi jew tivverifika l-approvazzjonijiet aktar ġodda li jipproteġu ċ-ċwievet tiegħek. L-aġġornament iżomm l-identitajiet u d-dejta tiegħek.",
+        "body": "Din il-verżjoni ma tistax tiftaħ Privasys Drive aktar. L-aġġornament iżomm l-identitajiet u d-dejta tiegħek.",
         "changes": [
-          "L-approvazzjonijiet għal ċavetta juru eżattament x’jinbidel qabel ma tapprova",
-          "Notifika li twieġeb fuq apparat wieħed tisparixxi mill-oħrajn"
+          "Il-kartiera titlob wiċċek jew il-marka tas-saba’ tiegħek inqas ta’ spiss",
+          "Meta tiskennja kodiċi eżatt wara li tidħol, il-kartiera tistaqsi qabel ma ddaħħlek mill-ġdid"
         ]
       },
       "nl": {
         "title": "Werk bij om Privasys Wallet te blijven gebruiken",
-        "body": "Deze versie kan de nieuwere goedkeuringen die je sleutels beschermen niet tonen of controleren. De update behoudt je identiteiten en gegevens.",
+        "body": "Deze versie kan Privasys Drive niet meer openen. De update behoudt je identiteiten en gegevens.",
         "changes": [
-          "Goedkeuringen voor een sleutel tonen precies wat er verandert voordat je goedkeurt",
-          "Een melding die je op één apparaat beantwoordt, verdwijnt ook van je andere apparaten"
+          "De wallet vraagt minder vaak om je gezicht of vingerafdruk",
+          "Als je vlak na het inloggen een code scant, vraagt de wallet het eerst voordat hij je opnieuw inlogt"
         ]
       },
       "pl": {
         "title": "Zaktualizuj, aby dalej korzystać z Privasys Wallet",
-        "body": "Ta wersja nie potrafi pokazać ani sprawdzić nowszych zatwierdzeń, które chronią Twoje klucze. Aktualizacja zachowuje Twoje tożsamości i dane.",
+        "body": "Ta wersja nie może już otworzyć Privasys Drive. Aktualizacja zachowuje Twoje tożsamości i dane.",
         "changes": [
-          "Zatwierdzenia dla klucza pokazują dokładnie, co się zmienia, zanim zatwierdzisz",
-          "Powiadomienie, na które odpowiesz na jednym urządzeniu, znika z pozostałych"
+          "Portfel rzadziej prosi o Twoją twarz lub odcisk palca",
+          "Gdy zeskanujesz kod tuż po zalogowaniu, portfel zapyta, zanim zaloguje Cię ponownie"
         ]
       },
       "pt": {
         "title": "Atualize para continuar a usar a Privasys Wallet",
-        "body": "Esta versão não consegue mostrar nem verificar as aprovações mais recentes que protegem as suas chaves. A atualização mantém as suas identidades e dados.",
+        "body": "Esta versão já não consegue abrir o Privasys Drive. A atualização mantém as suas identidades e dados.",
         "changes": [
-          "As aprovações de uma chave mostram exatamente o que muda antes de aprovar",
-          "Uma notificação a que responde num dispositivo desaparece dos outros"
+          "A carteira pede o seu rosto ou impressão digital com menos frequência",
+          "Quando lê um código logo após iniciar sessão, a carteira pergunta antes de voltar a iniciá-la"
         ]
       },
       "ro": {
         "title": "Actualizează pentru a folosi în continuare Privasys Wallet",
-        "body": "Această versiune nu poate afișa sau verifica aprobările mai noi care îți protejează cheile. Actualizarea îți păstrează identitățile și datele.",
+        "body": "Această versiune nu mai poate deschide Privasys Drive. Actualizarea îți păstrează identitățile și datele.",
         "changes": [
-          "Aprobările pentru o cheie arată exact ce se schimbă înainte să aprobi",
-          "O notificare la care răspunzi pe un dispozitiv dispare de pe celelalte"
+          "Portofelul îți cere mai rar fața sau amprenta",
+          "Când scanezi un cod imediat după conectare, portofelul întreabă înainte să te conecteze din nou"
         ]
       },
       "sk": {
         "title": "Aktualizujte, aby ste mohli ďalej používať Privasys Wallet",
-        "body": "Táto verzia nedokáže zobraziť ani overiť novšie schválenia, ktoré chránia vaše kľúče. Aktualizácia zachová vaše identity aj údaje.",
+        "body": "Táto verzia už nedokáže otvoriť Privasys Drive. Aktualizácia zachová vaše identity aj údaje.",
         "changes": [
-          "Schválenia pre kľúč ukazujú presne, čo sa mení, ešte kým schválite",
-          "Upozornenie, na ktoré odpoviete na jednom zariadení, zmizne aj z ostatných"
+          "Peňaženka vás menej často žiada o tvár alebo odtlačok prsta",
+          "Keď naskenujete kód hneď po prihlásení, peňaženka sa opýta, skôr než vás znova prihlási"
         ]
       },
       "sl": {
         "title": "Posodobite, da boste lahko še naprej uporabljali Privasys Wallet",
-        "body": "Ta različica ne more prikazati ali preveriti novejših odobritev, ki varujejo vaše ključe. Posodobitev ohrani vaše identitete in podatke.",
+        "body": "Ta različica ne more več odpreti Privasys Drive. Posodobitev ohrani vaše identitete in podatke.",
         "changes": [
-          "Odobritve za ključ natančno pokažejo, kaj se spremeni, preden odobrite",
-          "Obvestilo, na katerega odgovorite v eni napravi, izgine iz drugih"
+          "Denarnica redkeje zahteva vaš obraz ali prstni odtis",
+          "Ko kodo skenirate takoj po prijavi, denarnica vpraša, preden vas znova prijavi"
         ]
       },
       "sv": {
         "title": "Uppdatera för att fortsätta använda Privasys Wallet",
-        "body": "Den här versionen kan inte visa eller kontrollera de nyare godkännanden som skyddar dina nycklar. Uppdateringen behåller dina identiteter och data.",
+        "body": "Den här versionen kan inte längre öppna Privasys Drive. Uppdateringen behåller dina identiteter och data.",
         "changes": [
-          "Godkännanden för en nyckel visar exakt vad som ändras innan du godkänner",
-          "En avisering du svarar på i en enhet försvinner från dina andra"
+          "Plånboken ber om ditt ansikte eller fingeravtryck mer sällan",
+          "När du skannar en kod direkt efter en inloggning frågar plånboken innan den loggar in dig igen"
         ]
       }
     }

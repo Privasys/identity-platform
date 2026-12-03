@@ -375,6 +375,8 @@ jobs:
           rm ratls-mobile-ios.tar.gz
           ls -la
           test -f libratls_mobile.a
+          # An older library ignores the app a request is for (app_id).
+          grep -aq 'app_id needs an attested connection' libratls_mobile.a
 
       - name: Stage artefacts for EAS tarball
         run: |
@@ -486,6 +488,9 @@ jobs:
           find . -type f
           test -f arm64-v8a/libratls_mobile.so
           test -f x86_64/libratls_mobile.so
+          # An older library ignores the app a request is for (app_id).
+          grep -aq 'app_id needs an attested connection' arm64-v8a/libratls_mobile.so
+          grep -aq 'app_id needs an attested connection' x86_64/libratls_mobile.so
 
       - name: Stage artefacts for EAS tarball
         run: |

@@ -142,10 +142,14 @@ interface CompleteResponse {
 
 // ── Helpers ─────────────────────────────────────────────────────────────
 
-async function fido2Fetch<T extends object>(origin: string, path: string, body?: object): Promise<T> {
+/** The host and port a request to `origin` really goes to. */
+function reached(origin: string): { host: string; port: number } {
     const url = new URL(`https://${origin}`);
-    const host = url.hostname;
-    const port = parseInt(url.port || '443', 10);
+    return { host: url.hostname, port: parseInt(url.port || '443', 10) };
+}
+
+async function fido2Fetch<T extends object>(origin: string, path: string, body?: object): Promise<T> {
+    const { host, port } = reached(origin);
 
     // Path and status only: the bodies carry assertions and session tokens,
     // which have no place in the device log.
@@ -264,7 +268,7 @@ export async function register(
          */
         clientPhrase?: boolean;
     }
-): Promise<{ sessionToken: string; credentialId: string; userHandle: string; userName: string; serverRpId: string; userId?: string; subject?: string; recoveryPhrase?: string; sessionRelay?: SessionRelayBinding }> {
+): Promise<{ sessionToken: string; host: string; rpId: string; credentialId: string; userHandle: string; userName: string; serverRpId: string; userId?: string; subject?: string; recoveryPhrase?: string; sessionRelay?: SessionRelayBinding }> {
     // Mirror of authenticate(): if the QR opted into session-relay we
     // must bootstrap a sealed session against the enclave app first so
     // the IdP can bind the issued JWT to the same (sdk_pub, enc_pub,
@@ -419,6 +423,8 @@ export async function register(
 
     return {
         sessionToken: completeResp.sessionToken || '',
+        host: reached(origin).host,
+        rpId: options.rp.id,
         credentialId: credentialIdB64,
         userHandle: options.user.id,
         userName: options.user.name,
@@ -447,7 +453,7 @@ export async function authenticate(
     browserSessionId: string,
     rpId?: string,
     sessionRelay?: { sdkPub: string; appHost: string; quoteHash: string; nonce: string }
-): Promise<{ sessionToken: string; userId?: string; subject?: string; sessionRelay?: SessionRelayBinding }> {
+): Promise<{ sessionToken: string; host: string; rpId: string; userId?: string; subject?: string; sessionRelay?: SessionRelayBinding }> {
     // 0. Optional: bootstrap a browser→enclave session over the same
     //    RA-TLS connection. Wallet posts the SDK's ephemeral P-256
     //    public key (SEC1 uncompressed, base64url) and gets back the
@@ -561,6 +567,8 @@ export async function authenticate(
 
     return {
         sessionToken: completeResp.sessionToken || '',
+        host: reached(origin).host,
+        rpId: effectiveRpId,
         userId: completeResp.userId,
         subject: completeResp.subject,
         sessionRelay: relay,

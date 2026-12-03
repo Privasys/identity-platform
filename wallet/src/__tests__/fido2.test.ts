@@ -259,6 +259,16 @@ describe('fido2.authenticate', () => {
 // ── Transport ───────────────────────────────────────────────────────────
 
 describe('transport', () => {
+    it('names the host it reached, not the origin as written', async () => {
+        for (const origin of ['PRIVASYS.ID:443', 'a@privasys.id']) {
+            mockCaptured.length = 0;
+            const reg = await fido2.register(origin, 'k', 's');
+            const auth = await fido2.authenticate(origin, 'k', 'cred', 's');
+            expect([reg.host, auth.host]).toEqual(['privasys.id', 'privasys.id']);
+            expect(new Set(mockCaptured.map((r) => r.host))).toEqual(new Set(['privasys.id']));
+        }
+    });
+
     it('makes two calls per ceremony, to the origin host and port', async () => {
         await fido2.register('myapp.privasys.org:8446', 'key', 'sess');
         expect(NativeRaTls.request).toHaveBeenCalledTimes(2);

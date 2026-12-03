@@ -146,6 +146,8 @@ describe('the attribute patch', () => {
         global.fetch = fetchMock as unknown as typeof fetch;
         await patchSessionAttributes(payload({ clientId: undefined }), { name: 'Alex Example' });
         await patchSessionAttributes(payload({ origin: 'app.example.test' }), { name: 'Alex Example' });
+        await patchSessionAttributes(payload({ origin: 'privasys.id.example.test' }), { name: 'Alex Example' });
+        await patchSessionAttributes(payload({ origin: '' }), { name: 'Alex Example' });
         await patchSessionAttributes(payload(), undefined);
         expect(fetchMock).not.toHaveBeenCalled();
     });

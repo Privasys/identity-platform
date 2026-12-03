@@ -24,7 +24,7 @@ export interface BrokerConnection {
  *
  * @param brokerUrl  WebSocket URL for the relay (e.g. wss://relay.privasys.org).
  * @param sessionId  Session ID shared with the browser (from QR or push).
- * @param sessionToken  The opaque session token from the enclave's FIDO2 endpoint.
+ * @param sessionToken  What the page gets as its session (sessionForBrowser).
  * @param pushToken  Expo push token for future auth requests.
  * @param attributes  Optional profile attributes resolved from the wallet's local store.
  * @param sessionRelay  Optional sealed-transport binding {sessionId, encPub, expiresAt}

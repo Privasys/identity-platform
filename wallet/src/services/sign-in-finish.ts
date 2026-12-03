@@ -14,6 +14,7 @@
 import { relaySessionToken } from '@/services/broker';
 import { deviceLabel } from '@/services/devices';
 import type { SessionRelayBinding } from '@/services/fido2';
+import { isIdpHost, isRpHost } from '@/services/idp-host';
 import { identitySealPub } from '@/services/notify-seal';
 import { registerPushTokenWithIdp } from '@/services/push-registration';
 import { getPushToken } from '@/services/push-token';
@@ -300,6 +301,10 @@ async function retireReplacedCredential(
 /** What a finished passkey ceremony hands to the relay. */
 export interface SignInCeremonyResult {
     sessionToken: string;
+    /** The host the ceremony ran at, whose session that is. */
+    host: string;
+    /** The relying party the passkey signed for. */
+    rpId: string;
     /** The IdP's id for this identity, for its push target's sealing key. */
     userId?: string;
     /** The subject this site knows the holder by. */
@@ -322,6 +327,24 @@ export interface SignInCeremonyResult {
 export type SignInTrust =
     | { kind: 'persist'; credential: NewCredential; replace?: { credentialId: string; keyAlias: string } }
     | { kind: 'refresh'; attested: AttestationResult | null; verified: boolean; target: string | null };
+
+/** What the page hears after a sign-in at privasys.id. */
+export const SIGNED_IN = 'done';
+
+/** How privasys.id's wallet sessions begin. */
+const IDP_SESSION_PREFIX = 'pws_';
+
+/**
+ * The session the page is given: the one of a host with passkeys of its own.
+ * After a sign-in at privasys.id the page gets its tokens from privasys.id, and
+ * only has to hear that the sign-in is done.
+ */
+export function sessionForBrowser(c: Pick<SignInCeremonyResult, 'sessionToken' | 'host' | 'rpId'>): string {
+    const own =
+        isRpHost(c.host, c.rpId) && !isIdpHost(c.host) && !isIdpHost(c.rpId) &&
+        !c.sessionToken.includes(IDP_SESSION_PREFIX);
+    return own ? c.sessionToken : SIGNED_IN;
+}
 
 export interface SignInFinish {
     payload: QRPayload;
@@ -395,7 +418,7 @@ export async function finishSignIn(input: SignInFinish): Promise<SignInFinishOut
     await relaySessionToken(
         payload.brokerUrl,
         payload.sessionId,
-        ceremony.sessionToken,
+        sessionForBrowser(ceremony),
         pushToken,
         attributes,
         ceremony.sessionRelay,

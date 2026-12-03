@@ -58,8 +58,9 @@ jest.mock('../../modules/native-keys/src/index', () => ({
 }));
 
 import { relaySessionToken } from '@/services/broker';
+import { registerPushTokenWithIdp } from '@/services/push-registration';
 import { setPushToken } from '@/services/push-token';
-import { finishSignIn, sanitizeRelayExpiresAt, type SignInFinish } from '@/services/sign-in-finish';
+import { finishSignIn, sanitizeRelayExpiresAt, sessionForBrowser, type SignInFinish } from '@/services/sign-in-finish';
 import type { QRPayload } from '@/services/sign-in-payload';
 import { useAuthStore } from '@/stores/auth';
 import { useSessionsStore } from '@/stores/sessions';
@@ -83,6 +84,8 @@ function input(extra: Partial<SignInFinish> = {}): SignInFinish {
         payload,
         ceremony: {
             sessionToken: 'wallet-session',
+            host: 'privasys.id',
+            rpId: 'privasys.id',
             userId: 'user-1',
             subject: 'pairwise-sub',
             sessionRelay: { sessionId: 'relay-session-1', encPub: 'enc', sdkPub: 'sdk', expiresAt: Date.now() + 600_000 },
@@ -196,6 +199,44 @@ describe('finishing a sign-in', () => {
     it('opens the biometric grace it is given', async () => {
         await finishSignIn(input({ graceSec: 30 }));
         expect(useAuthStore.getState().checkUnlocked()).toBe(true);
+    });
+});
+
+describe('the session the page is given', () => {
+    const relayed = () => JSON.stringify((relaySessionToken as jest.Mock).mock.calls);
+
+    it('is "done" after a sign-in at privasys.id', async () => {
+        await finishSignIn(input({ payload: { ...payload, origin: 'app.example.test', rpId: 'app.example.test' } }));
+        expect((relaySessionToken as jest.Mock).mock.calls[0][2]).toBe('done');
+        expect(relayed()).not.toContain('wallet-session');
+        expect((registerPushTokenWithIdp as jest.Mock).mock.calls[0][0]).toBe('wallet-session');
+    });
+
+    it('is the one of a host with passkeys of its own', async () => {
+        await finishSignIn(input({ ceremony: { sessionToken: 'app-session', host: 'app.example.test', rpId: 'app.example.test' } }));
+        expect((relaySessionToken as jest.Mock).mock.calls[0][2]).toBe('app-session');
+    });
+
+    it.each(['privasys.id', 'PRIVASYS.ID', 'Privasys.id.', 'privasys.id:443', 'https://privasys.id/x', 'a@privasys.id', 'www.privasys.id', ' privasys.id ', ''])(
+        'is "done" at %p', (host) => {
+            for (const rpId of [host, 'privasys.id', 'app.example.test']) {
+                expect(sessionForBrowser({ sessionToken: 'wallet-session', host, rpId })).toBe('done');
+            }
+        });
+
+    it.each([
+        ['another relying party', 'app-session', 'app.example.test', 'other.example.test'],
+        ['a name that only ends alike', 'app-session', 'myapp.example.test', 'app.example.test'],
+        ['privasys.id as the relying party', 'app-session', 'app.example.test', 'privasys.id'],
+        ['no relying party', 'app-session', 'app.example.test', ''],
+        ['a privasys.id session', 'pws_abc', 'app.example.test', 'app.example.test'],
+    ])('is "done" for %s', (_n, sessionToken, host, rpId) => {
+        expect(sessionForBrowser({ sessionToken, host, rpId })).toBe('done');
+    });
+
+    it.each(['privasys.id.example.test', 'notprivasys.id', 'app.apps.privasys.org'])('is sent at %p', (host) => {
+        expect(sessionForBrowser({ sessionToken: 'app-session', host, rpId: host })).toBe('app-session');
+        expect(sessionForBrowser({ sessionToken: 'app-session', host: `x.${host}:8443`, rpId: host })).toBe('app-session');
     });
 });
 

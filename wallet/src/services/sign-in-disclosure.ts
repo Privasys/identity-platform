@@ -23,6 +23,7 @@ import {
 import { getDeviceAttribute } from '@/services/device-attributes';
 import { deriveAppSub } from '@/services/did';
 import { discloseAttribute, provePresence, voucherForAttribute } from '@/services/kyc';
+import { IDP_URL, isIdpHost } from '@/services/idp-host';
 import { disclosureRpId } from '@/services/voucher-rp';
 import type { UserProfile } from '@/stores/profile';
 import { assuranceFor, PRESENCE_KEY } from '@/services/sign-in-attributes';
@@ -159,14 +160,14 @@ export async function patchSessionAttributes(
     sub?: string,
 ): Promise<void> {
     if (!payload.clientId || !attributes || Object.keys(attributes).length === 0) return;
-    if (!payload.origin?.includes('privasys.id')) return;
+    if (!payload.origin || !isIdpHost(payload.origin)) return;
     const body = await withEmailProof(payload, attributes, sub);
     // Bounded: on a slow link an unanswered request must not be left open for
     // minutes (fetch has no timeout of its own).
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), SESSION_PATCH_TIMEOUT_MS);
     try {
-        await fetch(`https://${payload.origin}/session/complete`, {
+        await fetch(`${IDP_URL}/session/complete`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ session_id: payload.sessionId, attributes: body }),

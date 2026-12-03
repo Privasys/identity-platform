@@ -626,6 +626,12 @@ func (s *Store) AuthenticateBearer(r *http.Request, issuer *tokens.Issuer) (user
 //   - "Bearer <jwt>"          — OIDC access token. sid is the `sid`
 //     claim, possibly empty for legacy tokens.
 func (s *Store) authBearer(r *http.Request, issuer *tokens.Issuer) (string, string, error) {
+	return s.authBearerFor(r, issuer, tokens.IsPlatformAudience)
+}
+
+// authBearerFor is authBearer for an endpoint that accepts the token audiences
+// `accepted` names.
+func (s *Store) authBearerFor(r *http.Request, issuer *tokens.Issuer, accepted func(aud string) bool) (string, string, error) {
 	auth := r.Header.Get("Authorization")
 	if len(auth) < 8 || !strings.HasPrefix(auth, "Bearer ") {
 		return "", "", errors.New("bearer token required")
@@ -638,7 +644,7 @@ func (s *Store) authBearer(r *http.Request, issuer *tokens.Issuer) (string, stri
 		}
 		return "", "", errors.New("invalid or expired wallet session")
 	}
-	claims, err := issuer.VerifyPlatformAccessToken(token)
+	claims, err := issuer.VerifyAccessTokenFor(token, accepted)
 	if err != nil {
 		return "", "", err
 	}

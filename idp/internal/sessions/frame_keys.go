@@ -13,6 +13,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -83,8 +84,19 @@ func (s *Store) dropFrameKeys(sid string) error {
 // ownSession authenticates an access token of the session in the path: the
 // token of another session of the same person, or a wallet's, is refused. It
 // answers the request itself when it returns nil.
+//
+// A client with its own subjects has no platform token: its sign-in's own
+// token is for the client, or for an app it stands for, and is accepted here.
+// A token of the sign-in for any other app is not: that app is not given the
+// approvals of the others.
 func (s *Store) ownSession(w http.ResponseWriter, r *http.Request, issuer *tokens.Issuer) *Session {
-	userID, tokenSID, err := s.authBearer(r, issuer)
+	userID, tokenSID, err := s.authBearerFor(r, issuer, func(aud string) bool {
+		if tokens.IsPlatformAudience(aud) {
+			return true
+		}
+		sess, err := s.Get(r.PathValue("sid"))
+		return err == nil && s.clientsOwnAudience(sess.ClientID, aud)
+	})
 	if err != nil {
 		httpUnauth(w, err.Error())
 		return nil
@@ -104,6 +116,20 @@ func (s *Store) ownSession(w http.ResponseWriter, r *http.Request, issuer *token
 		return nil
 	}
 	return sess
+}
+
+// clientsOwnAudience reports whether aud is what a client with its own
+// subjects is issued tokens for: itself, or an attested app registered as its
+// own.
+func (s *Store) clientsOwnAudience(clientID, aud string) bool {
+	if clientID == "" || s.sectorOf == nil || s.sectorOf(clientID) == "" {
+		return false
+	}
+	if aud == clientID {
+		return true
+	}
+	app, isApp := strings.CutPrefix(aud, "app:")
+	return isApp && s.appsOf != nil && slices.Contains(s.appsOf(clientID), app)
 }
 
 // HandleUseEncAuth hands the sign-in frame a voucher for one use: with a

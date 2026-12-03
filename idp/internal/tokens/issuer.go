@@ -727,13 +727,19 @@ func (iss *Issuer) VerifySignedTyp(tokenStr, typ string) (map[string]interface{}
 // client still in the legacy shared sector is issued the platform audience
 // (oidc.go), so its tokens still pass.
 func (iss *Issuer) VerifyPlatformAccessToken(tokenStr string) (map[string]interface{}, error) {
+	return iss.VerifyAccessTokenFor(tokenStr, IsPlatformAudience)
+}
+
+// VerifyAccessTokenFor is VerifyAccessToken for an endpoint that accepts the
+// audiences `accepted` names.
+func (iss *Issuer) VerifyAccessTokenFor(tokenStr string, accepted func(aud string) bool) (map[string]interface{}, error) {
 	claims, err := iss.VerifyAccessToken(tokenStr)
 	if err != nil {
 		return nil, err
 	}
 	aud, err := jwt.MapClaims(claims).GetAudience()
-	if err != nil || !slices.ContainsFunc([]string(aud), IsPlatformAudience) {
-		return nil, fmt.Errorf("token is not for the platform audience")
+	if err != nil || !slices.ContainsFunc([]string(aud), accepted) {
+		return nil, fmt.Errorf("the token's audience is not accepted here")
 	}
 	// A vault approval token authorises one vault operation, for minutes; it
 	// is not the account's credential here (IssueVaultApprovalToken).

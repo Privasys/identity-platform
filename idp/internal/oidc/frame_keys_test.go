@@ -21,6 +21,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 
+	"github.com/Privasys/idp/internal/clients"
 	"github.com/Privasys/idp/internal/framekey"
 	idpsessions "github.com/Privasys/idp/internal/sessions"
 	"github.com/Privasys/idp/internal/store"
@@ -29,6 +30,7 @@ import (
 
 // idpEnv is the identity provider's sign-in, token and voucher routes.
 type idpEnv struct {
+	reg      *clients.Registry
 	t        *testing.T
 	mux      *http.ServeMux
 	db       *store.DB
@@ -56,7 +58,9 @@ func newIDP(t *testing.T, mode, legacyUntil string) *idpEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &idpEnv{t: t, mux: http.NewServeMux(), db: db, iss: iss, codes: NewCodeStore(), sessions: NewSessionStore(), sess: sess, frames: frames}
+	sess.SetSectorResolver(reg.SectorOf)
+	sess.SetAppsResolver(reg.AppIDsOf)
+	e := &idpEnv{t: t, reg: reg, mux: http.NewServeMux(), db: db, iss: iss, codes: NewCodeStore(), sessions: NewSessionStore(), sess: sess, frames: frames}
 	e.mux.HandleFunc("GET /authorize", HandleAuthorize(reg, e.sessions, testIssuer, nil, nil))
 	e.mux.HandleFunc("POST /token", HandleToken(reg, e.codes, NewDeviceStore(), e.sessions, iss, db, sess, frames))
 	e.mux.HandleFunc("GET /sessions/{sid}/encauth", sess.HandleGetEncAuth(iss))
@@ -307,6 +311,63 @@ func TestDeletingAnAccountDeletesItsFrameKeys(t *testing.T) {
 	}
 	if b.frameKeys() != 0 {
 		t.Fatal("the frame keys outlive the account")
+	}
+}
+
+// A client with its own subjects gets tokens for itself or its own apps, and
+// reads its approvals with them. A token of the same sign-in for another app,
+// or one of a client with shared subjects for an app, reads none.
+func TestAClientWithItsOwnSubjectsReadsItsApprovals(t *testing.T) {
+	const own, other = "2425f347ebdc4e80b0b1328757f34fc8", "ffffffffffffffffffffffffffffffff"
+	for name, c := range map[string]struct {
+		sector, scope, aud string
+		ok                 bool
+	}{
+		"the client itself":                {"privasys-cli", "openid offline_access", "privasys-cli", true},
+		"a platform asked for":             {"privasys-cli", "openid audience:privasys-platform-test", "privasys-cli", true},
+		"its own app":                      {"privasys-cli", "openid audience:app:" + own, "app:" + own, true},
+		"shared subjects, the platform":    {"", "openid", "privasys-platform", true},
+		"shared subjects, an app":          {"", "openid audience:app:" + own, "app:" + own, false},
+		"shared subjects, another service": {"", "openid audience:attestation-server", "attestation-server", false},
+	} {
+		e := newIDP(t, "record", "")
+		if err := e.reg.SetSector("privasys-cli", c.sector); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.reg.SetAppIDs("privasys-cli", []string{own}); err != nil {
+			t.Fatal(err)
+		}
+		b := e.browser()
+		b.mustToken(b.codeFor(true, c.scope), true)
+		if aud := claimsOf(t, b.access)["aud"]; aud != c.aud {
+			t.Fatalf("%s: audience %v, want %s", name, aud, c.aud)
+		}
+		b.voucher()
+		get := httptest.NewRequest("GET", testIssuer+"/sessions/"+b.sid+"/encauth?host=app.example", nil)
+		get.Header.Set("Authorization", "Bearer "+b.access)
+		read, _, _ := e.do(get)
+		used, _ := b.use(useOpts{})
+		want := http.StatusOK
+		if !c.ok {
+			want = http.StatusUnauthorized
+		}
+		if read != want || used != want {
+			t.Errorf("%s: read %d, use %d, want %d", name, read, used, want)
+		}
+		// Another app's token of this same sign-in.
+		for _, aud := range []string{"app:" + other, "attestation-server", "another-client"} {
+			foreign, err := e.iss.IssueAccessTokenWithTTL("acct-1", aud, b.sid, nil, nil, time.Minute)
+			if err != nil {
+				t.Fatal(err)
+			}
+			get.Header.Set("Authorization", "Bearer "+foreign)
+			if code, _, _ := e.do(get); code != http.StatusUnauthorized {
+				t.Errorf("%s: a token for %s reads an approval: %d", name, aud, code)
+			}
+			if code, _ := b.use(useOpts{bearer: foreign}); code != http.StatusUnauthorized {
+				t.Errorf("%s: a token for %s uses an approval: %d", name, aud, code)
+			}
+		}
 	}
 }
 

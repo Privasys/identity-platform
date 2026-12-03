@@ -200,16 +200,45 @@ export class UnsealedAnswerError extends Error {
 }
 
 /**
+ * The enclave itself refused a request on a sealed channel, in place of the
+ * app: the answer is sealed, and no app can produce it.
+ */
+export class RequestRefusedError extends Error {
+    /** The HTTP status of the refusal. */
+    readonly status: number;
+    /** Why: 'invalid', 'too-large', 'response-too-large', 'replay',
+     *  'already-accepted' or 'resend-unknown'; or 'resend-too-late', when the
+     *  SDK did not send the request again because too much time had passed. */
+    readonly code: string;
+    /** Whether the app ran the request. 'unknown': it may have, so do not
+     *  repeat a write without checking. */
+    readonly ran: 'no' | 'yes' | 'unknown';
+    constructor(status: number, code: string) {
+        super(`the enclave refused the request (${code})`);
+        this.name = 'RequestRefusedError';
+        this.status = status;
+        this.code = code;
+        this.ran = code === 'invalid' || code === 'version' || code === 'too-large' ? 'no'
+            : code === 'response-too-large' ? 'yes' : 'unknown';
+    }
+}
+
+/**
  * A response from an enclave app, whichever way it travelled.
  *
  * On a sealed channel, an answer the app did not seal gives its status only
  * when that is 401, 403, 429 or 5xx, with no body and no headers, and fails
  * the call with an {@link UnsealedAnswerError} otherwise. Anything on the way
  * can cause such a status, so never delete local data or sign the person out
- * because of it, and never resend a write by itself after a 5xx: the app may
- * have run it. The SDK itself sends a request again, once, when a 401 that is
- * not sealed says that the enclave has forgotten the session: give a write
- * that must not run twice a key the app can recognise it by.
+ * because of it, and never resend a write by itself after a 5xx or a 401 that
+ * is not sealed: the app may have run it, or may still.
+ *
+ * The SDK itself sends a request again, once, when such a 401 says that the
+ * enclave has forgotten the session. The second copy names the first, and the
+ * enclave runs only one of them; when it cannot tell, the call fails with a
+ * {@link RequestRefusedError}. An enclave that restarted in between has no
+ * record, and nor has one that still speaks version 1: give a write that must
+ * never run twice a key the app can recognise it by.
  */
 export interface AppResponse {
     status: number;

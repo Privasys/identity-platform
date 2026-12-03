@@ -8,7 +8,7 @@
  * keys never leave this frame.
  */
 
-import { UnsealedAnswerError } from '../client/types';
+import { RequestRefusedError, UnsealedAnswerError } from '../client/types';
 import { PrivasysSession, type EncAuthEnvelope, type SealedWebSocket } from '../enclave-session';
 import { sessionKeyId, type SessionKey } from '../session';
 import type { AuthSession } from '../types';
@@ -148,7 +148,7 @@ export const CEREMONY_VOUCHER_WINDOW_MS = 20_000;
 
 export type ResumeResult =
     | { session: PrivasysSession }
-    | { error: 'no-voucher' | 'rejected' | 'unavailable' | 'rate-limited'; reason?: string };
+    | { error: 'no-voucher' | 'rejected' | 'unavailable' | 'rate-limited' | 'downgraded'; reason?: string };
 
 /**
  * Establish the sealed session of `host` from the wallet's voucher. With a
@@ -166,7 +166,7 @@ export async function resumeSealed(host: string, key: SessionKey, windowMs: numb
         // when the voucher upload lands (iOS suspends a background tab).
         await waitForForeground(deadline);
         const res = await PrivasysSession.resume({ host, getEncAuth });
-        if (!('error' in res) || res.error === 'rejected') return res;
+        if (!('error' in res) || res.error === 'rejected' || res.error === 'downgraded') return res;
         const wait = res.error === 'rate-limited' ? 15_000 : backoff;
         if (Date.now() + wait > deadline) return res;
         await new Promise((r) => setTimeout(r, wait));
@@ -341,6 +341,7 @@ export async function onSessionResume({ e, data, key }: MessageContext): Promise
         // rejected: the enclave refused the voucher; `reason` says why
         // (workload-changed, enc-changed, voucher-expired, voucher-invalid).
         // unavailable, rate-limited: worth retrying.
+        // downgraded: the host offered version 2 before and does not now.
         reply({ error: result.error, ...(result.reason ? { reason: result.reason } : {}) });
         return;
     }
@@ -356,10 +357,11 @@ function sealedFor(data: { host?: unknown }): PrivasysSession | null {
 
 /** An error as the page gets it: an error object does not keep its class or
  *  its fields over postMessage. */
-function errorPayload(err: unknown): { error: string; unsealedStatus?: number } {
+function errorPayload(err: unknown): { error: string; unsealedStatus?: number; refused?: { status: number; code: string } } {
     return {
         error: err instanceof Error ? err.message : String(err),
         ...(err instanceof UnsealedAnswerError ? { unsealedStatus: err.status } : {}),
+        ...(err instanceof RequestRefusedError ? { refused: { status: err.status, code: err.code } } : {}),
     };
 }
 

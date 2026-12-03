@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCipheriv, createDecipheriv, createECDH, createHash, hkdfSync, randomBytes } from 'node:crypto';
 
+import { RequestRefusedError } from '../src/client/types';
 import { PrivasysSession, type EncAuthEnvelope } from '../src/enclave-session';
 
 const b64u = (b: Uint8Array) => Buffer.from(b).toString('base64url');
@@ -36,11 +37,15 @@ function decode(buf: Buffer): unknown {
 }
 
 interface Outer { url: string; init: RequestInit; headers: Record<string, string> }
-interface Inner { method: string; target: string; headers: Record<string, string>; body: string }
+interface Inner { method: string; target: string; headers: Record<string, string>; body: string; replaces?: [string, number] }
 interface Answer { status: number; headers?: [string, string][]; body?: string; chunks?: string[] }
+
+let enclaves = 0;
 
 /** An enclave app behind the relay, and the voucher its wallet signed. */
 class Enclave {
+    /** A host of its own: the SDK remembers which hosts have offered version 2. */
+    readonly host = `app${++enclaves}.example.test`;
     readonly ecdh = createECDH('prime256v1');
     readonly voucher: EncAuthEnvelope;
     readonly outer: Outer[] = [];
@@ -116,8 +121,9 @@ class Enclave {
         } catch {
             return new Response('aead open', { status: 401 });
         }
-        const m = decode(req.pt) as { 1: string; 2: string; 3: [string, string][]; 4: Buffer };
-        const inner = { method: m[1], target: m[2], headers: Object.fromEntries(m[3]), body: m[4].toString() };
+        const m = decode(req.pt) as { 1: string; 2: string; 3: [string, string][]; 4: Buffer; 5?: [Buffer, number] };
+        const inner: Inner = { method: m[1], target: m[2], headers: Object.fromEntries(m[3]), body: m[4].toString() };
+        if (m[5]) inner.replaces = [b64u(m[5][0]), m[5][1]];
         assert.equal(inner.target.split('?')[0], raw, 'the sealed path is the outer one');
         this.inner.push(inner);
         const a = this.answer(inner);
@@ -142,7 +148,7 @@ class Enclave {
     };
 
     async session(): Promise<PrivasysSession> {
-        const r = await PrivasysSession.resume({ host: 'app.example.test', getEncAuth: async () => this.voucher, fetchImpl: this.fetch });
+        const r = await PrivasysSession.resume({ host: this.host, getEncAuth: async () => this.voucher, fetchImpl: this.fetch });
         assert.ok('session' in r, 'error' in r ? r.error : '');
         return r.session;
     }
@@ -261,6 +267,99 @@ test('a forgotten session is re-established, with new keys, and the request sent
     assert.equal(enclave.inner.length, 2, 'the app got the request once');
 });
 
+test('a resend names the first copy, and a first send names nothing', async () => {
+    const enclave = new Enclave(() => ({ status: 200, body: 'ok' }));
+    const s = await enclave.session();
+    await s.request('GET', '/one');
+    await s.request('GET', '/two');
+    const old = enclave.sid;
+    enclave.forget = true;
+    await s.request('POST', '/write', { n: 1 });
+    assert.equal(enclave.inner[1].replaces, undefined);
+    assert.deepEqual(enclave.inner[2].replaces, [old, 2], 'the session and the counter it was first sent with');
+    await s.stream('GET', '/next');
+    assert.equal(enclave.inner[3].replaces, undefined);
+    enclave.forget = true;
+    await s.stream('POST', '/write', {});
+    assert.equal(enclave.inner[4].replaces![1], 2, 'stream() too: /write and /next came before it');
+});
+
+test('a request first sent on version 1 is named when it is sent again on version 2', async () => {
+    const enclave = new Enclave(() => ({ status: 200, body: 'ok' }));
+    enclave.offer = [1];
+    const s = await enclave.session();
+    const old = enclave.sid;
+    enclave.offer = [1, 2];
+    enclave.forget = true;
+    await s.request('POST', '/write', {});
+    assert.deepEqual(enclave.inner[0].replaces, [old, 0]);
+});
+
+test('a request is sent again once, and its last answer is the caller\'s', async () => {
+    const enclave = new Enclave(() => ({ status: 200 }));
+    const s = await enclave.session();
+    const fetchOnce = enclave.fetch;
+    let sent = 0;
+    (s as unknown as { fetchImpl: typeof fetch }).fetchImpl = async (u, init) => {
+        if (String(u).endsWith('session-bootstrap')) return fetchOnce(u, init);
+        sent++;
+        return new Response('invented', { status: 401 });
+    };
+    const r = await s.request('POST', '/write', {});
+    assert.deepEqual([r.status, r.sealed, sent], [401, false, 2]);
+});
+
+test('a request is not sent again five minutes after it was first sent, by either clock', async () => {
+    for (const clock of [Date, performance] as { now(): number }[]) {
+        const enclave = new Enclave(() => ({ status: 200 }));
+        const s = await enclave.session();
+        const real = clock.now;
+        const fetchOnce = enclave.fetch;
+        // The gateway holds back the bootstrap.
+        (s as unknown as { fetchImpl: typeof fetch }).fetchImpl = async (u, init) => {
+            const r = await fetchOnce(u, init);
+            if (String(u).endsWith('session-bootstrap')) clock.now = () => real.call(clock) + 5 * 60_000 + 1;
+            return r;
+        };
+        enclave.forget = true;
+        try {
+            await assert.rejects(s.request('POST', '/write', {}), (e) => e instanceof RequestRefusedError
+                && e.code === 'resend-too-late' && e.ran === 'unknown');
+        } finally {
+            clock.now = real;
+        }
+        assert.equal(enclave.inner.length, 0, 'nothing reached the app');
+        assert.equal((await s.request('GET', '/later')).status, 200, 'the session itself is back');
+    }
+});
+
+test('the relay\'s own refusals are errors that say whether the app ran', async () => {
+    const codes: [number, string, string][] = [
+        [400, 'invalid', 'no'], [431, 'too-large', 'no'], [502, 'response-too-large', 'yes'],
+        [409, 'replay', 'unknown'], [409, 'already-accepted', 'unknown'], [409, 'resend-unknown', 'unknown'], [418, 'later', 'unknown'],
+    ];
+    for (const [status, code, ran] of codes) {
+        const enclave = new Enclave(() => ({ status, headers: [['x-privasys-refused', code]], body: 'x' }));
+        const s = await enclave.session();
+        for (const call of [() => s.request('POST', '/x', {}), () => s.stream('POST', '/x', {})]) {
+            await assert.rejects(call(), (e) => e instanceof RequestRefusedError && e.status === status && e.code === code && e.ran === ran, code);
+        }
+        assert.equal(enclave.bootstraps, 1, 'and start no rebind');
+    }
+});
+
+test('a host that has offered version 2 is not reached on version 1 again', async () => {
+    const enclave = new Enclave(() => ({ status: 200 }));
+    const s = await enclave.session();
+    enclave.offer = undefined;
+    enclave.forget = true;
+    await assert.rejects(s.request('POST', '/write', { token: 'secret' }), /no longer offers sealed sessions version 2/);
+    assert.equal(enclave.outer.length, 1, 'nothing was sent on version 1');
+    assert.deepEqual(await PrivasysSession.resume({ host: enclave.host, getEncAuth: async () => enclave.voucher, fetchImpl: enclave.fetch }), { error: 'downgraded', reason: undefined });
+    enclave.offer = [1, 2];
+    assert.equal((await s.request('GET', '/x')).status, 200, 'and comes back with version 2');
+});
+
 test('an enclave that accepted another voucher shares no keys with the SDK', async () => {
     const enclave = new Enclave(() => ({ status: 200, body: 'ok' }));
     enclave.otherVoucher = true;
@@ -289,8 +388,8 @@ test('version 1 is used, and said, when the enclave does not offer 2', async () 
     } finally {
         console.warn = warn;
     }
-    assert.equal(warned.length, 1, 'once per host');
-    assert.match(warned[0], /app\.example\.test/);
+    assert.equal(warned.length, 4, 'once per host');
+    assert.match(warned[0], /app\d+\.example\.test/);
 });
 
 test('a WebSocket refused after its open is opened again, with what was queued', async () => {
@@ -367,7 +466,7 @@ test('a WebSocket seals its query and headers in its first frame', async () => {
     ws.onMessage((d) => messages.push(Buffer.from(d).toString()));
     ws.onError((e) => errors.push(e.message));
     await ws.ready;
-    assert.equal(socket.url, 'wss://app.example.test/ws', 'no query outside');
+    assert.equal(socket.url, `wss://${enclave.host}/ws`, 'no query outside');
     const aad = `privasys-sealed/v2:ws:/ws:${enclave.sid}:${socket.protocols[2]}`;
     const key = enclave.key(`ws-c2s/${socket.protocols[2]}`);
     assert.deepEqual(decode(enclave.open(key, sent[0], aad).pt), { 2: '/ws?token=secret', 3: [['authorization', 'Bearer t']] });

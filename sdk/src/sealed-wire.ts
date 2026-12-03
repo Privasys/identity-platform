@@ -199,15 +199,27 @@ function encodeHeaders(headers: SealedHeader[]): Uint8Array {
 
 const key = (n: number): Uint8Array => new Uint8Array([n]);
 
-export function encodeRequest(method: string, target: string, headers: SealedHeader[], body: Uint8Array): Uint8Array {
+/** The request an attempt replaces: the session it was sent on, and its counter. */
+export interface Resend {
+    sessionId: Uint8Array;
+    ctr: bigint;
+}
+
+export function encodeRequest(method: string, target: string, headers: SealedHeader[], body: Uint8Array, resend?: Resend): Uint8Array {
+    if (resend && resend.sessionId.byteLength !== SESSION_ID_BYTES) throw new Error('sealed session: malformed session id');
     return concat([
-        new Uint8Array([0xa4]),
+        new Uint8Array([resend ? 0xa5 : 0xa4]),
         key(1), cborTextString(method),
         key(2), cborTextString(target),
         key(3), encodeHeaders(headers),
         key(4), cborByteString(body),
+        ...(resend ? [key(5), new Uint8Array([0x82]), cborByteString(resend.sessionId), cborUint(resend.ctr)] : []),
     ]);
 }
+
+/** The sealed header of an answer the relay gives in place of the app. It
+ *  drops the app's own `x-privasys-*` headers, so no app can set it. */
+export const REFUSED_HEADER = 'x-privasys-refused';
 
 /** The plaintext of a WebSocket open. */
 export function encodeSocketOpen(target: string, headers: SealedHeader[]): Uint8Array {

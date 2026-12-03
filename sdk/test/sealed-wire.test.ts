@@ -44,6 +44,9 @@ test('the SDK writes the plaintexts of the vectors', () => {
     assert.equal(toHex(wire.encodeRequest('GET', get.target, wire.requestHeaders(undefined, false), new Uint8Array(0))), plaintext('request_get_without_body'));
     const encoded = wire.targetOf('h.test', '//a%2Fb/%c3%a9/a|b');
     assert.equal(toHex(wire.encodeRequest('DELETE', encoded.target, [], new Uint8Array(0))), plaintext('request_percent_encoded_path'));
+    const resend = vectors.sealed.find((v) => v.name === 'request_resend')!;
+    assert.equal(toHex(wire.encodeRequest('POST', '/v1/chat/completions', [], text('{}'), { sessionId: new Uint8Array(16).fill(0xb7), ctr: 1000n })), resend.plaintext);
+    assert.throws(() => wire.encodeRequest('GET', '/', [], new Uint8Array(0), { sessionId: new Uint8Array(15), ctr: 0n }), /session id/);
     const ws = wire.targetOf('h.test', '/ws?room=1');
     assert.equal(ws.path, '/ws', 'the query stays inside');
     assert.equal(toHex(wire.encodeSocketOpen(ws.target, wire.requestHeaders({ Authorization: 'Bearer kat-token' }, false))), plaintext('ws_open'));
@@ -126,6 +129,10 @@ test('a response is decoded from its one encoding only', async () => {
     assert.equal(r.status, 201);
     assert.equal(r.headers.get('content-type'), 'application/json');
     assert.match(r.headers.get('link') ?? '', /<\/a>, /, 'a repeated name keeps both values');
+
+    const replay = vectors.sealed.find((x) => x.name === 'response_relay_error_409_replay')!;
+    const refused = await wire.openResponse(s2c, hex(replay.envelope), '/v1/chat/completions', sid, 0n);
+    assert.deepEqual([refused.status, refused.headers.get(wire.REFUSED_HEADER)], [409, 'replay']);
 
     const good = hex('a30118c802818261786161034162'); // {1: 200, 2: [["x","a"]], 3: "b"}
     const variants: [string, string][] = [

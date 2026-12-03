@@ -11,7 +11,7 @@
 import { DirectWebSocket, headerRecord, sendDirect } from '../direct-request';
 import { cloneableInit } from './session';
 import type { SessionFrame } from './session-frame';
-import { UnsealedAnswerError, type AppChannel, type AppResponse, type AppStreamResponse, type AppWebSocket } from './types';
+import { RequestRefusedError, UnsealedAnswerError, type AppChannel, type AppResponse, type AppStreamResponse, type AppWebSocket } from './types';
 
 type ChannelState = AppChannel['state'];
 
@@ -205,6 +205,8 @@ interface StreamSlot {
 
 /** The error a failed sealed call reports, as the frame describes it. */
 function sealedError(data: Record<string, unknown>, message: string): Error {
+    const refused = data.refused as { status: number; code: string } | undefined;
+    if (refused) return new RequestRefusedError(refused.status, refused.code);
     return typeof data.unsealedStatus === 'number' ? new UnsealedAnswerError(data.unsealedStatus) : new Error(message);
 }
 

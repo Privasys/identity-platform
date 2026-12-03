@@ -8,5 +8,5 @@
  */
 
 export { AuthFrame } from './client/auth-frame';
-export { ConnectError, InsufficientCreditsError, UnsealedAnswerError } from './client/types';
+export { ConnectError, InsufficientCreditsError, RequestRefusedError, UnsealedAnswerError } from './client/types';
 export { IdpGate } from './idp';

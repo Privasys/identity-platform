@@ -35,7 +35,7 @@
  * same K can safely be used in both directions.
  */
 
-import { UnsealedAnswerError } from './client/types';
+import { RequestRefusedError, UnsealedAnswerError } from './client/types';
 import {
     base64UrlDecode, base64UrlEncode, bytesEqual, concat, decodeSealed, encodeSealed,
     readByteString, readTextString, readUint,
@@ -172,6 +172,32 @@ interface DerivedKeys {
     v2?: wire.WireKeys;
 }
 
+/** One sending of a request: where it went, and the one it replaces. */
+interface Attempt {
+    sent?: { sessionId: string; ctr: bigint; at: Clocks };
+    replaces?: Attempt['sent'];
+}
+
+/** A request is sent again only this soon after it was first sent: the
+ *  enclave's record of the first copy outlives it. */
+const RESEND_WITHIN_MS = 5 * 60_000;
+
+interface Clocks { monotonic: number; wall: number }
+
+const now = (): Clocks => ({ monotonic: performance.now(), wall: Date.now() });
+
+/** The longer of the two: the wall clock can be set back, and the monotonic
+ *  one stands still while some machines sleep. */
+const elapsedSince = (t: Clocks): number => Math.max(performance.now() - t.monotonic, Date.now() - t.wall);
+
+/** Hosts that have offered version 2, as long as this page lives. Version 1
+ *  is then refused for them: the gateway can invent the 401 that leads to a
+ *  new bootstrap, and take version 2 out of its answer. */
+const v2Hosts = new Set<string>();
+
+const downgradeMessage = (host: string): string =>
+    `${host} no longer offers sealed sessions version 2: reload the page to connect to it again`;
+
 export class PrivasysSession {
     readonly host: string;
     sessionId: string;
@@ -189,6 +215,8 @@ export class PrivasysSession {
      *  enclave's rebind budget and end in rate-limited bootstraps, leaving
      *  the page with nothing to show. */
     private rebindRefused = false;
+    /** Set when the host offered version 2 before and no longer does. */
+    private downgraded = false;
     private rebindUnavailableWaitsMs = REBIND_UNAVAILABLE_WAITS_MS;
     private lastState: SealedSessionState = { status: 'ok' };
     /** Liveness listener (see {@link SealedSessionState}); the frame host
@@ -219,7 +247,7 @@ export class PrivasysSession {
         fetchImpl?: typeof fetch;
     }): Promise<
         | { session: PrivasysSession }
-        | { error: 'no-voucher' | 'rejected' | 'unavailable' | 'rate-limited'; reason?: EncAuthRejectReason }
+        | { error: 'no-voucher' | 'rejected' | 'unavailable' | 'rate-limited' | 'downgraded'; reason?: EncAuthRejectReason }
     > {
         const fetchImpl = opts.fetchImpl ?? fetch.bind(globalThis);
         let env: EncAuthEnvelope | null | undefined;
@@ -346,26 +374,28 @@ export class PrivasysSession {
      * already a Uint8Array / string.
      */
     async request(method: string, path: string, body?: unknown, init?: RequestInit): Promise<SealedResponse> {
+        return this.withResend((attempt) => this.requestOnce(method, path, body, init, attempt));
+    }
+
+    /**
+     * Send, and send again once when the enclave no longer knows the session:
+     * it was evicted or expired, or the enclave restarted. Its answer is then
+     * an unsealed 401, which is also what the gateway returns. With a voucher
+     * fetcher the session is re-established without the wallet, so a back-end
+     * redeploy that kept its measurement is invisible; when that fails, the
+     * 401 reaches the caller. A gateway that tampers can invent the 401 and
+     * deliver both copies, so on version 2 the second one names the first.
+     */
+    private async withResend<T extends { status: number; sealed: boolean }>(send: (attempt: Attempt) => Promise<T>): Promise<T> {
         const sentOn = this.sessionId;
-        const r = await this.requestOnce(method, path, body, init);
-        // Silent-rebind: when the enclave rejected our session (expired
-        // or evicted) and the caller wired a getEncAuth fetcher, ask
-        // the IdP for a fresh voucher and re-bootstrap without going
-        // through the wallet. The enclave's plaintext error responses
-        // come back unsealed with status 401, which is also what the
-        // outer gateway returns when there's no session at all.
-        if (
-            r.status === 401 &&
-            !r.sealed &&
-            this.getEncAuth &&
-            // Avoid infinite loops: skip rebind on the rebind path itself.
-            path !== INIT_PATH
-        ) {
-            if (await this.recoveredSince(sentOn)) {
-                return this.requestOnce(method, path, body, init);
-            }
+        const first: Attempt = {};
+        const r = await send(first);
+        if (r.status !== 401 || r.sealed || !this.getEncAuth) return r;
+        if (!(await this.recoveredSince(sentOn))) {
+            if (this.downgraded) throw new Error(downgradeMessage(this.host));
+            return r;
         }
-        return r;
+        return send({ replaces: first.sent });
     }
 
     /**
@@ -384,12 +414,18 @@ export class PrivasysSession {
 
     /** Send one request on wire version 2. The outer request is a POST to the
      *  path with the transport headers: all the caller set is sealed. */
-    private async sendV2(v2: wire.WireKeys, sessionId: string, method: string, callerPath: string, body?: unknown, init?: RequestInit): Promise<{ resp: Response; path: string; ctr: bigint }> {
+    private async sendV2(v2: wire.WireKeys, sessionId: string, method: string, callerPath: string, body: unknown, init: RequestInit | undefined, attempt: Attempt): Promise<{ resp: Response; path: string; ctr: bigint }> {
         const { path, target } = wire.targetOf(this.host, callerPath);
         const plaintext = serializePlaintext(body);
         const headers = wire.requestHeaders(init?.headers, plaintext.byteLength > 0);
-        const request = wire.encodeRequest(method.toUpperCase(), target, headers, plaintext);
+        // Checked here and not when the 401 came: the bootstrap in between can
+        // be held back for longer than the enclave remembers the first copy.
+        const { replaces } = attempt;
+        if (replaces && elapsedSince(replaces.at) > RESEND_WITHIN_MS) throw new RequestRefusedError(401, 'resend-too-late');
+        const request = wire.encodeRequest(method.toUpperCase(), target, headers, plaintext,
+            replaces && { sessionId: base64UrlDecode(replaces.sessionId), ctr: replaces.ctr });
         const ctr = this.c2sCtr++;
+        attempt.sent = { sessionId, ctr, at: now() };
         const sealed = await wire.seal(v2.c2s, ctr, request, wire.aad.request(path, sessionId));
         const resp = await this.fetchImpl(`https://${this.host}${path}`, {
             method: 'POST',
@@ -401,8 +437,8 @@ export class PrivasysSession {
         return { resp, path, ctr };
     }
 
-    private async requestV2(v2: wire.WireKeys, method: string, callerPath: string, body?: unknown, init?: RequestInit): Promise<SealedResponse> {
-        const r = await this.streamV2(v2, method, callerPath, body, init);
+    private async requestV2(v2: wire.WireKeys, method: string, callerPath: string, body: unknown, init: RequestInit | undefined, attempt: Attempt): Promise<SealedResponse> {
+        const r = await this.streamV2(v2, method, callerPath, body, init, attempt);
         const chunks: Uint8Array[] = [];
         const reader = r.body.getReader();
         for (;;) {
@@ -413,11 +449,11 @@ export class PrivasysSession {
         return { status: r.status, sealed: r.sealed, headers: r.headers, body: chunks.length === 1 ? chunks[0] : concat(chunks) };
     }
 
-    private async streamV2(v2: wire.WireKeys, method: string, callerPath: string, body?: unknown, init?: RequestInit): Promise<SealedStreamResponse> {
+    private async streamV2(v2: wire.WireKeys, method: string, callerPath: string, body: unknown, init: RequestInit | undefined, attempt: Attempt): Promise<SealedStreamResponse> {
         // One request, one session (see requestOnce): its id is read before
         // anything is awaited, with the keys the caller passed.
         const sessionId = this.sessionId;
-        const { resp, path, ctr } = await this.sendV2(v2, sessionId, method, callerPath, body, init);
+        const { resp, path, ctr } = await this.sendV2(v2, sessionId, method, callerPath, body, init, attempt);
         const respCT = resp.headers.get('content-type') ?? '';
         if (!isSealedAnswer(respCT)) {
             discard(resp);
@@ -425,6 +461,8 @@ export class PrivasysSession {
         }
         if (!respCT.startsWith(SEALED_STREAM_CONTENT_TYPE)) {
             const r = await wire.openResponse(v2.s2c, new Uint8Array(await resp.arrayBuffer()), path, sessionId, ctr);
+            const refused = r.headers.get(wire.REFUSED_HEADER);
+            if (refused !== null) throw new RequestRefusedError(r.status, refused);
             return { status: r.status, sealed: true, headers: r.headers, body: r.body.byteLength ? streamOf(r.body) : streamOf() };
         }
         const reader = resp.body!.getReader();
@@ -437,8 +475,8 @@ export class PrivasysSession {
         }
     }
 
-    private async requestOnce(method: string, path: string, body?: unknown, init?: RequestInit): Promise<SealedResponse> {
-        if (this.keys.v2) return this.requestV2(this.keys.v2, method, path, body, init);
+    private async requestOnce(method: string, path: string, body: unknown, init: RequestInit | undefined, attempt: Attempt): Promise<SealedResponse> {
+        if (this.keys.v2) return this.requestV2(this.keys.v2, method, path, body, init, attempt);
         const upperMethod = method.toUpperCase();
         // One request, one session. A concurrent request can rebind this
         // session in place (tryRebind swaps the id and keys) while this one
@@ -452,6 +490,7 @@ export class PrivasysSession {
 
         const plaintext = serializePlaintext(body);
         const ctr = this.c2sCtr++;
+        attempt.sent = { sessionId, ctr, at: now() };
         const nonce = makeNonce(keys.c2sPrefix, ctr);
         const ct = new Uint8Array(
             await crypto.subtle.encrypt(
@@ -595,6 +634,7 @@ export class PrivasysSession {
                 this.rebindRefused = true;
                 this.setState({ status: 'reapproval-required', reason: handshake.reason ?? 'rejected' });
             } else {
+                this.downgraded = handshake.error === 'downgraded';
                 this.setState({ status: 'recovering', reason: handshake.error });
             }
             return false;
@@ -602,6 +642,7 @@ export class PrivasysSession {
 
         try {
             await this.adoptHandshake(handshake);
+            this.downgraded = false;
             this.setState({ status: 'ok' });
             return true;
         } catch {
@@ -686,35 +727,11 @@ export class PrivasysSession {
      * decrypted body bytes.
      */
     async stream(method: string, path: string, body?: unknown, init?: RequestInit): Promise<SealedStreamResponse> {
-        const sentOn = this.sessionId;
-        const r = await this.streamOnce(method, path, body, init);
-        // Silent-rebind for the streaming path, mirroring request(): when
-        // the enclave no longer recognises our session it answers with an
-        // UNSEALED 401 (same shape the gateway returns when there's no
-        // session at all). If the caller wired a getEncAuth fetcher, fetch
-        // a fresh voucher, re-bootstrap, and replay the stream once — so a
-        // back-end redeploy that kept its measurement recovers transparently
-        // instead of surfacing a 401 to the UI.
-        // A measurement change makes tryRebind() return false and the
-        // original 401 propagates, which the front-end turns into a
-        // reconnect prompt.
-        if (
-            r.status === 401 &&
-            !r.sealed &&
-            this.getEncAuth &&
-            path !== INIT_PATH
-        ) {
-            if (await this.recoveredSince(sentOn)) {
-                // Discard the unsealed error stream before replaying.
-                try { await r.body.cancel(); } catch { /* tearing down */ }
-                return this.streamOnce(method, path, body, init);
-            }
-        }
-        return r;
+        return this.withResend((attempt) => this.streamOnce(method, path, body, init, attempt));
     }
 
-    private async streamOnce(method: string, path: string, body?: unknown, init?: RequestInit): Promise<SealedStreamResponse> {
-        if (this.keys.v2) return this.streamV2(this.keys.v2, method, path, body, init);
+    private async streamOnce(method: string, path: string, body: unknown, init: RequestInit | undefined, attempt: Attempt): Promise<SealedStreamResponse> {
+        if (this.keys.v2) return this.streamV2(this.keys.v2, method, path, body, init, attempt);
         const upperMethod = method.toUpperCase();
         // One stream, one session (see requestOnce): a rebind mid-flight must
         // not change the keys this stream's frames are opened with.
@@ -724,6 +741,7 @@ export class PrivasysSession {
 
         const plaintext = serializePlaintext(body);
         const ctr = this.c2sCtr++;
+        attempt.sent = { sessionId, ctr, at: now() };
         const nonce = makeNonce(keys.c2sPrefix, ctr);
         const ct = new Uint8Array(
             await crypto.subtle.encrypt(
@@ -975,6 +993,7 @@ class SealedWebSocketImpl implements SealedWebSocket {
     private ws: WebSocket;
     /** One transparent re-open per socket, after a rebind. */
     private reopened = false;
+    private reopening = false;
 
     constructor(private readonly cfg: SealedWSConfig) {
         this.ready = new Promise<void>((resolve, reject) => {
@@ -998,7 +1017,7 @@ class SealedWebSocketImpl implements SealedWebSocket {
             this.opened = true;
             stream = this.openStream(ws, keys);
         };
-        ws.onmessage = (ev: MessageEvent) => this.onWireMessage(ev, stream);
+        ws.onmessage = (ev: MessageEvent) => this.onWireMessage(ws, ev, stream);
         ws.onerror = () => this.emitError(new Error('sealed websocket transport error'));
         ws.onclose = (ev: CloseEvent) => {
             // The enclave forgot the session: rebind (coalesced with any
@@ -1007,6 +1026,7 @@ class SealedWebSocketImpl implements SealedWebSocket {
             // is acknowledged, so nothing is lost or reordered.
             if (this.readyPending && !this.closedLocally && !this.reopened && isSessionRefused(ev)) {
                 this.reopened = true;
+                this.reopening = true;
                 void this.reopen(ev);
                 return;
             }
@@ -1023,6 +1043,7 @@ class SealedWebSocketImpl implements SealedWebSocket {
         }
         this.opened = false;
         this.ws = this.attach(this.cfg.connect());
+        this.reopening = false;
     }
 
     private finishClose(ev: { code: number; reason: string; wasClean: boolean }): void {
@@ -1105,7 +1126,7 @@ class SealedWebSocketImpl implements SealedWebSocket {
         this.outChain = this.outChain.catch(() => undefined);
     }
 
-    private onWireMessage(ev: MessageEvent, stream: Promise<StreamKeys | null>): void {
+    private onWireMessage(ws: WebSocket, ev: MessageEvent, stream: Promise<StreamKeys | null>): void {
         const raw = ev.data;
         if (typeof raw === 'string') {
             this.emitError(new Error('sealed websocket: text frame rejected (binary sealed frames only)'));
@@ -1120,6 +1141,9 @@ class SealedWebSocketImpl implements SealedWebSocket {
             try {
                 const bytes = raw instanceof ArrayBuffer ? new Uint8Array(raw) : new Uint8Array(await (raw as Blob).arrayBuffer());
                 const frame = await k.unseal(bytes);
+                // The enclave refused this socket meanwhile: its frames say
+                // nothing about the one that takes its place.
+                if (this.reopening || ws !== this.ws) return;
                 // Strict monotonic replay/reorder rejection, matching the HTTP
                 // transport: accept only a counter at or beyond the next
                 // expected value and advance past it. On version 2 a gap is
@@ -1210,7 +1234,7 @@ async function bootstrapWithEncAuth(
     fetchImpl: typeof fetch,
 ): Promise<
     | { ok: true; sessionId: string; encPub: string; sdkPrivateKey: CryptoKey; v2Voucher?: Uint8Array }
-    | { ok: false; error: 'rejected' | 'unavailable' | 'rate-limited'; reason?: EncAuthRejectReason }
+    | { ok: false; error: 'rejected' | 'unavailable' | 'rate-limited' | 'downgraded'; reason?: EncAuthRejectReason }
 > {
     try {
         const sdkKeyPair = (await crypto.subtle.generateKey(
@@ -1287,7 +1311,9 @@ async function bootstrapWithEncAuth(
 
         // The gateway can take `wire` out of this answer, so version 1 shows.
         const offersV2 = Array.isArray(data.wire) && data.wire.includes(2);
-        if (!offersV2) warnV1(host);
+        if (offersV2) v2Hosts.add(host);
+        else if (v2Hosts.has(host)) return { ok: false, error: 'downgraded' };
+        else warnV1(host);
         return {
             ok: true, sessionId: data.session_id, encPub: data.enc_pub, sdkPrivateKey: sdkKeyPair.privateKey,
             ...(offersV2 ? { v2Voucher: base64UrlDecode(env.payload) } : {}),

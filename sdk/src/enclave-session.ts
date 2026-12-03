@@ -36,6 +36,11 @@
  */
 
 import { UnsealedAnswerError } from './client/types';
+import {
+    base64UrlDecode, base64UrlEncode, bytesEqual, concat, decodeSealed, encodeSealed,
+    readByteString, readTextString, readUint,
+} from './sealed-encoding';
+import * as wire from './sealed-wire';
 
 const SEALED_CONTENT_TYPE = 'application/privasys-sealed+cbor';
 // Envelope-in-header transport for bodyless methods (GET/HEAD): fetch
@@ -162,6 +167,9 @@ interface DerivedKeys {
      *  concurrent streams and each needs its own keystream. */
     hkdfIkm: CryptoKey;
     sessionSalt: Uint8Array;
+    /** The keys of wire version 2, when the enclave offers it: the session
+     *  then speaks that version only. */
+    v2?: wire.WireKeys;
 }
 
 export class PrivasysSession {
@@ -230,6 +238,7 @@ export class PrivasysSession {
             sessionId: handshake.sessionId,
             sdkPrivateKey: handshake.sdkPrivateKey,
             encPub: handshake.encPub,
+            v2Voucher: handshake.v2Voucher,
             fetchImpl,
             getEncAuth: opts.getEncAuth,
         });
@@ -247,6 +256,9 @@ export class PrivasysSession {
         sessionId: string;
         sdkPrivateKey: CryptoKey;
         encPub: string;
+        /** The decoded payload of the voucher the enclave accepted, when it
+         *  offers wire version 2. */
+        v2Voucher?: Uint8Array;
         fetchImpl?: typeof fetch;
         /** Fetches a fresh voucher, so the session can rebind silently when
          *  the enclave forgets it. */
@@ -300,10 +312,11 @@ export class PrivasysSession {
                 32,
             ),
         );
+        const v2 = opts.v2Voucher ? await wire.WireKeys.derive(ikm, sessionIdBytes, opts.v2Voucher) : undefined;
         const session = new PrivasysSession(
             opts.host,
             opts.sessionId,
-            { aead, c2sPrefix, s2cPrefix, hkdfIkm: ikm, sessionSalt: sessionIdBytes },
+            { aead, c2sPrefix, s2cPrefix, hkdfIkm: ikm, sessionSalt: sessionIdBytes, v2 },
             fetchImpl,
         );
         if (opts.getEncAuth) session.getEncAuth = opts.getEncAuth;
@@ -312,12 +325,13 @@ export class PrivasysSession {
 
     /** Take over the keys and id of a voucher-backed bootstrap, in place.
      *  Counters restart because the AAD now embeds the new session id. */
-    private async adoptHandshake(handshake: { sessionId: string; sdkPrivateKey: CryptoKey; encPub: string }): Promise<void> {
+    private async adoptHandshake(handshake: { sessionId: string; sdkPrivateKey: CryptoKey; encPub: string; v2Voucher?: Uint8Array }): Promise<void> {
         const reborn = await PrivasysSession.fromHandshake({
             host: this.host,
             sessionId: handshake.sessionId,
             sdkPrivateKey: handshake.sdkPrivateKey,
             encPub: handshake.encPub,
+            v2Voucher: handshake.v2Voucher,
             fetchImpl: this.fetchImpl,
         });
         this.sessionId = reborn.sessionId;
@@ -368,7 +382,63 @@ export class PrivasysSession {
         return this.tryRebind();
     }
 
+    /** Send one request on wire version 2. The outer request is a POST to the
+     *  path with the transport headers: all the caller set is sealed. */
+    private async sendV2(v2: wire.WireKeys, sessionId: string, method: string, callerPath: string, body?: unknown, init?: RequestInit): Promise<{ resp: Response; path: string; ctr: bigint }> {
+        const { path, target } = wire.targetOf(this.host, callerPath);
+        const plaintext = serializePlaintext(body);
+        const headers = wire.requestHeaders(init?.headers, plaintext.byteLength > 0);
+        const request = wire.encodeRequest(method.toUpperCase(), target, headers, plaintext);
+        const ctr = this.c2sCtr++;
+        const sealed = await wire.seal(v2.c2s, ctr, request, wire.aad.request(path, sessionId));
+        const resp = await this.fetchImpl(`https://${this.host}${path}`, {
+            method: 'POST',
+            headers: { 'Content-Type': SEALED_CONTENT_TYPE, 'Authorization': `${SESSION_AUTH_SCHEME} ${sessionId}` },
+            body: sealed as BodyInit,
+            redirect: 'error',
+            ...(init?.signal ? { signal: init.signal } : {}),
+        });
+        return { resp, path, ctr };
+    }
+
+    private async requestV2(v2: wire.WireKeys, method: string, callerPath: string, body?: unknown, init?: RequestInit): Promise<SealedResponse> {
+        const r = await this.streamV2(v2, method, callerPath, body, init);
+        const chunks: Uint8Array[] = [];
+        const reader = r.body.getReader();
+        for (;;) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            chunks.push(value);
+        }
+        return { status: r.status, sealed: r.sealed, headers: r.headers, body: chunks.length === 1 ? chunks[0] : concat(chunks) };
+    }
+
+    private async streamV2(v2: wire.WireKeys, method: string, callerPath: string, body?: unknown, init?: RequestInit): Promise<SealedStreamResponse> {
+        // One request, one session (see requestOnce): its id is read before
+        // anything is awaited, with the keys the caller passed.
+        const sessionId = this.sessionId;
+        const { resp, path, ctr } = await this.sendV2(v2, sessionId, method, callerPath, body, init);
+        const respCT = resp.headers.get('content-type') ?? '';
+        if (!isSealedAnswer(respCT)) {
+            discard(resp);
+            return { status: recoveryStatus(resp.status), sealed: false, headers: new Headers(), body: streamOf() };
+        }
+        if (!respCT.startsWith(SEALED_STREAM_CONTENT_TYPE)) {
+            const r = await wire.openResponse(v2.s2c, new Uint8Array(await resp.arrayBuffer()), path, sessionId, ctr);
+            return { status: r.status, sealed: true, headers: r.headers, body: r.body.byteLength ? streamOf(r.body) : streamOf() };
+        }
+        const reader = resp.body!.getReader();
+        try {
+            const r = await wire.openStream(v2.s2c, reader, path, sessionId, ctr);
+            return { status: r.status, sealed: true, headers: r.headers, body: streamFrom(r.chunks, reader) };
+        } catch (e) {
+            reader.cancel().catch(() => undefined);
+            throw e;
+        }
+    }
+
     private async requestOnce(method: string, path: string, body?: unknown, init?: RequestInit): Promise<SealedResponse> {
+        if (this.keys.v2) return this.requestV2(this.keys.v2, method, path, body, init);
         const upperMethod = method.toUpperCase();
         // One request, one session. A concurrent request can rebind this
         // session in place (tryRebind swaps the id and keys) while this one
@@ -582,27 +652,29 @@ export class PrivasysSession {
         if (!WS) {
             throw new Error('openWebSocket: no WebSocket implementation available (pass opts.WebSocketImpl)');
         }
-        const url = `wss://${this.host}${path}`;
+        // Refuse what cannot be sealed here, not when the socket opens.
+        const target = wire.targetOf(this.host, path);
+        const headers = wire.requestHeaders(opts?.headers, false);
         return new SealedWebSocketImpl({
-            aead: this.keys.aead,
-            hkdfIkm: this.keys.hkdfIkm,
-            sessionSalt: this.keys.sessionSalt,
-            sessionId: this.sessionId,
-            path,
-            streamHex: newStreamHex(),
-            // Reads the CURRENT session id: after a rebind the socket is
-            // re-opened on the new session.
-            makeSocket: (streamHex) => {
-                const ws = new WS(url, [SEALED_WS_SUBPROTOCOL, this.sessionId, streamHex, ...(opts?.protocols ?? [])]);
+            connect: () => {
+                // One socket, one session: a request can rebind this session
+                // while the socket opens.
+                const { sessionId, keys } = this;
+                const streamHex = newStreamHex();
+                const url = `wss://${this.host}${keys.v2 ? target.path : path}`;
+                const ws = new WS(url, [SEALED_WS_SUBPROTOCOL, sessionId, streamHex, ...(opts?.protocols ?? [])]);
                 ws.binaryType = 'arraybuffer';
-                return ws;
+                return {
+                    ws,
+                    keys: () => (keys.v2
+                        ? streamKeysV2(keys.v2, sessionId, streamHex, target, headers)
+                        : streamKeysV1(keys, sessionId, streamHex, path)),
+                };
             },
             // A socket the enclave refused because it forgot the session is
             // the socket-shaped unsealed 401: run the same coalesced,
             // state-reporting rebind, then re-open on the new session.
-            rebind: async () => (await this.tryRebind())
-                ? { sessionId: this.sessionId, aead: this.keys.aead, hkdfIkm: this.keys.hkdfIkm, sessionSalt: this.keys.sessionSalt }
-                : null,
+            rebind: () => this.tryRebind(),
         });
     }
 
@@ -642,6 +714,7 @@ export class PrivasysSession {
     }
 
     private async streamOnce(method: string, path: string, body?: unknown, init?: RequestInit): Promise<SealedStreamResponse> {
+        if (this.keys.v2) return this.streamV2(this.keys.v2, method, path, body, init);
         const upperMethod = method.toUpperCase();
         // One stream, one session (see requestOnce): a rebind mid-flight must
         // not change the keys this stream's frames are opened with.
@@ -703,36 +776,8 @@ export class PrivasysSession {
         const s2cPrefix = keys.s2cPrefix;
         const reader = resp.body!.getReader();
         const status = parseInnerStatus(resp.headers, resp.status);
-        // Per-frame flush: each `pull()` advances the decoder by exactly
-        // one sealed frame (or closes the stream), so every decoded chunk
-        // reaches the caller as soon as the network produces it (the frame's
-        // postMessage bridge forwards one `stream-chunk` per frame). Draining
-        // the iterator inside one pull would deliver SSE and token streams
-        // in bursts.
         const iter = decodeFrameReader(reader, aead, s2cPrefix, ad);
-        const stream = new ReadableStream<Uint8Array>({
-            async pull(controller) {
-                try {
-                    const { value, done } = await iter.next();
-                    if (done) {
-                        controller.close();
-                        return;
-                    }
-                    controller.enqueue(value);
-                } catch (e) {
-                    controller.error(e);
-                }
-            },
-            cancel(reason) {
-                // Best-effort cleanup of the underlying reader and the
-                // generator's internal state. Errors here are not
-                // observable by the caller (the stream is being torn
-                // down) so we swallow them.
-                iter.return?.(undefined).catch(() => undefined);
-                reader.cancel(reason).catch(() => undefined);
-            },
-        });
-        return { status, sealed: true, headers: resp.headers, body: stream };
+        return { status, sealed: true, headers: resp.headers, body: streamFrom(iter, reader) };
     }
 }
 
@@ -761,6 +806,9 @@ export interface OpenWebSocketOptions {
      *  Rarely needed; the app rarely negotiates a subprotocol through the
      *  sealed relay. */
     protocols?: string[];
+    /** Headers for the app's own WebSocket. They are sealed, so they reach it
+     *  on wire version 2 only. */
+    headers?: HeadersInit;
 }
 
 /**
@@ -789,22 +837,14 @@ export interface SealedWebSocket {
     close(code?: number, reason?: string): void;
 }
 
-/** Everything a SealedWebSocketImpl needs from its parent session. The key
- *  material and session id are replaced when the socket re-opens after a
- *  rebind. */
+/** What a SealedWebSocketImpl needs from its parent session. */
 interface SealedWSConfig {
-    aead: CryptoKey;
-    hkdfIkm: CryptoKey;
-    sessionSalt: Uint8Array;
-    sessionId: string;
-    path: string;
-    streamHex: string;
-    /** Opens the underlying WebSocket for a stream id (reads the current session id). */
-    makeSocket: (streamHex: string) => WebSocket;
+    /** Opens a socket for a fresh stream on the current session. */
+    connect: () => { ws: WebSocket; keys: () => Promise<StreamKeys> };
     /** Re-establishes the session when the enclave refused the socket for
-     *  having forgotten it; null when it could not (the app is told through
+     *  having forgotten it; false when it could not (the app is told through
      *  the session state). */
-    rebind?: () => Promise<{ sessionId: string; aead: CryptoKey; hkdfIkm: CryptoKey; sessionSalt: Uint8Array } | null>;
+    rebind: () => Promise<boolean>;
 }
 
 function newStreamHex(): string {
@@ -818,11 +858,76 @@ function isSessionRefused(ev: CloseEvent): boolean {
     return ev.code === 1008 && /unknown or expired session/i.test(ev.reason ?? '');
 }
 
-/** The stream's derived keystream, fixed once the upgrade completes. */
+/** How one stream seals and opens its frames, fixed once its socket is open. */
 interface StreamKeys {
-    c2sPrefix: Uint8Array;
-    s2cPrefix: Uint8Array;
-    ad: Uint8Array;
+    /** The plaintext of the first frame. */
+    open: Uint8Array;
+    seal: (plaintext: Uint8Array, ctr: bigint) => Promise<Uint8Array>;
+    unseal: (frame: Uint8Array) => Promise<{ ctr: bigint; plaintext: Uint8Array }>;
+    /** Whether the enclave's counters follow each other without a gap. */
+    contiguous: boolean;
+}
+
+async function streamKeysV1(session: DerivedKeys, sessionId: string, streamHex: string, path: string): Promise<StreamKeys> {
+    const enc = new TextEncoder();
+    const derive = async (label: string) => new Uint8Array(
+        await crypto.subtle.deriveBits(
+            {
+                name: 'HKDF',
+                hash: 'SHA-256',
+                salt: session.sessionSalt as BufferSource,
+                info: enc.encode(`${label}/${streamHex}`) as BufferSource,
+            },
+            session.hkdfIkm,
+            32,
+        ),
+    );
+    const c2sPrefix = await derive(DIR_WS_C2S_LABEL);
+    const s2cPrefix = await derive(DIR_WS_S2C_LABEL);
+    const ad = enc.encode(`WS:${path}:${sessionId}:${streamHex}`);
+    return {
+        open: enc.encode('open'),
+        contiguous: false,
+        seal: async (pt, ctr) => encodeSealed({
+            v: 1, ctr,
+            ct: new Uint8Array(await crypto.subtle.encrypt(
+                { name: 'AES-GCM', iv: makeNonce(c2sPrefix, ctr) as BufferSource, additionalData: ad as BufferSource },
+                session.aead,
+                pt as BufferSource,
+            )),
+        }),
+        unseal: async (frame) => {
+            const env = decodeSealed(frame);
+            return {
+                ctr: env.ctr,
+                plaintext: new Uint8Array(await crypto.subtle.decrypt(
+                    { name: 'AES-GCM', iv: makeNonce(s2cPrefix, env.ctr) as BufferSource, additionalData: ad as BufferSource },
+                    session.aead,
+                    env.ct as BufferSource,
+                )),
+            };
+        },
+    };
+}
+
+async function streamKeysV2(
+    session: wire.WireKeys, sessionId: string, streamHex: string,
+    { path, target }: { path: string; target: string }, headers: wire.SealedHeader[],
+): Promise<StreamKeys> {
+    const { c2s, s2c } = await session.stream(streamHex);
+    const aad = wire.aad.ws(path, sessionId, streamHex);
+    return {
+        open: wire.encodeSocketOpen(target, headers),
+        contiguous: true,
+        seal: async (pt, ctr) => {
+            const frame = await wire.seal(c2s, ctr, pt, aad);
+            if (ctr === 0n && frame.byteLength > wire.MAX_WS_OPEN_BYTES) {
+                throw new Error('sealed websocket: the path and headers are too large');
+            }
+            return frame;
+        },
+        unseal: (frame) => wire.open(s2c, frame, aad),
+    };
 }
 
 /**
@@ -831,10 +936,10 @@ interface StreamKeys {
  * send / receive order, so both are serialised through a per-direction promise
  * chain.
  *
- * Per-stream keystream: prefixes derived with the streamHex folded into the
- * HKDF info, AAD `WS:<path>:<sessionId>:<streamHex>`. The SDK's first frame
- * is the sealed stream open (ctr 0, plaintext "open"), which authenticates
- * the (path, session, stream) tuple end-to-end through the gateway's mux;
+ * Every stream has its own keystream, and an AAD that names the path, the
+ * session and the stream. The SDK's first frame is the sealed stream open
+ * (ctr 0), which authenticates that tuple end-to-end through the gateway's
+ * mux; its plaintext is "open", or on wire version 2 the target and headers;
  * the enclave's first frame is the sealed ack (ctr 0, plaintext "ack"),
  * which resolves `ready`. Application data flows from ctr 1 in both
  * directions, strictly monotonic.
@@ -867,6 +972,7 @@ class SealedWebSocketImpl implements SealedWebSocket {
     private readonly errCbs = new Set<(e: Error) => void>();
 
     private ws: WebSocket;
+    private deriveKeys: () => Promise<StreamKeys>;
     /** One transparent re-open per socket, after a rebind. */
     private reopened = false;
 
@@ -883,7 +989,9 @@ class SealedWebSocketImpl implements SealedWebSocket {
         // the close/error callbacks carry the signal too.
         this.ready.catch(() => undefined);
         this.keys.catch(() => undefined);
-        this.ws = this.attach(cfg.makeSocket(cfg.streamHex));
+        const { ws, keys } = cfg.connect();
+        this.deriveKeys = keys;
+        this.ws = this.attach(ws);
     }
 
     private attach(ws: WebSocket): WebSocket {
@@ -898,7 +1006,7 @@ class SealedWebSocketImpl implements SealedWebSocket {
             // request doing the same) and re-open on the new session, once.
             // Queued sends stay queued: `keys` is left pending until the new
             // stream is open, so nothing is lost or reordered.
-            if (this.readyPending && !this.closedLocally && !this.reopened && this.cfg.rebind && isSessionRefused(ev)) {
+            if (this.readyPending && !this.closedLocally && !this.reopened && isSessionRefused(ev)) {
                 this.reopened = true;
                 void this.reopen(ev);
                 return;
@@ -909,23 +1017,15 @@ class SealedWebSocketImpl implements SealedWebSocket {
     }
 
     private async reopen(refusal: CloseEvent): Promise<void> {
-        let fresh: Awaited<ReturnType<NonNullable<SealedWSConfig['rebind']>>> = null;
-        try {
-            fresh = await this.cfg.rebind!();
-        } catch {
-            fresh = null;
-        }
-        if (!fresh || this.closedLocally) {
+        const rebound = await this.cfg.rebind().catch(() => false);
+        if (!rebound || this.closedLocally) {
             this.finishClose(refusal);
             return;
         }
-        this.cfg.sessionId = fresh.sessionId;
-        this.cfg.aead = fresh.aead;
-        this.cfg.hkdfIkm = fresh.hkdfIkm;
-        this.cfg.sessionSalt = fresh.sessionSalt;
-        this.cfg.streamHex = newStreamHex();
         this.opened = false;
-        this.ws = this.attach(this.cfg.makeSocket(this.cfg.streamHex));
+        const { ws, keys } = this.cfg.connect();
+        this.deriveKeys = keys;
+        this.ws = this.attach(ws);
     }
 
     private finishClose(ev: { code: number; reason: string; wasClean: boolean }): void {
@@ -949,29 +1049,12 @@ class SealedWebSocketImpl implements SealedWebSocket {
             if (this.ws.protocol !== SEALED_WS_SUBPROTOCOL) {
                 throw new Error(`sealed websocket: server did not accept the sealed subprotocol (got ${JSON.stringify(this.ws.protocol)})`);
             }
-            const enc = new TextEncoder();
-            const derive = async (label: string) => new Uint8Array(
-                await crypto.subtle.deriveBits(
-                    {
-                        name: 'HKDF',
-                        hash: 'SHA-256',
-                        salt: this.cfg.sessionSalt as BufferSource,
-                        info: enc.encode(`${label}/${this.cfg.streamHex}`) as BufferSource,
-                    },
-                    this.cfg.hkdfIkm,
-                    32,
-                ),
-            );
-            const keys: StreamKeys = {
-                c2sPrefix: await derive(DIR_WS_C2S_LABEL),
-                s2cPrefix: await derive(DIR_WS_S2C_LABEL),
-                ad: enc.encode(`WS:${this.cfg.path}:${this.cfg.sessionId}:${this.cfg.streamHex}`),
-            };
+            const keys = await this.deriveKeys();
             // Sealed stream open (ctr 0): authenticates the
             // (path, session, stream) tuple end-to-end — the gateway's
             // routing header only works if the enclave derives the same
             // AAD and keystream from it.
-            const openFrame = await this.sealEnvelope(enc.encode('open'), 0n, keys);
+            const openFrame = await keys.seal(keys.open, 0n);
             if (this.ws.readyState !== 1) throw new Error('sealed websocket closed during stream open');
             this.ws.send(openFrame.buffer as ArrayBuffer);
             if (this.keysPending) {
@@ -1010,7 +1093,7 @@ class SealedWebSocketImpl implements SealedWebSocket {
             try { k = await this.keys; } catch { return; }
             let frame: Uint8Array;
             try {
-                frame = await this.sealEnvelope(plaintext, idx + 1n, k);
+                frame = await k.seal(plaintext, idx + 1n);
             } catch (e) {
                 this.emitError(e instanceof Error ? e : new Error('sealed websocket: encrypt failed'));
                 return;
@@ -1020,18 +1103,6 @@ class SealedWebSocketImpl implements SealedWebSocket {
         });
         // Chain errors are reported via emitError; keep the chain alive.
         this.outChain = this.outChain.catch(() => undefined);
-    }
-
-    private async sealEnvelope(pt: Uint8Array, ctr: bigint, k: StreamKeys): Promise<Uint8Array> {
-        const nonce = makeNonce(k.c2sPrefix, ctr);
-        const ct = new Uint8Array(
-            await crypto.subtle.encrypt(
-                { name: 'AES-GCM', iv: nonce as BufferSource, additionalData: k.ad as BufferSource },
-                this.cfg.aead,
-                pt as BufferSource,
-            ),
-        );
-        return encodeSealed({ v: 1, ctr, ct });
     }
 
     private onWireMessage(ev: MessageEvent): void {
@@ -1048,27 +1119,21 @@ class SealedWebSocketImpl implements SealedWebSocket {
             let plaintext: Uint8Array;
             try {
                 const bytes = raw instanceof ArrayBuffer ? new Uint8Array(raw) : new Uint8Array(await (raw as Blob).arrayBuffer());
-                const env = decodeSealed(bytes);
+                const frame = await k.unseal(bytes);
                 // Strict monotonic replay/reorder rejection, matching the HTTP
                 // transport: accept only a counter at or beyond the next
-                // expected value and advance past it.
-                if (env.ctr < this.s2cCtr) {
-                    throw new Error(`sealed websocket: replayed/out-of-order frame (ctr ${env.ctr} < ${this.s2cCtr})`);
+                // expected value and advance past it. On version 2 a gap is
+                // refused too: the gateway dropped a frame.
+                if (frame.ctr < this.s2cCtr || (k.contiguous && frame.ctr !== this.s2cCtr)) {
+                    throw new Error(`sealed websocket: replayed/out-of-order frame (ctr ${frame.ctr}, expected ${this.s2cCtr})`);
                 }
-                const nonce = makeNonce(k.s2cPrefix, env.ctr);
-                plaintext = new Uint8Array(
-                    await crypto.subtle.decrypt(
-                        { name: 'AES-GCM', iv: nonce as BufferSource, additionalData: k.ad as BufferSource },
-                        this.cfg.aead,
-                        env.ct as BufferSource,
-                    ),
-                );
-                this.s2cCtr = env.ctr + 1n;
+                plaintext = frame.plaintext;
+                this.s2cCtr = frame.ctr + 1n;
                 if (!this.ackSeen) {
                     // The enclave's first frame must be the sealed stream
                     // ack (ctr 0, "ack"); it resolves `ready` and is not an
                     // application message.
-                    if (env.ctr !== 0n || new TextDecoder().decode(plaintext) !== 'ack') {
+                    if (frame.ctr !== 0n || new TextDecoder().decode(plaintext) !== 'ack') {
                         throw new Error('sealed websocket: invalid stream ack');
                     }
                     this.ackSeen = true;
@@ -1144,7 +1209,7 @@ async function bootstrapWithEncAuth(
     env: EncAuthEnvelope,
     fetchImpl: typeof fetch,
 ): Promise<
-    | { ok: true; sessionId: string; encPub: string; sdkPrivateKey: CryptoKey }
+    | { ok: true; sessionId: string; encPub: string; sdkPrivateKey: CryptoKey; v2Voucher?: Uint8Array }
     | { ok: false; error: 'rejected' | 'unavailable' | 'rate-limited'; reason?: EncAuthRejectReason }
 > {
     try {
@@ -1173,6 +1238,7 @@ async function bootstrapWithEncAuth(
             enc_pub: string;
             sub?: string;
             encauth_reject?: string;
+            wire?: unknown;
         };
         // If the enclave couldn't accept the voucher it reports the stable
         // reason in the body (readable regardless of CORS) and falls
@@ -1219,10 +1285,24 @@ async function bootstrapWithEncAuth(
             return { ok: false, error: 'rejected' };
         }
 
-        return { ok: true, sessionId: data.session_id, encPub: data.enc_pub, sdkPrivateKey: sdkKeyPair.privateKey };
+        // The gateway can take `wire` out of this answer, so version 1 shows.
+        const offersV2 = Array.isArray(data.wire) && data.wire.includes(2);
+        if (!offersV2) warnV1(host);
+        return {
+            ok: true, sessionId: data.session_id, encPub: data.enc_pub, sdkPrivateKey: sdkKeyPair.privateKey,
+            ...(offersV2 ? { v2Voucher: base64UrlDecode(env.payload) } : {}),
+        };
     } catch {
         return { ok: false, error: 'unavailable' };
     }
+}
+
+const v1Hosts = new Set<string>();
+
+function warnV1(host: string): void {
+    if (v1Hosts.has(host)) return;
+    v1Hosts.add(host);
+    console.warn(`Privasys: ${host} uses sealed sessions version 1, which does not seal request headers`);
 }
 
 /**
@@ -1263,13 +1343,6 @@ function extractVoucherEncPub(payloadB64: string): Uint8Array {
     return encPub;
 }
 
-function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
-    if (a.byteLength !== b.byteLength) return false;
-    let diff = 0;
-    for (let i = 0; i < a.byteLength; i++) diff |= a[i] ^ b[i];
-    return diff === 0;
-}
-
 function isSealedAnswer(contentType: string): boolean {
     return contentType.startsWith(SEALED_CONTENT_TYPE) || contentType.startsWith(SEALED_STREAM_CONTENT_TYPE);
 }
@@ -1289,6 +1362,33 @@ function recoveryStatus(status: number): number {
 /** Drop a response nobody will read. */
 function discard(resp: Response): void {
     resp.body?.cancel().catch(() => undefined);
+}
+
+/**
+ * The decrypted chunks as a stream. Each `pull()` takes exactly one sealed
+ * frame, so every chunk reaches the caller as soon as the network produces it
+ * (the frame's postMessage bridge forwards one `stream-chunk` per frame).
+ * Draining the iterator inside one pull would deliver SSE and token streams in
+ * bursts.
+ */
+function streamFrom(iter: AsyncGenerator<Uint8Array>, reader: ReadableStreamDefaultReader<Uint8Array>): ReadableStream<Uint8Array> {
+    return new ReadableStream<Uint8Array>({
+        async pull(controller) {
+            try {
+                const { value, done } = await iter.next();
+                if (done) controller.close();
+                else controller.enqueue(value);
+            } catch (e) {
+                controller.error(e);
+            }
+        },
+        cancel(reason) {
+            // Best-effort: the stream is being torn down, so nobody can see
+            // an error here.
+            iter.return?.(undefined).catch(() => undefined);
+            reader.cancel(reason).catch(() => undefined);
+        },
+    });
 }
 
 function streamOf(...chunks: Uint8Array[]): ReadableStream<Uint8Array> {
@@ -1318,147 +1418,6 @@ function makeNonce(prefix: Uint8Array, ctr: bigint): Uint8Array {
     const view = new DataView(nonce.buffer);
     view.setBigUint64(4, ctr, false); // big-endian
     return nonce;
-}
-
-// -----------------------------------------------------------------------------
-// minimal CBOR for the 3-key sealed envelope
-// -----------------------------------------------------------------------------
-
-interface SealedEnvelope {
-    v: number;
-    ctr: bigint;
-    ct: Uint8Array;
-}
-
-function encodeSealed(env: SealedEnvelope): Uint8Array {
-    // map(3): 0xa3
-    //   "v"  -> uint(env.v)
-    //   "ctr"-> uint(env.ctr)        (always major-type 0)
-    //   "ct" -> byte string(env.ct)  (major-type 2)
-    const parts: Uint8Array[] = [];
-    parts.push(new Uint8Array([0xa3]));
-    parts.push(cborTextString('v'));
-    parts.push(cborUint(BigInt(env.v)));
-    parts.push(cborTextString('ctr'));
-    parts.push(cborUint(env.ctr));
-    parts.push(cborTextString('ct'));
-    parts.push(cborByteString(env.ct));
-    return concat(parts);
-}
-
-function decodeSealed(buf: Uint8Array): SealedEnvelope {
-    let off = 0;
-    if (buf[off] !== 0xa3) throw new Error('CBOR: expected map(3)');
-    off += 1;
-    const out: Partial<SealedEnvelope> = {};
-    for (let i = 0; i < 3; i++) {
-        const [key, kOff] = readTextString(buf, off);
-        off = kOff;
-        if (key === 'v') {
-            const [n, vOff] = readUint(buf, off);
-            out.v = Number(n);
-            off = vOff;
-        } else if (key === 'ctr') {
-            const [n, vOff] = readUint(buf, off);
-            out.ctr = n;
-            off = vOff;
-        } else if (key === 'ct') {
-            const [b, vOff] = readByteString(buf, off);
-            out.ct = b;
-            off = vOff;
-        } else {
-            throw new Error(`CBOR: unexpected key ${key}`);
-        }
-    }
-    if (out.v == null || out.ctr == null || out.ct == null) throw new Error('CBOR: incomplete envelope');
-    return out as SealedEnvelope;
-}
-
-function cborUint(n: bigint): Uint8Array {
-    if (n < 0n) throw new Error('cborUint: negative');
-    if (n < 24n) return new Uint8Array([Number(n)]);
-    if (n < 256n) return new Uint8Array([0x18, Number(n)]);
-    if (n < 65536n) {
-        const b = new Uint8Array(3);
-        b[0] = 0x19;
-        new DataView(b.buffer).setUint16(1, Number(n), false);
-        return b;
-    }
-    if (n < 4294967296n) {
-        const b = new Uint8Array(5);
-        b[0] = 0x1a;
-        new DataView(b.buffer).setUint32(1, Number(n), false);
-        return b;
-    }
-    const b = new Uint8Array(9);
-    b[0] = 0x1b;
-    new DataView(b.buffer).setBigUint64(1, n, false);
-    return b;
-}
-
-function cborHeader(majorType: number, n: bigint): Uint8Array {
-    const u = cborUint(n);
-    u[0] = (majorType << 5) | (u[0] & 0x1f);
-    return u;
-}
-
-function cborTextString(s: string): Uint8Array {
-    const enc = new TextEncoder().encode(s);
-    return concat([cborHeader(3, BigInt(enc.byteLength)), enc]);
-}
-
-function cborByteString(b: Uint8Array): Uint8Array {
-    return concat([cborHeader(2, BigInt(b.byteLength)), b]);
-}
-
-function readUint(buf: Uint8Array, off: number): [bigint, number] {
-    const major = buf[off] >> 5;
-    if (major !== 0) throw new Error(`CBOR: expected uint, got major=${major}`);
-    return readArgument(buf, off);
-}
-
-function readTextString(buf: Uint8Array, off: number): [string, number] {
-    const major = buf[off] >> 5;
-    if (major !== 3) throw new Error(`CBOR: expected text, got major=${major}`);
-    const [len, o] = readArgument(buf, off);
-    const n = Number(len);
-    return [new TextDecoder().decode(buf.subarray(o, o + n)), o + n];
-}
-
-function readByteString(buf: Uint8Array, off: number): [Uint8Array, number] {
-    const major = buf[off] >> 5;
-    if (major !== 2) throw new Error(`CBOR: expected bytes, got major=${major}`);
-    const [len, o] = readArgument(buf, off);
-    const n = Number(len);
-    return [buf.subarray(o, o + n), o + n];
-}
-
-function readArgument(buf: Uint8Array, off: number): [bigint, number] {
-    const ai = buf[off] & 0x1f;
-    if (ai < 24) return [BigInt(ai), off + 1];
-    if (ai === 24) return [BigInt(buf[off + 1]), off + 2];
-    if (ai === 25) {
-        return [BigInt(new DataView(buf.buffer, buf.byteOffset + off + 1, 2).getUint16(0, false)), off + 3];
-    }
-    if (ai === 26) {
-        return [BigInt(new DataView(buf.buffer, buf.byteOffset + off + 1, 4).getUint32(0, false)), off + 5];
-    }
-    if (ai === 27) {
-        return [new DataView(buf.buffer, buf.byteOffset + off + 1, 8).getBigUint64(0, false), off + 9];
-    }
-    throw new Error(`CBOR: indefinite-length not supported (ai=${ai})`);
-}
-
-function concat(parts: Uint8Array<ArrayBufferLike>[]): Uint8Array {
-    let total = 0;
-    for (const p of parts) total += p.byteLength;
-    const out = new Uint8Array(total);
-    let o = 0;
-    for (const p of parts) {
-        out.set(p, o);
-        o += p.byteLength;
-    }
-    return out;
 }
 
 function parseInnerStatus(headers: Headers, fallback: number): number {
@@ -1542,17 +1501,3 @@ async function* decodeFrameReader(
     }
 }
 
-function base64UrlEncode(b: Uint8Array): string {
-    let s = '';
-    for (let i = 0; i < b.byteLength; i++) s += String.fromCharCode(b[i]);
-    return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-function base64UrlDecode(s: string): Uint8Array {
-    const norm = s.replace(/-/g, '+').replace(/_/g, '/');
-    const pad = norm.length % 4 === 0 ? '' : '='.repeat(4 - (norm.length % 4));
-    const raw = atob(norm + pad);
-    const out = new Uint8Array(raw.length);
-    for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
-    return out;
-}

@@ -4,6 +4,7 @@
 package oidc
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -113,6 +114,19 @@ func (f *FrameKeys) keyForRefresh(rt *store.RefreshToken, jkt string) (next stri
 		return "", true
 	}
 	return jkt, true
+}
+
+// refuseFrameKey answers a refresh without the sign-in's key. The refresh
+// token is not spent, and the reason tells the frame so: one that could not
+// read its key this time asks again instead of ending the sign-in.
+func refuseFrameKey(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusBadRequest)
+	_ = json.NewEncoder(w).Encode(map[string]string{
+		"error":             "invalid_grant",
+		"error_description": "This sign-in belongs to the browser that made it",
+		"reason":            "frame_key",
+	})
 }
 
 // record notes the key on the session, and returns it, or "" when that failed:

@@ -496,16 +496,21 @@ func TestWhatEachSettingEnforcesAndTheWayBack(t *testing.T) {
 	b.mustToken(b.refreshForm(), true)
 	b.mustToken(b.refreshForm(), false) // an older frame
 	set(FrameKeysTie)
-	if code, body := b.token(b.refreshForm(), false); code != http.StatusBadRequest || body["error"] != "invalid_grant" {
+	if code, body := b.token(b.refreshForm(), false); code != http.StatusBadRequest || body["error"] != "invalid_grant" || body["reason"] != "frame_key" {
 		t.Fatalf("tie, without a proof: %d %v", code, body)
 	}
 	lost := e.browser()
 	lost.refresh = b.refresh
-	if code, body := lost.token(lost.refreshForm(), true); code != http.StatusBadRequest || body["error"] != "invalid_grant" {
+	if code, body := lost.token(lost.refreshForm(), true); code != http.StatusBadRequest || body["error"] != "invalid_grant" || body["reason"] != "frame_key" {
 		t.Fatalf("tie, with another key: %d %v", code, body)
 	}
 	// The refusals spent nothing: the browser itself goes on.
-	b.mustToken(b.refreshForm(), true)
+	spent := b.refreshForm()
+	b.mustToken(spent, true)
+	// A spent token is not refused for the key: it does end the sign-in.
+	if code, body := b.token(spent, true); code != http.StatusBadRequest || body["error"] != "invalid_grant" || body["reason"] != nil {
+		t.Fatalf("tie, a spent token: %d %v", code, body)
+	}
 	// Back to an older frame: first the setting, then the frame.
 	for _, m := range []FrameKeyMode{FrameKeysRecord, FrameKeysOff} {
 		set(m)

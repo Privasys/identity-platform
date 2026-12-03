@@ -1548,7 +1548,8 @@ func handleRefreshTokenGrant(w http.ResponseWriter, r *http.Request,
 	}
 	frameKey, ok := frames.keyForRefresh(rt, jkt)
 	if !ok {
-		refuse(http.StatusBadRequest, "invalid_grant", "This sign-in belongs to the browser that made it")
+		log.Printf("token: refresh refused for client=%s: the frame's key (proven: %t)", clientID, jkt != "")
+		refuseFrameKey(w)
 		return
 	}
 

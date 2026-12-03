@@ -84,13 +84,19 @@ func ecPublicFromJWK(x, y string) (*ecdsa.PublicKey, error) {
 	return &ecdsa.PublicKey{Curve: elliptic.P256(), X: new(big.Int).SetBytes(xb), Y: new(big.Int).SetBytes(yb)}, nil
 }
 
+// DisclosureFor is the sign-in a disclosure was made for: the client, the
+// person as that client knows them, and the sign-in session.
+type DisclosureFor struct {
+	Audience, Subject, Nonce string
+}
+
 // AttributeDisclosureProves reports whether disclosure is a live verifier
-// disclosure, addressed to audience, that proves claim has value. Only the
+// disclosure, made for this sign-in, that proves claim has value. Only the
 // "proven" method counts: an "observed" value (what a provider's API said,
 // unsigned) is shown to the holder but does not make an address verified.
-func AttributeDisclosureProves(disclosure, audience, claim, value string) bool {
+func AttributeDisclosureProves(disclosure string, want DisclosureFor, claim, value string) bool {
 	keys := attributeVerifierKeys.Load()
-	if keys == nil || disclosure == "" || audience == "" || value == "" {
+	if keys == nil || disclosure == "" || value == "" || want.Audience == "" || want.Subject == "" || want.Nonce == "" {
 		return false
 	}
 	// An SD-JWT: the issuer JWS, then "~"-separated disclosures (none here).
@@ -102,7 +108,7 @@ func AttributeDisclosureProves(disclosure, audience, claim, value string) bool {
 			return nil, errors.New("unknown attribute verifier key")
 		}
 		return pub, nil
-	}, jwt.WithValidMethods([]string{"ES256"}), jwt.WithAudience(audience), jwt.WithExpirationRequired())
+	}, jwt.WithValidMethods([]string{"ES256"}), jwt.WithAudience(want.Audience), jwt.WithExpirationRequired())
 	if err != nil || !parsed.Valid {
 		return false
 	}
@@ -117,5 +123,8 @@ func AttributeDisclosureProves(disclosure, audience, claim, value string) bool {
 	got, _ := c["claim"].(string)
 	method, _ := c["method"].(string)
 	v, _ := c["value"].(string)
-	return vct == AttributeDisclosureVCT && got == claim && method == "proven" && strings.EqualFold(v, value)
+	sub, _ := c["sub"].(string)
+	nonce, _ := c["nonce"].(string)
+	return sub == want.Subject && nonce == want.Nonce &&
+		vct == AttributeDisclosureVCT && got == claim && method == "proven" && strings.EqualFold(v, value)
 }

@@ -306,6 +306,9 @@ type AuthCode struct {
 	ExpiresAt           time.Time
 	// FromFrame is the session's mark.
 	FromFrame bool
+	// SessionID is the sign-in session of a passkey ceremony, which the
+	// wallet's attribute disclosures name.
+	SessionID string
 
 	// ACRValues carries the relying party's requested authentication
 	// context classes ("wallet", "gov-fresh") from /authorize. The
@@ -1385,13 +1388,14 @@ func issueTokensForCode(w http.ResponseWriter, ac *AuthCode,
 	// Whether the address was ever checked, rather than merely typed: the
 	// sign-in's provider said so, or the Attribute Verifier proved it (from
 	// the provider's own signed ID token at import, or by a code it mailed
-	// itself). The wallet hands over a fresh disclosure addressed to this
-	// client, under a reserved key that filterAttributesRequested drops; this
+	// itself). The wallet hands over a fresh disclosure made for this
+	// sign-in, under a reserved key that filterAttributesRequested drops; this
 	// server checks only the verifier's signature, never the evidence behind it.
 	emailVerified := false
 	if addr := filteredAttrs["email"]; addr != "" {
 		emailVerified = ac.EmailVerified ||
-			tokens.AttributeDisclosureProves(attrs[emailProofAttribute], ac.ClientID, "email", addr)
+			tokens.AttributeDisclosureProves(attrs[emailProofAttribute],
+				tokens.DisclosureFor{Audience: ac.ClientID, Subject: subject, Nonce: ac.SessionID}, "email", addr)
 	}
 
 	idToken, err := issuer.IssueIDToken(tokens.IDTokenClaims{

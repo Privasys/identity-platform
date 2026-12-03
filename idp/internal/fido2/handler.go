@@ -737,6 +737,7 @@ func (h *Handler) CompleteRegistration(
 				relay := buildSessionRelayClaims(r)
 				authCode := codeStore.Create(&oidc.AuthCode{
 					AMR:         []string{"webauthn"},
+					SessionID:   session.SessionID,
 					ClientID:    session.ClientID,
 					RedirectURI: session.RedirectURI,
 					UserID:      userID,
@@ -1021,6 +1022,7 @@ func (h *Handler) CompleteAuthentication(
 				relay := buildSessionRelayClaims(r)
 				authCode := codeStore.Create(&oidc.AuthCode{
 					AMR:         []string{"webauthn"},
+					SessionID:   session.SessionID,
 					ClientID:    session.ClientID,
 					RedirectURI: session.RedirectURI,
 					UserID:      userID,

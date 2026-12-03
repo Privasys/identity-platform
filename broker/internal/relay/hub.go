@@ -8,6 +8,7 @@ package relay
 import (
 	"fmt"
 	"log"
+	"regexp"
 	"sync"
 	"time"
 
@@ -188,6 +189,15 @@ func (s *session) otherPeer(role string) *peer {
 	return s.browser
 }
 
+// walletSession is a JSON string that is a wallet session token.
+var walletSession = regexp.MustCompile(`"pws_[A-Za-z0-9_-]{43}"`)
+
+// withoutWalletSessions puts a plain word in the place of a wallet session
+// token in a message.
+func withoutWalletSessions(msg []byte) []byte {
+	return walletSession.ReplaceAllLiteral(msg, []byte(`"done"`))
+}
+
 // readPump reads messages from a peer and forwards them to the other peer.
 func (h *Hub) readPump(s *session, p *peer) {
 	defer h.remove(s, p)
@@ -206,6 +216,10 @@ func (h *Hub) readPump(s *session, p *peer) {
 				log.Printf("session %s [%s] read error: %v", s.id[:8], p.role, err)
 			}
 			return
+		}
+
+		if p.role == RoleWallet {
+			msg = withoutWalletSessions(msg)
 		}
 
 		// Forward to the other peer

@@ -304,6 +304,8 @@ type AuthCode struct {
 	CodeChallengeMethod string
 	AuthTime            time.Time
 	ExpiresAt           time.Time
+	// FromFrame is the session's mark.
+	FromFrame bool
 
 	// ACRValues carries the relying party's requested authentication
 	// context classes ("wallet", "gov-fresh") from /authorize. The
@@ -468,6 +470,10 @@ type AuthSession struct {
 	CodeChallengeMethod string
 	CreatedAt           time.Time
 	ExpiresAt           time.Time
+
+	// FromFrame marks a sign-in of the frame's own flow (frameFlow). It is
+	// carried to the code, and from there to the refresh token.
+	FromFrame bool
 
 	// ACRValues from the /authorize request (space-separated, validated
 	// against acrValuesSupported). Threaded onto the auth code.
@@ -864,6 +870,7 @@ func HandleAuthorize(reg *clients.Registry, sessionStore *SessionStore, issuerUR
 			NamedAttributes:     namedAttributes,
 			CodeChallenge:       codeChallenge,
 			CodeChallengeMethod: codeChallengeMethod,
+			FromFrame:           frameFlow(r, redirectURI, issuerURL),
 			CreatedAt:           time.Now(),
 			ExpiresAt:           time.Now().Add(5 * time.Minute),
 		}
@@ -1064,7 +1071,7 @@ func HandleSessionComplete(codes *CodeStore, sessions *SessionStore) http.Handle
 // `sess` is optional; when nil the unified session model is bypassed
 // and tokens are minted without a `sid` claim (legacy behaviour). All
 // production wiring should pass a non-nil store.
-func HandleToken(reg *clients.Registry, codes *CodeStore, devices *DeviceStore, authSessions *SessionStore, issuer *tokens.Issuer, db *store.DB, sess *sessions.Store) http.HandlerFunc {
+func HandleToken(reg *clients.Registry, codes *CodeStore, devices *DeviceStore, authSessions *SessionStore, issuer *tokens.Issuer, db *store.DB, sess *sessions.Store, frames *FrameKeys) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if err := r.ParseForm(); err != nil {
 			errorResponse(w, http.StatusBadRequest, "invalid_request", "Cannot parse form")
@@ -1075,9 +1082,9 @@ func HandleToken(reg *clients.Registry, codes *CodeStore, devices *DeviceStore, 
 
 		switch grantType {
 		case "authorization_code":
-			handleAuthorizationCodeGrant(w, r, reg, codes, issuer, db, sess)
+			handleAuthorizationCodeGrant(w, r, reg, codes, issuer, db, sess, frames)
 		case "refresh_token":
-			handleRefreshTokenGrant(w, r, reg, issuer, db, sess)
+			handleRefreshTokenGrant(w, r, reg, issuer, db, sess, frames)
 		case "urn:ietf:params:oauth:grant-type:jwt-bearer":
 			handleJWTBearerGrant(w, r, issuer, db)
 		case "urn:ietf:params:oauth:grant-type:device_code":
@@ -1177,13 +1184,13 @@ func handleDeviceCodeGrant(w http.ResponseWriter, r *http.Request,
 	// Single-use: drop the device authorization now that it is redeemed.
 	devices.Delete(deviceCode)
 
-	issueTokensForCode(w, ac, reg, issuer, db, sess)
+	issueTokensForCode(w, ac, reg, issuer, db, sess, nil, "")
 }
 
 const refreshTokenTTL = 30 * 24 * time.Hour // 30 days
 
 func handleAuthorizationCodeGrant(w http.ResponseWriter, r *http.Request,
-	reg *clients.Registry, codes *CodeStore, issuer *tokens.Issuer, db *store.DB, sess *sessions.Store) {
+	reg *clients.Registry, codes *CodeStore, issuer *tokens.Issuer, db *store.DB, sess *sessions.Store, frames *FrameKeys) {
 
 	code := r.FormValue("code")
 	redirectURI := r.FormValue("redirect_uri")
@@ -1207,6 +1214,12 @@ func handleAuthorizationCodeGrant(w http.ResponseWriter, r *http.Request,
 	}
 	if !ok {
 		errorResponse(w, http.StatusUnauthorized, "invalid_client", "Invalid client credentials")
+		return
+	}
+
+	// The frame's key, before the code is spent: a refused proof costs nothing.
+	jkt, ok := frames.proven(w, r)
+	if !ok {
 		return
 	}
 
@@ -1235,7 +1248,7 @@ func handleAuthorizationCodeGrant(w http.ResponseWriter, r *http.Request,
 		return
 	}
 
-	issueTokensForCode(w, ac, reg, issuer, db, sess)
+	issueTokensForCode(w, ac, reg, issuer, db, sess, frames, frames.keyForCode(ac, jkt))
 }
 
 // issueTokensForCode mints the ID/access/refresh tokens for a consumed,
@@ -1243,8 +1256,9 @@ func handleAuthorizationCodeGrant(w http.ResponseWriter, r *http.Request,
 // authorization_code and device_code grants so both produce identical tokens
 // (roles, sid, audience, attribute handling). The caller must have already
 // consumed `ac` from the code store and verified the client and PKCE.
+// frameKey is the key the sign-in's frame proved, empty for none.
 func issueTokensForCode(w http.ResponseWriter, ac *AuthCode,
-	reg *clients.Registry, issuer *tokens.Issuer, db *store.DB, sess *sessions.Store) {
+	reg *clients.Registry, issuer *tokens.Issuer, db *store.DB, sess *sessions.Store, frames *FrameKeys, frameKey string) {
 
 	// Resolve profile attributes from transient auth code data
 	// (wallet relay or social IdP). No profile data is stored server-side.
@@ -1435,7 +1449,14 @@ func issueTokensForCode(w http.ResponseWriter, ac *AuthCode,
 
 	// Issue refresh token if offline_access was requested.
 	if strings.Contains(ac.Scope, "offline_access") {
-		refreshToken, err := issueRefreshToken(db, ac.UserID, ac.ClientID, ac.Scope, sid)
+		origin := store.OriginOther
+		if ac.FromFrame {
+			origin = store.OriginFrame
+		}
+		refreshToken, err := issueRefreshToken(db, store.RefreshToken{
+			UserID: ac.UserID, ClientID: ac.ClientID, Scope: ac.Scope, SID: sid,
+			Origin: origin, FrameKey: frames.record(sess, sid, frameKey),
+		})
 		if err != nil {
 			log.Printf("token: refresh token issuance failed: %v", err)
 		} else {
@@ -1450,7 +1471,7 @@ func issueTokensForCode(w http.ResponseWriter, ac *AuthCode,
 }
 
 func handleRefreshTokenGrant(w http.ResponseWriter, r *http.Request,
-	reg *clients.Registry, issuer *tokens.Issuer, db *store.DB, sess *sessions.Store) {
+	reg *clients.Registry, issuer *tokens.Issuer, db *store.DB, sess *sessions.Store, frames *FrameKeys) {
 
 	refreshToken := r.FormValue("refresh_token")
 	clientID := r.FormValue("client_id")
@@ -1492,16 +1513,17 @@ func handleRefreshTokenGrant(w http.ResponseWriter, r *http.Request,
 	// use, rotation) only once the request is accepted, or when the token
 	// itself is no good to anyone (another client's, a revoked session's).
 	tokenHash := hashRefreshToken(refreshToken)
-	userID, storedClientID, scope, sid, err := db.PeekRefreshToken(tokenHash)
+	rt, err := db.PeekRefreshToken(tokenHash)
 	if err != nil {
 		refuse(http.StatusBadRequest, "invalid_grant", "Invalid or expired refresh token")
 		return
 	}
+	userID, storedClientID, scope, sid := rt.UserID, rt.ClientID, rt.Scope, rt.SID
 
 	// A refresh token presented by another client is spent: whoever holds
 	// it is not its client.
 	if storedClientID != clientID {
-		_, _, _, _, _ = db.ConsumeRefreshTokenWithSID(tokenHash)
+		_, _ = db.ConsumeRefreshToken(tokenHash)
 		refuse(http.StatusBadRequest, "invalid_grant", "client_id mismatch")
 		return
 	}
@@ -1509,8 +1531,20 @@ func handleRefreshTokenGrant(w http.ResponseWriter, r *http.Request,
 	// Reject refreshes for revoked sessions. Legacy tokens (sid == "")
 	// pre-date the unified session model and are accepted unconditionally.
 	if sess != nil && sid != "" && !sess.IsActive(sid) {
-		_, _, _, _, _ = db.ConsumeRefreshTokenWithSID(tokenHash)
+		_, _ = db.ConsumeRefreshToken(tokenHash)
 		refuse(http.StatusBadRequest, "invalid_grant", "Session revoked")
+		return
+	}
+
+	// The key of the browser's frame, before the token is spent: a refused
+	// proof costs nothing.
+	jkt, ok := frames.proven(w, r)
+	if !ok {
+		return
+	}
+	frameKey, ok := frames.keyForRefresh(rt, jkt)
+	if !ok {
+		refuse(http.StatusBadRequest, "invalid_grant", "This sign-in belongs to the browser that made it")
 		return
 	}
 
@@ -1572,7 +1606,7 @@ func handleRefreshTokenGrant(w http.ResponseWriter, r *http.Request,
 
 	// Accepted: now the refresh token is spent (rotation). Another request
 	// may have spent it in the meantime; then this one has nothing to rotate.
-	if u, c, sc, sd, err := db.ConsumeRefreshTokenWithSID(tokenHash); err != nil || u != userID || c != clientID || sc != scope || sd != sid {
+	if spent, err := db.ConsumeRefreshToken(tokenHash); err != nil || *spent != *rt {
 		refuse(http.StatusBadRequest, "invalid_grant", "Invalid or expired refresh token")
 		return
 	}
@@ -1625,7 +1659,14 @@ func handleRefreshTokenGrant(w http.ResponseWriter, r *http.Request,
 	}
 
 	// Issue new refresh token (rotation).
-	newRefreshToken, err := issueRefreshToken(db, userID, clientID, scope, sid)
+	next := *rt
+	if frameKey != "" && frameKey == jkt {
+		next.FrameKey = frames.record(sess, sid, frameKey)
+		if rt.FrameKey != "" {
+			next.FrameKey = rt.FrameKey // it never changes, recorded again or not
+		}
+	}
+	newRefreshToken, err := issueRefreshToken(db, next)
 	if err != nil {
 		log.Printf("refresh: new refresh token issuance failed: %v", err)
 		errorResponse(w, http.StatusInternalServerError, "server_error", "Token issuance failed")
@@ -1740,7 +1781,7 @@ func handleJWTBearerGrant(w http.ResponseWriter, r *http.Request,
 }
 
 // issueRefreshToken generates a random refresh token, stores its hash, and returns the plaintext.
-func issueRefreshToken(db *store.DB, userID, clientID, scope, sid string) (string, error) {
+func issueRefreshToken(db *store.DB, t store.RefreshToken) (string, error) {
 	b := make([]byte, 32)
 	rand.Read(b)
 	token := base64.RawURLEncoding.EncodeToString(b)
@@ -1749,11 +1790,10 @@ func issueRefreshToken(db *store.DB, userID, clientID, scope, sid string) (strin
 	// The person may have signed in through a federated identity, which
 	// creates no account of its own: give them a users row so the refresh
 	// token's foreign key holds.
-	if err := db.EnsureUser(userID); err != nil {
+	if err := db.EnsureUser(t.UserID); err != nil {
 		return "", err
 	}
-	err := db.StoreRefreshTokenWithSID(tokenHash, userID, clientID, scope, sid, time.Now().Add(refreshTokenTTL))
-	if err != nil {
+	if err := db.StoreRefreshToken(tokenHash, t, time.Now().Add(refreshTokenTTL)); err != nil {
 		return "", err
 	}
 	return token, nil

@@ -33,11 +33,36 @@ type Issuer struct {
 	issuerURL  string
 	// accountOf names the account behind a live session; see subject.go.
 	accountOf AccountResolver
+	// voucherKey signs sealed-session vouchers and their statements; see
+	// voucher_key.go.
+	voucherKey   *ecdsa.PrivateKey
+	voucherFirst bool
 }
 
 // NewIssuer loads an EC P-256 private key from a PEM file and creates an issuer.
 // If the file does not exist, a new key is generated and saved.
 func NewIssuer(keyPath, issuerURL string) (*Issuer, error) {
+	privKey, err := loadOrCreateKey(keyPath)
+	if err != nil {
+		return nil, err
+	}
+	return &Issuer{
+		privateKey: privKey,
+		keyID:      keyIDOf(&privKey.PublicKey),
+		issuerURL:  issuerURL,
+	}, nil
+}
+
+// keyIDOf derives a stable key ID from a public key.
+func keyIDOf(pub *ecdsa.PublicKey) string {
+	pubDER, _ := x509.MarshalPKIXPublicKey(pub)
+	h := sha256.Sum256(pubDER)
+	return base64.RawURLEncoding.EncodeToString(h[:8])
+}
+
+// loadOrCreateKey reads an EC P-256 private key from a PEM file, or makes one
+// and saves it when there is no such file.
+func loadOrCreateKey(keyPath string) (*ecdsa.PrivateKey, error) {
 	var privKey *ecdsa.PrivateKey
 
 	data, err := os.ReadFile(keyPath)
@@ -82,16 +107,7 @@ func NewIssuer(keyPath, issuerURL string) (*Issuer, error) {
 		return nil, fmt.Errorf("only P-256 keys are supported")
 	}
 
-	// Derive stable key ID from public key hash.
-	pubDER, _ := x509.MarshalPKIXPublicKey(&privKey.PublicKey)
-	h := sha256.Sum256(pubDER)
-	keyID := base64.RawURLEncoding.EncodeToString(h[:8])
-
-	return &Issuer{
-		privateKey: privKey,
-		keyID:      keyID,
-		issuerURL:  issuerURL,
-	}, nil
+	return privKey, nil
 }
 
 // IssuerURL returns the configured issuer URL.
@@ -819,72 +835,55 @@ func (iss *Issuer) sign(claims map[string]interface{}) (string, error) {
 
 // signTyp is sign with an explicit JOSE `typ` header (e.g. "wia+jwt").
 func (iss *Issuer) signTyp(claims map[string]interface{}, typ string) (string, error) {
+	return signTypWith(iss.privateKey, claims, typ)
+}
+
+func signTypWith(key *ecdsa.PrivateKey, claims map[string]interface{}, typ string) (string, error) {
 	token := jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims(claims))
-	token.Header["kid"] = iss.keyID
+	token.Header["kid"] = keyIDOf(&key.PublicKey)
 	if typ != "" {
 		token.Header["typ"] = typ
 	}
-	return token.SignedString(iss.privateKey)
+	return token.SignedString(key)
 }
 
-// SignRaw produces an ES256 (ECDSA-P-256-SHA-256) signature over the
-// given message bytes using the issuer's signing key, returning the
-// raw 64-byte R||S concatenation (NOT DER). Used to co-sign EncAuth
-// vouchers so enclaves can verify them with the same JWKS they
-// already trust for JWT verification.
-func (iss *Issuer) SignRaw(msg []byte) ([]byte, error) {
-	digest := sha256.Sum256(msg)
-	r, s, err := ecdsa.Sign(rand.Reader, iss.privateKey, digest[:])
-	if err != nil {
-		return nil, fmt.Errorf("sign: %w", err)
-	}
-	curveByteLen := (iss.privateKey.Curve.Params().BitSize + 7) / 8
-	out := make([]byte, 2*curveByteLen)
-	rb := r.Bytes()
-	sb := s.Bytes()
-	copy(out[curveByteLen-len(rb):curveByteLen], rb)
-	copy(out[2*curveByteLen-len(sb):], sb)
-	return out, nil
-}
-
-// PublicKey returns the issuer's signing public key. Callers can use
-// this to verify SignRaw outputs locally (e.g. in tests).
+// PublicKey returns the key that signs tokens.
 func (iss *Issuer) PublicKey() *ecdsa.PublicKey {
 	return &iss.privateKey.PublicKey
 }
 
-// KeyID returns the JWKS key id matching SignRaw outputs.
-func (iss *Issuer) KeyID() string { return iss.keyID }
+// signRaw produces an ES256 (ECDSA-P-256-SHA-256) signature over the given
+// message bytes as the raw 64-byte R||S concatenation (NOT DER).
+func signRaw(key *ecdsa.PrivateKey, msg []byte) ([]byte, error) {
+	digest := sha256.Sum256(msg)
+	r, s, err := ecdsa.Sign(rand.Reader, key, digest[:])
+	if err != nil {
+		return nil, fmt.Errorf("sign: %w", err)
+	}
+	out := make([]byte, 64)
+	r.FillBytes(out[:32])
+	s.FillBytes(out[32:])
+	return out, nil
+}
 
 // HandleJWKS serves the public key in JWK Set format.
 func (iss *Issuer) HandleJWKS(w http.ResponseWriter, r *http.Request) {
-	pub := iss.privateKey.PublicKey
-
-	xBytes := pub.X.Bytes()
-	yBytes := pub.Y.Bytes()
-	// Pad to 32 bytes.
-	x := make([]byte, 32)
-	y := make([]byte, 32)
-	copy(x[32-len(xBytes):], xBytes)
-	copy(y[32-len(yBytes):], yBytes)
-
-	jwks := map[string]interface{}{
-		"keys": []map[string]interface{}{
-			{
-				"kty": "EC",
-				"crv": "P-256",
-				"use": "sig",
-				"alg": "ES256",
-				"kid": iss.keyID,
-				"x":   base64.RawURLEncoding.EncodeToString(x),
-				"y":   base64.RawURLEncoding.EncodeToString(y),
-			},
-		},
+	keys := []map[string]interface{}{}
+	for _, pub := range iss.publishedKeys() {
+		keys = append(keys, map[string]interface{}{
+			"kty": "EC",
+			"crv": "P-256",
+			"use": "sig",
+			"alg": "ES256",
+			"kid": keyIDOf(pub),
+			"x":   base64.RawURLEncoding.EncodeToString(pub.X.FillBytes(make([]byte, 32))),
+			"y":   base64.RawURLEncoding.EncodeToString(pub.Y.FillBytes(make([]byte, 32))),
+		})
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "public, max-age=3600")
-	json.NewEncoder(w).Encode(jwks)
+	json.NewEncoder(w).Encode(map[string]interface{}{"keys": keys})
 }
 
 // AppFormAnswerClaims is the holder's answer to one app form.

@@ -588,6 +588,7 @@ func (h *Handler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 		ACRValues:           session.ACRValues,
 		CodeChallenge:       session.CodeChallenge,
 		CodeChallengeMethod: session.CodeChallengeMethod,
+		FromFrame:           session.FromFrame,
 		AuthTime:            time.Now(),
 		Attributes:          attrs,
 		EmailVerified:       emailVerified,

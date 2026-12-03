@@ -392,11 +392,11 @@ func migrate(db *sql.DB) error {
 		return err
 	}
 
-	// Migration: add sid column to refresh_tokens so the unified session
-	// model can rotate refresh tokens while preserving the user-facing
-	// session id (see internal/sessions). Existing rows get NULL/'' and
-	// are treated as legacy (no associated session row).
-	var hasSID bool
+	// Migration: columns of refresh_tokens (see RefreshToken). Existing rows
+	// get '' in each: no associated session, an unknown origin, no key. A
+	// build from before a column leaves it out of its INSERTs, which then
+	// writes the same.
+	rtColumns := map[string]bool{}
 	rtRows, err := db.Query("PRAGMA table_info(refresh_tokens)")
 	if err != nil {
 		return err
@@ -411,13 +411,13 @@ func migrate(db *sql.DB) error {
 		if err := rtRows.Scan(&cid, &colName, &ctype, &notnull, &dfltValue, &pk); err != nil {
 			return err
 		}
-		if colName == "sid" {
-			hasSID = true
-		}
+		rtColumns[colName] = true
 	}
-	if !hasSID {
-		if _, err := db.Exec("ALTER TABLE refresh_tokens ADD COLUMN sid TEXT NOT NULL DEFAULT ''"); err != nil {
-			return err
+	for _, col := range []string{"sid", "origin", "frame_key"} {
+		if !rtColumns[col] {
+			if _, err := db.Exec("ALTER TABLE refresh_tokens ADD COLUMN " + col + " TEXT NOT NULL DEFAULT ''"); err != nil {
+				return err
+			}
 		}
 	}
 
@@ -641,67 +641,79 @@ func (db *DB) RevokeRole(userID, role string) error {
 
 // --- Refresh token operations ---
 
-// StoreRefreshToken stores a hashed refresh token.
-func (db *DB) StoreRefreshToken(tokenHash, userID, clientID, scope string, expiresAt time.Time) error {
-	return db.StoreRefreshTokenWithSID(tokenHash, userID, clientID, scope, "", expiresAt)
+// Where a refresh token's sign-in came from.
+const (
+	// OriginUnknown is a token from before this was recorded.
+	OriginUnknown = ""
+	// OriginFrame is the sign-in frame's own flow.
+	OriginFrame = "frame"
+	// OriginOther is any other flow: a redirect, a device.
+	OriginOther = "other"
+)
+
+// RefreshToken is one live refresh token. Every field is carried forward by
+// its rotation.
+type RefreshToken struct {
+	UserID   string
+	ClientID string
+	Scope    string
+	// SID is the unified session (internal/sessions), empty for legacy rows.
+	// Revoking it invalidates all future rotations.
+	SID string
+	// Origin is one of the Origin constants.
+	Origin string
+	// FrameKey is the thumbprint of the key of the browser's sign-in frame,
+	// empty while it has none. Once set it never changes.
+	FrameKey string
 }
 
-// StoreRefreshTokenWithSID is StoreRefreshToken plus an associated
-// session id. Used by the unified session model so refresh-token
-// rotation can carry the sid forward and revocation invalidates all
-// future rotations.
-func (db *DB) StoreRefreshTokenWithSID(tokenHash, userID, clientID, scope, sid string, expiresAt time.Time) error {
+// StoreRefreshToken stores a hashed refresh token.
+func (db *DB) StoreRefreshToken(tokenHash string, t RefreshToken, expiresAt time.Time) error {
 	_, err := db.Exec(
-		"INSERT INTO refresh_tokens (token_hash, user_id, client_id, scope, sid, expires_at) VALUES (?, ?, ?, ?, ?, ?)",
-		tokenHash, userID, clientID, scope, sid, expiresAt,
+		`INSERT INTO refresh_tokens (token_hash, user_id, client_id, scope, sid, origin, frame_key, expires_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		tokenHash, t.UserID, t.ClientID, t.Scope, t.SID, t.Origin, t.FrameKey, expiresAt,
 	)
 	return err
 }
 
-// ConsumeRefreshToken retrieves and deletes a refresh token (single-use rotation).
-// Returns userID, clientID, scope.
-func (db *DB) ConsumeRefreshToken(tokenHash string) (string, string, string, error) {
-	userID, clientID, scope, _, err := db.ConsumeRefreshTokenWithSID(tokenHash)
-	return userID, clientID, scope, err
-}
-
-// ConsumeRefreshTokenWithSID is ConsumeRefreshToken plus the sid that
-// was associated at storage time (empty string for legacy rows).
-func (db *DB) ConsumeRefreshTokenWithSID(tokenHash string) (string, string, string, string, error) {
-	var userID, clientID, scope, sid string
-	var expiresAt time.Time
-	err := db.QueryRow(
-		"SELECT user_id, client_id, scope, COALESCE(sid, ''), expires_at FROM refresh_tokens WHERE token_hash = ?",
-		tokenHash,
-	).Scan(&userID, &clientID, &scope, &sid, &expiresAt)
+// ConsumeRefreshToken retrieves and deletes a refresh token (single-use
+// rotation: the caller issues a new one).
+func (db *DB) ConsumeRefreshToken(tokenHash string) (*RefreshToken, error) {
+	t, err := db.PeekRefreshToken(tokenHash)
+	res, delErr := db.Exec("DELETE FROM refresh_tokens WHERE token_hash = ?", tokenHash)
 	if err != nil {
-		return "", "", "", "", fmt.Errorf("refresh token not found: %w", err)
+		return nil, err
 	}
-	// Delete consumed token (rotation: caller issues a new one).
-	db.Exec("DELETE FROM refresh_tokens WHERE token_hash = ?", tokenHash)
-	if time.Now().After(expiresAt) {
-		return "", "", "", "", fmt.Errorf("refresh token expired")
+	if delErr != nil {
+		return nil, fmt.Errorf("consume refresh token: %w", delErr)
 	}
-	return userID, clientID, scope, sid, nil
+	// Another request may have consumed it since it was read.
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return nil, fmt.Errorf("refresh token already used")
+	}
+	return t, nil
 }
 
 // PeekRefreshToken reads a live refresh token without consuming it, so a
 // request the identity provider refuses (a scope the grant does not cover)
-// leaves the sign-in intact. ConsumeRefreshTokenWithSID still does the
-// single-use rotation once the request is accepted.
-func (db *DB) PeekRefreshToken(tokenHash string) (userID, clientID, scope, sid string, err error) {
+// leaves the sign-in intact. ConsumeRefreshToken still does the single-use
+// rotation once the request is accepted.
+func (db *DB) PeekRefreshToken(tokenHash string) (*RefreshToken, error) {
+	var t RefreshToken
 	var expiresAt time.Time
-	err = db.QueryRow(
-		"SELECT user_id, client_id, scope, COALESCE(sid, ''), expires_at FROM refresh_tokens WHERE token_hash = ?",
+	err := db.QueryRow(
+		`SELECT user_id, client_id, scope, COALESCE(sid, ''), origin, frame_key, expires_at
+		   FROM refresh_tokens WHERE token_hash = ?`,
 		tokenHash,
-	).Scan(&userID, &clientID, &scope, &sid, &expiresAt)
+	).Scan(&t.UserID, &t.ClientID, &t.Scope, &t.SID, &t.Origin, &t.FrameKey, &expiresAt)
 	if err != nil {
-		return "", "", "", "", fmt.Errorf("refresh token not found: %w", err)
+		return nil, fmt.Errorf("refresh token not found: %w", err)
 	}
 	if time.Now().After(expiresAt) {
-		return "", "", "", "", fmt.Errorf("refresh token expired")
+		return nil, fmt.Errorf("refresh token expired")
 	}
-	return userID, clientID, scope, sid, nil
+	return &t, nil
 }
 
 // CleanupExpiredRefreshTokens removes expired refresh tokens.

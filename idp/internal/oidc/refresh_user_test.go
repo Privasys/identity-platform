@@ -21,22 +21,22 @@ func TestRefreshTokenForFederatedUserWithoutAccount(t *testing.T) {
 	if db.UserExists(userID) {
 		t.Fatal("precondition: the federated user must not exist yet")
 	}
-	token, err := issueRefreshToken(db, userID, "e7abe4fee0915453151a8e673eaeb6f9", "openid offline_access", "sid-1")
+	token, err := issueRefreshToken(db, store.RefreshToken{UserID: userID, ClientID: "e7abe4fee0915453151a8e673eaeb6f9", Scope: "openid offline_access", SID: "sid-1"})
 	if err != nil {
 		t.Fatalf("issue refresh token: %v", err)
 	}
-	gotUser, gotClient, gotScope, err := db.ConsumeRefreshToken(hashRefreshToken(token))
+	got, err := db.ConsumeRefreshToken(hashRefreshToken(token))
 	if err != nil {
 		t.Fatalf("consume: %v", err)
 	}
-	if gotUser != userID || gotClient != "e7abe4fee0915453151a8e673eaeb6f9" || gotScope != "openid offline_access" {
-		t.Fatalf("consumed %q %q %q", gotUser, gotClient, gotScope)
+	if got.UserID != userID || got.ClientID != "e7abe4fee0915453151a8e673eaeb6f9" || got.Scope != "openid offline_access" || got.SID != "sid-1" {
+		t.Fatalf("consumed %+v", got)
 	}
 	if !db.UserExists(userID) {
 		t.Fatal("the users row was not created")
 	}
 	// Issuing again for the same person is fine: the row is not duplicated.
-	if _, err := issueRefreshToken(db, userID, "e7abe4fee0915453151a8e673eaeb6f9", "openid offline_access", "sid-2"); err != nil {
+	if _, err := issueRefreshToken(db, store.RefreshToken{UserID: userID, ClientID: "e7abe4fee0915453151a8e673eaeb6f9", Scope: "openid offline_access", SID: "sid-2"}); err != nil {
 		t.Fatalf("second issue: %v", err)
 	}
 }

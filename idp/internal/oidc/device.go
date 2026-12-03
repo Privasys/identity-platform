@@ -472,6 +472,7 @@ func HandleDeviceApprove(issuer *tokens.Issuer, devices *DeviceStore, sessions *
 				NamedAttributes:     session.NamedAttributes,
 				CodeChallenge:       session.CodeChallenge,
 				CodeChallengeMethod: session.CodeChallengeMethod,
+				FromFrame:           session.FromFrame,
 				AuthTime:            time.Now(),
 				Attributes:          attrs,
 			})

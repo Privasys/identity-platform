@@ -697,6 +697,7 @@ func (h *Handler) CompleteRegistration(
 					NamedAttributes:     session.NamedAttributes,
 					CodeChallenge:       session.CodeChallenge,
 					CodeChallengeMethod: session.CodeChallengeMethod,
+					FromFrame:           session.FromFrame,
 					AuthTime:            time.Now(),
 					SessionRelay:        relay,
 					// Wallet class only when an enrolled wallet instance
@@ -977,6 +978,7 @@ func (h *Handler) CompleteAuthentication(
 					NamedAttributes:     session.NamedAttributes,
 					CodeChallenge:       session.CodeChallenge,
 					CodeChallengeMethod: session.CodeChallengeMethod,
+					FromFrame:           session.FromFrame,
 					AuthTime:            time.Now(),
 					SessionRelay:        relay,
 					// Wallet class only via the wallet's own assert (see the

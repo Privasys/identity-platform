@@ -1,0 +1,96 @@
+// Copyright (c) Privasys. All rights reserved.
+// Licensed under the GNU Affero General Public License v3.0.
+
+package tokens
+
+import (
+	"crypto/ecdsa"
+	"crypto/sha256"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"time"
+)
+
+// The voucher key signs what makes a sealed-session voucher usable, and
+// nothing else. It is a key beside the token key and never replaces it: the
+// token key also derives the per-app subjects (DeriveSecret).
+
+// EncAuthBindTyp is the JOSE typ of the statement that ties one use of a
+// voucher to one SDK key, and EncAuthBindAudience its audience. Neither is
+// used for anything else, so the statement is a credential nowhere.
+const (
+	EncAuthBindTyp      = "encauth-bind+jwt"
+	EncAuthBindAudience = "privasys-encauth-bind"
+	// EncAuthBindTTL bounds how long the statement can be used.
+	EncAuthBindTTL = 5 * time.Minute
+)
+
+// ErrNoVoucherKey is returned when no voucher key is configured.
+var ErrNoVoucherKey = errors.New("no voucher key is configured")
+
+// UseVoucherKey loads the voucher key from keyPath, or creates it. It is then
+// published in the JWKS, after the token key. With first it is published
+// before the token key, and signs vouchers too.
+//
+// Runtimes that choose the voucher's key by its place in the set accept only
+// what the first key signed, so first is set once no host needs the vouchers
+// of the token key any more.
+func (iss *Issuer) UseVoucherKey(keyPath string, first bool) error {
+	key, err := loadOrCreateKey(keyPath)
+	if err != nil {
+		return fmt.Errorf("voucher key: %w", err)
+	}
+	if key.Equal(iss.privateKey) {
+		return errors.New("the voucher key is the token key")
+	}
+	iss.voucherKey, iss.voucherFirst = key, first
+	return nil
+}
+
+// publishedKeys are the public keys of the JWKS, in order.
+func (iss *Issuer) publishedKeys() []*ecdsa.PublicKey {
+	switch {
+	case iss.voucherKey == nil:
+		return []*ecdsa.PublicKey{&iss.privateKey.PublicKey}
+	case iss.voucherFirst:
+		return []*ecdsa.PublicKey{&iss.voucherKey.PublicKey, &iss.privateKey.PublicKey}
+	default:
+		return []*ecdsa.PublicKey{&iss.privateKey.PublicKey, &iss.voucherKey.PublicKey}
+	}
+}
+
+// SignVoucher signs a voucher's bytes (ES256, the raw 64-byte R||S) with the
+// first published key.
+func (iss *Issuer) SignVoucher(msg []byte) ([]byte, error) {
+	if iss.voucherKey != nil && iss.voucherFirst {
+		return signRaw(iss.voucherKey, msg)
+	}
+	return signRaw(iss.privateKey, msg)
+}
+
+// IssueEncAuthBind states that the voucher with this payload may be used on
+// session sid with the SDK key sdkPub (SEC1 uncompressed), for a few minutes.
+func (iss *Issuer) IssueEncAuthBind(sid string, voucherPayload, sdkPub []byte) (string, error) {
+	if iss.voucherKey == nil {
+		return "", ErrNoVoucherKey
+	}
+	if sid == "" || len(voucherPayload) == 0 || len(sdkPub) == 0 {
+		return "", errors.New("encauth bind: incomplete")
+	}
+	now := time.Now()
+	return signTypWith(iss.voucherKey, map[string]interface{}{
+		"iss": iss.issuerURL,
+		"aud": EncAuthBindAudience,
+		"sid": sid,
+		"vch": sha256b64(voucherPayload),
+		"spk": sha256b64(sdkPub),
+		"iat": now.Unix(),
+		"exp": now.Add(EncAuthBindTTL).Unix(),
+	}, EncAuthBindTyp)
+}
+
+func sha256b64(b []byte) string {
+	h := sha256.Sum256(b)
+	return base64.RawURLEncoding.EncodeToString(h[:])
+}

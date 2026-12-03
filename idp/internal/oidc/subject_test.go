@@ -77,7 +77,7 @@ func signInWith(t *testing.T, userID, sector string, platform bool) signedIn {
 	}
 	iss.SetAccountResolver(sessStore.ActiveAccount)
 	devHandler := HandleDeviceAuthorization(reg, sessions, devices, "https://privasys.id", nil)
-	tokenHandler := HandleToken(reg, codes, devices, sessions, iss, db, sessStore)
+	tokenHandler := HandleToken(reg, codes, devices, sessions, iss, db, sessStore, nil)
 	_, body := postForm(t, devHandler, "/device_authorization", url.Values{
 		"client_id":      {"privasys-cli"},
 		"scope":          {"openid email profile offline_access"},

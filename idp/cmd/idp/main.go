@@ -45,6 +45,7 @@ import (
 	"github.com/Privasys/idp/internal/config"
 	"github.com/Privasys/idp/internal/federation"
 	"github.com/Privasys/idp/internal/fido2"
+	"github.com/Privasys/idp/internal/framekey"
 	"github.com/Privasys/idp/internal/notifymute"
 	"github.com/Privasys/idp/internal/oidc"
 	"github.com/Privasys/idp/internal/push"
@@ -76,6 +77,20 @@ func main() {
 	if err != nil {
 		log.Fatalf("failed to create token issuer: %v", err)
 	}
+	// The key of sealed-session vouchers, beside the token key and never in
+	// its place.
+	if cfg.VoucherKeyPath != "" {
+		if err := issuer.UseVoucherKey(cfg.VoucherKeyPath, cfg.VoucherKeyFirst); err != nil {
+			log.Fatalf("voucher key: %v", err)
+		}
+		log.Printf("voucher key published (first=%t)", cfg.VoucherKeyFirst)
+	}
+	frameVerifier := framekey.New(cfg.IssuerURL, issuer.DeriveSecret("frame-nonce/v1"))
+	frameKeys, err := oidc.NewFrameKeys(frameVerifier, cfg.FrameKeys, cfg.FrameKeysLegacyDate)
+	if err != nil {
+		log.Fatalf("%v", err)
+	}
+	log.Printf("frame keys: %s, older sign-ins may add one until %s", frameKeys.Mode, frameKeys.LegacyUntil.Format(time.DateOnly))
 	// Per-sector subjects: a client outside the shared sector sees its own
 	// subject for each person (internal/tokens/subject.go). One-way: the IdP
 	// keeps no map back; a token's account comes from the session it names.
@@ -243,7 +258,7 @@ func main() {
 	mux.HandleFunc("POST /device/deny", oidc.HandleDeviceDeny(deviceStore))
 
 	// Token endpoint.
-	mux.HandleFunc("POST /token", oidc.HandleToken(clientReg, codeStore, deviceStore, sessionStore, issuer, db, sessionsStore))
+	mux.HandleFunc("POST /token", oidc.HandleToken(clientReg, codeStore, deviceStore, sessionStore, issuer, db, sessionsStore, frameKeys))
 
 	// Unified session management (revoke, list).
 	mux.HandleFunc("GET /sessions/me", sessionsStore.HandleListMine(issuer))
@@ -258,6 +273,7 @@ func main() {
 	mux.HandleFunc("GET /api-keys", sessionsStore.HandleListAPIKeys(issuer))
 	mux.HandleFunc("PUT /sessions/{sid}/encauth", sessionsStore.HandlePutEncAuth(issuer))
 	mux.HandleFunc("GET /sessions/{sid}/encauth", sessionsStore.HandleGetEncAuth(issuer))
+	mux.HandleFunc("POST /sessions/{sid}/encauth/use", sessionsStore.HandleUseEncAuth(issuer, frameVerifier))
 	mux.HandleFunc("POST /sessions/encauth", sessionsStore.HandlePostEncAuth(issuer))
 
 	// Spend tokens (acting-subject plan v2): the user's standing consent for

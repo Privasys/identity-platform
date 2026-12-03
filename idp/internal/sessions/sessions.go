@@ -189,6 +189,9 @@ func New(db *store.DB) (*Store, error) {
 		`ALTER TABLE sessions ADD COLUMN granted_attrs TEXT NOT NULL DEFAULT ''`); err != nil {
 		return nil, err
 	}
+	if err := createFrameKeys(db); err != nil {
+		return nil, err
+	}
 	s := &Store{db: db}
 	if err := s.migrateEncAuthBlobs(); err != nil {
 		return nil, fmt.Errorf("migrate encauth blobs: %w", err)
@@ -488,7 +491,7 @@ func (s *Store) Revoke(sid string) error {
 	if n == 0 {
 		return ErrNotFound
 	}
-	return nil
+	return s.dropFrameKeys(sid)
 }
 
 // RevokeAllForUser ends every live session of an account, running the
@@ -523,6 +526,7 @@ func (s *Store) RevokeAllForUser(userID string) (int, error) {
 func (s *Store) CleanupExpired() {
 	cutoff := time.Now().Add(-30 * 24 * time.Hour)
 	s.db.Exec(`DELETE FROM sessions WHERE expires_at < ?`, cutoff)
+	s.db.Exec(`DELETE FROM session_frame_keys WHERE last_used_at < ?`, time.Now().UTC().Add(-frameKeyTTL))
 }
 
 // --- HTTP handlers --------------------------------------------------

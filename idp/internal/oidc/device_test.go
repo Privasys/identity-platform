@@ -91,7 +91,7 @@ func TestDeviceFlowEndToEnd(t *testing.T) {
 	devices := NewDeviceStore()
 
 	devHandler := HandleDeviceAuthorization(reg, sessions, devices, "https://privasys.id", nil)
-	tokenHandler := HandleToken(reg, codes, devices, sessions, iss, db, nil)
+	tokenHandler := HandleToken(reg, codes, devices, sessions, iss, db, nil, nil)
 
 	// 1. Begin device authorization.
 	code, body := postForm(t, devHandler, "/device_authorization", url.Values{
@@ -168,7 +168,7 @@ func TestDeviceFlowPKCEMismatch(t *testing.T) {
 	sessions := NewSessionStore()
 	devices := NewDeviceStore()
 	devHandler := HandleDeviceAuthorization(reg, sessions, devices, "https://privasys.id", nil)
-	tokenHandler := HandleToken(reg, codes, devices, sessions, iss, db, nil)
+	tokenHandler := HandleToken(reg, codes, devices, sessions, iss, db, nil, nil)
 
 	_, body := postForm(t, devHandler, "/device_authorization", url.Values{
 		"client_id":      {"privasys-cli"},
@@ -197,7 +197,7 @@ func TestDeviceFlowDenied(t *testing.T) {
 	sessions := NewSessionStore()
 	devices := NewDeviceStore()
 	devHandler := HandleDeviceAuthorization(reg, sessions, devices, "https://privasys.id", nil)
-	tokenHandler := HandleToken(reg, codes, devices, sessions, iss, db, nil)
+	tokenHandler := HandleToken(reg, codes, devices, sessions, iss, db, nil, nil)
 
 	_, body := postForm(t, devHandler, "/device_authorization", url.Values{
 		"client_id":      {"privasys-cli"},
@@ -254,7 +254,7 @@ func TestDeviceCodeSlowDown(t *testing.T) {
 	sessions := NewSessionStore()
 	devices := NewDeviceStore()
 	devHandler := HandleDeviceAuthorization(reg, sessions, devices, "https://privasys.id", nil)
-	tokenHandler := HandleToken(reg, codes, devices, sessions, iss, db, nil)
+	tokenHandler := HandleToken(reg, codes, devices, sessions, iss, db, nil, nil)
 
 	_, body := postForm(t, devHandler, "/device_authorization", url.Values{
 		"client_id":      {"privasys-cli"},
@@ -323,7 +323,7 @@ func TestDeviceVerificationPageApprove(t *testing.T) {
 	sessions := NewSessionStore()
 	devices := NewDeviceStore()
 	devHandler := HandleDeviceAuthorization(reg, sessions, devices, "https://privasys.id", nil)
-	tokenHandler := HandleToken(reg, codes, devices, sessions, iss, db, nil)
+	tokenHandler := HandleToken(reg, codes, devices, sessions, iss, db, nil, nil)
 	lookupHandler := HandleDeviceLookup(devices, sessions)
 	approveHandler := HandleDeviceApprove(iss, devices, sessions, codes)
 
@@ -396,7 +396,7 @@ func TestDeviceVerificationPageDeny(t *testing.T) {
 	sessions := NewSessionStore()
 	devices := NewDeviceStore()
 	devHandler := HandleDeviceAuthorization(reg, sessions, devices, "https://privasys.id", nil)
-	tokenHandler := HandleToken(reg, codes, devices, sessions, iss, db, nil)
+	tokenHandler := HandleToken(reg, codes, devices, sessions, iss, db, nil, nil)
 	denyHandler := HandleDeviceDeny(devices)
 
 	_, body := postForm(t, devHandler, "/device_authorization", url.Values{

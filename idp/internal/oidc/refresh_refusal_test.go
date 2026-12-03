@@ -101,7 +101,7 @@ func signInScoped(t *testing.T, userID, scope string) signedIn {
 	}
 	iss.SetAccountResolver(sessStore.ActiveAccount)
 	devHandler := HandleDeviceAuthorization(reg, sessions, devices, "https://privasys.id", nil)
-	tokenHandler := HandleToken(reg, codes, devices, sessions, iss, db, sessStore)
+	tokenHandler := HandleToken(reg, codes, devices, sessions, iss, db, sessStore, nil)
 	_, body := postForm(t, devHandler, "/device_authorization", url.Values{
 		"client_id": {"privasys-cli"}, "scope": {scope}, "code_challenge": {testPKCEChallenge},
 	})

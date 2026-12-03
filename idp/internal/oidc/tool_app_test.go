@@ -44,7 +44,7 @@ func TestAToolClientsTokenIsForTheAppItReaches(t *testing.T) {
 	}
 	iss.SetAccountResolver(sessStore.ActiveAccount)
 	devHandler := HandleDeviceAuthorization(reg, sessions, devices, "https://privasys.id", nil)
-	tokenHandler := HandleToken(reg, codes, devices, sessions, iss, db, sessStore)
+	tokenHandler := HandleToken(reg, codes, devices, sessions, iss, db, sessStore, nil)
 	_, body := postForm(t, devHandler, "/device_authorization", url.Values{
 		"client_id":      {"privasys-cli"},
 		"scope":          {"openid offline_access audience:app:" + app},
@@ -152,7 +152,7 @@ func TestOnlyAToolsTokenNamesAnActor(t *testing.T) {
 			}
 			iss.SetAccountResolver(sessStore.ActiveAccount)
 			devHandler := HandleDeviceAuthorization(reg, sessions, devices, "https://privasys.id", nil)
-			tokenHandler := HandleToken(reg, codes, devices, sessions, iss, db, sessStore)
+			tokenHandler := HandleToken(reg, codes, devices, sessions, iss, db, sessStore, nil)
 			_, body := postForm(t, devHandler, "/device_authorization", url.Values{
 				"client_id": {"privasys-cli"}, "scope": {tc.scope}, "code_challenge": {testPKCEChallenge},
 			})

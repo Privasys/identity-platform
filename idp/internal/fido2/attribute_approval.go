@@ -346,6 +346,7 @@ func (h *Handler) AttributeApprovalComplete(codes *oidc.CodeStore, sessionStore 
 			NamedAttributes:     session.NamedAttributes,
 			CodeChallenge:       session.CodeChallenge,
 			CodeChallengeMethod: session.CodeChallengeMethod,
+			FromFrame:           session.FromFrame,
 			AuthTime:            time.Now(),
 			Attributes:          body.Attributes,
 			// Wallet class only via /session/assert-wallet (WIA PoP), same

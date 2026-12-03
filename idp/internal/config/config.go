@@ -18,6 +18,15 @@ type Config struct {
 	RPOrigins      []string
 	SigningKeyPath string // Path to EC P-256 private key PEM
 	DBPath         string // SQLite database path
+
+	// Sealed-session vouchers are used with a key of their own, published in
+	// the JWKS beside the token key, and by a sign-in frame that proves its
+	// browser's key (internal/framekey, oidc.FrameKeys).
+	VoucherKeyPath      string // the voucher key PEM; empty: no voucher key
+	VoucherKeyFirst     bool   // publish it before the token key, and sign vouchers with it
+	FrameKeys           string // "off" (default) | "record" | "tie"
+	FrameKeysLegacyDate string // until when older refresh tokens may add a key (2006-01-02)
+
 	AdminToken     string // Bearer token for admin endpoints
 	BrokerURL      string // WebSocket broker URL (for push notifications)
 	BootstrapAdmin string // User ID to auto-grant privasys-platform:admin on startup
@@ -107,6 +116,12 @@ func Load() *Config {
 		RPOrigins:      rpOrigins,
 		SigningKeyPath: envStr("IDP_SIGNING_KEY_FILE", "/data/signing-key.pem"),
 		DBPath:         envStr("IDP_DB_PATH", "/data/idp.db"),
+
+		VoucherKeyPath:      envStr("IDP_VOUCHER_KEY_FILE", ""),
+		VoucherKeyFirst:     envStr("IDP_VOUCHER_KEY_FIRST", "") == "true",
+		FrameKeys:           envStr("IDP_FRAME_KEYS", "off"),
+		FrameKeysLegacyDate: envStr("IDP_FRAME_KEYS_LEGACY_UNTIL", ""),
+
 		AdminToken:     adminToken,
 		BrokerURL:      envStr("IDP_BROKER_URL", "https://relay.privasys.org"),
 		BootstrapAdmin: envStr("IDP_BOOTSTRAP_ADMIN", ""),

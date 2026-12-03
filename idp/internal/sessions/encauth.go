@@ -52,6 +52,9 @@ type Envelope struct {
 	Payload string `json:"payload"`           // base64url(canonical CBOR)
 	HwSig   string `json:"hw_sig"`            // base64url(R||S, 64 B)
 	IdpSig  string `json:"idp_sig,omitempty"` // base64url(R||S, 64 B); set after IdP co-signs
+	// Bind is the statement that ties one use to one SDK key. It is made for
+	// that use and never stored.
+	Bind string `json:"bind,omitempty"`
 }
 
 // EncAuthCanonicalCBOR returns the canonical CBOR encoding of payload.
@@ -272,11 +275,11 @@ func (s *Store) PutEncAuth(userID, appID string, payloadBytes, hwSig []byte, hos
 		return nil, fmt.Errorf("hw_sig: %w", err)
 	}
 
-	// Co-sign with the IdP key over (payload || hw_sig).
+	// Co-sign over (payload || hw_sig).
 	idpInput := make([]byte, 0, len(payloadBytes)+len(hwSig))
 	idpInput = append(idpInput, payloadBytes...)
 	idpInput = append(idpInput, hwSig...)
-	idpSig, err := issuer.SignRaw(idpInput)
+	idpSig, err := issuer.SignVoucher(idpInput)
 	if err != nil {
 		return nil, fmt.Errorf("idp_sig: %w", err)
 	}
@@ -456,38 +459,26 @@ func (s *Store) HandlePutEncAuth(issuer *tokens.Issuer) http.HandlerFunc {
 	}
 }
 
-// HandleGetEncAuth returns the stored envelope for sid. Wallet-session
-// or OIDC bearer auth is required; the caller's user must own the sid.
+// HandleGetEncAuth returns the stored envelope of the token's own session. A
+// sign-in frame that knows HandleUseEncAuth does not call it, and it is
+// removed when its log shows no use.
 //
 //	GET /sessions/{sid}/encauth
-//	Authorization: Bearer wallet:<token> | Bearer <jwt>
+//	Authorization: Bearer <an access token of this session>
 func (s *Store) HandleGetEncAuth(issuer *tokens.Issuer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		userID, _, err := s.authBearer(r, issuer)
-		if err != nil {
-			httpUnauth(w, err.Error())
+		sess := s.ownSession(w, r, issuer)
+		if sess == nil {
 			return
 		}
-		sid := r.PathValue("sid")
-		if sid == "" {
-			httpErr(w, http.StatusBadRequest, "sid required")
-			return
-		}
-		sess, err := s.Get(sid)
-		if err != nil || sess.UserID != userID {
-			httpErr(w, http.StatusNotFound, "encauth not found")
-			return
-		}
-		if sess.RevokedAt != nil {
-			httpErr(w, http.StatusGone, "session revoked")
-			return
-		}
+		log.Printf("sessions/encauth: voucher read without a proof, client %s", sess.ClientID)
 		// Optional selectors: ?host=<hostname> (the browser SDK's selector) or
 		// ?app_id=<base64url 32B> (query-param name kept for wire back-compat;
 		// the value is the workload digest); omitted returns the most-recent
 		// (back-compat).
 		host := r.URL.Query().Get("host")
 		var workloadDigest []byte
+		var err error
 		if q := r.URL.Query().Get("app_id"); q != "" {
 			workloadDigest, err = base64.RawURLEncoding.DecodeString(q)
 			if err != nil || len(workloadDigest) != 32 {
@@ -495,7 +486,7 @@ func (s *Store) HandleGetEncAuth(issuer *tokens.Issuer) http.HandlerFunc {
 				return
 			}
 		}
-		env, err := s.GetEncAuth(sid, workloadDigest, host)
+		env, err := s.GetEncAuth(sess.SID, workloadDigest, host)
 		if err != nil {
 			httpErr(w, http.StatusNotFound, "encauth not found")
 			return

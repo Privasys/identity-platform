@@ -17,7 +17,7 @@
  * Changing any pinned constant is a wire-format break — bump a version and add
  * a new vector instead.
  */
-import { workloadDigestHash } from '../services/oid-digest';
+import { encMeasHash, workloadDigestHash } from '../services/oid-digest';
 
 import type { AttestationResult } from '../../modules/native-ratls/src/NativeRaTls.types';
 
@@ -32,6 +32,8 @@ const REF = 'ghcr.io/privasys/container-app-example';
 const KS = 'generated';
 
 const VEC1 = '518939c94cf5980105541518a33140d99f7f19cffaeee131bdbe0bc3c9b851a3';
+// workload_digest_no_image_ref in sdk/test/vectors/wirev2.json: every SGX app.
+const NO_REF = '59974accb04c222361bb6a46cb80826fb334276652607180e5bd53e3d267235e';
 const VEC2 = '471017351a58db1e6e8ce4b70f8e68129b1444110d06229dc80998c39cef4f37';
 
 describe('workloadDigestHash KAT (must match the Go manager)', () => {
@@ -53,6 +55,31 @@ describe('workloadDigestHash KAT (must match the Go manager)', () => {
             workload_key_source: '',
         } as AttestationResult);
         expect(toHex(d)).toBe(VEC2);
+    });
+
+    // The native module answers in JSON, where an absent field is null.
+    const native = (fields: object) => JSON.parse(JSON.stringify(fields)) as AttestationResult;
+    const all = {
+        workload_config_merkle_root: CMR,
+        workload_code_hash: CODE,
+        workload_image_ref: REF,
+        workload_key_source: KS,
+    };
+
+    it('an app with no image reference, as the native module reports it', () => {
+        expect(toHex(workloadDigestHash(native({ ...all, workload_image_ref: null })))).toBe(NO_REF);
+    });
+
+    it.each(Object.keys(all))('%s: null is the same as absent', (field) => {
+        const { [field as keyof typeof all]: _, ...rest } = all;
+        const absent = toHex(workloadDigestHash(native(rest)));
+        expect(toHex(workloadDigestHash(native({ ...all, [field]: null })))).toBe(absent);
+        expect(absent).not.toBe(VEC1);
+    });
+
+    it('the platform hash leaves null fields out too', () => {
+        const sgx = { tee_type: 'sgx', mrenclave: CODE };
+        expect(toHex(encMeasHash(native({ ...sgx, mrtd: null, dek_origin: null })))).toBe(toHex(encMeasHash(native(sgx))));
     });
 
     it('a code-hash (OID 3.2) change moves the digest (the wake)', () => {

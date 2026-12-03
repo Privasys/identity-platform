@@ -14,14 +14,14 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import type { AttestationResult } from '../../modules/native-ratls/src/NativeRaTls.types';
 
 /**
- * Deterministic serialisation of an OID-value subset: drop empty/undefined
- * values, sort the remaining keys ascending, render each as `key=value`, join
+ * Deterministic serialisation of an OID-value subset: drop absent and
+ * empty values (the native module sends an absent field as null), sort the remaining keys ascending, render each as `key=value`, join
  * by '\n', then SHA-256 the UTF-8 bytes. Stability across versions matters;
  * renaming a key silently changes the digest.
  */
-export function hashOidSubset(fields: Record<string, string | undefined>): Uint8Array {
+export function hashOidSubset(fields: Record<string, string | null | undefined>): Uint8Array {
     const lines = Object.keys(fields)
-        .filter((k) => fields[k] !== undefined && fields[k] !== '')
+        .filter((k) => fields[k] != null && fields[k] !== '')
         .sort()
         .map((k) => `${k}=${fields[k]}`);
     return sha256(new TextEncoder().encode(lines.join('\n')));

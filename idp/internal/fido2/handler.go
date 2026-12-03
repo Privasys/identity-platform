@@ -26,6 +26,7 @@ import (
 	"github.com/Privasys/idp/internal/oidc"
 	"github.com/Privasys/idp/internal/recovery"
 	"github.com/Privasys/idp/internal/store"
+	"github.com/Privasys/idp/internal/walletsession"
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/protocol/webauthncose"
 	"github.com/go-webauthn/webauthn/webauthn"
@@ -129,9 +130,29 @@ type walletSessionEntry struct {
 	// issuedAt is when the passkey ceremony opened the session, so an act
 	// that needs a fresh confirmation can ask for a recent one.
 	issuedAt time.Time
+	// signIn marks the session of a sign-in (see package walletsession).
+	signIn bool
 }
 
-const walletSessionTTL = 30 * time.Minute
+const (
+	// walletSessionTTL is how long a session lives without use.
+	walletSessionTTL = 30 * time.Minute
+	// A session ends for good after this, whatever its use.
+	walletSessionMax = 8 * time.Hour
+	signInSessionMax = 10 * time.Minute
+)
+
+// until is when a session used now expires.
+func (e walletSessionEntry) until(now time.Time) time.Time {
+	end := e.issuedAt.Add(walletSessionMax)
+	if e.signIn {
+		end = e.issuedAt.Add(signInSessionMax)
+	}
+	if t := now.Add(walletSessionTTL); t.Before(end) {
+		return t
+	}
+	return end
+}
 
 func newWalletSessionStore() *walletSessionStore {
 	s := &walletSessionStore{sessions: make(map[string]walletSessionEntry)}
@@ -144,11 +165,20 @@ func newWalletSessionStore() *walletSessionStore {
 	return s
 }
 
-func (s *walletSessionStore) issue(userID, credentialID string) string {
-	token := generateToken()
+// isSignInCeremony reports whether a ceremony signs the person in to a site.
+func isSignInCeremony(begin *http.Request) bool {
+	q := begin.URL.Query()
+	return q.Get("session_id") != "" || q.Get("binding_challenge") != ""
+}
+
+// issue opens a session.
+func (s *walletSessionStore) issue(userID, credentialID string, signIn bool) string {
+	token := walletsession.Prefix + generateToken()
 	s.mu.Lock()
 	now := time.Now()
-	s.sessions[token] = walletSessionEntry{userID: userID, credentialID: credentialID, expiresAt: now.Add(walletSessionTTL), issuedAt: now}
+	e := walletSessionEntry{userID: userID, credentialID: credentialID, issuedAt: now, signIn: signIn}
+	e.expiresAt = e.until(now)
+	s.sessions[token] = e
 	s.mu.Unlock()
 	return token
 }
@@ -162,9 +192,16 @@ func (s *walletSessionStore) Resolve(token string) (string, bool) {
 		delete(s.sessions, token)
 		return "", false
 	}
-	e.expiresAt = time.Now().Add(walletSessionTTL)
+	e.expiresAt = e.until(time.Now())
 	s.sessions[token] = e
 	return e.userID, true
+}
+
+// isSignIn reports whether token is the session of a sign-in.
+func (s *walletSessionStore) isSignIn(token string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.sessions[token].signIn
 }
 
 func (s *walletSessionStore) cleanup() {
@@ -227,6 +264,22 @@ func (h *Handler) SessionCredential(token string) string {
 	return ""
 }
 
+// GuardSignInSessions applies walletsession.Guard to every route of next.
+func (h *Handler) GuardSignInSessions(next http.Handler) http.Handler {
+	return walletsession.Guard(next, h.walletSessions.isSignIn)
+}
+
+// OwnWalletSessionResolver is WalletSessionResolver without the sessions of
+// sign-ins.
+func (h *Handler) OwnWalletSessionResolver() func(string) (string, bool) {
+	return func(token string) (string, bool) {
+		if h.walletSessions.isSignIn(token) {
+			return "", false
+		}
+		return h.walletSessions.Resolve(token)
+	}
+}
+
 // WalletSessionResolver returns a closure usable by the recovery package.
 func (h *Handler) WalletSessionResolver() func(string) (string, bool) {
 	return h.walletSessions.Resolve
@@ -283,6 +336,7 @@ type challengeEntry struct {
 	sessionData  *webauthn.SessionData
 	user         *idpUser
 	sessionID    string // OIDC authorization session ID
+	signIn       bool   // isSignInCeremony
 	discoverable bool   // true when authenticate/begin had no credentialId
 	expiresAt    time.Time
 	// clientPhrase is set when register/begin carried client_phrase=1: the
@@ -540,6 +594,7 @@ func (h *Handler) BeginRegistration(w http.ResponseWriter, r *http.Request) {
 		sessionData:  sessionData,
 		user:         user,
 		sessionID:    sessionID,
+		signIn:       isSignInCeremony(r),
 		expiresAt:    time.Now().Add(5 * time.Minute),
 		clientPhrase: r.URL.Query().Get("client_phrase") == "1",
 		deviceTag:    req.DeviceTag,
@@ -638,7 +693,7 @@ func (h *Handler) CompleteRegistration(
 			credID[:16]+"...", userID, aaguid)
 
 		// Issue a wallet session token for management ops (recovery phrase, etc).
-		sessionToken := h.walletSessions.issue(userID, credID)
+		sessionToken := h.walletSessions.issue(userID, credID, entry.signIn)
 
 		// The first credential on an account mints a recovery phrase, and this
 		// is also where a recovery is finalised: the phrase that was used to get
@@ -792,6 +847,7 @@ func (h *Handler) BeginAuthentication(w http.ResponseWriter, r *http.Request) {
 			sessionData:  sessionData,
 			user:         nil, // resolved during FinishDiscoverableLogin
 			sessionID:    sessionID,
+			signIn:       isSignInCeremony(r),
 			discoverable: true,
 			expiresAt:    time.Now().Add(5 * time.Minute),
 		})
@@ -840,6 +896,7 @@ func (h *Handler) BeginAuthentication(w http.ResponseWriter, r *http.Request) {
 		sessionData: sessionData,
 		user:        user,
 		sessionID:   sessionID,
+		signIn:      isSignInCeremony(r),
 		expiresAt:   time.Now().Add(5 * time.Minute),
 	})
 
@@ -954,7 +1011,7 @@ func (h *Handler) CompleteAuthentication(
 			}
 		}
 
-		sessionToken := h.walletSessions.issue(userID, credID)
+		sessionToken := h.walletSessions.issue(userID, credID, entry.signIn)
 
 		// Generate OIDC auth code and mark session complete.
 		var subject string

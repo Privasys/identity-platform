@@ -243,7 +243,7 @@ func main() {
 	mux.HandleFunc("GET /authorize", oidc.HandleAuthorize(clientReg, sessionStore, cfg.IssuerURL, voucherMinter,
 		&oidc.AttributeStepUp{
 			Issuer:        issuer,
-			WalletSession: fido2Handler.WalletSessionResolver(),
+			WalletSession: fido2Handler.OwnWalletSessionResolver(),
 			Sessions:      sessionsStore,
 			Push:          fido2Handler.AttributeApprovalPusher(),
 		}))
@@ -772,7 +772,7 @@ func main() {
 	}()
 
 	// CORS middleware.
-	handler := corsMiddleware(mux)
+	handler := corsMiddleware(fido2Handler.GuardSignInSessions(mux))
 
 	srv := &http.Server{
 		Addr:         cfg.ListenAddr(),

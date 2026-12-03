@@ -25,6 +25,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 
 	"github.com/Privasys/idp/internal/tokens"
+	"github.com/Privasys/idp/internal/walletsession"
 )
 
 // TokenTyp is the JOSE typ of a spend token.
@@ -283,6 +284,10 @@ func (h *Handler) HandleGrantConsent(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.LedgerHandle == "" && req.WalletSig != "" {
 		httpErr(w, http.StatusBadRequest, "a wallet signature needs the handle it signs")
+		return
+	}
+	if req.WalletSig == "" && walletsession.FromSignIn(r.Context()) {
+		httpUnauth(w, "wallet_sig required")
 		return
 	}
 	var holderPub string

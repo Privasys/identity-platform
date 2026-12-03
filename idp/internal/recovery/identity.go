@@ -122,6 +122,7 @@ func (h *Handler) HandleSetIdentityKey(w http.ResponseWriter, r *http.Request) {
 	}
 	switch err := h.db.SetIdentityRecoveryKey(userID, pub); {
 	case errors.Is(err, store.ErrRecoveryKeyMismatch):
+		log.Printf("[recovery] identity key: another key is set for user %s", userID)
 		writeJSONStatus(w, http.StatusConflict, map[string]string{"error": err.Error()})
 	case err != nil:
 		log.Printf("[recovery] set identity key: %v", err)

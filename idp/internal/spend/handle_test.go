@@ -19,6 +19,8 @@ import (
 	"testing"
 
 	"github.com/golang-jwt/jwt/v5"
+
+	"github.com/Privasys/idp/internal/walletsession"
 )
 
 // A consent is addressed by the subject the app sees; its ledger handle is
@@ -91,6 +93,17 @@ func TestConsentHandleAndStatement(t *testing.T) {
 
 	signed := func(h string, cap int64) string {
 		return `{"app_id":"` + f.appID + `","cap":100,"ledger_handle":"` + h + `","wallet_sig":"` + sign(h, cap) + `"}`
+	}
+
+	// The session of a sign-in needs the passkey's signature.
+	unsigned := `{"app_id":"` + f.appID + `","cap":100}`
+	guarded := walletsession.Guard(http.HandlerFunc(f.h.HandleGrantConsent), func(string) bool { return true })
+	fromSignIn := httptest.NewRequest(http.MethodPost, "/spend/consents", strings.NewReader(unsigned))
+	fromSignIn.Header.Set("X-Test-User", "user-1")
+	fromSignIn.Header.Set("Authorization", "Bearer wallet:x")
+	rec := httptest.NewRecorder()
+	if guarded.ServeHTTP(rec, fromSignIn); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("an unsigned consent with a sign-in's session: %d", rec.Code)
 	}
 
 	// Without a wallet session there is no passkey to check the binding by.

@@ -1,8 +1,6 @@
 // Copyright (c) Privasys. All rights reserved.
 // Licensed under the GNU Affero General Public License v3.0.
 
-//go:build cgo
-
 package store
 
 import (

@@ -12,8 +12,7 @@ import (
 )
 
 // TestEncAuthRoundTrip exercises EncAuthCanonicalCBOR + VerifyES256Raw
-// end-to-end without needing the SQLite store, so it runs under
-// CGO_ENABLED=0 (no //go:build cgo guard).
+// end-to-end without needing the SQLite store.
 func TestEncAuthRoundTrip(t *testing.T) {
 	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {

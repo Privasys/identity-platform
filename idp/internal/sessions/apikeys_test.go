@@ -1,8 +1,6 @@
 // Copyright (c) Privasys. All rights reserved.
 // Licensed under the GNU Affero General Public License v3.0.
 
-//go:build cgo
-
 package sessions
 
 import (
@@ -23,7 +21,7 @@ func TestAPIKeyCreateListRevoke(t *testing.T) {
 	if err != nil {
 		t.Fatalf("issuer: %v", err)
 	}
-	userTok, err := iss.IssueAccessToken("user-1", "aud", nil, nil)
+	userTok, err := iss.IssueAccessToken("user-1", "privasys-platform", nil, nil)
 	if err != nil {
 		t.Fatalf("user token: %v", err)
 	}

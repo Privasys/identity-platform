@@ -57,11 +57,12 @@ async function scene(browser, { mode = 'tie', refresh = 'rt-0', init, initFrame,
         s.posts.push({ path: '/token', proof: !!req.headers()['dpop'], error: p.error });
         if (p.error) return json(400, { error: p.error }, { 'DPoP-Nonce': nonce });
         const form = new URLSearchParams(req.postData());
-        if (form.get('refresh_token') !== s.refresh || (s.mode === 'tie' && s.tiedTo && s.tiedTo !== p.jkt)) return json(400, { error: 'invalid_grant' });
+        if (form.get('refresh_token') !== s.refresh) return json(400, { error: 'invalid_grant' });
+        if (s.mode === 'tie' && s.tiedTo && s.tiedTo !== p.jkt) return json(400, { error: 'invalid_grant', reason: 'frame_key' });
         s.grants++;
         s.refresh = `rt-${s.grants}`;
         if (p.jkt) { s.recorded.add(p.jkt); s.tiedTo ??= p.jkt; }
-        return json(200, { access_token: jwt(s.grants), refresh_token: s.refresh, expires_in: 900 }, p.jkt ? { 'DPoP-Nonce': nonce } : {});
+        return json(200, { access_token: jwt(s.grants, s.exp), refresh_token: s.refresh, expires_in: 900 }, p.jkt ? { 'DPoP-Nonce': nonce } : {});
       }
       if (u.pathname === '/sessions/sid-1/encauth/use') {
         s.uses++;
@@ -97,8 +98,9 @@ async function scene(browser, { mode = 'tie', refresh = 'rt-0', init, initFrame,
   if (init) await ctx.addInitScript(init);
   s.newNonce = () => { nonce = randomBytes(8).toString('hex'); };
   s.ctx = ctx;
-  s.page = async () => {
+  s.page = async (initPage) => {
     const page = await ctx.newPage();
+    if (initPage) await page.addInitScript(initPage);
     await page.goto('https://site.test/');
     return page;
   };
@@ -223,6 +225,44 @@ const usedWithItsKey = (s) => {
     usedWithItsKey(s);
     await s.first.evaluate(() => window.auth.renew());
     assert.equal(s.grants, 3, 'and the page goes on renewing with it');
+    await s.ctx.close();
+  }
+
+  // IndexedDB fails in one tab of a sign-in that has its key: once, or for as
+  // long as the tab lives. Nobody is signed out.
+  {
+    const s = await scene(browser);
+    const renew = (p) => p.evaluate(() => window.auth.renew().then(() => 'renewed', (e) => e.message));
+    const stored = () => s.inFrame(s.first, () => JSON.parse(localStorage.getItem('privasys_sessions')).length);
+    await s.connect(s.first);
+    assert.equal(await renew(s.first), 'renewed');
+    const once = await s.page('{ const open = IDBFactory.prototype.open; let n = 0; IDBFactory.prototype.open = function (...a) { if (!n++) throw new Error("once"); return open.apply(this, a); }; }');
+    await s.connect(once);
+    const before = s.posts.length;
+    assert.equal(await renew(once), 'renewed');
+    assert.deepEqual(s.posts.slice(before).map((p) => p.proof), [false, true, true], 'the key is read again: refused, the nonce, granted');
+
+    // The sign-in's token has run out when the next tabs open.
+    s.exp = -60;
+    await renew(s.first);
+    const never = 'IDBFactory.prototype.open = () => { throw new Error("never"); };';
+    const late = await s.page(never);
+    const told = await late.evaluate(() => new Promise((resolve) => {
+      addEventListener('message', (e) => { if (e.data.type === 'privasys:session') resolve(e.data.session); });
+      new Privasys.AuthFrame({ authOrigin: 'https://idp.test', clientId: 'c1', appName: 'app' }).connect().catch(() => undefined);
+    }));
+    assert.equal(told, null, 'a tab with no key and an expired token is offered a sign-in');
+    await late.close();
+    assert.equal(await stored(), 1, 'and the session stands');
+    s.exp = 900;
+    await s.first.reload();
+    assert.ok(await s.connect(s.first), 'for the tab that has the key');
+    assert.equal(await renew(s.first), 'renewed');
+    const tab = await s.page(never);
+    assert.ok(await s.connect(tab));
+    assert.match(await renew(tab), /renewal failed/, 'a renewal it cannot make is a failure');
+    assert.equal(await stored(), 1);
+    assert.equal(s.recorded.size, 1);
     await s.ctx.close();
   }
 

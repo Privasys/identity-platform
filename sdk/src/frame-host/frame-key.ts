@@ -54,8 +54,10 @@ async function keepPair(pair: CryptoKeyPair): Promise<CryptoKeyPair> {
     }
 }
 
-async function loadFrameKey(): Promise<FrameKey> {
-    const pair = (await crypto.subtle.generateKey(
+/** The kept key, or else `pair` (a new one by default), which is then kept if
+ *  the browser can. */
+async function loadFrameKey(pair?: CryptoKeyPair): Promise<FrameKey> {
+    pair ??= (await crypto.subtle.generateKey(
         { name: 'ECDSA', namedCurve: 'P-256' },
         false,
         ['sign'],
@@ -147,6 +149,10 @@ const provenFromMemory = new Set<string>();
  * proven. One in memory is proven for a session (`sessionId`) once an
  * approval needs it (`addKey`), by the document that then renews the session;
  * the document of a sign-in is gone before that.
+ *
+ * A refusal for the frame's key has spent nothing. IndexedDB can fail once
+ * and work the next time, so without a kept key it is read again, and with it
+ * the request is sent again, once.
  */
 export async function postToken(
     url: string,
@@ -158,6 +164,17 @@ export async function postToken(
         body: new URLSearchParams(form),
     };
     if (opts.sessionId && opts.addKey) provenFromMemory.add(opts.sessionId);
-    const prove = (await frameKey()).kept || (!!opts.sessionId && provenFromMemory.has(opts.sessionId));
-    return prove ? postWithProof(url, init) : fetch(url, { method: 'POST', ...init });
+    const key = await frameKey();
+    const prove = key.kept || (!!opts.sessionId && provenFromMemory.has(opts.sessionId));
+    const resp = await (prove ? postWithProof(url, init) : fetch(url, { method: 'POST', ...init }));
+    if (key.kept || resp.status !== 400) return resp;
+    const body = await resp.clone().json().catch(() => null);
+    if (!isFrameKeyRefusal(body)) return resp;
+    frameKeyOnce = loadFrameKey(key.pair);
+    return (await frameKey()).kept ? postWithProof(url, init) : resp;
+}
+
+/** Whether the token endpoint refused a refresh for the frame's key alone. */
+export function isFrameKeyRefusal(body: unknown): boolean {
+    return (body as { reason?: unknown } | null)?.reason === 'frame_key';
 }

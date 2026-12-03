@@ -9,7 +9,7 @@
 
 import { SESSIONS_STORAGE_KEY, sessionKeyId, type SessionKey } from '../session';
 import type { AuthSession } from '../types';
-import { postToken } from './frame-key';
+import { frameKey, isFrameKeyRefusal, postToken } from './frame-key';
 import { methodOf, pageIsClients, sessions, sessionForPage } from './page-scope';
 import type { MessageContext } from './router';
 import { tokenExpMs, tokenAudienceIs, isTokenExpired, tokenSid } from './tokens';
@@ -41,6 +41,9 @@ export const RENEW_HEARTBEAT_MS = 60_000;
 // armed it, so it holds its key.
 export const renewalTimers = new Map<string, ReturnType<typeof setTimeout>>();
 export const renewalRetryCount = new Map<string, number>();
+
+/** Sessions this document could not renew for want of their key. */
+const withoutItsKey = new Set<string>();
 
 /**
  * A session the page of this document watches: its key, the page's origin
@@ -232,6 +235,7 @@ export async function refreshGrant(
                 : { ...session, token: body.access_token, refreshToken: body.refresh_token, authenticatedAt: Date.now() };
             sessions.store(key, updated);
             signal('end');
+            withoutItsKey.delete(sessionKeyId(key));
             const expiresIn = typeof body.expires_in === 'number' ? body.expires_in : 0;
             return { kind: 'granted', session: updated, accessToken: body.access_token, expiresIn };
         }
@@ -242,6 +246,12 @@ export async function refreshGrant(
             const stored = sessions.get(key);
             if (stored?.refreshToken && stored.refreshToken !== usedRefreshToken) {
                 return { kind: 'adopted', session: stored };
+            }
+            // The sign-in has a key that this document could not read. It is
+            // not ended: the next try, or another document, may have the key.
+            if (isFrameKeyRefusal(body) && !(await frameKey()).kept) {
+                withoutItsKey.add(sessionKeyId(key));
+                return { kind: 'failed', session, error: 'the key of this sign-in could not be read' };
             }
             console.warn('[frame-host] refresh-token chain dead, expiring session:', body);
             cancelRenewal(key);
@@ -374,6 +384,10 @@ export async function onCheckSession({ e, data, key }: MessageContext): Promise<
             scheduleRenewal(key, session, e.origin);
         }
     }
+    // A page that arrives with an expired token and no key to renew it is
+    // offered a sign-in. The stored session stays, for a document that has
+    // the key, and the page is told when it is renewed.
+    if (key && session && withoutItsKey.has(sessionKeyId(key)) && isTokenExpired(session.token, 0)) session = undefined;
     window.parent.postMessage({ type: 'privasys:session', id: data.id, session: pageView(session) }, e.origin);
 }
 

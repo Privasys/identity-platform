@@ -217,7 +217,15 @@ var deleteUserStatements = []string{
 	`DELETE FROM identity_recovery_keys WHERE user_id = ?1`,
 	`DELETE FROM session_encauth WHERE sid IN (SELECT sid FROM sessions WHERE user_id = ?1)`,
 	`DELETE FROM session_frame_keys WHERE sid IN (SELECT sid FROM sessions WHERE user_id = ?1)`,
-	`DELETE FROM sessions WHERE user_id = ?1`,
+	// The tokens of these sessions can outlive the account (an API key lives a
+	// year). Each row is replaced by its random session id, ended, with nothing
+	// that names the person (every other column takes its default): services
+	// refuse such a token by GET /sessions/revoked. CleanupExpired removes it
+	// after the token's own end.
+	`INSERT OR REPLACE INTO sessions (sid, user_id, client_id, created_at, last_seen_at, expires_at, revoked_at)
+		SELECT sid, '', '', expires_at, expires_at, expires_at,
+			COALESCE(revoked_at, strftime('%Y-%m-%d %H:%M:%S+00:00', 'now'))
+		FROM sessions WHERE user_id = ?1`,
 	`DELETE FROM app_holders WHERE user_id = ?1`,
 	`DELETE FROM spend_consents WHERE user_id = ?1`,
 	`DELETE FROM app_messages WHERE user_id = ?1`,

@@ -408,18 +408,22 @@ function GroupBlock({
                 const digestLabel =
                     kind === 'policy' ? t('vaultApprovals.policyDocument') : t('vaultApprovals.newMeasurement');
                 return (
-                    <RNView key={`${entry.operation} ${entry.handle}`} style={extra.op} testID="vault-batch-entry">
-                        <Text style={styles.lineLabel}>{t(KIND_KEY[kind])}</Text>
-                        <Text style={styles.lineLabel}>
-                            {entry.operation === 'delete_after'
-                                ? t('vaultApprovals.batchDeleteOld')
-                                : entry.operation === 'update_policy'
-                                  ? `${t('vaultApprovals.newKeyRules')} ${shortDigest(entry.measurementDigest)}`
-                                  : `${digestLabel} ${shortDigest(entry.measurementDigest)}`}
-                        </Text>
+                    <RNView key={`${entry.operation} ${entry.handle}`} testID="vault-batch-entry">
+                        <RNView style={extra.op}>
+                            <Text style={styles.lineLabel}>{t(KIND_KEY[kind])}</Text>
+                            <Text style={styles.lineLabel}>
+                                {entry.operation === 'delete_after'
+                                    ? t('vaultApprovals.batchDeleteOld')
+                                    : entry.operation === 'update_policy'
+                                      ? `${t('vaultApprovals.newKeyRules')} ${shortDigest(entry.measurementDigest)}`
+                                      : `${digestLabel} ${shortDigest(entry.measurementDigest)}`}
+                            </Text>
+                        </RNView>
                         {/* An app policy on the current text: its whole
                             document, which the check found to be exactly what
-                            this entry binds. Nothing is behind a summary. */}
+                            this entry binds. Nothing is behind a summary. It
+                            sits under the labels' row, not in it: there it
+                            could be left the sliver beside them. */}
                         {typeof entry.document === 'string' ? (
                             <ScrollView style={extra.document} nestedScrollEnabled testID="vault-batch-document">
                                 <Text style={[extra.documentText, { color: p.textPrimary }]} selectable>
@@ -440,7 +444,7 @@ const extra = StyleSheet.create({
     groupHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     groupName: { flex: 1, fontWeight: '600' },
     op: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 12 },
-    document: { flexBasis: '100%', maxHeight: 180, marginTop: 6 },
+    document: { maxHeight: 180, marginTop: 6 },
     documentText: { fontSize: 11, fontFamily: MONO, lineHeight: 16 },
 });
 

@@ -14,6 +14,7 @@
 import type { AttestationResult } from '../../modules/native-ratls/src/NativeRaTls.types';
 import type { SignInCeremonyResult, SignInTrust } from '@/services/sign-in-finish';
 import type { QRPayload, SealedExtraApp } from '@/services/sign-in-payload';
+import type { RefusalReason } from '@/services/sign-in-request';
 
 export type Continuation = () => Promise<void>;
 
@@ -88,6 +89,8 @@ export async function signInOrRegister<C>(o: {
 
 /** The steps that carry nothing but their name. */
 export type PlainStep =
+    /** Asking privasys.id what the request is. */
+    | 'loading'
     | 'verifying'
     | 'confirm'
     /** One-time "how connecting works" cards, ahead of the FIRST approval. */
@@ -109,6 +112,8 @@ export type FlowState =
     | { step: 'acquire-attributes'; missing: string[]; resume: AcquisitionResume }
     /** Signed in, but the live presence check did not pass. */
     | { step: 'presence-failed'; retryable: boolean }
+    /** There is no request to show. */
+    | { step: 'refused'; reason: RefusalReason }
     | { step: 'error'; message: string };
 
 export type FlowStep = FlowState['step'];
@@ -119,9 +124,10 @@ export type FlowAction =
     | { type: 'ask-selfie'; next: Continuation }
     | { type: 'acquire'; missing: string[]; resume: AcquisitionResume }
     | { type: 'presence-failed'; retryable: boolean }
+    | { type: 'refuse'; reason: RefusalReason }
     | { type: 'fail'; message: string };
 
-export const INITIAL_FLOW: FlowState = { step: 'verifying' };
+export const INITIAL_FLOW: FlowState = { step: 'loading' };
 
 /**
  * A continuation that runs at most once: later calls resolve without running
@@ -148,6 +154,8 @@ export function flowReducer(_state: FlowState, action: FlowAction): FlowState {
             return { step: 'acquire-attributes', missing: action.missing, resume: action.resume };
         case 'presence-failed':
             return { step: 'presence-failed', retryable: action.retryable };
+        case 'refuse':
+            return { step: 'refused', reason: action.reason };
         case 'fail':
             return { step: 'error', message: action.message };
     }
@@ -169,5 +177,6 @@ export const flow = {
         resume: { kind: 'relay', pending },
     }),
     presenceFailed: (retryable: boolean): FlowAction => ({ type: 'presence-failed', retryable }),
+    refuse: (reason: RefusalReason): FlowAction => ({ type: 'refuse', reason }),
     fail: (message: string): FlowAction => ({ type: 'fail', message }),
 };

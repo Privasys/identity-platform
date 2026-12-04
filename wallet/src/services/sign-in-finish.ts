@@ -194,7 +194,7 @@ export function recordExtraApps(payload: QRPayload, ceremonyTraceId: string | un
         useTrustedAppsStore.getState().addOrUpdate({
             rpId: host,
             origin: host,
-            appName: payload.appName,
+            appName: useTrustedAppsStore.getState().getApp(host)?.appName,
             mrenclave: att.mrenclave,
             mrtd: att.mrtd,
             rtmr1: att.rtmr1,
@@ -229,6 +229,7 @@ export function persistCredentialAndTrust(
     payload: QRPayload,
     credential: NewCredential,
     attestation: AttestationResult | null,
+    name: string | undefined,
 ): void {
     const { credentialId, keyAlias, userHandle = '', userName = '', serverRpId } = credential;
     useAuthStore.getState().addCredential({
@@ -248,7 +249,7 @@ export function persistCredentialAndTrust(
         addTrustedApp({
             rpId: trustKey,
             origin: trustKey,
-            appName: payload.appName,
+            appName: name,
             mrenclave: attestation.mrenclave,
             mrtd: attestation.mrtd,
             rtmr1: attestation.rtmr1,
@@ -263,7 +264,7 @@ export function persistCredentialAndTrust(
         addTrustedApp({
             rpId: trustKey,
             origin: trustKey,
-            appName: payload.appName,
+            appName: name,
             teeType: 'none',
             lastVerified: Math.floor(Date.now() / 1000),
             credentialId,
@@ -364,6 +365,8 @@ export interface SignInFinish {
     /** The spend consent, recorded only once the relay has succeeded. */
     grantSpend: () => void;
     trust: SignInTrust;
+    /** The store's name for the attested app, when it was looked up. */
+    storeName?: string;
     /** Biometric grace to open once the sign-in is done, in seconds. */
     graceSec: number;
     /** Called as the relay starts, to show it. */
@@ -426,9 +429,11 @@ export async function finishSignIn(input: SignInFinish): Promise<SignInFinishOut
     );
     warmWalletAttestation();
 
-    // The relay succeeded: only now is anything kept.
+    // The relay succeeded: only now is anything kept. An app's own row is named
+    // for the app: several apps can share the service that signs in to them.
+    const name = input.storeName ?? (payload.mode === 'session-relay' ? undefined : payload.appName);
     if (trust.kind === 'persist') {
-        persistCredentialAndTrust(payload, trust.credential, input.attestation);
+        persistCredentialAndTrust(payload, trust.credential, input.attestation, name);
         if (trust.replace) await retireReplacedCredential(trust.replace, trust.credential);
     }
 
@@ -456,7 +461,7 @@ export async function finishSignIn(input: SignInFinish): Promise<SignInFinishOut
                     attested: trust.attested,
                     verified: trust.verified,
                     sameHost: trust.target === trustKey,
-                    appName: payload.appName,
+                    appName: name,
                     nowSeconds: Math.floor(Date.now() / 1000),
                 }),
             );
@@ -477,7 +482,7 @@ export async function finishSignIn(input: SignInFinish): Promise<SignInFinishOut
             // app's trusted-app row.
             rpId: trustKey,
             origin: payload.origin,
-            appName: payload.appName,
+            appName: name ?? useTrustedAppsStore.getState().getApp(trustKey)?.appName,
             expiresAt: safeExpiresAt,
             startedAt: Date.now(),
         });

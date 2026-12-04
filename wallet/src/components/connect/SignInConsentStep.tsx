@@ -11,6 +11,7 @@ import { View as RNView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
+import { RequestFacts } from '@/components/connect/RequestFacts';
 import { DataRequestConsent } from '@/components/DataRequestConsent';
 import { PRESENCE_KEY, type SignInConsentItem } from '@/services/sign-in-attributes';
 import type { QRPayload } from '@/services/sign-in-payload';
@@ -49,6 +50,7 @@ export function SignInConsentStep({
                 appName={qr.appName || appName(qr.appHost ?? qr.rpId)}
                 origin={qr.clientId || qr.rpId}
                 contentTopInset={insets.top}
+                header={<RequestFacts qr={qr} />}
                 sectionTitle={qr.mode === 'attribute-step-up'
                     ? t('connect.consentTitleStepUp')
                     : t('connect.consentTitle')}

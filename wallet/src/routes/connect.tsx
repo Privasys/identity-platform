@@ -3,7 +3,7 @@
 
 /**
  * Connect flow — the core authentication journey:
- * 1. Parse QR/push payload (origin, sessionId, rpId, brokerUrl)
+ * 1. Ask privasys.id what the scanned or pushed request is (resolveSignIn)
  * 2. RA-TLS attestation verification
  * 3. FIDO2 registration or authentication
  * 4. Relay session token to browser via broker
@@ -45,6 +45,8 @@ import { sendErrorReport, ReportSendError, REPORT_INBOX, type ReportFailure } fr
 
 import { AttributeAcquisitionStep } from '@/components/connect/AttributeAcquisitionStep';
 import { PresenceSelfieStep } from '@/components/connect/PresenceSelfieStep';
+import { RefusedStep } from '@/components/connect/RefusedStep';
+import { RequestFacts } from '@/components/connect/RequestFacts';
 import { SignInConsentStep } from '@/components/connect/SignInConsentStep';
 import { FirstConnectExplainer } from '@/components/FirstConnectExplainer';
 import { Text, View, usePalette, type Palette } from '@/components/Themed';
@@ -68,7 +70,7 @@ import {
     enrolIdentity,
     syncIdentityIndex,
 } from '@/services/identities';
-import { issueEncAuthForSignIn } from '@/services/encauth';
+import { issueEncAuthForSignIn, NotThisSession } from '@/services/encauth';
 import { CREDITS_PER_GBP, formatCap, grantSpendConsent } from '@/services/spend-api';
 import { bindSpendConsent } from '@/services/spend-binding';
 import * as fido2 from '@/services/fido2';
@@ -96,6 +98,7 @@ import {
 } from '@/services/connect-flow';
 import { signsSilently } from '../../modules/native-keys/src/signing-window';
 import { readSignInPayload, type QRPayload, type SealedExtraApp } from '@/services/sign-in-payload';
+import { RequestRefused, resolveSignIn } from '@/services/sign-in-request';
 import {
     finishSignIn,
     recordCeremonyTrace,
@@ -136,24 +139,6 @@ function deriveQuoteHash(att: AttestationResult): string {
         att.attestation_servers_hash ?? '',
     ];
     return bytesToHex(sha256(new TextEncoder().encode(fields.join(':'))));
-}
-
-function friendlyBrowser(ua?: string): string | null {
-    if (!ua) return null;
-    const browser =
-        /Edg\//.test(ua) ? 'Edge' :
-        /OPR\/|Opera/.test(ua) ? 'Opera' :
-        /Chrome\//.test(ua) ? 'Chrome' :
-        /Safari\//.test(ua) && !/Chrome/.test(ua) ? 'Safari' :
-        /Firefox\//.test(ua) ? 'Firefox' : null;
-    const os =
-        /Windows/.test(ua) ? 'Windows' :
-        /Mac OS X/.test(ua) ? 'macOS' :
-        /Linux/.test(ua) ? 'Linux' :
-        /Android/.test(ua) ? 'Android' : null;
-    if (browser && os) return `${browser} on ${os}`;
-    if (browser) return browser;
-    return null;
 }
 
 /** Monthly spending cap offered when an app asks to spend without naming
@@ -238,6 +223,8 @@ function ConnectFlow() {
     const [qr, setQr] = useState<QRPayload | null>(null);
     const [isTrusted, setIsTrusted] = useState(false);
     const hasStarted = useRef(false);
+    /** The request as it came, for "Try again". */
+    const requestRef = useRef<QRPayload | null>(null);
 
     // Sign-in consent: what the consent screen shows, which rows are on, and
     // the approved set the disclosure step is filtered by.
@@ -267,6 +254,8 @@ function ConnectFlow() {
     const consentSettledRef = useRef(false);
     /** Public store listing for the app being approved, when it published one. */
     const [listing, setListing] = useState<StoreListing | null>(null);
+    // For the ceremony, whose callbacks may be older than the answer.
+    const storeNameRef = useRef<string | undefined>(undefined);
     // Fresh-presence ceremony (holder_present): selfie captured in-flow, then
     // matched in-enclave against the committed document portrait. The selfie
     // lives only in this ref for the duration of the ceremony.
@@ -295,16 +284,34 @@ function ConnectFlow() {
             return;
         }
 
+        requestRef.current = parsed;
+        void open(parsed);
+    }, []);
+
+    /**
+     * Find out what the request is, then start. Nothing of the request is shown
+     * or done before this: see resolveSignIn. "Try again" comes back here.
+     */
+    const open = async (request: QRPayload) => {
+        setStep('loading');
+        let payload: QRPayload;
+        try {
+            payload = await resolveSignIn(request);
+        } catch (e) {
+            console.warn('[CONNECT] the request was not opened:', e instanceof Error ? e.message : e);
+            dispatch(flow.refuse(e instanceof RequestRefused ? e.reason : 'failed'));
+            return;
+        }
         // Never the payload itself: it can carry disclosure vouchers, a step-up
         // capability and the browser's address, and the log is kept on disk.
         console.log(
-            `[CONNECT] QR parsed: mode=${parsed.mode ?? 'default'} app=${parsed.appName ?? '-'} rpId=${parsed.rpId} ` +
-                `appHost=${parsed.appHost ?? '-'} attributes=${parsed.requestedAttributes?.length ?? 0}`,
+            `[CONNECT] request: mode=${payload.mode ?? 'default'} app=${payload.appName ?? '-'} rpId=${payload.rpId} ` +
+                `appHost=${payload.appHost ?? '-'} attributes=${payload.requestedAttributes?.length ?? 0}`,
         );
         qrReadAt.current = Date.now();
-        setQr(parsed);
-        startFlow(parsed);
-    }, []);
+        setQr(payload);
+        await startFlow(payload);
+    };
 
     const startFlow = useCallback(
         async (payload: QRPayload) => {
@@ -615,6 +622,7 @@ function ConnectFlow() {
         if (!host || (step !== 'attestation' && step !== 'attestation-changed')) return;
         let live = true;
         void fetchStoreListing(host).then((l) => {
+            storeNameRef.current = l?.name || undefined;
             if (live) setListing(l);
         });
         return () => {
@@ -961,9 +969,9 @@ function ConnectFlow() {
      *      voucher signature that follows);
      *   2. bootstrap `appHost` with the browser-supplied throwaway sdkPub to
      *      read the enclave's enc_pub;
-     *   3. sign + upload the EncAuth voucher for `appHost` (lands on the same
-     *      IdP session row the browser polls, since it's the same
-     *      (user, client_id, device) tuple).
+     *   3. sign + upload the EncAuth voucher for `appHost`, if privasys.id
+     *      answers with the very session the request names: the holder's own,
+     *      which the browser polls.
      *  The browser's poll then sees the new voucher and resumes the sealed
      *  session silently. */
     const doVoucherOnly = async (payload: QRPayload, att: AttestationResult | null) => {
@@ -987,9 +995,6 @@ function ConnectFlow() {
             // 1. Authenticate against the existing credential to mint a fresh
             //    wallet session token. No relay. The voucher's subject comes
             //    from the IdP when the voucher's sid is allocated.
-            // Use the bare IdP host (rpId) as the FIDO2 fetch host. `origin`
-            // may arrive scheme-prefixed ("https://privasys.id"), which the
-            // native RA-TLS layer would resolve to host "https" and fail DNS.
             const auth = await fido2.authenticate(
                 payload.rpId,
                 credential.keyAlias,
@@ -1011,12 +1016,13 @@ function ConnectFlow() {
                 quoteHashHex: deriveQuoteHash(att),
                 attestation: att,
                 host: payload.appHost,
+                onlySid: payload.sid,
             });
             // Surface the newly-trusted enclave on the Home tab.
             addTrustedApp({
                 rpId: payload.appHost,
                 origin: payload.appHost,
-                appName: payload.appName ?? payload.appHost,
+                appName: storeNameRef.current ?? payload.appHost,
                 mrenclave: att.mrenclave,
                 mrtd: att.mrtd,
                 rtmr1: att.rtmr1,
@@ -1037,7 +1043,11 @@ function ConnectFlow() {
             console.log(`[CONNECT] voucher-only: issued voucher for ${payload.appHost}`);
         } catch (e: any) {
             console.error('[CONNECT] voucher-only failed:', e?.message ?? e);
-            fail(`Could not add ${payload.appHost}: ${e?.message ?? e}`);
+            fail(
+                e instanceof NotThisSession
+                    ? t('connect.sessionNotYours')
+                    : `Could not add ${payload.appHost}: ${e?.message ?? e}`,
+            );
         }
     };
 
@@ -1402,7 +1412,7 @@ function ConnectFlow() {
      * failure.
      */
     const relaySignIn = async (
-        finish: Omit<SignInFinish, 'channel' | 'approved' | 'selfie' | 'pushToken' | 'onRelaying'>,
+        finish: Omit<SignInFinish, 'channel' | 'approved' | 'selfie' | 'pushToken' | 'storeName' | 'onRelaying'>,
     ): Promise<void> => {
         const outcome = await finishSignIn({
             ...finish,
@@ -1410,6 +1420,7 @@ function ConnectFlow() {
             approved: approvedAttrsRef.current,
             selfie: selfieRef.current,
             pushToken,
+            storeName: storeNameRef.current,
             onRelaying: () => setStep('relaying'),
         });
         if (!outcome.relayed) {
@@ -1504,6 +1515,23 @@ function ConnectFlow() {
     return (
         <>
             <View style={styles.container}>
+                {step === 'loading' && (
+                    <View style={styles.centered}>
+                        <ActivityIndicator size="large" color={p.action} />
+                        <Text style={styles.statusText}>{t('scp.loading')}</Text>
+                    </View>
+                )}
+
+                {flowState.step === 'refused' && (
+                    <RefusedStep
+                        reason={flowState.reason}
+                        fromPush={isFromPush}
+                        onRetry={() => requestRef.current && void open(requestRef.current)}
+                        onScan={() => router.replace('/scan')}
+                        onClose={handleReject}
+                    />
+                )}
+
                 {step === 'verifying' && (
                     <View style={styles.centered}>
                         <ActivityIndicator size="large" color={p.action} />
@@ -1515,26 +1543,23 @@ function ConnectFlow() {
                     <View style={styles.confirmContainer}>
                         <View style={styles.confirmContent}>
                             <View style={styles.confirmIcon}>
-                                <Text style={styles.confirmIconText}>{(qr.appName || appName(qr.rpId)).charAt(0).toUpperCase()}</Text>
+                                <Text style={styles.confirmIconText}>{(qr.appName || appName(qr.appHost ?? qr.rpId)).charAt(0).toUpperCase()}</Text>
                             </View>
-                            <Text style={styles.title}>{t('connect.signInRequest')}</Text>
-                            <Text style={styles.confirmAppName}>{qr.appName || appName(qr.rpId)}</Text>
-                            <Text style={styles.confirmDomain}>{qr.rpId}</Text>
-                            {/* What this sign-in actually connects to. For a
-                                session-relay flow the sealed session binds to the
-                                enclave at `appHost` (verified on the next screen),
-                                not the IdP rpId above — surface it so the user can
-                                see the real endpoint before approving. */}
-                            {qr.appHost && qr.appHost !== qr.rpId && (
+                            <Text style={[styles.title, styles.confirmTitle]}>{t('connect.signInRequest')}</Text>
+                            {/* What privasys.id says of the request, or else the
+                                host it connects to: never what it calls itself. */}
+                            {qr.facts ? (
+                                <RequestFacts qr={qr} />
+                            ) : (
+                                <Text style={styles.confirmAppName}>{qr.appHost ?? qr.rpId}</Text>
+                            )}
+                            {/* The enclave the sealed session is bound to, which
+                                is not the identity provider. */}
+                            {qr.facts && qr.appHost && (
                                 <View style={styles.confirmEndpointRow}>
                                     <Ionicons name="lock-closed" size={12} color={p.infoText} />
                                     <Text style={styles.confirmEndpoint}>{qr.appHost}</Text>
                                 </View>
-                            )}
-                            {(friendlyBrowser(qr.userAgent) || qr.clientIP) && (
-                                <Text style={styles.confirmHint}>
-                                    {[friendlyBrowser(qr.userAgent), qr.clientIP].filter(Boolean).join(' · ')}
-                                </Text>
                             )}
                             {qr.requestedBy && (
                                 <View style={styles.confirmAgentBanner}>
@@ -1590,6 +1615,7 @@ function ConnectFlow() {
                         // as something a publisher chose.
                         displayName={listing?.name || qr.appName || undefined}
                         listing={listing}
+                        header={<RequestFacts qr={qr} />}
                         isChanged={step === 'attestation-changed'}
                         diff={step === 'attestation-changed' ? attestStep.attestationDiff : undefined}
                         verificationLevel={attestStep.verificationLevel}
@@ -2184,13 +2210,7 @@ const makeStyles = (p: Palette) => StyleSheet.create({
         textAlign: 'center',
         marginBottom: 4,
     },
-    confirmDomain: {
-        fontSize: 14,
-        fontFamily: 'Inter',
-        color: p.textMuted,
-        textAlign: 'center',
-        marginBottom: 12
-    },
+    confirmTitle: { marginBottom: 16 },
     confirmEndpointRow: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -2206,12 +2226,6 @@ const makeStyles = (p: Palette) => StyleSheet.create({
         fontFamily: 'Inter',
         color: p.infoText,
         flexShrink: 1
-    },
-    confirmHint: {
-        fontSize: 14,
-        color: p.textMuted,
-        textAlign: 'center',
-        paddingHorizontal: 20
     },
     confirmAgentBanner: {
         marginTop: 16,

@@ -1,0 +1,257 @@
+// Copyright (c) Privasys. All rights reserved.
+// SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * What a sign-in request is, before anything of it is shown or done.
+ *
+ * A code or a notification only names a request. For a sign-in at privasys.id,
+ * privasys.id says what it is: who asks, from which page and browser, for what,
+ * and through which relays. Asked before the passkey ceremony, because
+ * afterwards the request is over there; the answer is kept for the whole
+ * sign-in.
+ *
+ * An app with passkeys of its own has no request there. The wallet shows the
+ * host it connects to, and no name the request gives itself.
+ */
+
+import { fetchAttributeApproval } from '@/services/attribute-approval-api';
+import { fetchDescriptor } from '@/services/descriptor';
+import { IDP_URL, isIdpHost } from '@/services/idp-host';
+import type { AttributeRequirements, QRPayload } from '@/services/sign-in-payload';
+import type { DisclosureVoucher } from '@/services/kyc';
+
+const IDP_HOST = new URL(IDP_URL).host;
+
+/** How long privasys.id has to answer. */
+const ASK_TIMEOUT_MS = 10_000;
+
+/**
+ * Why a request is not opened.
+ * - `over`: privasys.id does not know it, or it is answered or expired
+ * - `unavailable`: privasys.id did not answer; asking again may work
+ * - `relay`: it names a relay the service has not registered
+ * - `untrusted`: its details are not the ones the code stands for
+ * - `update`: it needs a newer wallet
+ * - `failed`: its details could not be read
+ */
+export type RefusalReason = 'over' | 'unavailable' | 'relay' | 'untrusted' | 'update' | 'failed';
+
+export class RequestRefused extends Error {
+    constructor(readonly reason: RefusalReason, detail?: string) {
+        super(detail ? `${reason}: ${detail}` : reason);
+        this.name = 'RequestRefused';
+    }
+}
+
+/** The answer of GET /session/request. */
+export interface StatedRequest {
+    session_id: string;
+    client_id: string;
+    client_name: string;
+    /** Registered for the client, but not proof that the request came from it. */
+    page: string;
+    user_agent: string;
+    ip: string;
+    relays: string[];
+    requested_attributes: string[];
+    attribute_requirements: AttributeRequirements;
+    disclosure_vouchers: DisclosureVoucher[];
+    privacy_policy_url?: string;
+    device?: boolean;
+    agent_name?: string;
+    /** Missing when the page's sign-in frame did not say (before SDK 1.4.0). */
+    sealed?: { apps: string[]; sdk_pub?: string; spend?: { cap?: number } };
+}
+
+/** Ask privasys.id for a request. Null when it does not know it. */
+export async function askRequest(sessionId: string): Promise<StatedRequest | null> {
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), ASK_TIMEOUT_MS);
+    try {
+        const res = await fetch(`${IDP_URL}/session/request?session_id=${encodeURIComponent(sessionId)}`, {
+            cache: 'no-store',
+            signal: abort.signal,
+        });
+        if (res.status === 404) return null;
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const s = (await res.json()) as StatedRequest;
+        if (s?.session_id !== sessionId || !s.client_id || !Array.isArray(s.relays) || s.relays.length === 0) {
+            throw new Error('the answer is incomplete');
+        }
+        return s;
+    } catch (e) {
+        throw new RequestRefused('unavailable', e instanceof Error ? e.message : String(e));
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+const hostOf = (url: string): string => {
+    try {
+        return new URL(url).host;
+    } catch {
+        return '';
+    }
+};
+
+/** Only a page of ASCII, so that a lookalike name does not pass for another. */
+const plainPage = (page: unknown): string =>
+    typeof page === 'string' && /^[\x21-\x7e]+$/.test(page) ? page : '';
+
+/** The details a code or a notification points to, at its relay. */
+async function readDescriptor(p: QRPayload): Promise<Partial<QRPayload>> {
+    const { relayHost, hash } = p.descriptor!;
+    try {
+        const desc = (await fetchDescriptor(relayHost, p.sessionId, hash)) as Partial<QRPayload>;
+        if (desc.sessionId !== p.sessionId) throw new RequestRefused('untrusted', 'another session');
+        return desc;
+    } catch (e) {
+        if (e instanceof RequestRefused) throw e;
+        const m = e instanceof Error ? e.message : String(e);
+        if (m.includes('hash mismatch')) throw new RequestRefused('untrusted', m);
+        if (m.includes('not supported')) throw new RequestRefused('update', m);
+        throw new RequestRefused('failed', m);
+    }
+}
+
+/**
+ * The sealed part: which apps the sign-in approves, with the browser's key and
+ * the spending it asks for. From privasys.id when the frame told it, else from
+ * the details.
+ */
+function sealedPart(s: StatedRequest, claimed: Partial<QRPayload>): Partial<QRPayload> {
+    if (s.sealed) {
+        const [appHost, ...extraAppHosts] = s.sealed.apps;
+        return appHost
+            ? { mode: 'session-relay', appHost, extraAppHosts, sdkPub: s.sealed.sdk_pub, spend: s.sealed.spend }
+            : {};
+    }
+    if (claimed.mode !== 'session-relay') return {};
+    const { appHost, extraAppHosts, sdkPub, nonce, spend } = claimed;
+    return { mode: 'session-relay', appHost, extraAppHosts, sdkPub, nonce, spend };
+}
+
+/** The request as privasys.id states it. */
+function asStated(s: StatedRequest, claimed: Partial<QRPayload>, relay: string): QRPayload {
+    return {
+        origin: IDP_HOST,
+        rpId: IDP_HOST,
+        sessionId: s.session_id,
+        brokerUrl: relay,
+        clientId: s.client_id,
+        appName: s.client_name || s.client_id,
+        facts: { page: plainPage(s.page), userAgent: s.user_agent, address: s.ip },
+        requestedAttributes: s.requested_attributes,
+        attributeRequirements: s.attribute_requirements,
+        disclosureVouchers: s.disclosure_vouchers,
+        privacyPolicyUrl: s.privacy_policy_url?.startsWith('https://') ? s.privacy_policy_url : undefined,
+        requestedBy: s.device ? s.agent_name || undefined : undefined,
+        ...sealedPart(s, claimed),
+    };
+}
+
+/** The relay the page waits at, when the service has registered it. */
+function registeredRelay(s: StatedRequest, named: { url?: string; host?: string }): string {
+    const relay =
+        named.url ? s.relays.find((r) => r === named.url)
+        : named.host ? s.relays.find((r) => hostOf(r) === named.host)
+        : s.relays[0];
+    if (!relay?.startsWith('wss://')) throw new RequestRefused('relay', named.url ?? named.host);
+    return relay;
+}
+
+/** A pushed request for more details: all of it from privasys.id. */
+async function resolveStepUp(p: QRPayload): Promise<QRPayload> {
+    let req: Awaited<ReturnType<typeof fetchAttributeApproval>>;
+    try {
+        req = await fetchAttributeApproval(p.approval ?? '');
+    } catch (e) {
+        throw new RequestRefused('unavailable', e instanceof Error ? e.message : String(e));
+    }
+    const stated = req && (await askRequest(req.session_id));
+    if (!req || !stated) throw new RequestRefused('over');
+    return {
+        ...asStated(stated, {}, registeredRelay(stated, {})),
+        mode: 'attribute-step-up',
+        appHost: undefined,
+        extraAppHosts: undefined,
+        sdkPub: undefined,
+        spend: undefined,
+        approval: req.approval,
+        addedAttributes: req.added.filter((k) => stated.requested_attributes.includes(k)),
+        approvalOptions: req.options,
+    };
+}
+
+/**
+ * One more app for a live session at privasys.id. It has no request there: the
+ * wallet shows the app it attests, and signs only when privasys.id answers with
+ * this very session for the holder (see issueEncAuthForSignIn).
+ */
+function resolveVoucherOnly(p: QRPayload): QRPayload {
+    if (!isIdpHost(p.rpId)) throw new RequestRefused('untrusted', 'not a session at privasys.id');
+    return {
+        mode: 'voucher-only',
+        origin: IDP_HOST,
+        rpId: IDP_HOST,
+        sessionId: p.sid!,
+        sid: p.sid,
+        brokerUrl: '',
+        appHost: p.appHost,
+        sdkPub: p.sdkPub,
+        clientId: p.clientId,
+    };
+}
+
+/** An app with passkeys of its own: nothing it says about who is asking counts. */
+function asAppsOwn(claimed: QRPayload): QRPayload {
+    const { origin, rpId, sessionId, brokerUrl, requestedAttributes, attributeRequirements, disclosureVouchers } = claimed;
+    return {
+        origin,
+        rpId,
+        sessionId,
+        brokerUrl,
+        requestedAttributes,
+        attributeRequirements,
+        disclosureVouchers,
+        ...(claimed.mode === 'session-relay'
+            ? {
+                  mode: claimed.mode,
+                  appHost: claimed.appHost,
+                  extraAppHosts: claimed.extraAppHosts,
+                  sdkPub: claimed.sdkPub,
+                  nonce: claimed.nonce,
+                  spend: claimed.spend,
+              }
+            : {}),
+    };
+}
+
+/**
+ * The request the sign-in runs on, from what a code or a notification carried.
+ * Throws RequestRefused when there is none to show.
+ */
+export async function resolveSignIn(p: QRPayload): Promise<QRPayload> {
+    if (p.mode === 'voucher-only') return resolveVoucherOnly(p);
+    if (p.mode === 'attribute-step-up') return resolveStepUp(p);
+
+    const stated = await askRequest(p.sessionId);
+    // Before the relay is contacted: a relay learns who signs in, and when.
+    if (stated && p.descriptor) registeredRelay(stated, { host: p.descriptor.relayHost });
+
+    let claimed: QRPayload = p;
+    if (p.descriptor && !stated?.sealed) {
+        try {
+            claimed = { ...p, ...(await readDescriptor(p)) };
+        } catch (e) {
+            // A notification carries enough of its own to go on without.
+            if (!(e instanceof RequestRefused) || e.reason !== 'failed' || !p.rpId) throw e;
+            console.warn('[CONNECT] the details could not be read; using the notification', e.message);
+        }
+    }
+    if (stated) {
+        return asStated(stated, claimed, registeredRelay(stated, { url: claimed.brokerUrl, host: p.descriptor?.relayHost }));
+    }
+    if (isIdpHost(claimed.origin) || isIdpHost(claimed.rpId)) throw new RequestRefused('over');
+    return asAppsOwn(claimed);
+}

@@ -3,7 +3,8 @@
 
 /**
  * What a sign-in request carries into the connect flow, from a scanned code or
- * a push. Every field name here is the wire name the IdP and the SDK send.
+ * a push. Every field name here is the wire name the IdP and the SDK send. The
+ * flow runs only on what resolveSignIn makes of it (services/sign-in-request).
  */
 
 import type { StepUpAssertionOptions } from '@/services/attribute-approval-api';
@@ -18,7 +19,11 @@ export interface QRPayload {
     sessionId: string;
     rpId: string;
     brokerUrl: string;
-    userAgent?: string;
+    /** Where the rest of the request is, when it only points there. */
+    descriptor?: { relayHost: string; hash: string };
+    /** Where the request came from, as privasys.id saw it. Only resolveSignIn
+     *  sets it: a request cannot describe itself. */
+    facts?: { page: string; userAgent: string; address: string };
     requestedAttributes?: string[];
     /** Per-attribute requirement hints from the IdP, keyed by attribute key:
      *  whether each is `essential` (gates sign-in) and the `assurance` it must
@@ -33,7 +38,6 @@ export interface QRPayload {
     disclosureVouchers?: DisclosureVoucher[];
     appName?: string;
     privacyPolicyUrl?: string;
-    clientIP?: string;
     /** Optional, UNVERIFIED label naming an agent that brokered this request
      *  (CLI/agent device flow). When present the approval grants that agent a
      *  token that acts as the user, so we surface it prominently as a
@@ -88,11 +92,12 @@ export interface QRPayload {
 
 /**
  * Read a request, however it came. It names its session in a string (a
- * voucher-only one names its `sid`). Throws otherwise.
+ * voucher-only one its `sid`, a step-up its `approval`). Throws otherwise.
  */
 export function readSignInPayload(json: string): QRPayload {
     const p = JSON.parse(json) as QRPayload | null;
-    const id: unknown = p?.mode === 'voucher-only' ? p.sid : p?.sessionId;
+    const id: unknown =
+        p?.mode === 'voucher-only' ? p.sid : p?.mode === 'attribute-step-up' ? p.approval : p?.sessionId;
     if (!p || typeof id !== 'string' || id.trim() === '') throw new Error('the request names no session');
     return p;
 }

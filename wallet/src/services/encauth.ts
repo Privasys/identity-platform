@@ -280,6 +280,8 @@ export async function issueEncAuthForSignIn(args: {
     host?: string;
     /** Optional stable device identifier (defaults to ''). */
     deviceId?: string;
+    /** The live session to extend: nothing is signed for another one. */
+    onlySid?: string;
 }): Promise<{ sid: string }> {
     // The attested app (OID 4.1) this wallet verified: the IdP hands a
     // client's own subject only to an app registered for that client. Every
@@ -297,6 +299,7 @@ export async function issueEncAuthForSignIn(args: {
         host: args.host,
         appId,
         deviceId: args.deviceId,
+        onlySid: args.onlySid,
         payload: {
             workloadDigest: workloadDigestHash(args.attestation),
             encMeas: encMeasHash(args.attestation),
@@ -310,6 +313,14 @@ export async function issueEncAuthForSignIn(args: {
     return { sid };
 }
 
+/** The session a request names is not a live one of the holder's. */
+export class NotThisSession extends Error {
+    constructor() {
+        super('the request names a session that is not the one at privasys.id');
+        this.name = 'NotThisSession';
+    }
+}
+
 export async function signAndUploadEncAuth(args: {
     walletSessionToken: string;
     keyId: string;
@@ -319,6 +330,8 @@ export async function signAndUploadEncAuth(args: {
     host?: string;
     /** The attested app id (OID 4.1) of the enclave the wallet verified. */
     appId: string;
+    /** Refuse, before signing, when privasys.id answers with another sid. */
+    onlySid?: string;
     /** Everything but the sid and the subject, which the IdP names in step 1. */
     payload: Omit<EncAuthPayload, 'sid' | 'sub'>;
 }): Promise<{ sid: string; envelope: EncAuthEnvelope }> {
@@ -345,6 +358,7 @@ export async function signAndUploadEncAuth(args: {
     const { sid, subject: sub } = allocBody;
     if (!sid) throw new Error('allocate encauth sid: server returned no sid');
     if (!sub) throw new Error('allocate encauth sid: server returned no subject');
+    if (args.onlySid && sid !== args.onlySid) throw new NotThisSession();
 
     // Step 2: sign with the allocated sid and the IdP-named subject embedded.
     const fullPayload: EncAuthPayload = { ...args.payload, sid, sub };

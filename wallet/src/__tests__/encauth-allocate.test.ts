@@ -7,9 +7,10 @@
  * per app, so the app is named in that request.
  */
 
-jest.mock('../../modules/native-keys/src/index', () => ({ sign: jest.fn() }));
+const mockSign = jest.fn();
+jest.mock('../../modules/native-keys/src/index', () => ({ sign: (...a: unknown[]) => mockSign(...a) }));
 
-import { signAndUploadEncAuth } from '@/services/encauth';
+import { NotThisSession, signAndUploadEncAuth } from '@/services/encauth';
 
 describe('allocating a voucher', () => {
     it('names the app it is for', async () => {
@@ -36,5 +37,14 @@ describe('allocating a voucher', () => {
             app_id: '02104572ca2f41e8ae2d24c0294e6f5e',
         });
         expect((calls[0].init.headers as Record<string, string>).Authorization).toBe('Bearer wallet:session');
+    });
+
+    it('signs nothing when privasys.id answers with another session', async () => {
+        (global as any).fetch = jest.fn(async () => ({ ok: true, status: 200, json: async () => ({ sid: 'mine', subject: 'sub' }) }));
+        await expect(
+            signAndUploadEncAuth({ walletSessionToken: 's', keyId: 'key', clientId: 'c', appId: 'a', onlySid: 'theirs', payload: {} as never }),
+        ).rejects.toThrow(NotThisSession);
+        expect(mockSign).not.toHaveBeenCalled();
+        expect((global as any).fetch).toHaveBeenCalledTimes(1);
     });
 });

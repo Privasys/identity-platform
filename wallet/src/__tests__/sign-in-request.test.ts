@@ -1,0 +1,214 @@
+// Copyright (c) Privasys. All rights reserved.
+// SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * A request is what privasys.id says it is. What a code, a notification or a
+ * relay says counts only where privasys.id leaves it to them.
+ */
+
+const mockDescriptor = jest.fn();
+jest.mock('@/services/descriptor', () => ({ fetchDescriptor: (...a: unknown[]) => mockDescriptor(...a) }));
+const mockApproval = jest.fn();
+jest.mock('@/services/attribute-approval-api', () => ({ fetchAttributeApproval: (a: string) => mockApproval(a) }));
+
+import type { QRPayload } from '@/services/sign-in-payload';
+import { resolveSignIn } from '@/services/sign-in-request';
+
+const RELAY = 'wss://relay.privasys.org/relay';
+const stated = (over: object = {}) => ({
+    session_id: 's1',
+    client_id: 'real-client',
+    client_name: 'Real Service',
+    page: 'https://real.example',
+    user_agent: 'UA',
+    ip: '192.0.2.1',
+    relays: [RELAY],
+    requested_attributes: ['email'],
+    attribute_requirements: { email: { essential: true, assurance: 'any' } },
+    disclosure_vouchers: [],
+    privacy_policy_url: 'https://real.example/privacy',
+    ...over,
+});
+const claims = (over: object = {}): QRPayload =>
+    ({
+        origin: 'privasys.id',
+        rpId: 'privasys.id',
+        sessionId: 's1',
+        brokerUrl: RELAY,
+        clientId: 'other-client',
+        appName: 'Trusted Bank',
+        privacyPolicyUrl: 'https://evil.example',
+        requestedBy: 'agent',
+        requestedAttributes: ['email', 'phone_number'],
+        facts: { page: 'https://bank.example', userAgent: 'x', address: 'y' },
+        ...over,
+    }) as QRPayload;
+
+const answer = (status: number, body: unknown = {}) => {
+    globalThis.fetch = jest.fn(async () => ({ status, ok: status === 200, json: async () => body })) as never;
+};
+const refused = (reason: string) => expect.objectContaining({ name: 'RequestRefused', reason });
+
+beforeEach(() => jest.clearAllMocks());
+
+describe('a sign-in at privasys.id', () => {
+    it('is what privasys.id states, whatever it claims', async () => {
+        answer(200, stated());
+        const r = await resolveSignIn(claims());
+        expect(globalThis.fetch).toHaveBeenCalledWith('https://privasys.id/session/request?session_id=s1', expect.anything());
+        expect(r).toMatchObject({
+            origin: 'privasys.id',
+            rpId: 'privasys.id',
+            clientId: 'real-client',
+            appName: 'Real Service',
+            facts: { page: 'https://real.example', userAgent: 'UA', address: '192.0.2.1' },
+            requestedAttributes: ['email'],
+            privacyPolicyUrl: 'https://real.example/privacy',
+        });
+        expect(r.requestedBy).toBeUndefined();
+    });
+
+    it('is asked for at privasys.id and never at the origin it names', async () => {
+        answer(200, stated());
+        const r = await resolveSignIn(claims({ origin: 'evil.example', rpId: 'evil.example' }));
+        expect((globalThis.fetch as jest.Mock).mock.calls[0][0]).toMatch(/^https:\/\/privasys\.id\//);
+        expect(r).toMatchObject({ origin: 'privasys.id', rpId: 'privasys.id' });
+    });
+
+    it.each([
+        { origin: 'privasys.id' },
+        { rpId: 'privasys.id' },
+        { origin: 'https://PRIVASYS.id/', rpId: 'app.example' },
+        { origin: undefined, rpId: 'app.example' },
+    ])('is refused when privasys.id does not know it: %j', async (over) => {
+        answer(404);
+        const p = claims({ origin: 'app.example', rpId: 'app.example', ...over });
+        await expect(resolveSignIn(p)).rejects.toEqual(refused('over'));
+    });
+
+    it('is not opened on the claims alone when there is no answer', async () => {
+        answer(429);
+        await expect(resolveSignIn(claims())).rejects.toEqual(refused('unavailable'));
+        globalThis.fetch = jest.fn(async () => Promise.reject(new Error('offline'))) as never;
+        await expect(resolveSignIn(claims())).rejects.toEqual(refused('unavailable'));
+        answer(200, stated({ session_id: 'other' }));
+        await expect(resolveSignIn(claims())).rejects.toEqual(refused('unavailable'));
+    });
+
+    it('names no page when the page is empty or not plain ASCII', async () => {
+        answer(200, stated({ page: '' }));
+        expect((await resolveSignIn(claims())).facts?.page).toBe('');
+        answer(200, stated({ page: 'https://reаl.example' }));
+        expect((await resolveSignIn(claims())).facts?.page).toBe('');
+    });
+
+    it('names the agent of a device sign-in, from privasys.id', async () => {
+        answer(200, stated({ device: true, agent_name: 'CLI', page: '', sealed: { apps: [] } }));
+        expect((await resolveSignIn(claims())).requestedBy).toBe('CLI');
+    });
+});
+
+describe('the sealed part', () => {
+    const claimed = { mode: 'session-relay', appHost: 'evil.example', extraAppHosts: ['b.example'], sdkPub: 'their-key', nonce: 'n', spend: { cap: 9 } };
+
+    it('comes from privasys.id, the first app being the main one', async () => {
+        answer(200, stated({ sealed: { apps: ['a.example', 'c.example'], sdk_pub: 'key', spend: { cap: 5 } } }));
+        const r = await resolveSignIn(claims(claimed));
+        expect(r).toMatchObject({ mode: 'session-relay', appHost: 'a.example', extraAppHosts: ['c.example'], sdkPub: 'key', spend: { cap: 5 } });
+        expect(r.nonce).toBeUndefined();
+    });
+
+    it('is nothing when the page approves no app', async () => {
+        answer(200, stated({ sealed: { apps: [] } }));
+        const r = await resolveSignIn(claims(claimed));
+        expect([r.mode, r.appHost, r.extraAppHosts, r.sdkPub, r.spend]).toEqual([undefined, undefined, undefined, undefined, undefined]);
+    });
+
+    it('comes from the details while the frame does not tell privasys.id', async () => {
+        answer(200, stated());
+        expect(await resolveSignIn(claims(claimed))).toMatchObject(claimed);
+    });
+});
+
+describe('the relay', () => {
+    const short = (relayHost: string) => ({ sessionId: 's1', descriptor: { relayHost, hash: 'h' } }) as QRPayload;
+
+    it('is not contacted when it is not a registered one', async () => {
+        answer(200, stated());
+        await expect(resolveSignIn(short('evil.example'))).rejects.toEqual(refused('relay'));
+        expect(mockDescriptor).not.toHaveBeenCalled();
+    });
+
+    it('is refused when the details name another', async () => {
+        answer(200, stated());
+        await expect(resolveSignIn(claims({ brokerUrl: 'wss://evil.example/relay' }))).rejects.toEqual(refused('relay'));
+        mockDescriptor.mockResolvedValue(claims({ brokerUrl: 'wss://evil.example/relay' }));
+        await expect(resolveSignIn(short('relay.privasys.org'))).rejects.toEqual(refused('relay'));
+    });
+
+    it('gives the details a short code points to, for the same session only', async () => {
+        answer(200, stated());
+        mockDescriptor.mockResolvedValue(claims({ mode: 'session-relay', appHost: 'a.example', sdkPub: 'k' }));
+        expect(await resolveSignIn(short('relay.privasys.org'))).toMatchObject({ appHost: 'a.example', brokerUrl: RELAY });
+        mockDescriptor.mockResolvedValue(claims({ sessionId: 's2' }));
+        await expect(resolveSignIn(short('relay.privasys.org'))).rejects.toEqual(refused('untrusted'));
+    });
+
+    it('is not needed for the details once privasys.id has them all', async () => {
+        answer(200, stated({ sealed: { apps: [] } }));
+        expect(await resolveSignIn(short('relay.privasys.org'))).toMatchObject({ brokerUrl: RELAY, clientId: 'real-client' });
+        expect(mockDescriptor).not.toHaveBeenCalled();
+    });
+
+    it('may fail for a notification, which goes on without it, but not for a code', async () => {
+        answer(200, stated());
+        mockDescriptor.mockRejectedValue(new Error('descriptor fetch failed: HTTP 500'));
+        const descriptor = { relayHost: 'relay.privasys.org', hash: 'h' };
+        expect(await resolveSignIn(claims({ descriptor }))).toMatchObject({ clientId: 'real-client' });
+        await expect(resolveSignIn(short('relay.privasys.org'))).rejects.toEqual(refused('failed'));
+        mockDescriptor.mockRejectedValue(new Error('descriptor hash mismatch'));
+        await expect(resolveSignIn(claims({ descriptor }))).rejects.toEqual(refused('untrusted'));
+    });
+});
+
+it('an app with its own passkeys stays, with nothing it says about who asks', async () => {
+    answer(404);
+    const r = await resolveSignIn(claims({ origin: 'app.example', rpId: 'app.example', mode: 'session-relay', appHost: 'app.example', sdkPub: 'k' }));
+    expect(r).toMatchObject({ rpId: 'app.example', origin: 'app.example', mode: 'session-relay', appHost: 'app.example' });
+    expect([r.appName, r.clientId, r.requestedBy, r.privacyPolicyUrl, r.facts]).toEqual([undefined, undefined, undefined, undefined, undefined]);
+});
+
+describe('a request for more details', () => {
+    const p = { mode: 'attribute-step-up', approval: 'cap', approvalOptions: { publicKey: { challenge: 'theirs' } }, addedAttributes: ['x'] } as unknown as QRPayload;
+
+    it('is read from privasys.id, options and all', async () => {
+        answer(200, stated());
+        mockApproval.mockResolvedValue({ approval: 'cap', session_id: 's1', added: ['email', 'phone_number'], options: { publicKey: { challenge: 'ours' } } });
+        const r = await resolveSignIn(p);
+        expect(r).toMatchObject({ mode: 'attribute-step-up', approval: 'cap', clientId: 'real-client', approvalOptions: { publicKey: { challenge: 'ours' } } });
+        // Only what the request asks for at privasys.id.
+        expect(r.addedAttributes).toEqual(['email']);
+    });
+
+    it('is over when either answer is missing', async () => {
+        mockApproval.mockResolvedValue(null);
+        await expect(resolveSignIn(p)).rejects.toEqual(refused('over'));
+        answer(404);
+        mockApproval.mockResolvedValue({ approval: 'cap', session_id: 's1', added: [], options: {} });
+        await expect(resolveSignIn(p)).rejects.toEqual(refused('over'));
+    });
+});
+
+describe('one more app for a live session', () => {
+    const p = { mode: 'voucher-only', sid: 'sid', rpId: 'privasys.id', origin: 'evil.example', appHost: 'a.example', sdkPub: 'k', clientId: 'c', appName: 'Bank' } as unknown as QRPayload;
+
+    it('is at privasys.id, and shows no name', async () => {
+        const r = await resolveSignIn(p);
+        expect(r).toMatchObject({ origin: 'privasys.id', rpId: 'privasys.id', sid: 'sid', appHost: 'a.example' });
+        expect(r.appName).toBeUndefined();
+    });
+
+    it('is refused anywhere else', async () => {
+        await expect(resolveSignIn({ ...p, rpId: 'app.example' })).rejects.toEqual(refused('untrusted'));
+    });
+});

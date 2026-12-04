@@ -71,6 +71,7 @@ export function DataRequestConsent({
     sectionTitle,
     sectionDescription,
     items,
+    header,
     footer,
     note,
     persistent,
@@ -98,6 +99,8 @@ export function DataRequestConsent({
     sectionTitle?: string;
     sectionDescription?: string;
     items: ConsentDataItem[];
+    /** Drawn under the ask: where the request came from. */
+    header?: ReactNode;
     /** Drawn under the items, above the note: something the approval also covers. */
     footer?: ReactNode;
     note?: string;
@@ -163,6 +166,8 @@ export function DataRequestConsent({
                         <Text style={styles.appOrigin}>{origin}</Text>
                     </RNView>
                 )}
+
+                {header}
 
                 {purpose ? (
                     <RNView style={styles.purposeContainer}>

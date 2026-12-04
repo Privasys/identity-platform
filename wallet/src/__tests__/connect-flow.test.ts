@@ -13,8 +13,8 @@ function reduce(...actions: Parameters<typeof flowReducer>[1][]): FlowState {
 }
 
 describe('the connect flow steps', () => {
-    it('starts by verifying', () => {
-        expect(INITIAL_FLOW).toEqual({ step: 'verifying' });
+    it('starts by asking what the request is', () => {
+        expect(INITIAL_FLOW).toEqual({ step: 'loading' });
     });
 
     it('moves to a plain step and carries nothing over', () => {

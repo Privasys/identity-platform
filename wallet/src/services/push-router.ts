@@ -15,8 +15,7 @@ import { DELETION_PUSH_TYPES, handleDeletionPush } from './account-deletion-even
 import { APP_FORM_TYPE } from './app-form';
 import { APP_MESSAGE_TYPE, appMessageLink, readAppMessage } from './app-message';
 import { APPROVAL_TYPE } from './approval';
-import { fetchAttributeApproval } from './attribute-approval-api';
-import { DEFAULT_RELAY_HOST, fetchDescriptor } from './descriptor';
+import { DEFAULT_RELAY_HOST } from './descriptor';
 import { pullRelay } from './device-sync';
 import { driveRouteFor } from './drive-files';
 import { fileDriveNotification } from './drive-share-push';
@@ -76,11 +75,6 @@ export function authRequestPayload(data: Data): string | null {
             sid: data.sid,
             sdkPub: data.sdkPub,
             clientId: data.clientId,
-            appName: data.appName,
-            origin: data.origin,
-            brokerUrl: data.brokerUrl,
-            userAgent: data.userAgent,
-            clientIP: data.clientIP,
         });
     }
     if (data?.type !== 'auth-request' || !data.origin || !data.sessionId || !data.rpId) {
@@ -91,9 +85,12 @@ export function authRequestPayload(data: Data): string | null {
         sessionId: data.sessionId,
         rpId: data.rpId,
         brokerUrl: data.brokerUrl,
-        userAgent: data.userAgent,
-        appName: data.appName,
-        clientIP: data.clientIP,
+        // What is too long for a notification is at the relay: which
+        // attributes are asked for, and their vouchers.
+        descriptor:
+            typeof data.descriptorHash === 'string' && data.descriptorHash
+                ? { relayHost: relayHostFrom(data.brokerUrl), hash: data.descriptorHash }
+                : undefined,
         // Session-relay fields. Only present when the requesting SDK
         // opted into the sealed-session bootstrap. `appHost` is the
         // attestation target: omitting it makes the wallet fall back
@@ -105,10 +102,6 @@ export function authRequestPayload(data: Data): string | null {
         appHost: data.appHost,
         nonce: data.nonce,
         expectedAppSni: data.expectedAppSni,
-        // OIDC client of the requesting app. Required for EncAuth voucher
-        // issuance (silent rebind): without it, push-driven sign-ins mint
-        // no voucher and the browser cannot silently resume sealed sessions.
-        clientId: data.clientId,
         // Multi-app attestation: additional enclave hosts to voucher in the
         // same ceremony. Expo push data values are strings, so the broker
         // sends a JSON-array string; parse defensively.
@@ -117,29 +110,10 @@ export function authRequestPayload(data: Data): string | null {
 }
 
 /** A sign-in, or a live session extended to another enclave. */
-async function openConnect(data: Data, router: Router): Promise<void> {
+function openConnect(data: Data, router: Router): void {
     const payload = authRequestPayload(data);
     if (!payload) return;
-    // When the SDK published a relay descriptor for this session it pins the
-    // hash in the push (Expo push data is size-capped, so attribute
-    // requirements and paid-disclosure vouchers ride the descriptor instead).
-    // Fetch and pin-verify it (same trust model as a QR scan) and let it
-    // enrich the push payload. On any failure fall back to the push payload
-    // alone: a plain profile sign-in still works.
-    let finalPayload = payload;
-    if (data.type === 'auth-request' && typeof data.descriptorHash === 'string' && data.descriptorHash) {
-        try {
-            const desc = await fetchDescriptor(relayHostFrom(data.brokerUrl), String(data.sessionId), data.descriptorHash);
-            if (desc?.sessionId === data.sessionId) {
-                // Descriptor wins where it speaks; push-only fields
-                // (userAgent, clientIP, …) survive the overlay.
-                finalPayload = JSON.stringify({ ...JSON.parse(payload), ...desc });
-            }
-        } catch (e) {
-            console.warn('[notifications] descriptor fetch failed; using push payload alone', e);
-        }
-    }
-    router.push({ pathname: '/connect', params: { payload: finalPayload, source: 'push' } });
+    router.push({ pathname: '/connect', params: { payload, source: 'push' } });
 }
 
 /**
@@ -295,30 +269,13 @@ function openVaultApproval(data: Data, router: Router): void {
 /**
  * Attribute step-up: a relying party the holder already signed into asked for
  * MORE than the standing grant. The push carries only the capability; the
- * pending request (the delta and the authorize descriptor) is fetched over TLS
- * and run through the connect consent flow. A dead capability (completed, or
- * expired with its 5-minute authorize session, so the browser fell back to a
- * QR) does nothing: there is nothing left to act on.
+ * connect screen fetches the request from privasys.id (resolveSignIn).
  */
-async function openAttributeApproval(data: Data, router: Router): Promise<void> {
-    const approval = String(data.approval ?? '');
+function openAttributeApproval(data: Data, router: Router): void {
+    const approval = text(data.approval);
     if (!approval) return;
-    try {
-        const req = await fetchAttributeApproval(approval);
-        if (!req) return;
-        const payload = JSON.stringify({
-            ...req.payload,
-            mode: 'attribute-step-up',
-            sessionId: req.session_id,
-            clientId: req.client_id,
-            approval: req.approval,
-            addedAttributes: req.added,
-            approvalOptions: req.options,
-        });
-        router.push({ pathname: '/connect', params: { payload, source: 'push' } });
-    } catch (e) {
-        console.warn('[notifications] attribute-approval fetch failed', e);
-    }
+    const payload = JSON.stringify({ mode: 'attribute-step-up', approval });
+    router.push({ pathname: '/connect', params: { payload, source: 'push' } });
 }
 
 /** Silent work, done whenever the notification arrives. */

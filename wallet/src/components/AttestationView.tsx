@@ -143,6 +143,7 @@ export function AttestationView({
     rpId,
     displayName,
     listing,
+    header,
     isChanged,
     diff,
     verificationLevel,
@@ -167,6 +168,8 @@ export function AttestationView({
     displayName?: string;
     /** Public store listing, when the app published one. */
     listing?: StoreListing | null;
+    /** Drawn under the ask: where the request came from. */
+    header?: ReactNode;
     isChanged: boolean;
     /**
      * Field-level change breakdown vs the trusted record (attestation-changed
@@ -319,6 +322,8 @@ export function AttestationView({
                         components={{ b: <Text style={styles.askApp} /> }}
                     />
                 </Text>
+
+                {header}
 
                 {/* ── The app ─────────────────────────────────────────────── */}
                 <Text style={styles.sectionHeader}>{t('attestation.appSummary')}</Text>

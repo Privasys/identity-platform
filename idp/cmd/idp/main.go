@@ -156,6 +156,13 @@ func main() {
 	sessionsStore.SetWalletSessionResolver(fido2Handler.WalletSessionResolver())
 	sessionsStore.SetSectorResolver(clientReg.SectorOf)
 	sessionsStore.SetAppsResolver(clientReg.AppIDsOf)
+	sessionsStore.SetClientNameResolver(func(clientID string) string {
+		client, err := clientReg.Get(clientID)
+		if err != nil {
+			return ""
+		}
+		return client.ClientName
+	})
 	sessionsStore.SetAppSubjectResolver(func(appID, toolClientID string) (string, string, string, error) {
 		id := clients.NormaliseAppID(appID)
 		if id == "" {
@@ -364,6 +371,7 @@ func main() {
 	// The attested apps a client with its own subjects stands for.
 	mux.HandleFunc("POST /clients/{id}/apps", clients.HandleSetAppIDs(clientReg, cfg.AdminToken))
 	mux.HandleFunc("POST /clients/{id}/origins", clients.HandleSetAllowedOrigins(clientReg, cfg.AdminToken))
+	mux.HandleFunc("POST /clients/{id}/relays", clients.HandleSetRelays(clientReg, cfg.AdminToken))
 	// A tool client a person uses to reach any attested app (the explorer).
 	mux.HandleFunc("POST /clients/{id}/any-app", clients.HandleSetAnyAppAudience(clientReg, cfg.AdminToken))
 	// Where an attested app is served, reported by its control plane: the
@@ -422,6 +430,10 @@ func main() {
 	// owner governs.
 	mux.HandleFunc("POST /vault/key-creation-grant",
 		vault.HandleKeyCreationGrant(issuer, db))
+
+	// What a pending sign-in asks for and where it came from: for the wallet
+	// and our services, never for a page.
+	mux.HandleFunc("GET "+oidc.RequestPath, oidc.HandleSessionRequest(clientReg, sessionStore))
 
 	// Session status — browser polls this to know when wallet approved.
 	mux.HandleFunc("GET /session/status", oidc.HandleSessionStatus(sessionStore))
@@ -801,6 +813,10 @@ func main() {
 
 func corsMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == oidc.RequestPath {
+			next.ServeHTTP(w, r)
+			return
+		}
 		origin := r.Header.Get("Origin")
 		if origin != "" {
 			w.Header().Set("Access-Control-Allow-Origin", origin)

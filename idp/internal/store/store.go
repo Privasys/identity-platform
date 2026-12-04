@@ -355,6 +355,9 @@ func migrate(db *sql.DB) error {
 		// The page origins (JSON list) allowed to run this client's sign-in,
 		// beside the origins of its redirect URIs.
 		{"allowed_origins", "ALTER TABLE clients ADD COLUMN allowed_origins TEXT NOT NULL DEFAULT '[]'"},
+		// The relays (JSON list of wss URLs) this client's sign-ins may go
+		// through. Empty means ours (clients.DefaultRelay).
+		{"relays", "ALTER TABLE clients ADD COLUMN relays TEXT NOT NULL DEFAULT '[]'"},
 		// The external identity providers a client's users may sign in
 		// with (JSON list of provider names). Empty means every provider
 		// this identity provider is configured with; a list is enforced on

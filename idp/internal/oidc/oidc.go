@@ -494,6 +494,9 @@ type AuthSession struct {
 	// holder saw.
 	RequestedKeys []string
 
+	// Facts is the rest of what GET /session/request states (request.go).
+	Facts RequestFacts
+
 	// Set when the wallet completes FIDO2 authentication.
 	Authenticated bool
 	UserID        string
@@ -859,6 +862,12 @@ func HandleAuthorize(reg *clients.Registry, sessionStore *SessionStore, issuerUR
 		// key newer than this build.
 		namedAttributes := parseAttributesParam(q.Get("attributes"))
 
+		sealed, sealedErr := parseSealedRequest(q)
+		if sealedErr != nil {
+			errorResponse(w, http.StatusBadRequest, "invalid_request", sealedErr.Error())
+			return
+		}
+
 		// Generate session ID.
 		sessionID := generateID()
 
@@ -876,8 +885,13 @@ func HandleAuthorize(reg *clients.Registry, sessionStore *SessionStore, issuerUR
 			FromFrame:           frameFlow(r, redirectURI, issuerURL),
 			CreatedAt:           time.Now(),
 			ExpiresAt:           time.Now().Add(5 * time.Minute),
+			Facts: RequestFacts{
+				Page:      statedPage(client, pageOrigin, issuerURL),
+				UserAgent: callerAgent(r),
+				Address:   callerAddress(r),
+				Sealed:    sealed,
+			},
 		}
-		sessionStore.Create(session)
 
 		// Build QR payload for wallet universal link. clientId identifies the
 		// relying party stably (rpId is the shared FIDO2 RP, privasys.id, for
@@ -888,7 +902,7 @@ func HandleAuthorize(reg *clients.Registry, sessionStore *SessionStore, issuerUR
 			"rpId":      "privasys.id",
 			"clientId":  clientID,
 			"appName":   "Privasys",
-			"brokerUrl": "wss://relay.privasys.org/relay",
+			"brokerUrl": client.RelayURLs()[0],
 		}
 
 		// Tell the wallet which attributes the relying party needs: the ones its
@@ -927,6 +941,8 @@ func HandleAuthorize(reg *clients.Registry, sessionStore *SessionStore, issuerUR
 		if len(vouchers) > 0 {
 			qrPayload["disclosureVouchers"] = vouchers
 		}
+		session.Facts.Requirements, session.Facts.Vouchers = reqs, vouchers
+		sessionStore.Create(session)
 
 		qrJSON, _ := json.Marshal(qrPayload)
 		b64 := base64.RawURLEncoding.EncodeToString(qrJSON)
@@ -938,6 +954,8 @@ func HandleAuthorize(reg *clients.Registry, sessionStore *SessionStore, issuerUR
 			"qr_payload": universalLink,
 			"poll_url":   issuerURL + "/session/status?session_id=" + sessionID,
 			"expires_in": 300,
+			// The relays this client's sign-ins may use.
+			"relays": client.RelayURLs(),
 		}
 		if len(requested) > 0 {
 			resp["requested_attributes"] = requested

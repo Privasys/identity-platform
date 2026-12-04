@@ -263,7 +263,7 @@ func HandleDeviceAuthorization(reg *clients.Registry, sessions *SessionStore, de
 		// No RedirectURI: the device flow delivers the code by polling, never
 		// by browser redirect — so there are no redirect URIs to allowlist.
 		sessionID := generateID()
-		sessions.Create(&AuthSession{
+		session := &AuthSession{
 			SessionID:           sessionID,
 			ClientID:            clientID,
 			RedirectURI:         "",
@@ -274,7 +274,15 @@ func HandleDeviceAuthorization(reg *clients.Registry, sessions *SessionStore, de
 			CodeChallengeMethod: codeChallengeMethod,
 			CreatedAt:           now,
 			ExpiresAt:           now.Add(deviceCodeTTL),
-		})
+			Facts: RequestFacts{
+				UserAgent: callerAgent(r),
+				Address:   callerAddress(r),
+				Device:    true,
+				AgentName: agentName,
+				// A device request approves no app.
+				Sealed: &SealedRequest{Apps: []string{}},
+			},
+		}
 
 		// Wallet QR payload — same shape as /authorize so the existing wallet
 		// relay completes the session unchanged. appName carries the
@@ -286,7 +294,7 @@ func HandleDeviceAuthorization(reg *clients.Registry, sessions *SessionStore, de
 			"rpId":      "privasys.id",
 			"clientId":  clientID,
 			"appName":   client.ClientName,
-			"brokerUrl": "wss://relay.privasys.org/relay",
+			"brokerUrl": client.RelayURLs()[0],
 		}
 		if agentName != "" {
 			qrPayload["requestedBy"] = agentName
@@ -315,6 +323,9 @@ func HandleDeviceAuthorization(reg *clients.Registry, sessions *SessionStore, de
 		if len(vouchers) > 0 {
 			qrPayload["disclosureVouchers"] = vouchers
 		}
+		session.RequestedKeys = requested
+		session.Facts.Requirements, session.Facts.Vouchers = reqs, vouchers
+		sessions.Create(session)
 
 		qrJSON, _ := json.Marshal(qrPayload)
 		universalLink := "https://privasys.id/scp?p=" + base64.RawURLEncoding.EncodeToString(qrJSON)

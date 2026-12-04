@@ -65,6 +65,10 @@ type Client struct {
 	// for, as the control plane hosting each app reports them. They follow
 	// the app: a new hostname or custom domain needs no change to the client.
 	AppOrigins []string `json:"app_origins,omitempty"`
+	// Relays is the relays the client's sign-ins may go through, or empty for
+	// ours. Operator-set: a relay sees who signs in and when. Read it through
+	// RelayURLs.
+	Relays []string `json:"relays,omitempty"`
 }
 
 // NormaliseOrigin reduces a URL to its origin, lowercase. It returns "" for
@@ -126,12 +130,12 @@ func NewRegistry(db *store.DB) *Registry {
 
 // Get retrieves a client by ID.
 func (reg *Registry) Get(clientID string) (*Client, error) {
-	var name, secretHash, redirectURIsJSON, requiredAttrsJSON, billingAccountID, rpID, sector, socialJSON, originsJSON, appIDs string
+	var name, secretHash, redirectURIsJSON, requiredAttrsJSON, billingAccountID, rpID, sector, socialJSON, originsJSON, appIDs, relaysJSON string
 	var billableRP, platform int
 	err := reg.db.QueryRow(
-		"SELECT client_name, client_secret, redirect_uris, required_attributes, billable_rp, billing_account_id, rp_id, sector, platform, social_providers, allowed_origins, app_ids FROM clients WHERE client_id = ?",
+		"SELECT client_name, client_secret, redirect_uris, required_attributes, billable_rp, billing_account_id, rp_id, sector, platform, social_providers, allowed_origins, app_ids, relays FROM clients WHERE client_id = ?",
 		clientID,
-	).Scan(&name, &secretHash, &redirectURIsJSON, &requiredAttrsJSON, &billableRP, &billingAccountID, &rpID, &sector, &platform, &socialJSON, &originsJSON, &appIDs)
+	).Scan(&name, &secretHash, &redirectURIsJSON, &requiredAttrsJSON, &billableRP, &billingAccountID, &rpID, &sector, &platform, &socialJSON, &originsJSON, &appIDs, &relaysJSON)
 	if err != nil {
 		return nil, fmt.Errorf("client not found: %w", err)
 	}
@@ -147,6 +151,9 @@ func (reg *Registry) Get(clientID string) (*Client, error) {
 
 	var origins []string
 	json.Unmarshal([]byte(originsJSON), &origins)
+
+	var relays []string
+	json.Unmarshal([]byte(relaysJSON), &relays)
 
 	var appOrigins []string
 	for _, id := range strings.Split(appIDs, ",") {
@@ -167,6 +174,7 @@ func (reg *Registry) Get(clientID string) (*Client, error) {
 		SocialProviders:    social,
 		AllowedOrigins:     origins,
 		AppOrigins:         appOrigins,
+		Relays:             relays,
 	}, nil
 }
 

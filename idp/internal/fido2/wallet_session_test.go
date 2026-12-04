@@ -10,13 +10,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Privasys/idp/internal/oidc"
 	"github.com/Privasys/idp/internal/walletsession"
 )
 
 func TestWalletSessionsEnd(t *testing.T) {
 	s := newWalletSessionStore()
 	h := &Handler{walletSessions: s}
-	own, signIn := s.issue("acct", "cred", false), s.issue("acct", "cred", true)
+	own, signIn := s.issue("acct", "cred", false, ""), s.issue("acct", "cred", true, "site")
 	for _, tok := range []string{own, signIn} {
 		if !strings.HasPrefix(tok, walletsession.Prefix) {
 			t.Fatalf("token %q has no prefix", tok)
@@ -70,11 +71,25 @@ func TestGuardSignInSessions(t *testing.T) {
 	} {
 		signIn := isSignInCeremony(httptest.NewRequest("POST", "/fido2/authenticate/begin"+query, nil))
 		r := httptest.NewRequest("POST", "/api-keys", nil)
-		r.Header.Set("Authorization", "Bearer wallet:"+s.issue("acct", "cred", signIn))
+		r.Header.Set("Authorization", "Bearer wallet:"+s.issue("acct", "cred", signIn, ""))
 		rec := httptest.NewRecorder()
 		srv.ServeHTTP(rec, r)
 		if rec.Code != want {
 			t.Errorf("a ceremony begun with %q: %d, want %d", query, rec.Code, want)
 		}
+	}
+}
+
+func TestASignInSessionKnowsItsClient(t *testing.T) {
+	ss := oidc.NewSessionStore()
+	ss.Create(&oidc.AuthSession{SessionID: "pending", ClientID: "site", ExpiresAt: time.Now().Add(time.Minute)})
+	for id, want := range map[string]string{"pending": "site", "an app's own relay session": "", "": ""} {
+		if got := clientOf(ss, id); got != want {
+			t.Errorf("%q: %q, want %q", id, got, want)
+		}
+	}
+	s := newWalletSessionStore()
+	if c, ok := s.signInClient(s.issue("acct", "cred", true, "site")); !ok || c != "site" {
+		t.Errorf("the session of a sign-in: %q, %t", c, ok)
 	}
 }

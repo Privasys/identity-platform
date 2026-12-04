@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/Privasys/idp/internal/tokens"
+	"github.com/Privasys/idp/internal/walletsession"
 	"github.com/fxamacker/cbor/v2"
 )
 
@@ -445,6 +446,9 @@ func (s *Store) HandlePutEncAuth(issuer *tokens.Issuer) http.HandlerFunc {
 			httpErr(w, http.StatusBadRequest, "payload sid mismatch")
 			return
 		}
+		if sess, err := s.Get(sid); err == nil && !signedInTo(w, r, sess.ClientID) {
+			return
+		}
 		env, err := s.PutEncAuth(userID, req.AppID, payload, hwSig, req.Host, issuer)
 		if err != nil {
 			log.Printf("sessions/encauth: voucher refused for sid %s on %s: %v", sid, req.Host, err)
@@ -457,6 +461,19 @@ func (s *Store) HandlePutEncAuth(issuer *tokens.Issuer) http.HandlerFunc {
 		}
 		writeJSON(w, http.StatusOK, env)
 	}
+}
+
+// signedInTo answers 403 and returns false when the request is authenticated by
+// the session of a sign-in to another client. Such a session approves apps for
+// its own client only.
+func signedInTo(w http.ResponseWriter, r *http.Request, clientID string) bool {
+	c := walletsession.SignInClient(r.Context())
+	if c == "" || c == clientID {
+		return true
+	}
+	log.Printf("sessions/encauth: refused for client %q from a sign-in to %q", clientID, c)
+	httpErr(w, http.StatusForbidden, "this sign-in is for another client")
+	return false
 }
 
 // HandleGetEncAuth returns the stored envelope of the token's own session. A
@@ -553,6 +570,9 @@ func (s *Store) HandlePostEncAuth(issuer *tokens.Issuer) http.HandlerFunc {
 		}
 		if req.ClientID == "" {
 			httpErr(w, http.StatusBadRequest, "client_id required")
+			return
+		}
+		if !signedInTo(w, r, req.ClientID) {
 			return
 		}
 		sess, err := s.FindOrCreateForApp(userID, req.ClientID, req.DeviceID, defaultEncAuthTTL)

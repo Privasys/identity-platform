@@ -97,7 +97,7 @@ func TestConsentHandleAndStatement(t *testing.T) {
 
 	// The session of a sign-in needs the passkey's signature.
 	unsigned := `{"app_id":"` + f.appID + `","cap":100}`
-	guarded := walletsession.Guard(http.HandlerFunc(f.h.HandleGrantConsent), func(string) bool { return true })
+	guarded := walletsession.Guard(http.HandlerFunc(f.h.HandleGrantConsent), func(string) (string, bool) { return "", true })
 	fromSignIn := httptest.NewRequest(http.MethodPost, "/spend/consents", strings.NewReader(unsigned))
 	fromSignIn.Header.Set("X-Test-User", "user-1")
 	fromSignIn.Header.Set("Authorization", "Bearer wallet:x")

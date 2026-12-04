@@ -61,6 +61,8 @@ type Store struct {
 	// sectorOf names a client's subject sector, so a voucher can be checked
 	// against the subject that client sees (internal/tokens/subject.go).
 	sectorOf func(clientID string) string
+	// clientName is the registered name of a client (SetClientNameResolver).
+	clientName func(clientID string) string
 	// appsOf names the attested apps a client stands for (OID 4.1 ids), so
 	// a client's own subject reaches only those apps' enclaves.
 	appsOf func(clientID string) []string
@@ -95,6 +97,10 @@ func (s *Store) SetAppSubjectResolver(f func(appID, toolClientID string) (string
 
 // SetSectorResolver wires the client registry's sector lookup.
 func (s *Store) SetSectorResolver(f func(clientID string) string) { s.sectorOf = f }
+
+// SetClientNameResolver wires the client registry's names, for the list of a
+// person's sessions.
+func (s *Store) SetClientNameResolver(f func(clientID string) string) { s.clientName = f }
 
 // SetAppsResolver wires the client registry's attested-apps lookup.
 func (s *Store) SetAppsResolver(f func(clientID string) []string) { s.appsOf = f }
@@ -549,9 +555,14 @@ func (s *Store) HandleListMine(issuer *tokens.Issuer) http.HandlerFunc {
 		}
 		out := make([]map[string]any, 0, len(list))
 		for _, sess := range list {
+			name := "" // registered name; empty for a session that is no client's
+			if s.clientName != nil {
+				name = s.clientName(sess.ClientID)
+			}
 			out = append(out, map[string]any{
 				"sid":          sess.SID,
 				"client_id":    sess.ClientID,
+				"client_name":  name,
 				"device_id":    sess.DeviceID,
 				"created_at":   sess.CreatedAt.Unix(),
 				"last_seen_at": sess.LastSeenAt.Unix(),

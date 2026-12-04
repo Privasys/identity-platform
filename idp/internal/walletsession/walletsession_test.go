@@ -11,11 +11,12 @@ import (
 
 func TestGuard(t *testing.T) {
 	var reached, fromSignIn bool
+	var client string
 	h := Guard(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		reached, fromSignIn = true, FromSignIn(r.Context())
-	}), func(token string) bool { return token == Prefix+"signin" })
+		reached, fromSignIn, client = true, FromSignIn(r.Context()), SignInClient(r.Context())
+	}), func(token string) (string, bool) { return "site", token == Prefix+"signin" })
 	do := func(method, path, auth string) (bool, bool, int) {
-		reached, fromSignIn = false, false
+		reached, fromSignIn, client = false, false, ""
 		r := httptest.NewRequest(method, path, nil)
 		if auth != "" {
 			r.Header.Set("Authorization", auth)
@@ -29,8 +30,8 @@ func TestGuard(t *testing.T) {
 		{"POST", "/sessions/encauth"}, {"PUT", "/sessions/abc/encauth"}, {"POST", "/push-token"},
 		{"POST", "/push-token/bind"}, {"PUT", "/recovery/identity-key"}, {"POST", "/spend/consents"},
 	} {
-		if ok, marked, _ := do(rt[0], rt[1], signIn); !ok || !marked {
-			t.Errorf("%v: reached %t, marked %t", rt, ok, marked)
+		if ok, marked, _ := do(rt[0], rt[1], signIn); !ok || !marked || client != "site" {
+			t.Errorf("%v: reached %t, marked %t, client %q", rt, ok, marked, client)
 		}
 	}
 	for _, rt := range [][2]string{
@@ -45,8 +46,8 @@ func TestGuard(t *testing.T) {
 			t.Errorf("%v: reached %t, status %d", rt, ok, code)
 		}
 		for _, auth := range []string{own, "Bearer a.b.c", ""} {
-			if ok, marked, _ := do(rt[0], rt[1], auth); !ok || marked {
-				t.Errorf("%v with %q: reached %t, marked %t", rt, auth, ok, marked)
+			if ok, marked, _ := do(rt[0], rt[1], auth); !ok || marked || client != "" {
+				t.Errorf("%v with %q: reached %t, marked %t, client %q", rt, auth, ok, marked, client)
 			}
 		}
 	}

@@ -31,19 +31,34 @@ var signInRoutes = func() *http.ServeMux {
 
 type signInKey struct{}
 
+type signIn struct{ client string }
+
 // FromSignIn reports whether the request is authenticated by the session of a
 // sign-in.
 func FromSignIn(ctx context.Context) bool {
-	v, _ := ctx.Value(signInKey{}).(bool)
-	return v
+	_, ok := ctx.Value(signInKey{}).(signIn)
+	return ok
 }
 
-// Guard keeps the session of a sign-in to signInRoutes.
-func Guard(next http.Handler, isSignIn func(token string) bool) http.Handler {
+// SignInClient is the client whose sign-in opened the session that
+// authenticates the request, or "" when no sign-in did or its client is not
+// known here.
+func SignInClient(ctx context.Context) string {
+	v, _ := ctx.Value(signInKey{}).(signIn)
+	return v.client
+}
+
+// Guard keeps the session of a sign-in to signInRoutes. of says whether token
+// is one, and which client it signed in to.
+func Guard(next http.Handler, of func(token string) (client string, ok bool)) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		for _, h := range r.Header.Values("Authorization") {
 			_, token, ok := strings.Cut(h, "wallet:")
-			if !ok || !isSignIn(strings.TrimSpace(token)) {
+			if !ok {
+				continue
+			}
+			client, ok := of(strings.TrimSpace(token))
+			if !ok {
 				continue
 			}
 			if _, pattern := signInRoutes.Handler(r); pattern == "" {
@@ -52,7 +67,10 @@ func Guard(next http.Handler, isSignIn func(token string) bool) http.Handler {
 				_, _ = w.Write([]byte(`{"error":"invalid or expired wallet session"}`))
 				return
 			}
-			r = r.WithContext(context.WithValue(r.Context(), signInKey{}, true))
+			// Handlers read the first header, so the first one counts.
+			if !FromSignIn(r.Context()) {
+				r = r.WithContext(context.WithValue(r.Context(), signInKey{}, signIn{client}))
+			}
 		}
 		next.ServeHTTP(w, r)
 	})

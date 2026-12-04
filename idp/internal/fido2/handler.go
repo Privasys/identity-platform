@@ -132,6 +132,7 @@ type walletSessionEntry struct {
 	issuedAt time.Time
 	// signIn marks the session of a sign-in (see package walletsession).
 	signIn bool
+	client string // what a sign-in is for (signInClient)
 }
 
 const (
@@ -171,12 +172,25 @@ func isSignInCeremony(begin *http.Request) bool {
 	return q.Get("session_id") != "" || q.Get("binding_challenge") != ""
 }
 
-// issue opens a session.
-func (s *walletSessionStore) issue(userID, credentialID string, signIn bool) string {
+// clientOf is the client of a pending sign-in, or "": a ceremony for an app
+// with its own relay session has none here.
+func clientOf(ss *oidc.SessionStore, sessionID string) string {
+	if sessionID == "" {
+		return ""
+	}
+	s, ok := ss.Get(sessionID)
+	if !ok {
+		return ""
+	}
+	return s.ClientID
+}
+
+// issue opens a session. client is the one a sign-in is for, when it is known.
+func (s *walletSessionStore) issue(userID, credentialID string, signIn bool, client string) string {
 	token := walletsession.Prefix + generateToken()
 	s.mu.Lock()
 	now := time.Now()
-	e := walletSessionEntry{userID: userID, credentialID: credentialID, issuedAt: now, signIn: signIn}
+	e := walletSessionEntry{userID: userID, credentialID: credentialID, issuedAt: now, signIn: signIn, client: client}
 	e.expiresAt = e.until(now)
 	s.sessions[token] = e
 	s.mu.Unlock()
@@ -199,9 +213,17 @@ func (s *walletSessionStore) Resolve(token string) (string, bool) {
 
 // isSignIn reports whether token is the session of a sign-in.
 func (s *walletSessionStore) isSignIn(token string) bool {
+	_, ok := s.signInClient(token)
+	return ok
+}
+
+// signInClient reports whether token is the session of a sign-in, and to which
+// client.
+func (s *walletSessionStore) signInClient(token string) (client string, ok bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.sessions[token].signIn
+	e := s.sessions[token]
+	return e.client, e.signIn
 }
 
 func (s *walletSessionStore) cleanup() {
@@ -266,7 +288,7 @@ func (h *Handler) SessionCredential(token string) string {
 
 // GuardSignInSessions applies walletsession.Guard to every route of next.
 func (h *Handler) GuardSignInSessions(next http.Handler) http.Handler {
-	return walletsession.Guard(next, h.walletSessions.isSignIn)
+	return walletsession.Guard(next, h.walletSessions.signInClient)
 }
 
 // OwnWalletSessionResolver is WalletSessionResolver without the sessions of
@@ -693,7 +715,7 @@ func (h *Handler) CompleteRegistration(
 			credID[:16]+"...", userID, aaguid)
 
 		// Issue a wallet session token for management ops (recovery phrase, etc).
-		sessionToken := h.walletSessions.issue(userID, credID, entry.signIn)
+		sessionToken := h.walletSessions.issue(userID, credID, entry.signIn, clientOf(sessionStore, entry.sessionID))
 
 		// The first credential on an account mints a recovery phrase, and this
 		// is also where a recovery is finalised: the phrase that was used to get
@@ -1012,7 +1034,7 @@ func (h *Handler) CompleteAuthentication(
 			}
 		}
 
-		sessionToken := h.walletSessions.issue(userID, credID, entry.signIn)
+		sessionToken := h.walletSessions.issue(userID, credID, entry.signIn, clientOf(sessionStore, entry.sessionID))
 
 		// Generate OIDC auth code and mark session complete.
 		var subject string

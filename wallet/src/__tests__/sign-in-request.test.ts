@@ -178,6 +178,30 @@ it('an app with its own passkeys stays, with nothing it says about who asks', as
     expect([r.appName, r.clientId, r.requestedBy, r.privacyPolicyUrl, r.facts]).toEqual([undefined, undefined, undefined, undefined, undefined]);
 });
 
+describe('a host that is not written plainly', () => {
+    const own = { origin: 'app.example', rpId: 'app.example', mode: 'session-relay', appHost: 'app.example', sdkPub: 'k' };
+    const odd = ['privasys%2eid', 'privasys．id', 'privasys。id', 'privаsys.id', 'ｐrivasys.id', 'privasys.id\\.app.example', 'a b.example', 'a_b.example', ''];
+
+    it.each(odd)('"%s" is refused in a request of an app itself, wherever it is', async (h) => {
+        answer(404);
+        for (const over of [{ origin: h }, { origin: `https://${h}` }, { rpId: h }, { appHost: h }, { extraAppHosts: ['b.example', h] }]) {
+            await expect(resolveSignIn(claims({ ...own, ...over }))).rejects.toMatchObject({ name: 'RequestRefused' });
+        }
+    });
+
+    it.each(odd)('"%s" is refused as an app to approve', async (h) => {
+        answer(200, stated());
+        await expect(resolveSignIn(claims({ ...own, appHost: h }))).rejects.toEqual(refused('untrusted'));
+        await expect(resolveSignIn({ mode: 'voucher-only', sid: 's', rpId: 'privasys.id', appHost: h } as unknown as QRPayload)).rejects.toEqual(refused('untrusted'));
+    });
+
+    it('is not a port, capitals or the scheme of an origin', async () => {
+        answer(404);
+        const r = await resolveSignIn(claims({ ...own, origin: 'https://App.example:8443' }));
+        expect(r.origin).toBe('https://App.example:8443');
+    });
+});
+
 describe('a request for more details', () => {
     const p = { mode: 'attribute-step-up', approval: 'cap', approvalOptions: { publicKey: { challenge: 'theirs' } }, addedAttributes: ['x'] } as unknown as QRPayload;
 

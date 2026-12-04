@@ -98,6 +98,21 @@ const hostOf = (url: string): string => {
 const plainPage = (page: unknown): string =>
     typeof page === 'string' && /^[\x21-\x7e]+$/.test(page) ? page : '';
 
+const PLAIN_HOST = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:[0-9]{1,5})?$/i;
+
+/**
+ * Refuse a host that is written in any other way than letters, digits, dots and
+ * hyphens. "privasys%2eid" is another name as text and privasys.id to whatever
+ * opens it, so what the wallet decides and where it connects could differ.
+ */
+function requirePlainHosts(hosts: unknown[]): void {
+    for (const h of hosts) {
+        if (h !== undefined && !(typeof h === 'string' && PLAIN_HOST.test(h))) {
+            throw new RequestRefused('untrusted', 'a host that is not plain');
+        }
+    }
+}
+
 /** The details a code or a notification points to, at its relay. */
 async function readDescriptor(p: QRPayload): Promise<Partial<QRPayload>> {
     const { relayHost, hash } = p.descriptor!;
@@ -128,6 +143,7 @@ function sealedPart(s: StatedRequest, claimed: Partial<QRPayload>): Partial<QRPa
     }
     if (claimed.mode !== 'session-relay') return {};
     const { appHost, extraAppHosts, sdkPub, nonce, spend } = claimed;
+    requirePlainHosts([appHost, ...(extraAppHosts ?? [])]);
     return { mode: 'session-relay', appHost, extraAppHosts, sdkPub, nonce, spend };
 }
 
@@ -190,6 +206,7 @@ async function resolveStepUp(p: QRPayload): Promise<QRPayload> {
  */
 function resolveVoucherOnly(p: QRPayload): QRPayload {
     if (!isIdpHost(p.rpId)) throw new RequestRefused('untrusted', 'not a session at privasys.id');
+    requirePlainHosts([p.appHost]);
     return {
         mode: 'voucher-only',
         origin: IDP_HOST,
@@ -206,6 +223,8 @@ function resolveVoucherOnly(p: QRPayload): QRPayload {
 /** An app with passkeys of its own: nothing it says about who is asking counts. */
 function asAppsOwn(claimed: QRPayload): QRPayload {
     const { origin, rpId, sessionId, brokerUrl, requestedAttributes, attributeRequirements, disclosureVouchers } = claimed;
+    const apps = claimed.mode === 'session-relay' ? [claimed.appHost, ...(claimed.extraAppHosts ?? [])] : [];
+    requirePlainHosts([origin.replace(/^https:\/\//i, ''), rpId, ...apps]);
     return {
         origin,
         rpId,
@@ -240,6 +259,9 @@ export async function resolveSignIn(p: QRPayload): Promise<QRPayload> {
     if (stated && p.descriptor) registeredRelay(stated, { host: p.descriptor.relayHost });
 
     let claimed: QRPayload = p;
+    // While frames before SDK 1.4.0 exist, a missing `sealed` means "not said",
+    // and the details or the notification say it. Once every site runs 1.4.0 it
+    // means that no app is approved, and this goes.
     if (p.descriptor && !stated?.sealed) {
         try {
             claimed = { ...p, ...(await readDescriptor(p)) };

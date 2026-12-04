@@ -31,12 +31,14 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/Privasys/idp/internal/accountdeletion"
 	"github.com/Privasys/idp/internal/admin"
+	"github.com/Privasys/idp/internal/adminauth"
 	"github.com/Privasys/idp/internal/appmessages"
 	"github.com/Privasys/idp/internal/apps"
 	"github.com/Privasys/idp/internal/attributes"
@@ -64,6 +66,11 @@ import (
 func main() {
 	cfg := config.Load()
 	log.Printf("privasys-idp starting on :%d (issuer: %s)", cfg.Port, cfg.IssuerURL)
+
+	// Nobody is the operator without a token, so there is no start without one.
+	if err := adminauth.CheckToken(cfg.AdminToken); err != nil {
+		log.Fatalf("IDP_ADMIN_TOKEN: %v", err)
+	}
 
 	// Open database.
 	db, err := store.Open(cfg.DBPath)
@@ -795,7 +802,12 @@ func main() {
 	}()
 
 	// CORS middleware.
-	handler := corsMiddleware(fido2Handler.GuardSignInSessions(mux))
+	// Every call to the operator's routes is recorded beside the database.
+	record, err := adminauth.OpenRecord(filepath.Join(filepath.Dir(cfg.DBPath), "admin-record.jsonl"))
+	if err != nil {
+		log.Fatalf("admin record: %v", err)
+	}
+	handler := corsMiddleware(fido2Handler.GuardSignInSessions(record.Wrap(mux)))
 
 	srv := &http.Server{
 		Addr:         cfg.ListenAddr(),

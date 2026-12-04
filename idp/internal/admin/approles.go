@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"regexp"
 
+	"github.com/Privasys/idp/internal/adminauth"
 	"github.com/Privasys/idp/internal/store"
 	"github.com/Privasys/idp/internal/tokens"
 )
@@ -116,9 +117,7 @@ func readAppRoleBody(w http.ResponseWriter, r *http.Request) (userID, role strin
 // checkAppRoleCaller authorizes the request: either the static admin token
 // (operator break-glass), or an IdP-issued access token carrying
 // AppRoleAdminRole (the management-service service account). Returns the
-// caller identity for the grant audit column. Fails CLOSED when no admin
-// token is configured — unlike checkAdmin's dev-mode allow-all, this
-// endpoint manages authorization and must never be open.
+// caller identity for the grant audit column.
 func checkAppRoleCaller(w http.ResponseWriter, r *http.Request, issuer *tokens.Issuer, adminToken string) (string, bool) {
 	auth := r.Header.Get("Authorization")
 	if len(auth) < 8 || auth[:7] != "Bearer " {
@@ -127,7 +126,7 @@ func checkAppRoleCaller(w http.ResponseWriter, r *http.Request, issuer *tokens.I
 	}
 	raw := auth[7:]
 
-	if adminToken != "" && raw == adminToken {
+	if adminauth.Allowed(r, adminToken) {
 		return "admin", true
 	}
 
@@ -140,6 +139,7 @@ func checkAppRoleCaller(w http.ResponseWriter, r *http.Request, issuer *tokens.I
 	if roles, ok := claims["roles"].([]interface{}); ok {
 		for _, v := range roles {
 			if s, ok := v.(string); ok && s == AppRoleAdminRole {
+				adminauth.By(r.Context(), "service account "+sub)
 				return sub, true
 			}
 		}

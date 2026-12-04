@@ -12,6 +12,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/Privasys/idp/internal/adminauth"
 )
 
 // DefaultRelay is the relay of a client that has none registered.
@@ -67,7 +69,7 @@ func (reg *Registry) SetRelays(clientID string, relays []string) error {
 //	POST /clients/{id}/relays  {"relays": ["wss://relay.example/relay"]}   (admin token)
 func HandleSetRelays(reg *Registry, adminToken string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if adminToken == "" || r.Header.Get("Authorization") != "Bearer "+adminToken {
+		if !adminauth.Allowed(r, adminToken) {
 			http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
 			return
 		}

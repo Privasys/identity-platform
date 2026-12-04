@@ -20,7 +20,7 @@ func relayMessage(t *testing.T, db *store.DB, msgs *appmessages.Store, payload s
 	body := `{"sub":"holder","type":"app-message","app_id":"` + mutedApp +
 		`","app_name":"Some App","app_host":"app.example.org","payload":` + payload + `}`
 	rec := httptest.NewRecorder()
-	HandleNotify(db, "", nil, nil, nil, msgs)(rec, httptest.NewRequest("POST", "/admin/notify", strings.NewReader(body)))
+	HandleNotify(db, testAdminToken, nil, nil, nil, msgs)(rec, operatorsRequest("POST", "/admin/notify", strings.NewReader(body)))
 	return rec.Code
 }
 
@@ -78,7 +78,7 @@ func relayFormTo(t *testing.T, db *store.DB, msgs *appmessages.Store, platformHo
 		"app_host": "app.example.org", "app_platform_host": platformHost, "app_slug": "app", "payload": json.RawMessage(payload),
 	})
 	rec := httptest.NewRecorder()
-	HandleNotify(db, "", nil, nil, nil, msgs)(rec, httptest.NewRequest("POST", "/admin/notify", strings.NewReader(string(body))))
+	HandleNotify(db, testAdminToken, nil, nil, nil, msgs)(rec, operatorsRequest("POST", "/admin/notify", strings.NewReader(string(body))))
 	return rec.Code
 }
 

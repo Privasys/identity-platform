@@ -6,12 +6,12 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"strings"
+
+	"github.com/Privasys/idp/internal/adminauth"
 )
 
 func adminOK(w http.ResponseWriter, r *http.Request, adminToken string) bool {
-	// A route that takes customer credentials stays shut without a token.
-	if adminToken == "" || strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ") != adminToken {
+	if !adminauth.Allowed(r, adminToken) {
 		http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
 		return false
 	}

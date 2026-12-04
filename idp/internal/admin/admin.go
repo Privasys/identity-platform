@@ -15,6 +15,7 @@ import (
 	"log"
 	"net/http"
 
+	"github.com/Privasys/idp/internal/adminauth"
 	"github.com/Privasys/idp/internal/store"
 )
 
@@ -194,6 +195,7 @@ func HandleCreateServiceAccount(db *store.DB, adminToken string) http.HandlerFun
 			return
 		}
 
+		adminauth.Created(r.Context(), accountID)
 		log.Printf("admin: created service account %s (%s)", accountID, req.DisplayName)
 
 		// Return the key file in a format compatible with the management service's serviceKeyFile struct.
@@ -208,11 +210,7 @@ func HandleCreateServiceAccount(db *store.DB, adminToken string) http.HandlerFun
 }
 
 func checkAdmin(w http.ResponseWriter, r *http.Request, adminToken string) bool {
-	if adminToken == "" {
-		return true // no admin token configured — allow all (dev mode)
-	}
-	auth := r.Header.Get("Authorization")
-	if len(auth) < 8 || auth[7:] != adminToken {
+	if !adminauth.Allowed(r, adminToken) {
 		writeError(w, http.StatusUnauthorized, "unauthorized")
 		return false
 	}

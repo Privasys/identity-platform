@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/Privasys/idp/internal/attributes"
+	"github.com/Privasys/idp/internal/caller"
 	"github.com/Privasys/idp/internal/clients"
 	"github.com/Privasys/idp/internal/sessions"
 	"github.com/Privasys/idp/internal/store"
@@ -888,7 +889,7 @@ func HandleAuthorize(reg *clients.Registry, sessionStore *SessionStore, issuerUR
 			Facts: RequestFacts{
 				Page:      statedPage(client, pageOrigin, issuerURL),
 				UserAgent: callerAgent(r),
-				Address:   callerAddress(r),
+				Address:   caller.Address(r),
 				Sealed:    sealed,
 			},
 		}

@@ -18,6 +18,7 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
+	"github.com/Privasys/idp/internal/adminauth"
 	"github.com/Privasys/idp/internal/attributes"
 	"github.com/Privasys/idp/internal/store"
 )
@@ -249,12 +250,9 @@ func (reg *Registry) SetSocialProviders(clientID string, providers []string) ([]
 // what is allowed and a page cannot widen it.
 func HandleSetSocialProviders(reg *Registry, adminToken string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if adminToken != "" {
-			auth := r.Header.Get("Authorization")
-			if len(auth) < 8 || auth[7:] != adminToken {
-				http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
-				return
-			}
+		if !adminauth.Allowed(r, adminToken) {
+			http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
+			return
 		}
 		clientID := r.PathValue("id")
 		var req struct {
@@ -588,7 +586,7 @@ func (reg *Registry) SetAppOrigins(appID string, origins []string) ([]string, er
 //	POST /admin/apps/{app_id}/origins  {"origins": ["https://app.example"]}   (admin token)
 func HandleSetAppOrigins(reg *Registry, adminToken string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if adminToken == "" || r.Header.Get("Authorization") != "Bearer "+adminToken {
+		if !adminauth.Allowed(r, adminToken) {
 			http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
 			return
 		}
@@ -619,7 +617,7 @@ func HandleSetAppOrigins(reg *Registry, adminToken string) http.HandlerFunc {
 //	POST /clients/{id}/origins  {"origins": ["https://app.example"]}   (admin token)
 func HandleSetAllowedOrigins(reg *Registry, adminToken string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if adminToken == "" || r.Header.Get("Authorization") != "Bearer "+adminToken {
+		if !adminauth.Allowed(r, adminToken) {
 			http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
 			return
 		}
@@ -650,7 +648,7 @@ func HandleSetAllowedOrigins(reg *Registry, adminToken string) http.HandlerFunc 
 //	POST /clients/{id}/apps  {"app_ids": ["<uuid or 32 hex>", ...]}   (admin token)
 func HandleSetAppIDs(reg *Registry, adminToken string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if adminToken == "" || r.Header.Get("Authorization") != "Bearer "+adminToken {
+		if !adminauth.Allowed(r, adminToken) {
 			http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
 			return
 		}
@@ -676,7 +674,7 @@ func HandleSetAppIDs(reg *Registry, adminToken string) http.HandlerFunc {
 //	POST /clients/{id}/any-app  {"enabled": true}   (admin token)
 func HandleSetAnyAppAudience(reg *Registry, adminToken string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if adminToken == "" || r.Header.Get("Authorization") != "Bearer "+adminToken {
+		if !adminauth.Allowed(r, adminToken) {
 			http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
 			return
 		}
@@ -913,12 +911,9 @@ func (reg *Registry) VerifySecret(clientID, secret string) (bool, error) {
 func HandleRegister(reg *Registry, adminToken string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Admin auth.
-		if adminToken != "" {
-			auth := r.Header.Get("Authorization")
-			if len(auth) < 8 || auth[7:] != adminToken {
-				http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
-				return
-			}
+		if !adminauth.Allowed(r, adminToken) {
+			http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
+			return
 		}
 
 		var req struct {
@@ -959,6 +954,7 @@ func HandleRegister(reg *Registry, adminToken string) http.HandlerFunc {
 			return
 		}
 
+		adminauth.Created(r.Context(), client.ClientID)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusCreated)
 		json.NewEncoder(w).Encode(client)
@@ -972,12 +968,9 @@ func HandleRegister(reg *Registry, adminToken string) http.HandlerFunc {
 //	Request: {"billable_rp": true, "billing_account_id": "<uuid>", "rp_id": "..."}
 func HandleSetBilling(reg *Registry, adminToken string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if adminToken != "" {
-			auth := r.Header.Get("Authorization")
-			if len(auth) < 8 || auth[7:] != adminToken {
-				http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
-				return
-			}
+		if !adminauth.Allowed(r, adminToken) {
+			http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
+			return
 		}
 		clientID := r.PathValue("id")
 		if clientID == "" {
@@ -1040,12 +1033,9 @@ func (reg *Registry) SetSpendJWKS(clientID, uri string) error {
 //	{"jwks_uri": "https://rp.example/.well-known/privasys-spend-keys.json"}
 func HandleSetSpendJWKS(reg *Registry, adminToken string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if adminToken != "" {
-			auth := r.Header.Get("Authorization")
-			if len(auth) < 8 || auth[7:] != adminToken {
-				http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
-				return
-			}
+		if !adminauth.Allowed(r, adminToken) {
+			http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
+			return
 		}
 		clientID := r.PathValue("id")
 		if clientID == "" {
@@ -1083,12 +1073,9 @@ func HandleSetSpendJWKS(reg *Registry, adminToken string) http.HandlerFunc {
 // mapping), never as a side effect.
 func HandleSetSubjectMode(reg *Registry, adminToken string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if adminToken != "" {
-			auth := r.Header.Get("Authorization")
-			if len(auth) < 8 || auth[7:] != adminToken {
-				http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
-				return
-			}
+		if !adminauth.Allowed(r, adminToken) {
+			http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
+			return
 		}
 		clientID := r.PathValue("id")
 		var req struct {
@@ -1176,12 +1163,9 @@ func (reg *Registry) SetRequiredAttributes(clientID string, attrs []string) (*Cl
 // Request: {"required_attributes": ["name", "given_name_id", ...]}.
 func HandleSetRequiredAttributes(reg *Registry, adminToken string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if adminToken != "" {
-			auth := r.Header.Get("Authorization")
-			if len(auth) < 8 || auth[7:] != adminToken {
-				http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
-				return
-			}
+		if !adminauth.Allowed(r, adminToken) {
+			http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
+			return
 		}
 		var req struct {
 			RequiredAttributes []string `json:"required_attributes"`

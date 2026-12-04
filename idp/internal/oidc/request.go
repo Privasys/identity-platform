@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -16,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Privasys/idp/internal/caller"
 	"github.com/Privasys/idp/internal/clients"
 	"github.com/Privasys/idp/internal/voucher"
 )
@@ -117,23 +117,6 @@ func statedPage(client *clients.Client, page, issuerURL string) string {
 	return origin
 }
 
-// callerAddress is the address our own reverse proxy saw: the last hop of
-// X-Forwarded-For. What the caller claims stands before it.
-func callerAddress(r *http.Request) string {
-	hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
-	addr := strings.TrimSpace(hops[len(hops)-1])
-	if addr == "" {
-		addr = r.RemoteAddr
-		if host, _, err := net.SplitHostPort(addr); err == nil {
-			addr = host
-		}
-	}
-	if ip := net.ParseIP(addr); ip != nil {
-		return ip.String()
-	}
-	return ""
-}
-
 // callerAgent is the caller's User-Agent, cut to printable ASCII.
 func callerAgent(r *http.Request) string {
 	ua := strings.Map(func(c rune) rune {
@@ -167,7 +150,7 @@ func HandleSessionRequest(reg *clients.Registry, ss *SessionStore) http.HandlerF
 	limit := newCallerLimit(requestsPerMinute)
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		if !limit.allow(callerAddress(r)) {
+		if !limit.allow(caller.Address(r)) {
 			w.Header().Set("Retry-After", "60")
 			errorResponse(w, http.StatusTooManyRequests, "slow_down", "Too many requests")
 			return

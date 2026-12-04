@@ -19,10 +19,6 @@ import (
 //	Response: the counts by client; without apply nothing is changed.
 func HandleEndSignIns(s *sessions.Store, adminToken string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if adminToken == "" {
-			writeError(w, http.StatusUnauthorized, "unauthorized")
-			return
-		}
 		if !checkAdmin(w, r, adminToken) {
 			return
 		}

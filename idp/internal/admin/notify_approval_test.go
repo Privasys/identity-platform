@@ -28,7 +28,7 @@ func relayApprovalTo(t *testing.T, db *store.DB, msgs *appmessages.Store, approv
 		"app_host": "app.example.org", "app_platform_host": platformHost, "app_slug": "app", "payload": json.RawMessage(payload),
 	})
 	rec := httptest.NewRecorder()
-	HandleNotify(db, "", nil, nil, nil, msgs)(rec, httptest.NewRequest("POST", "/admin/notify", strings.NewReader(string(body))))
+	HandleNotify(db, testAdminToken, nil, nil, nil, msgs)(rec, operatorsRequest("POST", "/admin/notify", strings.NewReader(string(body))))
 	return rec.Code
 }
 

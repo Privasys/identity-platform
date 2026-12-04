@@ -32,6 +32,7 @@ import (
 	"time"
 
 	"github.com/Privasys/idp/internal/attributes"
+	"github.com/Privasys/idp/internal/caller"
 	"github.com/Privasys/idp/internal/clients"
 	"github.com/Privasys/idp/internal/tokens"
 	"github.com/Privasys/idp/internal/voucher"
@@ -276,7 +277,7 @@ func HandleDeviceAuthorization(reg *clients.Registry, sessions *SessionStore, de
 			ExpiresAt:           now.Add(deviceCodeTTL),
 			Facts: RequestFacts{
 				UserAgent: callerAgent(r),
-				Address:   callerAddress(r),
+				Address:   caller.Address(r),
 				Device:    true,
 				AgentName: agentName,
 				// A device request approves no app.

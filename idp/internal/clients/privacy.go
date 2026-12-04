@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/Privasys/idp/internal/adminauth"
 )
 
 // SetPrivacyPolicy records the address of a client's privacy policy, which the
@@ -37,7 +39,7 @@ func (reg *Registry) SetPrivacyPolicy(clientID, address string) error {
 //	POST /clients/{id}/privacy-policy  {"url": "https://app.example/privacy"}   (admin token)
 func HandleSetPrivacyPolicy(reg *Registry, adminToken string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if adminToken == "" || r.Header.Get("Authorization") != "Bearer "+adminToken {
+		if !adminauth.Allowed(r, adminToken) {
 			http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
 			return
 		}

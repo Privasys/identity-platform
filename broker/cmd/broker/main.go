@@ -27,7 +27,7 @@ import (
 
 func main() {
 	cfg := config.Load()
-	log.Printf("auth-broker starting on :%d", cfg.Port)
+	log.Printf("auth-broker starting on %s", cfg.Addr())
 
 	hub := relay.NewHub()
 	go hub.Run()

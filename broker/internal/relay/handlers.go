@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"regexp"
+	"strings"
 
 	"github.com/gorilla/websocket"
 )
@@ -112,6 +113,24 @@ type notifyRequest struct {
 	DescriptorHash string `json:"descriptorHash,omitempty"`
 }
 
+// callerAddress is the address the proxy in front of the relay saw, for the
+// wallet to show: the last hop of X-Forwarded-For. What stands before it is
+// whatever the caller sent. "" when it is no address.
+func callerAddress(r *http.Request) string {
+	hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+	addr := strings.TrimSpace(hops[len(hops)-1])
+	if addr == "" {
+		addr = r.RemoteAddr
+		if host, _, err := net.SplitHostPort(addr); err == nil {
+			addr = host
+		}
+	}
+	if ip := net.ParseIP(addr); ip != nil {
+		return ip.String()
+	}
+	return ""
+}
+
 // HandleNotify sends a push notification to the wallet via Expo push service.
 func HandleNotify(w http.ResponseWriter, r *http.Request, expoPushURL, expoAccessToken string) {
 	origin := r.Header.Get("Origin")
@@ -143,15 +162,6 @@ func HandleNotify(w http.ResponseWriter, r *http.Request, expoPushURL, expoAcces
 		return
 	}
 
-	// Extract client IP for wallet display.
-	clientIP := r.Header.Get("X-Forwarded-For")
-	if clientIP == "" {
-		clientIP = r.Header.Get("X-Real-IP")
-	}
-	if clientIP == "" {
-		clientIP, _, _ = net.SplitHostPort(r.RemoteAddr)
-	}
-
 	// Distinct push `type` so wallets route (and OLD wallets IGNORE) a
 	// voucher-only request instead of mis-handling it as a sign-in — the
 	// mis-route crashed the connect flow on a missing appHost.
@@ -168,7 +178,7 @@ func HandleNotify(w http.ResponseWriter, r *http.Request, expoPushURL, expoAcces
 		"origin":    req.Origin,
 		"brokerUrl": req.BrokerURL,
 		"userAgent": r.Header.Get("User-Agent"),
-		"clientIP":  clientIP,
+		"clientIP":  callerAddress(r),
 	}
 	// Forward session-relay fields verbatim when present so the wallet
 	// can attest the appHost and bootstrap the sealed-CBOR session

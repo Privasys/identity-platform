@@ -4,13 +4,15 @@
 package config
 
 import (
-	"fmt"
+	"net"
 	"os"
 	"strconv"
 	"strings"
 )
 
 type Config struct {
+	// Host is the address to listen on; empty is all of them.
+	Host        string
 	Port        int
 	ExpoPushURL string
 	// ExpoAccessToken authenticates sends to the push service, which refuses
@@ -60,6 +62,7 @@ func Load() *Config {
 	}
 
 	return &Config{
+		Host:            strings.TrimSpace(os.Getenv("BROKER_HOST")),
 		Port:            port,
 		ExpoPushURL:     expoPush,
 		ExpoAccessToken: strings.TrimSpace(os.Getenv("EXPO_ACCESS_TOKEN")),
@@ -74,5 +77,5 @@ func Load() *Config {
 }
 
 func (c *Config) Addr() string {
-	return fmt.Sprintf(":%d", c.Port)
+	return net.JoinHostPort(c.Host, strconv.Itoa(c.Port))
 }

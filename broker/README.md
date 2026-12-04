@@ -34,6 +34,7 @@ All configuration is via environment variables.
 
 | Variable | Required | Description |
 |----------|----------|-------------|
+| `BROKER_HOST` | No (default: all addresses) | Address to listen on. Behind a proxy on the same machine: `127.0.0.1` |
 | `BROKER_PORT` | No (default: `8090`) | HTTP listen port |
 | `SIGNING_KEY_FILE` | For app-token | Path to EC P-256 PEM private key |
 | `SIGNING_KEY` | For app-token | EC P-256 PEM private key (inline, alternative to file) |

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 )
 
 // An account from before the columns keeps its key and what it asks for.
@@ -41,6 +42,10 @@ func TestOldServiceAccountsKeepWorking(t *testing.T) {
 		}
 		if err := db.SetServiceAccountAudiences("sa", a.Audiences); err != nil {
 			t.Fatal(err)
+		}
+		// Ending what was before keeps the id its service knows.
+		if id, err := db.SetServiceAccountKey("sa", "derived", "pem", time.Time{}); err != nil || id != "kid" {
+			t.Fatalf("key id %q, %v", id, err)
 		}
 		db.Close()
 	}

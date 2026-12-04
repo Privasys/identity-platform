@@ -161,18 +161,21 @@ func (db *DB) AddServiceAccount(id, name, keyID, publicKey string, audiences []s
 
 // SetServiceAccountKey gives an account a new key. The one it had is accepted
 // until prevUntil; a zero time ends it at once. What it had before that is gone.
-func (db *DB) SetServiceAccountKey(id, keyID, publicKey string, prevUntil time.Time) error {
+// It returns the id of the key the account has then. With the key it has already and a zero time, only the previous one ends.
+func (db *DB) SetServiceAccountKey(id, keyID, publicKey string, prevUntil time.Time) (string, error) {
 	tx, err := db.Begin()
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer tx.Rollback()
 	a, err := serviceAccountIn(tx, id)
 	if err != nil {
-		return err
+		return "", err
 	}
-	if err := keyFree(tx, publicKey); err != nil {
-		return err
+	if publicKey == a.PublicKey && prevUntil.IsZero() {
+		keyID = a.KeyID // an account from before key ids were derived keeps its own
+	} else if err := keyFree(tx, publicKey); err != nil {
+		return "", err
 	}
 	prevID, prevKey, until := a.KeyID, a.PublicKey, prevUntil.Unix()
 	if prevUntil.IsZero() {
@@ -180,9 +183,9 @@ func (db *DB) SetServiceAccountKey(id, keyID, publicKey string, prevUntil time.T
 	}
 	if _, err := tx.Exec(`UPDATE service_accounts SET key_id = ?, public_key = ?, prev_key_id = ?, prev_public_key = ?, prev_until = ? WHERE account_id = ?`,
 		keyID, publicKey, prevID, prevKey, until, id); err != nil {
-		return err
+		return "", err
 	}
-	return tx.Commit()
+	return keyID, tx.Commit()
 }
 
 // SetServiceAccountAudiences replaces what an account may ask a token for.

@@ -167,6 +167,8 @@ func TestServiceAccounts(t *testing.T) {
 		"for another server":  {kid, id, "", func(c jwt.MapClaims) { c["aud"] = "https://other.test" }, 400, "invalid_grant"},
 		"expired":             {kid, id, "", func(c jwt.MapClaims) { c["exp"] = time.Now().Add(-time.Minute).Unix() }, 400, "invalid_grant"},
 		"without an expiry":   {kid, id, "", func(c jwt.MapClaims) { delete(c, "exp") }, 400, "invalid_grant"},
+		"an hour long":        {kid, id, "", func(c jwt.MapClaims) { c["exp"] = time.Now().Add(time.Hour).Unix() }, 200, manager},
+		"days long":           {kid, id, "", func(c jwt.MapClaims) { c["exp"] = time.Now().Add(3 * time.Hour).Unix() }, 400, "invalid_grant"},
 	} {
 		if code, got := token(rsaKey, c.kid, c.id, c.audience, c.change); code != c.code || !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: %d %v, want %d %v", name, code, got, c.code, c.want)
@@ -206,6 +208,18 @@ func TestServiceAccounts(t *testing.T) {
 			t.Errorf("%s again: %d", name, code)
 		}
 	}
+	// The key it has, with end_old_now: only the one before ends.
+	code, changed = call("POST", path+"/key", map[string]any{"public_key": publicPEM(t, &ecKey.PublicKey), "end_old_now": true})
+	if code != http.StatusOK || changed["key_id"] != newKid {
+		t.Fatal(code, changed)
+	}
+	if code, _ := token(rsaKey, kid, id, "", nil); code != 400 {
+		t.Error("the old key is accepted after it was ended")
+	}
+	if code, _ := token(ecKey, newKid, id, "", nil); code != 200 {
+		t.Error("the present key ended with the old one")
+	}
+
 	// At once, for an emergency. The one before that is gone too.
 	third, _ := rsa.GenerateKey(rand.Reader, 2048)
 	code, changed = call("POST", path+"/key", map[string]any{"public_key": publicPEM(t, &third.PublicKey), "end_old_now": true})

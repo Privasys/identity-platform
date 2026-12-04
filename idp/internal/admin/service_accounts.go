@@ -142,7 +142,8 @@ func HandleCreateServiceAccount(db *store.DB, adminToken string) http.HandlerFun
 
 // HandleSetServiceAccountKey handles POST /admin/service-accounts/{id}/key: a
 // new key for the same account. The old one is accepted for an hour more, or
-// not at all with end_old_now.
+// not at all with end_old_now. With the key the account has already,
+// end_old_now ends the one before it.
 //
 //	{"public_key": "-----BEGIN PUBLIC KEY-----…", "end_old_now": false}
 //	-> 200 {"key_id", "old_key_until"}   (old_key_until is 0 when it is over)
@@ -171,12 +172,13 @@ func HandleSetServiceAccountKey(db *store.DB, adminToken string) http.HandlerFun
 			stated = until.Unix()
 		}
 		id := r.PathValue("id")
-		if err := db.SetServiceAccountKey(id, key.ID, key.PEM, until); err != nil {
+		keyID, err := db.SetServiceAccountKey(id, key.ID, key.PEM, until)
+		if err != nil {
 			serviceAccountError(w, err)
 			return
 		}
-		log.Printf("admin: service account %s has the new key %s, the old one until %d", id, key.ID, stated)
-		writeJSON(w, http.StatusOK, map[string]any{"key_id": key.ID, "old_key_until": stated})
+		log.Printf("admin: service account %s has the key %s, the one before until %d", id, keyID, stated)
+		writeJSON(w, http.StatusOK, map[string]any{"key_id": keyID, "old_key_until": stated})
 	}
 }
 

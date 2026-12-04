@@ -17,6 +17,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 )
@@ -81,8 +82,11 @@ func Read(assertion string) (Asserted, error) {
 	return Asserted{AccountID: claims.Subject, KeyID: kid}, nil
 }
 
+// maxLife is how far ahead an assertion may end.
+const maxLife = 2 * time.Hour
+
 // Verify checks an assertion against the account's key: signature, audience
-// (this server) and expiry.
+// (this server), and an end within maxLife.
 func Verify(assertion, publicKey, audience string) error {
 	key, err := ParseKey(publicKey)
 	if err != nil {
@@ -92,7 +96,11 @@ func Verify(assertion, publicKey, audience string) error {
 	if _, ok := key.pub.(*ecdsa.PublicKey); ok {
 		method = "ES256"
 	}
-	_, err = jwt.Parse(assertion, func(*jwt.Token) (any, error) { return key.pub, nil },
+	var claims jwt.RegisteredClaims
+	_, err = jwt.ParseWithClaims(assertion, &claims, func(*jwt.Token) (any, error) { return key.pub, nil },
 		jwt.WithValidMethods([]string{method}), jwt.WithAudience(audience), jwt.WithExpirationRequired())
+	if err == nil && time.Until(claims.ExpiresAt.Time) > maxLife {
+		err = errors.New("the assertion lives too long")
+	}
 	return err
 }

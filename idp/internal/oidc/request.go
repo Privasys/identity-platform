@@ -197,6 +197,7 @@ func HandleSessionRequest(reg *clients.Registry, ss *SessionStore) http.HandlerF
 			"attribute_requirements": s.Facts.Requirements,
 			"disclosure_vouchers":    append([]voucher.MintedVoucher{}, s.Facts.Vouchers...),
 			"acr_values":             s.ACRValues,
+			"privacy_policy_url":     client.PrivacyPolicyURL,
 		}
 		if s.Facts.Requirements == nil {
 			out["attribute_requirements"] = map[string]AttributeRequirement{}

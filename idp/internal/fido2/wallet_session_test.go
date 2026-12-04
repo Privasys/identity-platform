@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Privasys/idp/internal/oidc"
 	"github.com/Privasys/idp/internal/walletsession"
 )
 
@@ -81,15 +80,17 @@ func TestGuardSignInSessions(t *testing.T) {
 }
 
 func TestASignInSessionKnowsItsClient(t *testing.T) {
-	ss := oidc.NewSessionStore()
-	ss.Create(&oidc.AuthSession{SessionID: "pending", ClientID: "site", ExpiresAt: time.Now().Add(time.Minute)})
+	h := &Handler{walletSessions: newWalletSessionStore()}
+	if got := h.clientOf("pending"); got != "" {
+		t.Errorf("without a lookup: %q", got)
+	}
+	h.SetSignInClientResolver(func(id string) string { return map[string]string{"pending": "site", "": "wrong"}[id] })
 	for id, want := range map[string]string{"pending": "site", "an app's own relay session": "", "": ""} {
-		if got := clientOf(ss, id); got != want {
+		if got := h.clientOf(id); got != want {
 			t.Errorf("%q: %q, want %q", id, got, want)
 		}
 	}
-	s := newWalletSessionStore()
-	if c, ok := s.signInClient(s.issue("acct", "cred", true, "site")); !ok || c != "site" {
+	if c, ok := h.walletSessions.signInClient(h.walletSessions.issue("acct", "cred", true, "site")); !ok || c != "site" {
 		t.Errorf("the session of a sign-in: %q, %t", c, ok)
 	}
 }

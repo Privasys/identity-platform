@@ -89,6 +89,7 @@ type Handler struct {
 	db             *store.DB
 	challenges     *challengeStore
 	walletSessions *walletSessionStore
+	signInClientOf func(sessionID string) string
 	// onFirstCredential runs when a user_id gets its first passkey after
 	// having none: a new account, or the end of a recovery (which removes
 	// every passkey first). A pending account deletion is cancelled there.
@@ -172,17 +173,18 @@ func isSignInCeremony(begin *http.Request) bool {
 	return q.Get("session_id") != "" || q.Get("binding_challenge") != ""
 }
 
-// clientOf is the client of a pending sign-in, or "": a ceremony for an app
-// with its own relay session has none here.
-func clientOf(ss *oidc.SessionStore, sessionID string) string {
-	if sessionID == "" {
+// SetSignInClientResolver wires the lookup of the client a ceremony's
+// session_id is for: a pending sign-in, or a session that gets a new approval.
+// "" means that it is not known here (an app's own relay session).
+func (h *Handler) SetSignInClientResolver(f func(sessionID string) string) { h.signInClientOf = f }
+
+// clientOf is the client a ceremony is for, asked when the ceremony begins: the
+// sign-in may be over when it completes.
+func (h *Handler) clientOf(sessionID string) string {
+	if sessionID == "" || h.signInClientOf == nil {
 		return ""
 	}
-	s, ok := ss.Get(sessionID)
-	if !ok {
-		return ""
-	}
-	return s.ClientID
+	return h.signInClientOf(sessionID)
 }
 
 // issue opens a session. client is the one a sign-in is for, when it is known.
@@ -359,6 +361,7 @@ type challengeEntry struct {
 	user         *idpUser
 	sessionID    string // OIDC authorization session ID
 	signIn       bool   // isSignInCeremony
+	client       string // clientOf
 	discoverable bool   // true when authenticate/begin had no credentialId
 	expiresAt    time.Time
 	// clientPhrase is set when register/begin carried client_phrase=1: the
@@ -617,6 +620,7 @@ func (h *Handler) BeginRegistration(w http.ResponseWriter, r *http.Request) {
 		user:         user,
 		sessionID:    sessionID,
 		signIn:       isSignInCeremony(r),
+		client:       h.clientOf(sessionID),
 		expiresAt:    time.Now().Add(5 * time.Minute),
 		clientPhrase: r.URL.Query().Get("client_phrase") == "1",
 		deviceTag:    req.DeviceTag,
@@ -715,7 +719,7 @@ func (h *Handler) CompleteRegistration(
 			credID[:16]+"...", userID, aaguid)
 
 		// Issue a wallet session token for management ops (recovery phrase, etc).
-		sessionToken := h.walletSessions.issue(userID, credID, entry.signIn, clientOf(sessionStore, entry.sessionID))
+		sessionToken := h.walletSessions.issue(userID, credID, entry.signIn, entry.client)
 
 		// The first credential on an account mints a recovery phrase, and this
 		// is also where a recovery is finalised: the phrase that was used to get
@@ -871,6 +875,7 @@ func (h *Handler) BeginAuthentication(w http.ResponseWriter, r *http.Request) {
 			user:         nil, // resolved during FinishDiscoverableLogin
 			sessionID:    sessionID,
 			signIn:       isSignInCeremony(r),
+			client:       h.clientOf(sessionID),
 			discoverable: true,
 			expiresAt:    time.Now().Add(5 * time.Minute),
 		})
@@ -920,6 +925,7 @@ func (h *Handler) BeginAuthentication(w http.ResponseWriter, r *http.Request) {
 		user:        user,
 		sessionID:   sessionID,
 		signIn:      isSignInCeremony(r),
+		client:      h.clientOf(sessionID),
 		expiresAt:   time.Now().Add(5 * time.Minute),
 	})
 
@@ -1034,7 +1040,7 @@ func (h *Handler) CompleteAuthentication(
 			}
 		}
 
-		sessionToken := h.walletSessions.issue(userID, credID, entry.signIn, clientOf(sessionStore, entry.sessionID))
+		sessionToken := h.walletSessions.issue(userID, credID, entry.signIn, entry.client)
 
 		// Generate OIDC auth code and mark session complete.
 		var subject string

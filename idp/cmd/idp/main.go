@@ -154,6 +154,13 @@ func main() {
 		log.Fatalf("failed to open sessions store: %v", err)
 	}
 	sessionsStore.SetWalletSessionResolver(fido2Handler.WalletSessionResolver())
+	fido2Handler.SetSignInClientResolver(func(sessionID string) string {
+		if s, ok := sessionStore.Get(sessionID); ok {
+			return s.ClientID
+		}
+		// A new approval for a session names that session.
+		return sessionsStore.ActiveClient(sessionID)
+	})
 	sessionsStore.SetSectorResolver(clientReg.SectorOf)
 	sessionsStore.SetAppsResolver(clientReg.AppIDsOf)
 	sessionsStore.SetClientNameResolver(func(clientID string) string {
@@ -372,6 +379,7 @@ func main() {
 	mux.HandleFunc("POST /clients/{id}/apps", clients.HandleSetAppIDs(clientReg, cfg.AdminToken))
 	mux.HandleFunc("POST /clients/{id}/origins", clients.HandleSetAllowedOrigins(clientReg, cfg.AdminToken))
 	mux.HandleFunc("POST /clients/{id}/relays", clients.HandleSetRelays(clientReg, cfg.AdminToken))
+	mux.HandleFunc("POST /clients/{id}/privacy-policy", clients.HandleSetPrivacyPolicy(clientReg, cfg.AdminToken))
 	// A tool client a person uses to reach any attested app (the explorer).
 	mux.HandleFunc("POST /clients/{id}/any-app", clients.HandleSetAnyAppAudience(clientReg, cfg.AdminToken))
 	// Where an attested app is served, reported by its control plane: the

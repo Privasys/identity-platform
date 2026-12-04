@@ -157,3 +157,15 @@ func (s *Store) ActiveAccount(sid string) (string, bool) {
 	}
 	return sess.UserID, true
 }
+
+// ActiveClient names the client of a live session, or "".
+func (s *Store) ActiveClient(sid string) string {
+	if _, ok := s.ActiveAccount(sid); !ok {
+		return ""
+	}
+	sess, err := s.Get(sid)
+	if err != nil {
+		return ""
+	}
+	return sess.ClientID
+}

@@ -65,6 +65,20 @@ func TestASignInApprovesForItsOwnClient(t *testing.T) {
 		}
 	}
 
+	if c := s.ActiveClient(sess.SID); c != "site" {
+		t.Errorf("the client of a live session: %q", c)
+	}
+	ended, err := s.Create("", "user-1", "site", "", defaultEncAuthTTL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Revoke(ended.SID); err != nil {
+		t.Fatal(err)
+	}
+	if c := s.ActiveClient(ended.SID) + s.ActiveClient("unknown") + s.ActiveClient(""); c != "" {
+		t.Errorf("a session that is not live has the client %q", c)
+	}
+
 	var list struct {
 		Sessions []struct {
 			ClientID   string `json:"client_id"`

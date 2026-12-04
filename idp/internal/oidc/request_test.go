@@ -74,6 +74,9 @@ func (e *requestEnv) request(id string) (int, map[string]any) {
 
 func TestARequestIsStatedAsThisServerSawIt(t *testing.T) {
 	e := newRequestEnv(t)
+	if err := e.reg.SetPrivacyPolicy("site", "https://site.example/privacy"); err != nil {
+		t.Fatal(err)
+	}
 	code, id := e.authorize(nil, nil)
 	if code != http.StatusOK {
 		t.Fatal(code)
@@ -86,7 +89,7 @@ func TestARequestIsStatedAsThisServerSawIt(t *testing.T) {
 		"session_id": id, "client_id": "site", "client_name": "The Site", "page": "https://site.example",
 		"user_agent": "Mozilla/5.0 (Windows NT 10.0) Chrome/143", "ip": "203.0.113.7",
 		"relays": []any{clients.DefaultRelay}, "requested_attributes": []any{"sub", "email"},
-		"disclosure_vouchers": []any{}, "acr_values": "",
+		"disclosure_vouchers": []any{}, "acr_values": "", "privacy_policy_url": "https://site.example/privacy",
 	} {
 		if !reflect.DeepEqual(got[k], want) {
 			t.Errorf("%s: %#v, want %#v", k, got[k], want)
@@ -228,7 +231,7 @@ func TestADeviceRequestIsStated(t *testing.T) {
 	}
 	_, got := e.request(id)
 	for k, want := range map[string]any{
-		"client_name": "Privasys CLI", "page": "", "device": true, "agent_name": "An Agent",
+		"client_name": "Privasys CLI", "page": "", "privacy_policy_url": "", "device": true, "agent_name": "An Agent",
 		"user_agent": "privasys-cli/1.0", "ip": "203.0.113.9", "sealed": map[string]any{"apps": []any{}},
 		"requested_attributes": []any{"sub"},
 	} {

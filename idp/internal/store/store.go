@@ -358,6 +358,8 @@ func migrate(db *sql.DB) error {
 		// The relays (JSON list of wss URLs) this client's sign-ins may go
 		// through. Empty means ours (clients.DefaultRelay).
 		{"relays", "ALTER TABLE clients ADD COLUMN relays TEXT NOT NULL DEFAULT '[]'"},
+		// The address of the client's privacy policy (https), or empty.
+		{"privacy_policy_url", "ALTER TABLE clients ADD COLUMN privacy_policy_url TEXT NOT NULL DEFAULT ''"},
 		// The external identity providers a client's users may sign in
 		// with (JSON list of provider names). Empty means every provider
 		// this identity provider is configured with; a list is enforced on

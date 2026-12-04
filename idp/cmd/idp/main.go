@@ -570,6 +570,9 @@ func main() {
 	// Admin: service account management.
 	mux.HandleFunc("POST /admin/service-accounts", admin.HandleCreateServiceAccount(db, cfg.AdminToken))
 
+	// Admin: end every sign-in in a page made before a moment.
+	mux.HandleFunc("POST /admin/sessions/end", admin.HandleEndSignIns(sessionsStore, cfg.AdminToken))
+
 	// Account recovery & guardian management.
 	recoveryMailer := &recovery.Mailer{
 		TenantID:     cfg.AzureTenantID,

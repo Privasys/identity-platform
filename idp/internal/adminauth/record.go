@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"net/http"
@@ -21,11 +22,13 @@ import (
 
 // Entry is one call to an operator's route.
 type Entry struct {
-	Time    time.Time `json:"time"`
-	Route   string    `json:"route"` // the registered pattern, never the raw path
-	Status  int       `json:"status"`
-	By      string    `json:"by"` // "admin token", a service account, or "refused"
-	Address string    `json:"address"`
+	Time   time.Time `json:"time"`
+	Route  string    `json:"route"` // the registered pattern, never the raw path
+	Status int       `json:"status"`
+	// By is who showed what the route asks for: "admin token" or a service
+	// account. It is "refused" for everybody else, whatever the status.
+	By      string `json:"by"`
+	Address string `json:"address"`
 	// Of is the client, app or provider the path names.
 	Of map[string]string `json:"of,omitempty"`
 	// Set is the fields of the request in recorded, and Other the names of
@@ -99,7 +102,7 @@ func entryOf(ctx context.Context) *Entry {
 	return e
 }
 
-// By names who made a call that does not carry the admin token.
+// By names who made a call, once that is proven.
 func By(ctx context.Context, who string) {
 	if e := entryOf(ctx); e != nil {
 		e.By = who
@@ -149,6 +152,14 @@ func (rec *Record) Wrap(mux *http.ServeMux) http.Handler {
 			rec.write(e)
 			return
 		}
+		fields, err := fieldsOf(body)
+		if err != nil {
+			http.Error(w, `{"error":"a field is there twice"}`, http.StatusBadRequest)
+			_, e.Route = mux.Handler(r)
+			e.Status, e.By = http.StatusBadRequest, "refused"
+			rec.write(e)
+			return
+		}
 		r = r.WithContext(context.WithValue(r.Context(), entryKey{}, e))
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		sw := &statusWriter{ResponseWriter: w}
@@ -170,13 +181,10 @@ func (rec *Record) Wrap(mux *http.ServeMux) http.Handler {
 					e.Of[k] = cut(v)
 				}
 			}
-			if e.Status == http.StatusUnauthorized || e.Status == http.StatusForbidden {
+			if e.By == "" {
 				e.By = "refused" // and nothing of what a stranger wrote
 			} else {
-				if e.By == "" {
-					e.By = "admin token"
-				}
-				e.take(r, body)
+				e.take(r, fields)
 			}
 			rec.write(e)
 			if p != nil {
@@ -187,27 +195,62 @@ func (rec *Record) Wrap(mux *http.ServeMux) http.Handler {
 	})
 }
 
-// take keeps what a call asked for.
-func (e *Entry) take(r *http.Request, body []byte) {
-	fields := map[string]json.RawMessage{}
-	// As the handlers read it: the first JSON value, field names in any case.
-	_ = json.NewDecoder(bytes.NewReader(body)).Decode(&fields)
-	if u := r.URL.Query().Get("user_id"); u != "" {
-		fields["user_id"], _ = json.Marshal(u)
+// field is one top-level field of a request.
+type field struct {
+	name  string
+	value json.RawMessage
+}
+
+var errTwice = errors.New("a field is there twice")
+
+// fieldsOf reads the fields as the handlers do: of the first JSON value, names
+// compared by Unicode folding. A handler takes the last of two names that are
+// the same to it, so a request with two is refused: the record could keep the
+// other one. What is no JSON object has no fields.
+func fieldsOf(body []byte) ([]field, error) {
+	dec := json.NewDecoder(bytes.NewReader(body))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil, nil
 	}
-	for name, v := range fields {
-		k := strings.ToLower(name)
-		if !slices.Contains(recorded, k) {
-			e.Other = append(e.Other, cut(k))
+	var out []field
+	for dec.More() {
+		t, err := dec.Token()
+		name, ok := t.(string)
+		if err != nil || !ok {
+			return nil, nil // the handler refuses it
+		}
+		var v json.RawMessage
+		if err := dec.Decode(&v); err != nil {
+			return nil, nil
+		}
+		if slices.ContainsFunc(out, func(f field) bool { return strings.EqualFold(f.name, name) }) {
+			return nil, errTwice
+		}
+		out = append(out, field{name, v})
+	}
+	return out, nil
+}
+
+// take keeps what a call asked for.
+func (e *Entry) take(r *http.Request, fields []field) {
+	if u := r.URL.Query().Get("user_id"); u != "" && len(fields) == 0 {
+		v, _ := json.Marshal(u)
+		fields = []field{{"user_id", v}}
+	}
+	for _, f := range fields {
+		i := slices.IndexFunc(recorded, func(k string) bool { return strings.EqualFold(k, f.name) })
+		if i < 0 {
+			e.Other = append(e.Other, cut(f.name))
 			continue
 		}
+		v := f.value
 		if len(v) > maxValue {
 			v, _ = json.Marshal(string(v[:maxValue]) + "…")
 		}
 		if e.Set == nil {
 			e.Set = map[string]json.RawMessage{}
 		}
-		e.Set[k] = v
+		e.Set[recorded[i]] = v
 	}
 	slices.Sort(e.Other)
 }

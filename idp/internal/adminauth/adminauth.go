@@ -24,13 +24,17 @@ func CheckToken(token string) error {
 	return nil
 }
 
-// Allowed reports whether a request carries the admin token. Without one
-// configured nobody does.
+// Allowed reports whether a request carries the admin token, and then names it
+// in the record. Without one configured nobody does.
 func Allowed(r *http.Request, token string) bool {
 	given, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok || token == "" {
 		return false
 	}
 	a, b := sha256.Sum256([]byte(given)), sha256.Sum256([]byte(token))
-	return subtle.ConstantTimeCompare(a[:], b[:]) == 1
+	if subtle.ConstantTimeCompare(a[:], b[:]) != 1 {
+		return false
+	}
+	By(r.Context(), "admin token")
+	return true
 }

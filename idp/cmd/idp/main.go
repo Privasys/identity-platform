@@ -801,12 +801,12 @@ func main() {
 		}
 	}()
 
-	// CORS middleware.
 	// Every call to the operator's routes is recorded beside the database.
 	record, err := adminauth.OpenRecord(filepath.Join(filepath.Dir(cfg.DBPath), "admin-record.jsonl"))
 	if err != nil {
 		log.Fatalf("admin record: %v", err)
 	}
+	// CORS middleware.
 	handler := corsMiddleware(fido2Handler.GuardSignInSessions(record.Wrap(mux)))
 
 	srv := &http.Server{

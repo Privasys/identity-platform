@@ -121,7 +121,6 @@ func TestEveryOperatorsCallIsRecorded(t *testing.T) {
 			`POST /admin/roles|401|refused|map[]|map[]|[]|`},
 		{"POST", "/admin/roles", "", ``, `POST /admin/roles|401|refused|map[]|map[]|[]|`},
 		{"GET", "/admin/roles?user_id=u2&token=x", admin, ``, `GET /admin/roles|200|admin token|map[]|map[user_id:"u2"]|[]|`},
-		{"GET", "//admin/../admin/roles", admin, ``, ``}, // the mux redirects: checked below
 		{"POST", "/admin/apps/a1/origins", admin, `{"origins":["https://a.example"]}`,
 			`POST /admin/apps/{app_id}/origins|200|admin token|map[app_id:a1]|map[origins:["https://a.example"]]|[]|`},
 		{"POST", "/admin/notify", admin, `{"sub":"person","type":"app-message","payload":{"text":"private"},"app_id":"a1"}`,
@@ -139,14 +138,6 @@ func TestEveryOperatorsCallIsRecorded(t *testing.T) {
 	} {
 		body = "not read"
 		entries, raw := call(c.method, c.url, c.auth, c.in)
-		if strings.HasPrefix(c.url, "//") {
-			for _, e := range entries {
-				if e.Status < 300 {
-					t.Errorf("%s was answered: %+v", c.url, e)
-				}
-			}
-			continue
-		}
 		got := ""
 		if len(entries) > 1 {
 			t.Errorf("%s %s: %d entries", c.method, c.url, len(entries))
@@ -173,6 +164,44 @@ func TestEveryOperatorsCallIsRecorded(t *testing.T) {
 				t.Errorf("%s: the record holds %q: %s", c.url, secret, raw)
 			}
 		}
+	}
+
+	// Only who proved to be somebody is named, and only their fields are kept:
+	// the mux answers some requests itself, and a handler may answer before it
+	// checks the caller.
+	mux.HandleFunc("POST /admin/early", func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "no", http.StatusBadRequest) })
+	mux.HandleFunc("POST /admin/forbidden", guarded(func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "no", http.StatusForbidden) }))
+	for _, c := range []struct {
+		url, auth, by string
+		kept          bool
+	}{
+		{"//admin/roles", "", "refused", false},
+		{"/x/../admin/roles", "Bearer wrong", "refused", false},
+		{"//admin/roles", admin, "refused", false}, // no handler saw the token
+		{"/admin/early", admin, "refused", false},
+		{"/admin/forbidden", admin, "admin token", true},
+	} {
+		entries, raw := call("POST", c.url, c.auth, `{"user_id":"victim","role":"r"}`)
+		if len(entries) != 1 || entries[0].By != c.by || strings.Contains(raw, "victim") != c.kept {
+			t.Errorf("%s with %q: %s", c.url, c.auth, raw)
+		}
+	}
+
+	// A name that the handler takes for another one is recorded as that one.
+	if _, raw := call("POST", "/admin/roles", admin, `{"uſer_id":"u1"}`); !strings.Contains(raw, `"set":{"user_id":"u1"}`) {
+		t.Errorf("a folded name: %s", raw)
+	}
+	for _, in := range []string{
+		`{"role":"a","role":"b"}`, `{"role":"a","Role":"b"}`, `{"user_id":"a","uſer_id":"b"}`, `{"x":1,"X":2}`,
+	} {
+		body = "not read"
+		entries, raw := call("POST", "/admin/roles", admin, in)
+		if len(entries) != 1 || entries[0].Status != http.StatusBadRequest || entries[0].By != "refused" || body != "not read" || entries[0].Set != nil {
+			t.Errorf("%s: handler read %q, %s", in, body, raw)
+		}
+	}
+	if entries, _ := call("POST", "/admin/roles", admin, `{"role":{"a":1,"a":2}}`); len(entries) != 1 || entries[0].Status != http.StatusOK {
+		t.Errorf("names inside a value are not compared: %+v", entries)
 	}
 
 	// Long values are cut, and a body beyond the limit is refused and recorded.

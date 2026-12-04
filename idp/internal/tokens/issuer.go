@@ -8,7 +8,6 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
-	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
@@ -798,39 +797,6 @@ func (iss *Issuer) accountOfClaims(claims jwt.MapClaims) (string, error) {
 	}
 	sub, _ := claims["sub"].(string)
 	return sub, nil
-}
-
-// VerifyServiceAccountJWT verifies a JWT assertion signed by a service account's RSA key.
-func VerifyServiceAccountJWT(tokenStr string, publicKeyPEM string, expectedAudience string) (map[string]interface{}, error) {
-	block, _ := pem.Decode([]byte(publicKeyPEM))
-	if block == nil {
-		return nil, fmt.Errorf("no PEM block in service account public key")
-	}
-	pub, err := x509.ParsePKIXPublicKey(block.Bytes)
-	if err != nil {
-		return nil, fmt.Errorf("parse public key: %w", err)
-	}
-	rsaPub, ok := pub.(*rsa.PublicKey)
-	if !ok {
-		return nil, fmt.Errorf("public key is not RSA")
-	}
-
-	opts := []jwt.ParserOption{jwt.WithValidMethods([]string{"RS256"})}
-	if expectedAudience != "" {
-		opts = append(opts, jwt.WithAudience(expectedAudience))
-	}
-
-	token, err := jwt.Parse(tokenStr, func(t *jwt.Token) (interface{}, error) {
-		return rsaPub, nil
-	}, opts...)
-	if err != nil {
-		return nil, err
-	}
-	claims, ok := token.Claims.(jwt.MapClaims)
-	if !ok || !token.Valid {
-		return nil, fmt.Errorf("invalid token")
-	}
-	return claims, nil
 }
 
 func (iss *Issuer) sign(claims map[string]interface{}) (string, error) {

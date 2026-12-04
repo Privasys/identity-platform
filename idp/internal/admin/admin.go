@@ -6,12 +6,7 @@
 package admin
 
 import (
-	"crypto/rand"
-	"crypto/rsa"
-	"crypto/x509"
-	"encoding/hex"
 	"encoding/json"
-	"encoding/pem"
 	"log"
 	"net/http"
 
@@ -130,81 +125,6 @@ func HandleListRoles(db *store.DB, adminToken string) http.HandlerFunc {
 		writeJSON(w, http.StatusOK, map[string]interface{}{
 			"user_id": userID,
 			"roles":   roles,
-		})
-	}
-}
-
-// HandleCreateServiceAccount handles POST /admin/service-accounts.
-// Creates a service account with an RSA-2048 key pair and returns the private key.
-//
-//	Request: {"display_name": "management-service"}
-//	Response: {"account_id": "...", "key_id": "...", "key": "-----BEGIN RSA PRIVATE KEY-----\n...",
-//	           "type": "serviceaccount"}
-func HandleCreateServiceAccount(db *store.DB, adminToken string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if !checkAdmin(w, r, adminToken) {
-			return
-		}
-
-		var req struct {
-			DisplayName string `json:"display_name"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid request body")
-			return
-		}
-		if req.DisplayName == "" {
-			writeError(w, http.StatusBadRequest, "display_name is required")
-			return
-		}
-
-		// Generate RSA-2048 key pair.
-		privKey, err := rsa.GenerateKey(rand.Reader, 2048)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "key generation failed")
-			return
-		}
-
-		// Encode public key as PEM.
-		pubDER, err := x509.MarshalPKIXPublicKey(&privKey.PublicKey)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "public key encoding failed")
-			return
-		}
-		pubPEM := string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: pubDER}))
-
-		// Encode private key as PEM (PKCS#1 RSA private key format).
-		privPEM := string(pem.EncodeToMemory(&pem.Block{
-			Type:  "RSA PRIVATE KEY",
-			Bytes: x509.MarshalPKCS1PrivateKey(privKey),
-		}))
-
-		// Generate account ID and key ID.
-		idBytes := make([]byte, 16)
-		rand.Read(idBytes)
-		accountID := hex.EncodeToString(idBytes)
-
-		kidBytes := make([]byte, 8)
-		rand.Read(kidBytes)
-		keyID := hex.EncodeToString(kidBytes)
-
-		// Store in DB.
-		if err := db.CreateServiceAccount(accountID, req.DisplayName, pubPEM, keyID); err != nil {
-			log.Printf("admin/service-accounts: create failed: %v", err)
-			writeError(w, http.StatusInternalServerError, "failed to create service account")
-			return
-		}
-
-		adminauth.Created(r.Context(), accountID)
-		log.Printf("admin: created service account %s (%s)", accountID, req.DisplayName)
-
-		// Return the key file in a format compatible with the management service's serviceKeyFile struct.
-		writeJSON(w, http.StatusCreated, map[string]string{
-			"type":      "serviceaccount",
-			"keyId":     keyID,
-			"key":       privPEM,
-			"userId":    accountID,
-			"accountId": accountID,
 		})
 	}
 }

@@ -25,6 +25,7 @@ import (
 	"github.com/Privasys/idp/internal/attributes"
 	"github.com/Privasys/idp/internal/caller"
 	"github.com/Privasys/idp/internal/clients"
+	"github.com/Privasys/idp/internal/serviceaccount"
 	"github.com/Privasys/idp/internal/sessions"
 	"github.com/Privasys/idp/internal/store"
 	"github.com/Privasys/idp/internal/tokens"
@@ -1727,41 +1728,24 @@ func handleJWTBearerGrant(w http.ResponseWriter, r *http.Request,
 		return
 	}
 
-	// Decode assertion header to get kid, then decode claims to get iss/sub.
-	parts := strings.SplitN(assertion, ".", 3)
-	if len(parts) != 3 {
-		errorResponse(w, http.StatusBadRequest, "invalid_grant", "Malformed JWT assertion")
-		return
-	}
-
-	claimsJSON, err := base64.RawURLEncoding.DecodeString(parts[1])
+	from, err := serviceaccount.Read(assertion)
 	if err != nil {
-		errorResponse(w, http.StatusBadRequest, "invalid_grant", "Cannot decode assertion claims")
+		errorResponse(w, http.StatusBadRequest, "invalid_grant", err.Error())
 		return
 	}
-	var assertionClaims map[string]interface{}
-	if err := json.Unmarshal(claimsJSON, &assertionClaims); err != nil {
-		errorResponse(w, http.StatusBadRequest, "invalid_grant", "Cannot parse assertion claims")
-		return
-	}
-
-	// The subject of the assertion is the service account ID.
-	accountID, _ := assertionClaims["sub"].(string)
-	if accountID == "" {
-		errorResponse(w, http.StatusBadRequest, "invalid_grant", "Assertion missing sub claim")
-		return
-	}
-
-	// Look up the service account's public key.
-	publicKeyPEM, _, err := db.GetServiceAccount(accountID)
+	accountID := from.AccountID
+	account, err := db.ServiceAccountByID(accountID)
 	if err != nil {
 		errorResponse(w, http.StatusBadRequest, "invalid_grant", "Unknown service account")
 		return
 	}
-
-	// Verify the JWT assertion.
-	_, err = tokens.VerifyServiceAccountJWT(assertion, publicKeyPEM, issuer.IssuerURL())
-	if err != nil {
+	publicKey, ok := account.KeyFor(from.KeyID, time.Now())
+	if !ok {
+		log.Printf("jwt-bearer: refused key %.40q of %s", from.KeyID, accountID)
+		errorResponse(w, http.StatusBadRequest, "invalid_grant", "This key is not accepted")
+		return
+	}
+	if err := serviceaccount.Verify(assertion, publicKey, issuer.IssuerURL()); err != nil {
 		log.Printf("jwt-bearer: verification failed for %s: %v", accountID, err)
 		errorResponse(w, http.StatusBadRequest, "invalid_grant", "JWT assertion verification failed")
 		return
@@ -1770,6 +1754,11 @@ func handleJWTBearerGrant(w http.ResponseWriter, r *http.Request,
 	// Determine audience from scope (e.g. "audience:management-service").
 	// Default to "privasys-platform" if no explicit audience scope is provided.
 	audience := audienceFromScope(scope, "privasys-platform")
+	if !slices.Contains(account.Audiences, audience) {
+		log.Printf("jwt-bearer: refused audience %.80q for %s", audience, accountID)
+		errorResponse(w, http.StatusBadRequest, "invalid_target", "This account has no tokens for that audience")
+		return
+	}
 
 	// Get service account roles, filtered to the audience namespace so
 	// tokens minted for one trust domain never leak grants for another.

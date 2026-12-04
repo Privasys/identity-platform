@@ -120,7 +120,7 @@ func TestEveryOperatorsCallIsRecorded(t *testing.T) {
 		{"POST", "/admin/roles", "Bearer wrong", `{"user_id":"u1"}`,
 			`POST /admin/roles|401|refused|map[]|map[]|[]|`},
 		{"POST", "/admin/roles", "", ``, `POST /admin/roles|401|refused|map[]|map[]|[]|`},
-		{"GET", "/admin/roles?user_id=u2&token=x", admin, ``, `GET /admin/roles|200|admin token|map[]|map[user_id:"u2"]|[]|`},
+		{"GET", "/admin/roles?user_id=u2&token=x", admin, ``, `GET /admin/roles|200|admin token|map[]|map[]|[]|`},
 		{"POST", "/admin/apps/a1/origins", admin, `{"origins":["https://a.example"]}`,
 			`POST /admin/apps/{app_id}/origins|200|admin token|map[app_id:a1]|map[origins:["https://a.example"]]|[]|`},
 		{"POST", "/admin/notify", admin, `{"sub":"person","type":"app-message","payload":{"text":"private"},"app_id":"a1"}`,
@@ -202,6 +202,18 @@ func TestEveryOperatorsCallIsRecorded(t *testing.T) {
 	}
 	if entries, _ := call("POST", "/admin/roles", admin, `{"role":{"a":1,"a":2}}`); len(entries) != 1 || entries[0].Status != http.StatusOK {
 		t.Errorf("names inside a value are not compared: %+v", entries)
+	}
+
+	// The account a read asks for is kept, whatever the body says.
+	if e, raw := call("GET", "/admin/roles?user_id=u2", admin, `{"user_id":"u1"}`); len(e) != 1 || e[0].Query != "u2" || string(e[0].Set["user_id"]) != `"u1"` {
+		t.Errorf("a read: %s", raw)
+	}
+	many := "{"
+	for i := range maxFields + 1 {
+		many += fmt.Sprintf(`"f%d":1,`, i)
+	}
+	if e, _ := call("POST", "/admin/roles", admin, strings.TrimSuffix(many, ",")+"}"); len(e) != 1 || e[0].Status != http.StatusBadRequest {
+		t.Errorf("too many fields: %+v", e)
 	}
 
 	// Long values are cut, and a body beyond the limit is refused and recorded.

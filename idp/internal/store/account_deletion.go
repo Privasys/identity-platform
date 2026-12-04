@@ -249,6 +249,13 @@ func (db *DB) DeleteUserData(userID string) error {
 		return err
 	}
 	defer tx.Rollback()
+	if err := deleteUserDataIn(tx, userID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func deleteUserDataIn(tx *sql.Tx, userID string) error {
 	for _, q := range deleteUserStatements {
 		if _, err := tx.Exec(q, userID); err != nil {
 			if strings.Contains(err.Error(), "no such table") {
@@ -257,7 +264,7 @@ func (db *DB) DeleteUserData(userID string) error {
 			return err
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 
 func b2i(b bool) int {

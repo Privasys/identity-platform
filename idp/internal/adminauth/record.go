@@ -31,6 +31,8 @@ type Entry struct {
 	Address string `json:"address"`
 	// Of is the client, app or provider the path names.
 	Of map[string]string `json:"of,omitempty"`
+	// Query is the account a read asks for (?user_id=).
+	Query string `json:"query_user_id,omitempty"`
 	// Set is the fields of the request in recorded, and Other the names of
 	// the rest.
 	Set   map[string]json.RawMessage `json:"set,omitempty"`
@@ -43,7 +45,7 @@ type Entry struct {
 // opaque ids. A field that is not here is kept by name only: secrets,
 // credentials, the content of notifications.
 var recorded = []string{
-	"user_id", "role", "display_name",
+	"user_id", "role", "display_name", "public_key", "audiences", "end_old_now", "with_manager_role",
 	"client_id", "client_name", "redirect_uris", "required_attributes", "attributes",
 	"origins", "relays", "app_ids", "providers", "enabled", "jwks_uri", "url",
 	"mode", "sector", "platform", "subject", "billable", "billable_rp", "billing_account_id", "account_id", "rp_id",
@@ -52,8 +54,9 @@ var recorded = []string{
 }
 
 const (
-	maxBody  = 256 << 10
-	maxValue = 2000
+	maxBody   = 256 << 10
+	maxFields = 100
+	maxValue  = 2000
 )
 
 // isOperators reports whether a registered pattern is one of the operator's
@@ -154,7 +157,7 @@ func (rec *Record) Wrap(mux *http.ServeMux) http.Handler {
 		}
 		fields, err := fieldsOf(body)
 		if err != nil {
-			http.Error(w, `{"error":"a field is there twice"}`, http.StatusBadRequest)
+			http.Error(w, `{"error":"`+err.Error()+`"}`, http.StatusBadRequest)
 			_, e.Route = mux.Handler(r)
 			e.Status, e.By = http.StatusBadRequest, "refused"
 			rec.write(e)
@@ -201,7 +204,10 @@ type field struct {
 	value json.RawMessage
 }
 
-var errTwice = errors.New("a field is there twice")
+var (
+	errTwice = errors.New("a field is there twice")
+	errMany  = errors.New("too many fields")
+)
 
 // fieldsOf reads the fields as the handlers do: of the first JSON value, names
 // compared by Unicode folding. A handler takes the last of two names that are
@@ -223,6 +229,9 @@ func fieldsOf(body []byte) ([]field, error) {
 		if err := dec.Decode(&v); err != nil {
 			return nil, nil
 		}
+		if len(out) == maxFields {
+			return nil, errMany
+		}
 		if slices.ContainsFunc(out, func(f field) bool { return strings.EqualFold(f.name, name) }) {
 			return nil, errTwice
 		}
@@ -233,10 +242,7 @@ func fieldsOf(body []byte) ([]field, error) {
 
 // take keeps what a call asked for.
 func (e *Entry) take(r *http.Request, fields []field) {
-	if u := r.URL.Query().Get("user_id"); u != "" && len(fields) == 0 {
-		v, _ := json.Marshal(u)
-		fields = []field{{"user_id", v}}
-	}
+	e.Query = cut(r.URL.Query().Get("user_id"))
 	for _, f := range fields {
 		i := slices.IndexFunc(recorded, func(k string) bool { return strings.EqualFold(k, f.name) })
 		if i < 0 {

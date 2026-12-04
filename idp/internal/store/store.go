@@ -386,6 +386,10 @@ func migrate(db *sql.DB) error {
 		return err
 	}
 
+	if err := migrateServiceAccounts(db); err != nil {
+		return err
+	}
+
 	// Migration: backfill users rows for existing service accounts so that
 	// FK constraints (roles, etc.) work uniformly for all principal types.
 	_, err = db.Exec(`
@@ -724,49 +728,6 @@ func (db *DB) PeekRefreshToken(tokenHash string) (*RefreshToken, error) {
 // CleanupExpiredRefreshTokens removes expired refresh tokens.
 func (db *DB) CleanupExpiredRefreshTokens() {
 	db.Exec("DELETE FROM refresh_tokens WHERE expires_at < ?", time.Now())
-}
-
-// --- Service account operations ---
-
-// GetServiceAccount retrieves a service account by ID.
-func (db *DB) GetServiceAccount(accountID string) (publicKeyPEM, keyID string, err error) {
-	err = db.QueryRow(
-		"SELECT public_key, key_id FROM service_accounts WHERE account_id = ?",
-		accountID,
-	).Scan(&publicKeyPEM, &keyID)
-	return
-}
-
-// CreateServiceAccount stores a new service account.
-// It also inserts a row into the users table so that foreign-key constraints
-// (e.g. roles.user_id → users.user_id) are satisfied for service accounts.
-func (db *DB) CreateServiceAccount(accountID, displayName, publicKeyPEM, keyID string) error {
-	tx, err := db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-
-	// Ensure a users row exists so FKs (roles, etc.) work for service accounts.
-	_, err = tx.Exec(
-		`INSERT INTO users (user_id) VALUES (?)
-		 ON CONFLICT(user_id) DO NOTHING`,
-		accountID,
-	)
-	if err != nil {
-		return err
-	}
-
-	_, err = tx.Exec(
-		`INSERT INTO service_accounts (account_id, display_name, public_key, key_id) VALUES (?, ?, ?, ?)
-		 ON CONFLICT(account_id) DO UPDATE SET display_name = excluded.display_name, public_key = excluded.public_key, key_id = excluded.key_id`,
-		accountID, displayName, publicKeyPEM, keyID,
-	)
-	if err != nil {
-		return err
-	}
-
-	return tx.Commit()
 }
 
 // --- Sovereign backup operations ---

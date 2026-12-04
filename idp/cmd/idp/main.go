@@ -575,7 +575,11 @@ func main() {
 	mux.HandleFunc("DELETE /admin/app-roles", admin.HandleRevokeAppRole(db, issuer, cfg.AdminToken))
 
 	// Admin: service account management.
+	mux.HandleFunc("GET /admin/service-accounts", admin.HandleListServiceAccounts(db, cfg.AdminToken))
 	mux.HandleFunc("POST /admin/service-accounts", admin.HandleCreateServiceAccount(db, cfg.AdminToken))
+	mux.HandleFunc("POST /admin/service-accounts/{id}/key", admin.HandleSetServiceAccountKey(db, cfg.AdminToken))
+	mux.HandleFunc("POST /admin/service-accounts/{id}/audiences", admin.HandleSetServiceAccountAudiences(db, cfg.AdminToken))
+	mux.HandleFunc("DELETE /admin/service-accounts/{id}", admin.HandleDeleteServiceAccount(db, cfg.AdminToken))
 
 	// Admin: end every sign-in in a page made before a moment.
 	mux.HandleFunc("POST /admin/sessions/end", admin.HandleEndSignIns(sessionsStore, cfg.AdminToken))

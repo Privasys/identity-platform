@@ -1,217 +1,192 @@
 {
   "schema": 1,
-  "issuedAt": "2026-12-03T10:25:11Z",
+  "issuedAt": "2026-12-05T03:27:04Z",
   "platforms": {
     "ios": {
-      "minimum": "1.5.15",
+      "minimum": "1.5.16",
       "level": "required"
     },
     "android": {
-      "minimum": "1.5.15",
+      "minimum": "1.5.16",
       "level": "required"
     }
   },
   "notice": {
-    "id": "2026-12-03-wallet-1.5.15",
+    "id": "2026-12-05-wallet-1.5.16",
     "text": {
       "en-GB": {
         "title": "Update to keep using Privasys Wallet",
-        "body": "This version can no longer open Privasys Drive. The update keeps your identities and data.",
+        "body": "This version is no longer supported. The update keeps your identities and data.",
         "changes": [
-          "The wallet asks for your face or fingerprint less often",
-          "When you scan a code just after signing in, the wallet asks before it signs you in again"
+          "Improvements to signing in"
         ]
       },
       "bg": {
         "title": "Актуализирайте, за да продължите да използвате Privasys Wallet",
-        "body": "Тази версия вече не може да отваря Privasys Drive. Актуализацията запазва вашите идентичности и данни.",
+        "body": "Тази версия вече не се поддържа. Актуализацията запазва вашите идентичности и данни.",
         "changes": [
-          "Портфейлът иска лицето или пръстовия ви отпечатък по-рядко",
-          "Когато сканирате код веднага след вписване, портфейлът пита, преди да ви впише отново"
+          "Подобрения при вписването"
         ]
       },
       "cs": {
         "title": "Aktualizujte, abyste mohli dál používat Privasys Wallet",
-        "body": "Tato verze už nedokáže otevřít Privasys Drive. Aktualizace zachová vaše identity i data.",
+        "body": "Tato verze již není podporována. Aktualizace zachová vaše identity i data.",
         "changes": [
-          "Peněženka vás méně často žádá o obličej nebo otisk prstu",
-          "Když naskenujete kód hned po přihlášení, peněženka se zeptá, než vás znovu přihlásí"
+          "Vylepšení přihlašování"
         ]
       },
       "cy": {
         "title": "Diweddarwch i barhau i ddefnyddio Privasys Wallet",
-        "body": "Ni all y fersiwn hon agor Privasys Drive mwyach. Mae’r diweddariad yn cadw eich hunaniaethau a’ch data.",
+        "body": "Nid yw’r fersiwn hon yn cael ei chefnogi mwyach. Mae’r diweddariad yn cadw eich hunaniaethau a’ch data.",
         "changes": [
-          "Mae’r waled yn gofyn am eich wyneb neu’ch ôl bys yn llai aml",
-          "Pan fyddwch chi’n sganio cod yn syth ar ôl mewngofnodi, mae’r waled yn gofyn cyn eich mewngofnodi eto"
+          "Gwelliannau i fewngofnodi"
         ]
       },
       "da": {
         "title": "Opdater for at blive ved med at bruge Privasys Wallet",
-        "body": "Denne version kan ikke længere åbne Privasys Drive. Opdateringen bevarer dine identiteter og data.",
+        "body": "Denne version understøttes ikke længere. Opdateringen bevarer dine identiteter og data.",
         "changes": [
-          "Walleten beder sjældnere om dit ansigt eller fingeraftryk",
-          "Når du scanner en kode lige efter en login, spørger walleten, før den logger dig ind igen"
+          "Forbedringer af login"
         ]
       },
       "de": {
         "title": "Aktualisieren Sie, um Privasys Wallet weiter zu nutzen",
-        "body": "Diese Version kann Privasys Drive nicht mehr öffnen. Das Update behält Ihre Identitäten und Daten.",
+        "body": "Diese Version wird nicht mehr unterstützt. Das Update behält Ihre Identitäten und Daten.",
         "changes": [
-          "Die Wallet fragt seltener nach Ihrem Gesicht oder Fingerabdruck",
-          "Wenn Sie kurz nach einer Anmeldung einen Code scannen, fragt die Wallet, bevor sie Sie erneut anmeldet"
+          "Verbesserungen bei der Anmeldung"
         ]
       },
       "el": {
         "title": "Ενημερώστε για να συνεχίσετε να χρησιμοποιείτε το Privasys Wallet",
-        "body": "Αυτή η έκδοση δεν μπορεί πλέον να ανοίξει το Privasys Drive. Η ενημέρωση διατηρεί τις ταυτότητες και τα δεδομένα σας.",
+        "body": "Αυτή η έκδοση δεν υποστηρίζεται πλέον. Η ενημέρωση διατηρεί τις ταυτότητες και τα δεδομένα σας.",
         "changes": [
-          "Το πορτοφόλι ζητά το πρόσωπο ή το δακτυλικό σας αποτύπωμα λιγότερο συχνά",
-          "Όταν σαρώνετε έναν κωδικό αμέσως μετά από σύνδεση, το πορτοφόλι ρωτά πριν σας συνδέσει ξανά"
+          "Βελτιώσεις στη σύνδεση"
         ]
       },
       "es": {
         "title": "Actualiza para seguir usando Privasys Wallet",
-        "body": "Esta versión ya no puede abrir Privasys Drive. La actualización conserva tus identidades y tus datos.",
+        "body": "Esta versión ya no es compatible. La actualización conserva tus identidades y tus datos.",
         "changes": [
-          "La cartera te pide la cara o la huella con menos frecuencia",
-          "Cuando escaneas un código justo después de iniciar sesión, la cartera pregunta antes de volver a iniciarla"
+          "Mejoras al iniciar sesión"
         ]
       },
       "et": {
         "title": "Uuendage, et Privasys Walletit edasi kasutada",
-        "body": "See versioon ei saa enam Privasys Drive’i avada. Uuendus säilitab teie identiteedid ja andmed.",
+        "body": "Seda versiooni enam ei toetata. Uuendus säilitab teie identiteedid ja andmed.",
         "changes": [
-          "Rahakott küsib teie nägu või sõrmejälge harvemini",
-          "Kui skannite koodi kohe pärast sisselogimist, küsib rahakott enne, kui teid uuesti sisse logib"
+          "Sisselogimise täiustused"
         ]
       },
       "fi": {
         "title": "Päivitä, jotta voit jatkaa Privasys Walletin käyttöä",
-        "body": "Tämä versio ei voi enää avata Privasys Drivea. Päivitys säilyttää identiteettisi ja tietosi.",
+        "body": "Tätä versiota ei enää tueta. Päivitys säilyttää identiteettisi ja tietosi.",
         "changes": [
-          "Lompakko pyytää kasvojasi tai sormenjälkeäsi harvemmin",
-          "Kun skannaat koodin heti kirjautumisen jälkeen, lompakko kysyy ennen kuin se kirjaa sinut uudelleen sisään"
+          "Parannuksia kirjautumiseen"
         ]
       },
       "fr": {
         "title": "Mettez à jour pour continuer à utiliser Privasys Wallet",
-        "body": "Cette version ne peut plus ouvrir Privasys Drive. La mise à jour conserve vos identités et vos données.",
+        "body": "Cette version n’est plus prise en charge. La mise à jour conserve vos identités et vos données.",
         "changes": [
-          "Le portefeuille demande moins souvent votre visage ou votre empreinte",
-          "Quand vous scannez un code juste après une connexion, le portefeuille demande avant de vous connecter à nouveau"
+          "Améliorations de la connexion"
         ]
       },
       "ga": {
         "title": "Nuashonraigh chun leanúint ar aghaidh ag úsáid Privasys Wallet",
-        "body": "Ní féidir leis an leagan seo Privasys Drive a oscailt a thuilleadh. Coinníonn an nuashonrú d’aitheantais agus do shonraí.",
+        "body": "Ní thacaítear leis an leagan seo a thuilleadh. Coinníonn an nuashonrú d’aitheantais agus do shonraí.",
         "changes": [
-          "Iarrann an sparán d’aghaidh nó do mhéarlorg níos annaimhe",
-          "Nuair a scanann tú cód díreach tar éis síniú isteach, fiafraíonn an sparán díot sula síníonn sé isteach arís thú"
+          "Feabhsuithe ar shíniú isteach"
         ]
       },
       "hr": {
         "title": "Ažurirajte kako biste nastavili koristiti Privasys Wallet",
-        "body": "Ova verzija više ne može otvoriti Privasys Drive. Ažuriranje čuva vaše identitete i podatke.",
+        "body": "Ova verzija više nije podržana. Ažuriranje čuva vaše identitete i podatke.",
         "changes": [
-          "Novčanik rjeđe traži vaše lice ili otisak prsta",
-          "Kad skenirate kôd odmah nakon prijave, novčanik pita prije nego što vas ponovno prijavi"
+          "Poboljšanja prijave"
         ]
       },
       "hu": {
         "title": "Frissítsen, hogy továbbra is használhassa a Privasys Walletet",
-        "body": "Ez a verzió már nem tudja megnyitni a Privasys Drive-ot. A frissítés megőrzi az identitásait és az adatait.",
+        "body": "Ez a verzió már nem támogatott. A frissítés megőrzi az identitásait és az adatait.",
         "changes": [
-          "A tárca ritkábban kéri az arcát vagy az ujjlenyomatát",
-          "Ha közvetlenül bejelentkezés után olvas be egy kódot, a tárca rákérdez, mielőtt újra bejelentkeztetné"
+          "Fejlesztések a bejelentkezésben"
         ]
       },
       "it": {
         "title": "Aggiorna per continuare a usare Privasys Wallet",
-        "body": "Questa versione non può più aprire Privasys Drive. L’aggiornamento conserva le tue identità e i tuoi dati.",
+        "body": "Questa versione non è più supportata. L’aggiornamento conserva le tue identità e i tuoi dati.",
         "changes": [
-          "Il portafoglio chiede il volto o l’impronta meno spesso",
-          "Quando scansioni un codice subito dopo un accesso, il portafoglio chiede prima di farti accedere di nuovo"
+          "Miglioramenti all’accesso"
         ]
       },
       "lt": {
         "title": "Atnaujinkite, kad galėtumėte toliau naudoti Privasys Wallet",
-        "body": "Ši versija nebegali atidaryti „Privasys Drive“. Atnaujinimas išsaugo jūsų tapatybes ir duomenis.",
+        "body": "Ši versija nebepalaikoma. Atnaujinimas išsaugo jūsų tapatybes ir duomenis.",
         "changes": [
-          "Piniginė rečiau prašo jūsų veido arba piršto atspaudo",
-          "Kai nuskaitote kodą iškart po prisijungimo, piniginė paklausia prieš prijungdama jus dar kartą"
+          "Prisijungimo patobulinimai"
         ]
       },
       "lv": {
         "title": "Atjauniniet, lai turpinātu lietot Privasys Wallet",
-        "body": "Šī versija vairs nevar atvērt Privasys Drive. Atjauninājums saglabā jūsu identitātes un datus.",
+        "body": "Šī versija vairs netiek atbalstīta. Atjauninājums saglabā jūsu identitātes un datus.",
         "changes": [
-          "Maks retāk prasa jūsu seju vai pirkstu nospiedumu",
-          "Kad skenējat kodu tūlīt pēc pierakstīšanās, maks pajautā, pirms pieraksta jūs vēlreiz"
+          "Pierakstīšanās uzlabojumi"
         ]
       },
       "mt": {
         "title": "Aġġorna biex tibqa’ tuża Privasys Wallet",
-        "body": "Din il-verżjoni ma tistax tiftaħ Privasys Drive aktar. L-aġġornament iżomm l-identitajiet u d-dejta tiegħek.",
+        "body": "Din il-verżjoni m’għadhiex appoġġjata. L-aġġornament iżomm l-identitajiet u d-dejta tiegħek.",
         "changes": [
-          "Il-kartiera titlob wiċċek jew il-marka tas-saba’ tiegħek inqas ta’ spiss",
-          "Meta tiskennja kodiċi eżatt wara li tidħol, il-kartiera tistaqsi qabel ma ddaħħlek mill-ġdid"
+          "Titjib fid-dħul"
         ]
       },
       "nl": {
         "title": "Werk bij om Privasys Wallet te blijven gebruiken",
-        "body": "Deze versie kan Privasys Drive niet meer openen. De update behoudt je identiteiten en gegevens.",
+        "body": "Deze versie wordt niet meer ondersteund. De update behoudt je identiteiten en gegevens.",
         "changes": [
-          "De wallet vraagt minder vaak om je gezicht of vingerafdruk",
-          "Als je vlak na het inloggen een code scant, vraagt de wallet het eerst voordat hij je opnieuw inlogt"
+          "Verbeteringen bij het inloggen"
         ]
       },
       "pl": {
         "title": "Zaktualizuj, aby dalej korzystać z Privasys Wallet",
-        "body": "Ta wersja nie może już otworzyć Privasys Drive. Aktualizacja zachowuje Twoje tożsamości i dane.",
+        "body": "Ta wersja nie jest już obsługiwana. Aktualizacja zachowuje Twoje tożsamości i dane.",
         "changes": [
-          "Portfel rzadziej prosi o Twoją twarz lub odcisk palca",
-          "Gdy zeskanujesz kod tuż po zalogowaniu, portfel zapyta, zanim zaloguje Cię ponownie"
+          "Usprawnienia logowania"
         ]
       },
       "pt": {
         "title": "Atualize para continuar a usar a Privasys Wallet",
-        "body": "Esta versão já não consegue abrir o Privasys Drive. A atualização mantém as suas identidades e dados.",
+        "body": "Esta versão já não é suportada. A atualização mantém as suas identidades e dados.",
         "changes": [
-          "A carteira pede o seu rosto ou impressão digital com menos frequência",
-          "Quando lê um código logo após iniciar sessão, a carteira pergunta antes de voltar a iniciá-la"
+          "Melhorias no início de sessão"
         ]
       },
       "ro": {
         "title": "Actualizează pentru a folosi în continuare Privasys Wallet",
-        "body": "Această versiune nu mai poate deschide Privasys Drive. Actualizarea îți păstrează identitățile și datele.",
+        "body": "Această versiune nu mai este acceptată. Actualizarea îți păstrează identitățile și datele.",
         "changes": [
-          "Portofelul îți cere mai rar fața sau amprenta",
-          "Când scanezi un cod imediat după conectare, portofelul întreabă înainte să te conecteze din nou"
+          "Îmbunătățiri la conectare"
         ]
       },
       "sk": {
         "title": "Aktualizujte, aby ste mohli ďalej používať Privasys Wallet",
-        "body": "Táto verzia už nedokáže otvoriť Privasys Drive. Aktualizácia zachová vaše identity aj údaje.",
+        "body": "Táto verzia už nie je podporovaná. Aktualizácia zachová vaše identity aj údaje.",
         "changes": [
-          "Peňaženka vás menej často žiada o tvár alebo odtlačok prsta",
-          "Keď naskenujete kód hneď po prihlásení, peňaženka sa opýta, skôr než vás znova prihlási"
+          "Vylepšenia prihlasovania"
         ]
       },
       "sl": {
         "title": "Posodobite, da boste lahko še naprej uporabljali Privasys Wallet",
-        "body": "Ta različica ne more več odpreti Privasys Drive. Posodobitev ohrani vaše identitete in podatke.",
+        "body": "Ta različica ni več podprta. Posodobitev ohrani vaše identitete in podatke.",
         "changes": [
-          "Denarnica redkeje zahteva vaš obraz ali prstni odtis",
-          "Ko kodo skenirate takoj po prijavi, denarnica vpraša, preden vas znova prijavi"
+          "Izboljšave prijave"
         ]
       },
       "sv": {
         "title": "Uppdatera för att fortsätta använda Privasys Wallet",
-        "body": "Den här versionen kan inte längre öppna Privasys Drive. Uppdateringen behåller dina identiteter och data.",
+        "body": "Den här versionen stöds inte längre. Uppdateringen behåller dina identiteter och data.",
         "changes": [
-          "Plånboken ber om ditt ansikte eller fingeravtryck mer sällan",
-          "När du skannar en kod direkt efter en inloggning frågar plånboken innan den loggar in dig igen"
+          "Förbättringar av inloggningen"
         ]
       }
     }

@@ -55,11 +55,18 @@ export function attestEnclave(origin: string, opts: AttestOptions): Promise<Atte
 }
 
 /** The check before a form or an approval is shown (services/app-form-answer). */
-export function confirmSource(app: { platformHost?: string }): Promise<ConfirmedSource> {
+export function confirmSource(app: Pick<ConfirmedSource, 'appId' | 'item'> & { platformHost?: string }): Promise<ConfirmedSource> {
     const host = app.platformHost ?? DRIVE.host;
     const mode = useSettingsStore.getState().verificationMode;
     return settle(
-        { host, attestation: attestationFor(appForHost(host), nowSeconds()), mode, challenged: mode === 'challenge' },
+        {
+            appId: app.appId,
+            item: app.item,
+            host,
+            attestation: attestationFor(appForHost(host), nowSeconds()),
+            mode,
+            challenged: mode === 'challenge',
+        },
         600,
     );
 }

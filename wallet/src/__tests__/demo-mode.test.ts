@@ -224,7 +224,7 @@ describe('the demo Drive', () => {
         const drive = await api.attestDrive();
         expect(drive.appId).toBe(DRIVE.appId);
         expect(drive.attestation.valid).toBe(true);
-        const source = await api.confirmSource({ platformHost: BANK.host });
+        const source = await api.confirmSource({ platformHost: BANK.host, appId: BANK.appId, item: { id: 'r', digest: 'd' } });
         expect(source.host).toBe(BANK.host);
         expect(appIdFromOids(source.attestation.custom_oids)).toBe(BANK.appId);
         const outcome = await api.attestEnclave(REGISTER.host, { tee: 'tdx', mode: 'challenge' });

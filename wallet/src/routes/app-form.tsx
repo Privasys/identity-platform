@@ -22,7 +22,7 @@
 
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ActivityIndicator, Linking, Modal, Pressable, ScrollView, StyleSheet, View as RNView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
@@ -31,27 +31,11 @@ import { AttestationView } from '@/components/AttestationView';
 import { SubPageHeader } from '@/components/SubPageHeader';
 import { taskStyles } from '@/components/task-styles';
 import { Text, usePalette, type Palette } from '@/components/Themed';
+import { useAnswerable } from '@/hooks/useAnswerable';
 import { isDeclining, type FormBlock } from '@/services/app-form';
-import {
-    answerForm,
-    AnswerError,
-    confirmFormSource,
-    removedWhenRefused,
-    type AnswerFailure,
-    type ConfirmedSource,
-} from '@/services/app-form-answer';
+import { answerForm, confirmFormSource, removedWhenRefused } from '@/services/app-form-answer';
 import { attributeLabel } from '@/services/attributes';
-import { useAppMessagesStore } from '@/stores/app-messages';
 import { notify } from '@/stores/notice';
-
-type Phase =
-    | { kind: 'checking' }
-    | { kind: 'ready'; source: ConfirmedSource }
-    | { kind: 'busy'; source: ConfirmedSource; action: string }
-    // Carries what it shows: the message itself may already have been removed.
-    | { kind: 'refused'; reason: AnswerFailure; app: string; invitation: boolean }
-    // detail: the step and status that failed, so a report can name it.
-    | { kind: 'failed'; source: ConfirmedSource; reason: AnswerFailure; detail?: string };
 
 export default function AppFormScreen() {
     const { t } = useTranslation();
@@ -60,71 +44,26 @@ export default function AppFormScreen() {
     const insets = useSafeAreaInsets();
     const router = useRouter();
     const { id } = useLocalSearchParams<{ id?: string }>();
-    const message = useAppMessagesStore((s) => s.messages.find((m) => m.id === id));
-    const refresh = useAppMessagesStore((s) => s.refresh);
-    const forget = useAppMessagesStore((s) => s.forget);
-    const dismiss = useAppMessagesStore((s) => s.dismiss);
-    const [looked, setLooked] = useState(false);
-    const [phase, setPhase] = useState<Phase>({ kind: 'checking' });
     const [reviewing, setReviewing] = useState(false);
-
-    // Opened from Access the form is already listed; from a push it may not
-    // be yet, so look once.
-    useEffect(() => {
-        // Not once refused: a form just removed must not be listed back.
-        if (message || looked || phase.kind === 'refused') return;
-        void refresh().finally(() => setLooked(true));
-    }, [message, looked, refresh, phase.kind]);
-
-    const app = message?.appName || message?.appSlug || t('access.messageSomeApp');
-    const form = message?.form;
-
-    // Establish that the app sent it before anything can be answered.
-    useEffect(() => {
-        if (!message || !form || phase.kind !== 'checking') return;
-        const invitation = message.kind === 'invitation';
-        // Without an app id there is nothing to check it against.
-        if (!message.appId) {
-            setPhase({ kind: 'refused', reason: 'unverified', app, invitation });
-            return;
-        }
-        let live = true;
-        confirmFormSource({ form, appId: message.appId, appSlug: message.appSlug, platformHost: message.platformHost })
-            .then((source) => live && setPhase({ kind: 'ready', source }))
-            .catch((e) => {
-                if (!live) return;
-                const reason = e instanceof AnswerError ? e.reason : 'unreachable';
-                setPhase({ kind: 'refused', reason, app, invitation });
-                if (removedWhenRefused(reason)) void dismiss(message.id);
-            });
-        return () => {
-            live = false;
-        };
-    }, [message, form, phase.kind, app, dismiss]);
+    const { message, item: form, app, phase, source, missing, retry, remove, answer } = useAnswerable({
+        id,
+        item: (m) => m.form,
+        confirm: (f, from) => confirmFormSource({ form: f, ...from }),
+        unnamed: t('access.messageSomeApp'),
+    });
 
     const leave = () => (router.canGoBack() ? router.back() : router.replace('/access'));
 
-    const answer = async (source: ConfirmedSource, actionId: string, actionKind: string) => {
-        if (!message || !form || !message.appId) return;
-        setPhase({ kind: 'busy', source, action: actionId });
-        try {
-            await answerForm({ messageId: message.id, form, appId: message.appId, host: source.host, action: actionId });
-            forget(message.id);
-            // No page to say it worked: back to where the holder was, with
-            // the message strip saying what was sent.
-            notify(t('appForm.sent', { app }), t(`appForm.sentAs.${actionKind}`));
-            leave();
-        } catch (e) {
-            const reason = e instanceof AnswerError ? e.reason : 'unreachable';
-            if (reason === 'gone') forget(message.id);
-            // A cancelled biometric is not a failure worth a message: back to the form.
-            const detail = e instanceof Error ? e.message : String(e);
-            if (reason !== 'cancelled') console.warn(`[ANSWER] failed (${reason}): ${detail}`);
-            setPhase(reason === 'cancelled' ? { kind: 'ready', source } : { kind: 'failed', source, reason, detail });
-        }
+    const choose = async (actionId: string, actionKind: string) => {
+        const sent = await answer(actionId, (f, from, messageId) =>
+            answerForm({ messageId, form: f, source: from, action: actionId }),
+        );
+        if (!sent) return;
+        // No page to say it worked: back to where the holder was, with the
+        // message strip saying what was sent.
+        notify(t('appForm.sent', { app }), t(`appForm.sentAs.${actionKind}`));
+        leave();
     };
-
-    const source = phase.kind === 'ready' || phase.kind === 'busy' || phase.kind === 'failed' ? phase.source : undefined;
 
     const body = (() => {
         // Before the message: a refused form may already have been removed.
@@ -153,7 +92,7 @@ export default function AppFormScreen() {
                             <Pressable
                                 style={styles.declineButton}
                                 onPress={() => {
-                                    if (message) void dismiss(message.id);
+                                    remove();
                                     leave();
                                 }}
                                 accessibilityRole="button"
@@ -162,7 +101,7 @@ export default function AppFormScreen() {
                             </Pressable>
                             <Pressable
                                 style={styles.retryButton}
-                                onPress={() => setPhase({ kind: 'checking' })}
+                                onPress={retry}
                                 accessibilityRole="button"
                             >
                                 <Text style={styles.doneButtonText}>{t('common.retry')}</Text>
@@ -173,7 +112,7 @@ export default function AppFormScreen() {
             );
         }
         if (!message) {
-            return looked ? (
+            return missing ? (
                 <Text style={styles.note}>{t('appForm.gone')}</Text>
             ) : (
                 <ActivityIndicator style={styles.spinner} color={p.textSecondary} />
@@ -188,7 +127,7 @@ export default function AppFormScreen() {
                     <Pressable
                         style={styles.declineButton}
                         onPress={() => {
-                            void dismiss(message.id);
+                            remove();
                             leave();
                         }}
                         accessibilityRole="button"
@@ -258,7 +197,7 @@ export default function AppFormScreen() {
                                         <Pressable
                                             key={a.id}
                                             disabled={phase.kind === 'busy'}
-                                            onPress={() => void answer(source, a.id, a.kind)}
+                                            onPress={() => void choose(a.id, a.kind)}
                                             style={[
                                                 declining ? styles.declineButton : styles.affirmButton,
                                                 phase.kind === 'busy' && !busy && styles.buttonIdle,
@@ -301,7 +240,7 @@ export default function AppFormScreen() {
             />
             <ScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 32 }]}>
                 {body}
-                {!message && looked && phase.kind !== 'refused' ? (
+                {missing && phase.kind !== 'refused' ? (
                     <Pressable
                         style={styles.doneButton}
                         onPress={leave}

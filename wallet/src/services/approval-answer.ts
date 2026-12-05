@@ -27,6 +27,7 @@ import {
     beginWithPlatformToken,
     bearerJson,
     confirmAppSource,
+    requireConfirmed,
     sameApp,
     type ConfirmedSource,
 } from '@/services/app-form-answer';
@@ -49,29 +50,33 @@ export function confirmApprovalSource(args: {
     appSlug?: string;
     platformHost?: string;
 }): Promise<ConfirmedSource> {
-    if (isDemo()) return demo().confirmSource(args);
-    const { approval } = args;
+    const { approval, ...app } = args;
+    const item = { id: approval.id, digest: approval.digest };
+    if (isDemo()) return demo().confirmSource({ ...app, item });
     return confirmAppSource({
-        ...args,
+        ...app,
+        item,
         confirmPath: `/.well-known/privasys/approval?id=${encodeURIComponent(approval.id)}&digest=${approval.digest}`,
         confirms: (body) => body.open === true && body.id === approval.id && body.approval_digest === approval.digest,
     });
 }
 
 /**
- * Answer an approval, to the host `confirmApprovalSource` verified. Resolves
- * once the app has accepted the answer.
+ * Answer an approval, to the app that confirmed it: `source` is what
+ * `confirmApprovalSource` returned for it. Resolves once the app has accepted
+ * the answer.
  */
 export async function answerApproval(args: {
     messageId: string;
     approval: Approval;
-    appId: string;
-    host: string;
+    source: ConfirmedSource;
     decision: Decision;
     prompt: string;
     cancel: string;
 }): Promise<void> {
-    const { messageId, approval, appId, host, decision } = args;
+    const { messageId, approval, source, decision } = args;
+    const { appId, host } = source;
+    requireConfirmed(source, approval);
     if (approval.assurance !== 'device') throw new AnswerError('unverified', 'this approval needs a check this wallet cannot make yet');
     if (!ANSWER_HOST.test(host)) throw new AnswerError('not-the-app');
     const base = `${IDP_BASE}/wallet/approvals/${encodeURIComponent(messageId)}`;

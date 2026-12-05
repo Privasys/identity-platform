@@ -29,20 +29,11 @@ import { AttestationView } from '@/components/AttestationView';
 import { SubPageHeader } from '@/components/SubPageHeader';
 import { taskStyles } from '@/components/task-styles';
 import { Text, usePalette, type Palette } from '@/components/Themed';
-import { AnswerError, removedWhenRefused, type AnswerFailure, type ConfirmedSource } from '@/services/app-form-answer';
+import { useAnswerable } from '@/hooks/useAnswerable';
+import { removedWhenRefused } from '@/services/app-form-answer';
 import type { Decision } from '@/services/approval';
 import { answerApproval, confirmApprovalSource } from '@/services/approval-answer';
-import { useAppMessagesStore } from '@/stores/app-messages';
 import { notify } from '@/stores/notice';
-
-type Phase =
-    | { kind: 'checking' }
-    | { kind: 'ready'; source: ConfirmedSource }
-    | { kind: 'busy'; source: ConfirmedSource; decision: Decision }
-    // Carries the app's name: the message itself may already have been removed.
-    | { kind: 'refused'; reason: AnswerFailure; app: string }
-    // detail: the step and status that failed, so a report can name it.
-    | { kind: 'failed'; source: ConfirmedSource; reason: AnswerFailure; detail?: string };
 
 function useSecondsLeft(expiresAt?: number): number | undefined {
     const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
@@ -61,74 +52,34 @@ export default function ApprovalScreen() {
     const insets = useSafeAreaInsets();
     const router = useRouter();
     const { id } = useLocalSearchParams<{ id?: string }>();
-    const message = useAppMessagesStore((s) => s.messages.find((m) => m.id === id));
-    const refresh = useAppMessagesStore((s) => s.refresh);
-    const forget = useAppMessagesStore((s) => s.forget);
-    const dismiss = useAppMessagesStore((s) => s.dismiss);
-    const [looked, setLooked] = useState(false);
-    const [phase, setPhase] = useState<Phase>({ kind: 'checking' });
     const [reviewing, setReviewing] = useState(false);
-
-    useEffect(() => {
-        // Not once refused: an approval just removed must not be listed back.
-        if (message || looked || phase.kind === 'refused') return;
-        void refresh().finally(() => setLooked(true));
-    }, [message, looked, refresh, phase.kind]);
-
-    const app = message?.appName || message?.appSlug || t('access.messageSomeApp');
-    const approval = message?.approval;
+    const { message, item: approval, app, phase, source, missing, retry, remove, answer } = useAnswerable({
+        id,
+        item: (m) => m.approval,
+        confirm: (a, from) => confirmApprovalSource({ approval: a, ...from }),
+        unnamed: t('access.messageSomeApp'),
+    });
     const left = useSecondsLeft(message?.expiresAt);
     const expired = left === 0;
 
-    useEffect(() => {
-        if (!message || !approval || phase.kind !== 'checking') return;
-        // Without an app id there is nothing to check it against.
-        if (!message.appId) {
-            setPhase({ kind: 'refused', reason: 'unverified', app });
-            return;
-        }
-        let live = true;
-        confirmApprovalSource({ approval, appId: message.appId, appSlug: message.appSlug, platformHost: message.platformHost })
-            .then((source) => live && setPhase({ kind: 'ready', source }))
-            .catch((e) => {
-                if (!live) return;
-                const reason = e instanceof AnswerError ? e.reason : 'unreachable';
-                setPhase({ kind: 'refused', reason, app });
-                if (removedWhenRefused(reason)) void dismiss(message.id);
-            });
-        return () => {
-            live = false;
-        };
-    }, [message, approval, phase.kind, app, dismiss]);
-
     const leave = () => (router.canGoBack() ? router.back() : router.replace('/access'));
 
-    const answer = async (source: ConfirmedSource, decision: Decision) => {
-        if (!message || !approval || !message.appId) return;
-        setPhase({ kind: 'busy', source, decision });
-        try {
-            await answerApproval({
-                messageId: message.id,
-                approval,
-                appId: message.appId,
-                host: source.host,
+    const choose = async (decision: Decision) => {
+        const sent = await answer(decision, (a, from, messageId) =>
+            answerApproval({
+                messageId,
+                approval: a,
+                source: from,
                 decision,
                 prompt: t(`approval.prompt.${decision}`, { app }),
                 cancel: t('common.cancel'),
-            });
-            forget(message.id);
-            notify(t(`approval.done.${decision}`, { app }), approval.title);
-            leave();
-        } catch (e) {
-            const reason = e instanceof AnswerError ? e.reason : 'unreachable';
-            if (reason === 'gone') forget(message.id);
-            const detail = e instanceof Error ? e.message : String(e);
-            if (reason !== 'cancelled') console.warn(`[ANSWER] failed (${reason}): ${detail}`);
-            setPhase(reason === 'cancelled' ? { kind: 'ready', source } : { kind: 'failed', source, reason, detail });
-        }
+            }),
+        );
+        if (!sent) return;
+        notify(t(`approval.done.${decision}`, { app }), approval?.title);
+        leave();
     };
 
-    const source = phase.kind === 'ready' || phase.kind === 'busy' || phase.kind === 'failed' ? phase.source : undefined;
     const supported = approval?.assurance === 'device';
 
     const body = (() => {
@@ -158,7 +109,7 @@ export default function ApprovalScreen() {
                             <Pressable
                                 style={styles.declineButton}
                                 onPress={() => {
-                                    if (message) void dismiss(message.id);
+                                    remove();
                                     leave();
                                 }}
                                 accessibilityRole="button"
@@ -167,7 +118,7 @@ export default function ApprovalScreen() {
                             </Pressable>
                             <Pressable
                                 style={styles.retryButton}
-                                onPress={() => setPhase({ kind: 'checking' })}
+                                onPress={retry}
                                 accessibilityRole="button"
                             >
                                 <Text style={styles.doneButtonText}>{t('common.retry')}</Text>
@@ -178,7 +129,7 @@ export default function ApprovalScreen() {
             );
         }
         if (!message) {
-            return looked ? (
+            return missing ? (
                 <Text style={styles.note}>{t('appForm.gone')}</Text>
             ) : (
                 <ActivityIndicator style={styles.spinner} color={p.textSecondary} />
@@ -193,7 +144,7 @@ export default function ApprovalScreen() {
                     <Pressable
                         style={styles.declineButton}
                         onPress={() => {
-                            void dismiss(message.id);
+                            remove();
                             leave();
                         }}
                         accessibilityRole="button"
@@ -282,12 +233,12 @@ export default function ApprovalScreen() {
                         <RNView style={styles.actions}>
                             {(['decline', 'approve'] as Decision[]).map((d) => {
                                 const declining = d === 'decline';
-                                const busy = phase.kind === 'busy' && phase.decision === d;
+                                const busy = phase.kind === 'busy' && phase.action === d;
                                 return (
                                     <Pressable
                                         key={d}
                                         disabled={phase.kind === 'busy'}
-                                        onPress={() => void answer(source, d)}
+                                        onPress={() => void choose(d)}
                                         style={[
                                             declining ? styles.declineButton : styles.affirmButton,
                                             phase.kind === 'busy' && !busy && styles.buttonIdle,
@@ -317,7 +268,7 @@ export default function ApprovalScreen() {
             <SubPageHeader title={t('approval.title')} />
             <ScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 32 }]}>
                 {body}
-                {phase.kind !== 'refused' && ((!message && looked) || expired) ? (
+                {phase.kind !== 'refused' && (missing || expired) ? (
                     <Pressable style={styles.doneButton} onPress={leave} accessibilityRole="button">
                         <Text style={styles.doneButtonText}>{t('common.done')}</Text>
                     </Pressable>

@@ -26,6 +26,7 @@ jest.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
 import { formDigest } from '../services/app-form';
 import { parseApproval } from '../services/approval';
 import { answerApproval, confirmApprovalSource } from '../services/approval-answer';
+import type { ConfirmedSource } from '../services/app-form-answer';
 import { attestEnclave, inspectAttestation } from '../services/attestation';
 import { signBoundApproval } from '../services/fido2';
 import { readMessage } from '../stores/app-messages';
@@ -99,7 +100,8 @@ describe('confirmApprovalSource', () => {
 describe('answerApproval', () => {
     const approval = parseApproval(GOOD)!;
     afterEach(() => jest.restoreAllMocks());
-    const args = { messageId: 'm1', approval, appId: APP, host: HOST, decision: 'approve' as const, prompt: 'p', cancel: 'c' };
+    const source = { appId: APP, item: { id: approval.id, digest: approval.digest }, host: HOST } as ConfirmedSource;
+    const args = { messageId: 'm1', approval, source, decision: 'approve' as const, prompt: 'p', cancel: 'c' };
 
     function beginReturns(over: Record<string, unknown>) {
         jest.spyOn(global, 'fetch').mockResolvedValueOnce({
@@ -137,6 +139,14 @@ describe('answerApproval', () => {
 
     it('does not answer a gov-presence approval it cannot check', async () => {
         const gov = parseApproval(GOOD.replace('"device"', '"gov-presence"'))!;
-        await expect(answerApproval({ ...args, approval: gov })).rejects.toMatchObject({ reason: 'unverified' });
+        const confirmed = { ...source, item: { id: gov.id, digest: gov.digest } };
+        await expect(answerApproval({ ...args, approval: gov, source: confirmed })).rejects.toMatchObject({ reason: 'unverified' });
+    });
+
+    it('asks the IdP nothing for an approval the app has not confirmed', async () => {
+        const asked = jest.spyOn(global, 'fetch');
+        const other = parseApproval(GOOD.replace('Grant the auditor role', 'Grant the owner role'))!;
+        await expect(answerApproval({ ...args, approval: other })).rejects.toMatchObject({ reason: 'mismatch' });
+        expect(asked).not.toHaveBeenCalled();
     });
 });

@@ -105,8 +105,17 @@ export async function beginWithPlatformToken(
     return begun;
 }
 
+/** A form or an approval, by its reference and the digest of its text. */
+export interface ConfirmedItem {
+    id: string;
+    digest: string;
+}
+
 /** What the screen shows once a form is confirmed, and links to. */
 export interface ConfirmedSource {
+    /** What was confirmed, and for which app. An answer is sent for nothing else. */
+    appId: string;
+    item: ConfirmedItem;
     host: string;
     attestation: AttestationResult;
     mode: 'deterministic' | 'challenge';
@@ -124,10 +133,12 @@ export async function confirmFormSource(args: {
     appSlug?: string;
     platformHost?: string;
 }): Promise<ConfirmedSource> {
-    if (isDemo()) return demo().confirmSource(args);
-    const { form } = args;
+    const { form, ...app } = args;
+    const item = { id: form.id, digest: form.digest };
+    if (isDemo()) return demo().confirmSource({ ...app, item });
     return confirmAppSource({
-        ...args,
+        ...app,
+        item,
         confirmPath: `/.well-known/privasys/app-form?id=${encodeURIComponent(form.id)}&digest=${form.digest}`,
         confirms: (body) => body.open === true && body.form_id === form.id && body.form_digest === form.digest,
     });
@@ -140,7 +151,8 @@ interface SourceArgs {
     appId: string;
     appSlug?: string;
     platformHost?: string;
-    /** Names the one thing to confirm: its reference and its digest. */
+    item: ConfirmedItem;
+    /** Where the app confirms the item. Holds its reference and its digest. */
     confirmPath: string;
     confirms: (body: Record<string, unknown>) => boolean;
 }
@@ -165,7 +177,7 @@ export function confirmAppSource(args: SourceArgs): Promise<ConfirmedSource> {
     return check;
 }
 
-async function checkAppSource({ appId, appSlug, platformHost, confirmPath, confirms }: SourceArgs): Promise<ConfirmedSource> {
+async function checkAppSource({ appId, appSlug, platformHost, item, confirmPath, confirms }: SourceArgs): Promise<ConfirmedSource> {
     const host = platformHost ?? '';
     // 1. The app's own host, built from its own name.
     if (!hostIsApp(host, appSlug)) throw new AnswerError('not-the-app');
@@ -222,23 +234,34 @@ async function checkAppSource({ appId, appSlug, platformHost, confirmPath, confi
     if (!body || typeof body !== 'object' || !confirms(body)) {
         throw new AnswerError('not-confirmed');
     }
-    return { host, attestation: { ...inspected, ...outcome.result }, mode, challenged: outcome.challenged };
+    return { appId, item, host, attestation: { ...inspected, ...outcome.result }, mode, challenged: outcome.challenged };
 }
 
 /**
- * Answer a form with one of its actions, to the host `confirmFormSource`
- * verified. `messageId` is the IdP's id for the sent form; `form` is the form
- * as the holder saw it; `appId` the app that confirmed it. Resolves once the
- * app has accepted the answer.
+ * Refuse to answer anything but what the app confirmed. Before the IdP is
+ * asked: it gets the holder's signature before the app sees the answer.
+ */
+export function requireConfirmed(source: ConfirmedSource, item: ConfirmedItem): void {
+    if (source.item.id !== item.id || source.item.digest !== item.digest) {
+        throw new AnswerError('mismatch', 'the app has not confirmed this');
+    }
+}
+
+/**
+ * Answer a form with one of its actions, to the app that confirmed it.
+ * `messageId` is the IdP's id for the sent form; `form` is the form as the
+ * holder saw it; `source` what `confirmFormSource` returned for it. Resolves
+ * once the app has accepted the answer.
  */
 export async function answerForm(args: {
     messageId: string;
     form: AppForm;
-    appId: string;
-    host: string;
+    source: ConfirmedSource;
     action: string;
 }): Promise<void> {
-    const { messageId, form, appId, host, action } = args;
+    const { messageId, form, source, action } = args;
+    const { appId, host } = source;
+    requireConfirmed(source, form);
     if (!form.actions.some((a) => a.id === action)) throw new AnswerError('mismatch');
     if (!ANSWER_HOST.test(host)) throw new AnswerError('not-the-app');
     const base = `${IDP_BASE}/wallet/app-forms/${encodeURIComponent(messageId)}`;

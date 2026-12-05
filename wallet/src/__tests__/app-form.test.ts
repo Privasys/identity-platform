@@ -24,7 +24,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 
 import { formDigest, parseForm } from '../services/app-form';
-import { answerForm, AnswerError, confirmFormSource, hostIsApp, removedWhenRefused } from '../services/app-form-answer';
+import { answerForm, AnswerError, confirmFormSource, hostIsApp, removedWhenRefused, type ConfirmedSource } from '../services/app-form-answer';
 import { attestEnclave, inspectAttestation } from '../services/attestation';
 import { makeRaTlsFetch } from '../../modules/native-ratls/src/index';
 import { signBoundApproval } from '../services/fido2';
@@ -82,6 +82,7 @@ describe('readMessage', () => {
 describe('answerForm', () => {
     const form = parseForm(GOOD)!;
     const APP = '11111111-2222-3333-4444-555555555555';
+    const source = { appId: APP, item: { id: form.id, digest: form.digest }, host: 'drive.apps.privasys.org' } as ConfirmedSource;
     afterEach(() => jest.restoreAllMocks());
 
     function beginReturns(over: Record<string, unknown>) {
@@ -103,12 +104,21 @@ describe('answerForm', () => {
     ])('refuses to sign when the IdP would bind %s', async (_name, over) => {
         beginReturns(over);
         (signBoundApproval as jest.Mock).mockClear();
-        await expect(answerForm({ messageId: 'm1', form, appId: APP, host: 'drive.apps.privasys.org', action: 'approve' })).rejects.toMatchObject({ reason: 'mismatch' });
+        await expect(answerForm({ messageId: 'm1', form, source, action: 'approve' })).rejects.toMatchObject({ reason: 'mismatch' });
         expect(signBoundApproval).not.toHaveBeenCalled();
     });
 
+    it.each([
+        ['another text', { id: form.id, digest: 'ff'.repeat(32) }],
+        ['another reference', { id: 'other', digest: form.digest }],
+    ])('asks the IdP nothing when the app confirmed %s', async (_name, item) => {
+        const asked = jest.spyOn(global, 'fetch');
+        await expect(answerForm({ messageId: 'm1', form, source: { ...source, item }, action: 'approve' })).rejects.toMatchObject({ reason: 'mismatch' });
+        expect(asked).not.toHaveBeenCalled();
+    });
+
     it('never offers an action the form does not have', async () => {
-        await expect(answerForm({ messageId: 'm1', form, appId: APP, host: 'drive.apps.privasys.org', action: 'wipe' })).rejects.toBeInstanceOf(AnswerError);
+        await expect(answerForm({ messageId: 'm1', form, source, action: 'wipe' })).rejects.toBeInstanceOf(AnswerError);
     });
 });
 
@@ -162,7 +172,9 @@ describe('confirmFormSource', () => {
     });
 
     it('confirms when the app at its own host has this form open', async () => {
-        await expect(confirmFormSource({ form, appId: APP, appSlug: 'drive', platformHost: HOST })).resolves.toMatchObject({ host: HOST });
+        await expect(confirmFormSource({ form, appId: APP, appSlug: 'drive', platformHost: HOST })).resolves.toMatchObject({
+            host: HOST, appId: APP, item: { id: form.id, digest: form.digest },
+        });
     });
 
     it('joins a check that is running, and starts a new one afterwards', async () => {

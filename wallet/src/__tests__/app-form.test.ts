@@ -165,6 +165,38 @@ describe('confirmFormSource', () => {
         await expect(confirmFormSource({ form, appId: APP, appSlug: 'drive', platformHost: HOST })).resolves.toMatchObject({ host: HOST });
     });
 
+    it('joins a check that is running, and starts a new one afterwards', async () => {
+        const args = { form, appId: APP, appSlug: 'drive', platformHost: HOST };
+        (inspectAttestation as jest.Mock).mockClear();
+        const [a, b] = await Promise.all([confirmFormSource(args), confirmFormSource({ ...args })]);
+        expect(b).toBe(a);
+        expect(inspectAttestation).toHaveBeenCalledTimes(1);
+        await confirmFormSource(args);
+        expect(inspectAttestation).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not join the check of another form', async () => {
+        const other = { ...form, digest: 'ff'.repeat(32) };
+        const args = { appId: APP, appSlug: 'drive', platformHost: HOST };
+        const [mine, theirs] = await Promise.allSettled([confirmFormSource({ ...args, form }), confirmFormSource({ ...args, form: other })]);
+        expect(mine.status).toBe('fulfilled');
+        expect(theirs).toMatchObject({ status: 'rejected', reason: { reason: 'not-confirmed' } });
+    });
+
+    it('gives up on a connection that stalls, and can be tried again', async () => {
+        const args = { form, appId: APP, appSlug: 'drive', platformHost: HOST };
+        jest.useFakeTimers();
+        try {
+            (inspectAttestation as jest.Mock).mockReturnValueOnce(new Promise(() => {}));
+            const stalled = expect(confirmFormSource(args)).rejects.toThrow('timed out');
+            await jest.advanceTimersByTimeAsync(20_000);
+            await stalled;
+        } finally {
+            jest.useRealTimers();
+        }
+        await expect(confirmFormSource(args)).resolves.toMatchObject({ host: HOST });
+    });
+
     it('refuses a host that is not the app’s own', async () => {
         await expect(confirmFormSource({ form, appId: APP, appSlug: 'globaml', platformHost: HOST })).rejects.toMatchObject({ reason: 'not-the-app' });
         expect(inspectAttestation).not.toHaveBeenCalledWith('evil.example');

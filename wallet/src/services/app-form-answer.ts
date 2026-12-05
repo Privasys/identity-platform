@@ -27,6 +27,7 @@ import { callWithPlatformToken } from '@/services/platform-token';
 import { demo, isDemo } from '@/services/demo/gate';
 import { appIdFromOids } from '@/services/release-provenance';
 import { useSettingsStore } from '@/stores/settings';
+import { withTimeout } from '@/utils/timeout';
 import type { AppForm } from '@/services/app-form';
 import { makeRaTlsFetch } from '../../modules/native-ratls/src/index';
 
@@ -132,23 +133,50 @@ export async function confirmFormSource(args: {
     });
 }
 
+/** The longest the check may take. Its connections have no limit of their own. */
+const CONFIRM_TIMEOUT_MS = 20_000;
+
+interface SourceArgs {
+    appId: string;
+    appSlug?: string;
+    platformHost?: string;
+    /** Names the one thing to confirm: its reference and its digest. */
+    confirmPath: string;
+    confirms: (body: Record<string, unknown>) => boolean;
+}
+
+const running = new Map<string, Promise<ConfirmedSource>>();
+
 /**
  * Steps 1 to 4 for anything an app sends for an answer (a form, an
  * approval): its own host, the app id attested there, a verified attestation
  * in the holder's mode, and the app confirming over that channel, at
  * `confirmPath`, that it is waiting on this exact thing.
+ *
+ * Asked again for the same thing while it runs, the check is joined, not
+ * started over: the screen asks on every refresh of the list of messages.
  */
-export async function confirmAppSource(args: {
-    appId: string;
-    appSlug?: string;
-    platformHost?: string;
-    confirmPath: string;
-    confirms: (body: Record<string, unknown>) => boolean;
-}): Promise<ConfirmedSource> {
-    const { appId, appSlug, platformHost, confirmPath, confirms } = args;
+export function confirmAppSource(args: SourceArgs): Promise<ConfirmedSource> {
+    const key = JSON.stringify([args.appId, args.appSlug, args.platformHost, args.confirmPath]);
+    const joined = running.get(key);
+    if (joined) return joined;
+    const check = withTimeout(checkAppSource(args), CONFIRM_TIMEOUT_MS, 'app source check').finally(() => running.delete(key));
+    running.set(key, check);
+    return check;
+}
+
+async function checkAppSource({ appId, appSlug, platformHost, confirmPath, confirms }: SourceArgs): Promise<ConfirmedSource> {
     const host = platformHost ?? '';
     // 1. The app's own host, built from its own name.
     if (!hostIsApp(host, appSlug)) throw new AnswerError('not-the-app');
+    let since = Date.now();
+    const took = (step: string) => {
+        console.log(`[ANSWER] ${step}: ${Date.now() - since} ms`);
+        since = Date.now();
+    };
+    // Needed for step 3 and slow on some phones, so asked for now. Without one
+    // the attestation does not verify.
+    const token = getAttestationServerToken().catch(() => '');
     // 2. The enclave there is the app the notification named.
     let inspected: AttestationResult;
     try {
@@ -156,14 +184,18 @@ export async function confirmAppSource(args: {
     } catch {
         throw new AnswerError('unreachable', 'the app could not be reached');
     }
+    took('app reached');
     if (!sameApp(appIdFromOids(inspected.custom_oids) ?? '', appId)) throw new AnswerError('not-the-app');
     // 3. Its attestation verifies, in the holder's mode.
     const mode = useSettingsStore.getState().verificationMode;
+    const attestationServerToken = await token;
+    took('wallet token');
     const outcome = await attestEnclave(host, {
         tee: inspected.tee_type ?? 'tdx',
         mode,
-        attestationServerToken: await getAttestationServerToken(),
+        attestationServerToken,
     });
+    took('attestation verified');
     if (outcome.status !== 'verified' || !outcome.result) throw new AnswerError('unverified', outcome.message);
     // 4. The app confirms, inside that channel, that it is waiting on this.
     const raFetch = makeRaTlsFetch({ enclaveHost: host, platformFetch: fetch });
@@ -173,6 +205,7 @@ export async function confirmAppSource(args: {
     } catch {
         throw new AnswerError('unreachable', 'the app could not be reached');
     }
+    took('app answered');
     // An app that is restarting or overloaded has said nothing about this
     // form. Only a clear answer counts as "not waiting": a form refused that
     // way is removed for good (removedWhenRefused).

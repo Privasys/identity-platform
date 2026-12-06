@@ -113,6 +113,7 @@ import {
     startPinningIfOff,
     turnOnPinning,
 } from '@/services/holder';
+import { mailHolderRecord } from '@/services/holder-transport';
 import {
     deviceId,
     holderApprovalText,
@@ -592,6 +593,22 @@ describe('approving as the holder', () => {
         const last = mailed.slice(-2);
         expect(last.map((m) => m.auth)).toEqual([expect.stringMatching(/^Bearer wallet:/), 'Bearer platform-token']);
         expect(last[1].body).toEqual(last[0].body);
+    });
+
+    it('never mails a statement the record refuses', async () => {
+        const { held } = await pinOn();
+        const record = await loadHolderRecord();
+        const n = record!.statements.length;
+        // A statement this phone keeps but no rule takes (as one written under an older rule).
+        mockStorage.set(`privasys.holder.statement.${n}`, JSON.stringify({ text: 'privasys-holder-statement/v1\nnot a statement', signature: 'AA' }));
+        mockStorage.set('privasys.holder.count', String(n + 1));
+        mailed.length = 0;
+        await mailHolderRecord('session');
+        expect(mailed.length).toBeGreaterThan(0);
+        for (const m of mailed) {
+            expect(m.body.holder_id).toBe(held.holderId);
+            expect(m.body.statements.map((s: any) => s.text)).toEqual(record!.statements.map((s) => s.text));
+        }
     });
 
     it('tells a holder approval from an issuer one', async () => {

@@ -121,13 +121,18 @@ export function VaultApprovalCard({
     const isKeyRules = s.operation === 'update_policy_from';
     const isKeyCreate = s.operation === 'create';
     const isOldKeyDelete = s.operation === 'delete_after';
+    // Who approves: this device as the key's holder (its own approval key), or
+    // the account's sign-in. The two often arrive one after the other for the
+    // same change, and must never look alike.
+    const asHolder = /^[0-9a-f]{64}$/.test(String(s.binding?.approver ?? ''));
+    const bound = !!s.binding;
     const canApprove = !busy && checkAllowsApproval(check);
     return (
         <RNView style={[styles.card, highlighted && styles.cardHighlighted]}>
             <RNView style={styles.cardHeader}>
                 <RNView style={styles.cardTitleWrap}>
                     <RNView style={styles.cardIcon}>
-                        <Ionicons name="key" size={16} color={p.infoText} />
+                        <Ionicons name={asHolder ? 'phone-portrait' : 'key'} size={16} color={p.infoText} />
                     </RNView>
                     <Text style={styles.cardTitle}>{t(copy.title)}</Text>
                 </RNView>
@@ -136,6 +141,16 @@ export function VaultApprovalCard({
                     <Text style={[styles.ttlText, urgent && styles.ttlTextUrgent]}>{remaining}</Text>
                 </RNView>
             </RNView>
+
+            {bound ? (
+                <RNView style={[styles.row, asHolder && { backgroundColor: p.infoBg, borderRadius: 8, paddingHorizontal: 8 }]} testID={asHolder ? 'vault-card-as-holder' : 'vault-card-as-account'}>
+                    <Text style={styles.label}>{t('vaultApprovals.approvingAs')}</Text>
+                    <Text style={[styles.value, asHolder && { fontWeight: '600' }]}>
+                        {t(asHolder ? 'vaultApprovals.approvingAsHolder' : 'vaultApprovals.approvingAsAccount')}
+                    </Text>
+                </RNView>
+            ) : null}
+            {asHolder ? <Text style={styles.plain}>{t('vaultApprovals.holderNote')}</Text> : null}
 
             {/* Subject: the app (friendly name if the initiator supplied it),
                 then the plain-language action. */}

@@ -24,6 +24,7 @@
 import { registrySession, syncRegistry } from '@/services/devices';
 import { callWithPlatformToken } from '@/services/platform-token';
 import type { SignedStatement } from '@/services/holder-record/statement';
+import { resolveRecord } from '@/services/holder-record/conflicts';
 import { loadHolderRecord, onTheWire } from '@/services/holder-store';
 
 const IDP_BASE = process.env['EXPO_PUBLIC_IDP_URL'] || 'https://privasys.id';
@@ -57,7 +58,10 @@ export async function mailHolderRecord(session: string | null = registrySession(
     if (!session) return false;
     const held = await loadHolderRecord();
     if (!held) return false;
-    const statements = held.statements.map(onTheWire);
+    // Only what the record keeps: a statement it refuses (one a wallet wrote
+    // under an older rule) would only be refused again by every vault.
+    const statements = resolveRecord(held.holderId, held.statements).kept.map(onTheWire);
+    if (statements.length === 0) return false;
     let mailed = false;
     try {
         const refused = await putRecord(`Bearer wallet:${session}`, held.holderId, statements);

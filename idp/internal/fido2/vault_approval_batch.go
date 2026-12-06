@@ -34,7 +34,6 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -154,59 +153,6 @@ func vaultBatchHiddenRune(r rune) bool {
 		r == 0x180e || r == 0x2028 || r == 0x2029 || (r >= 0x2060 && r <= 0x206f)
 }
 
-// validateVaultBatch checks a requested batch and returns its entries in
-// canonical order. Only promotes and app policies may be batched: an export, a
-// key-policy update or a recovery releases or changes control of a key, and
-// stays one approval each.
-func validateVaultBatch(label string, entries []vaultBatchEntry) ([]vaultBatchEntry, error) {
-	if err := validateVaultBatchLabel(label, len(entries)); err != nil {
-		return nil, err
-	}
-	out := make([]vaultBatchEntry, len(entries))
-	copy(out, entries)
-	seen := make(map[string]bool, len(out))
-	for i := range out {
-		e := &out[i]
-		if e.Handle == "" || len(e.Handle) > vaultBatchMaxHandleBytes {
-			return nil, fmt.Errorf("entry %d: handle required, at most %d bytes", i, vaultBatchMaxHandleBytes)
-		}
-		if !utf8.ValidString(e.Handle) {
-			return nil, fmt.Errorf("entry %d: handle must be valid text", i)
-		}
-		for _, r := range e.Handle {
-			if unicode.IsSpace(r) || vaultBatchHiddenRune(r) {
-				return nil, fmt.Errorf("entry %d: handle must not contain spaces, control, format or bidirectional characters", i)
-			}
-		}
-		switch e.Operation {
-		case "promote":
-		case "app-policy":
-			if !strings.HasPrefix(e.Handle, "app:") || !strings.HasSuffix(e.Handle, ":policy") {
-				return nil, fmt.Errorf("entry %d: app-policy handle must be app:<app-id>:policy", i)
-			}
-		default:
-			return nil, fmt.Errorf("entry %d: operation %q cannot be batched", i, e.Operation)
-		}
-		if !vaultDigestHex.MatchString(e.MeasurementDigest) {
-			return nil, fmt.Errorf("entry %d: measurement_digest must be 64 lowercase hex characters", i)
-		}
-		key := e.Operation + " " + e.Handle
-		if seen[key] {
-			return nil, fmt.Errorf("entry %d: %s appears twice", i, key)
-		}
-		seen[key] = true
-		e.Nonce, e.VaultOp = "", ""
-		e.Context.Summary = clipSummary(e.Context.Summary)
-	}
-	sort.Slice(out, func(a, b int) bool {
-		if out[a].Handle != out[b].Handle {
-			return out[a].Handle < out[b].Handle
-		}
-		return out[a].Operation < out[b].Operation
-	})
-	return out, nil
-}
-
 // validateVaultBatchLabel checks a batch's label and size.
 func validateVaultBatchLabel(label string, entries int) error {
 	if strings.TrimSpace(label) == "" || label != strings.TrimSpace(label) {
@@ -245,23 +191,6 @@ func computeVaultBatchBinding(label string, exp int64, entries []vaultBatchEntry
 		b.WriteString(e.VaultOp)
 	}
 	return sha256.Sum256([]byte(b.String()))
-}
-
-// bindVaultBatch gives every entry its nonce and vault_op and returns the batch
-// id: the base64url batch binding, which is also the WebAuthn challenge.
-func bindVaultBatch(label string, exp int64, entries []vaultBatchEntry, newNonce func() (string, error)) (string, [32]byte, error) {
-	for i := range entries {
-		nonce, err := newNonce()
-		if err != nil {
-			return "", [32]byte{}, err
-		}
-		e := &entries[i]
-		binding := computeVaultApprovalBinding(e.Handle, e.MeasurementDigest, e.PolicyVersion, nonce, exp)
-		e.Nonce = nonce
-		e.VaultOp = base64.RawURLEncoding.EncodeToString(binding[:])
-	}
-	batch := computeVaultBatchBinding(label, exp, entries)
-	return base64.RawURLEncoding.EncodeToString(batch[:]), batch, nil
 }
 
 func newVaultNonce() (string, error) {
@@ -434,27 +363,12 @@ func (h *Handler) VaultApprovalBatchBegin(iss *tokens.Issuer) http.HandlerFunc {
 			errorJSON(w, http.StatusBadRequest, "invalid body")
 			return
 		}
-		if req.BindingVersion != 0 && req.BindingVersion != 1 && req.BindingVersion != 2 {
-			errorJSON(w, http.StatusBadRequest, "unknown binding_version")
+		// Every entry is on binding v2 (wire formats §5, §16).
+		if req.BindingVersion != 2 {
+			errorJSON(w, http.StatusBadRequest, "binding_version 2 required")
 			return
 		}
-		v2 := req.BindingVersion == 2
-		// v1 is issued for app policies only (wire formats §16.4, condition 6):
-		// every vault operation is on binding v2.
-		if !v2 {
-			for i, e := range req.Entries {
-				if e.Operation != "app-policy" {
-					errorJSON(w, http.StatusBadRequest, fmt.Sprintf("entry %d: binding v1 is for app-policy only: use binding_version 2", i))
-					return
-				}
-			}
-		}
-		var entries []vaultBatchEntry
-		if v2 {
-			entries, err = validateVaultBatchV2(req.Label, req.Entries, req.MemberIdentities)
-		} else {
-			entries, err = validateVaultBatch(req.Label, req.Entries)
-		}
+		entries, err := validateVaultBatchV2(req.Label, req.Entries, req.MemberIdentities)
 		if err != nil {
 			errorJSON(w, http.StatusBadRequest, err.Error())
 			return
@@ -473,13 +387,7 @@ func (h *Handler) VaultApprovalBatchBegin(iss *tokens.Issuer) http.HandlerFunc {
 		}
 		now := time.Now().Unix()
 		exp := now + ttl
-		var batchID string
-		var binding [32]byte
-		if v2 {
-			batchID, binding, err = bindVaultBatchV2(sub, req.Label, now, exp, entries, newVaultNonce)
-		} else {
-			batchID, binding, err = bindVaultBatch(req.Label, exp, entries, newVaultNonce)
-		}
+		batchID, binding, err := bindVaultBatchV2(sub, req.Label, now, exp, entries, newVaultNonce)
 		if err != nil {
 			errorJSON(w, http.StatusInternalServerError, "binding failed")
 			return

@@ -77,11 +77,6 @@ type vaultApprovalSummary struct {
 	Helpers         string `json:"helpers,omitempty"`
 	PublicKey       string `json:"public_key,omitempty"`
 
-	// A v1 approval says what it binds beside the fields above (its nonce and
-	// expiry), so the wallet recomputes the challenge from what it shows.
-	Nonce string `json:"nonce,omitempty"`
-	Exp   int64  `json:"exp,omitempty"`
-
 	// Binding v2 only: every field of the text the approval binds, so the
 	// wallet rebuilds it; the vaults' own identities, which the wallet
 	// verifies before it shows the constellation; and, for update_policy, the
@@ -114,8 +109,8 @@ func (s vaultApprovalSummary) withVaultRelease(tag string) vaultApprovalSummary 
 }
 
 // withCurrentPolicy carries the policy an update_policy_from replaces.
-func (s vaultApprovalSummary) withCurrentPolicy(v2 bool, current json.RawMessage) vaultApprovalSummary {
-	if v2 && len(current) > 0 && string(current) != "null" {
+func (s vaultApprovalSummary) withCurrentPolicy(current json.RawMessage) vaultApprovalSummary {
+	if len(current) > 0 && string(current) != "null" {
 		s.CurrentPolicy = current
 	}
 	return s
@@ -123,26 +118,24 @@ func (s vaultApprovalSummary) withCurrentPolicy(v2 bool, current json.RawMessage
 
 // withDocument carries an app_policy's document, exactly as signed, for the
 // wallet to show; begin checked its digest is the target.
-func (s vaultApprovalSummary) withDocument(v2 bool, doc *string) vaultApprovalSummary {
-	if v2 && doc != nil {
+func (s vaultApprovalSummary) withDocument(doc *string) vaultApprovalSummary {
+	if doc != nil {
 		s.Document = *doc
 	}
 	return s
 }
 
 // withRecovery carries what an app_recovery grants, for the wallet to show.
-func (s vaultApprovalSummary) withRecovery(v2 bool, r *appRecovery) vaultApprovalSummary {
-	if v2 && r != nil {
+func (s vaultApprovalSummary) withRecovery(r *appRecovery) vaultApprovalSummary {
+	if r != nil {
 		s.Recovery = r
 	}
 	return s
 }
 
 // withSuccessor names the created successor of a delete_after.
-func (s vaultApprovalSummary) withSuccessor(v2 bool, successor string) vaultApprovalSummary {
-	if v2 {
-		s.SuccessorHandle = successor
-	}
+func (s vaultApprovalSummary) withSuccessor(successor string) vaultApprovalSummary {
+	s.SuccessorHandle = successor
 	return s
 }
 
@@ -155,15 +148,6 @@ func (s vaultApprovalSummary) withBindingV2(b *vaultBindingFields, ids []vaultbi
 	s.Binding, s.MemberIdentities = b, ids
 	if len(newPolicy) > 0 && string(newPolicy) != "null" {
 		s.NewPolicy = newPolicy
-	}
-	return s
-}
-
-// withV1Binding adds what a v1 approval binds beside its shown fields. A v2
-// summary carries its whole binding instead.
-func (s vaultApprovalSummary) withV1Binding(v2 bool, nonce string, exp int64) vaultApprovalSummary {
-	if !v2 {
-		s.Nonce, s.Exp = nonce, exp
 	}
 	return s
 }
@@ -323,8 +307,8 @@ func (h *Handler) sendVaultApprovalPush(userID, pushToken, vaultOp string, summa
 		}
 	case "export":
 		body = "Approve exporting a key for " + who
-	case "policy-update":
-		body = "Approve a key-policy update for " + who
+	case "update_policy_from":
+		body = "Approve a change to a key's rules for " + who
 	case "reshare":
 		body = "Approve moving a key to new vaults for " + who
 	default:
@@ -345,7 +329,7 @@ func (h *Handler) sendVaultApprovalPush(userID, pushToken, vaultOp string, summa
 			"vault_op": vaultOp,
 		},
 		Request: vaultBadgeRequest(vaultOp),
-		Expires: vaultBadgeExpiry(summary.Exp),
+		Expires: vaultBadgeExpiry(summary.bindingExp()),
 	}); err != nil {
 		log.Printf("fido2/vault-approval: push send: %v", err)
 	}
@@ -468,4 +452,13 @@ func clipSummary(s string) string {
 		return string(r[:maxSummaryRunes-1]) + "…"
 	}
 	return s
+}
+
+// bindingExp is when the approval expires, or 0 when the summary carries no
+// binding.
+func (s vaultApprovalSummary) bindingExp() int64 {
+	if s.Binding == nil {
+		return 0
+	}
+	return s.Binding.Exp
 }

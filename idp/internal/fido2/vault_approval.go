@@ -20,7 +20,6 @@ package fido2
 
 import (
 	"crypto/rand"
-	"crypto/sha256"
 	_ "embed"
 	"encoding/base64"
 	"encoding/json"
@@ -267,28 +266,10 @@ func (h *Handler) VaultApprovalStatus() http.HandlerFunc {
 	}
 }
 
-// vaultApprovalDomain MUST match the vault (enclave-os-vault/src/policy.rs) and
-// every client. See the vault promote-step-up design.
-const vaultApprovalDomain = "privasys-vault-approval/v1"
-
 // vaultApprovalMaxTTL bounds how long a pending approval (and the token it
 // yields) stays live. Long enough for a human to reach their phone, short
 // enough that an unnoticed request cannot linger.
 const vaultApprovalMaxTTL = int64(300)
-
-// computeVaultApprovalBinding hashes the canonical newline-joined operation
-// tuple. Inputs are rendered as UTF-8 strings so the digest is identical to the
-// vault's `vault_op_binding` (Rust) and any TS/Go client.
-func computeVaultApprovalBinding(handle, measurementHex string, policyVersion uint64, nonce string, exp int64) [32]byte {
-	input := fmt.Sprintf("%s\n%s\n%s\n%d\n%s\n%d",
-		vaultApprovalDomain, handle, measurementHex, policyVersion, nonce, exp)
-	return sha256.Sum256([]byte(input))
-}
-
-// vaultPolicyUpdateSlot is what a v1 "policy-update" approval binds in the
-// measurement slot: its own name, so that it cannot stand for an export (the
-// empty slot) or a promote (a digest).
-const vaultPolicyUpdateSlot = "policy-update"
 
 // VaultApprovalBegin handles POST /fido2/vault-approval/begin.
 //
@@ -384,11 +365,12 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 			errorJSON(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		if req.BindingVersion != 0 && req.BindingVersion != 1 && req.BindingVersion != 2 {
-			errorJSON(w, http.StatusBadRequest, "unknown binding_version")
+		// Every approval is on binding v2 (wire formats §5, §16): the vault's
+		// operations and an app's own.
+		if req.BindingVersion != 2 {
+			errorJSON(w, http.StatusBadRequest, "binding_version 2 required")
 			return
 		}
-		v2 := req.BindingVersion == 2
 		v2Fields := vaultV2Fields{
 			Operation: req.Operation, Handle: req.Handle, Target: req.Target, PolicyVersion: req.PolicyVersion,
 			Members: req.Members, IssuerIndex: req.IssuerIndex, NewPolicy: req.NewPolicy,
@@ -399,129 +381,35 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 			errorJSON(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		if req.HolderID != "" && !v2 {
-			errorJSON(w, http.StatusBadRequest, "a holder approval is binding v2 only")
-			return
-		}
-		deleteAfter := req.BindingVersion == 2 && req.Operation == string(vaultbinding.BindDeleteAfter)
+		deleteAfter := req.Operation == string(vaultbinding.BindDeleteAfter)
 		if deleteAfter {
 			v2Fields.TTLSeconds = req.TTLSeconds
 		}
 		var v2Target string
-		if v2 {
-			if v2Target, err = checkVaultV2Fields(v2Fields, false); err == nil {
-				if vaultbinding.BindingOp(req.Operation).IsApp() {
-					// An app approval names no vaults, so it relays none.
-					if len(req.MemberIdentities) != 0 {
-						err = errors.New("an app approval relays no member_identities")
-					}
-				} else {
-					err = checkVaultMemberIdentities(req.Members, req.MemberIdentities)
+		if v2Target, err = checkVaultV2Fields(v2Fields, false); err == nil {
+			if vaultbinding.BindingOp(req.Operation).IsApp() {
+				// An app approval names no vaults, so it relays none.
+				if len(req.MemberIdentities) != 0 {
+					err = errors.New("an app approval relays no member_identities")
 				}
-			}
-			if err != nil {
-				errorJSON(w, http.StatusBadRequest, err.Error())
-				return
-			}
-			// What the wallet shows as the bound value.
-			req.MeasurementDigest = v2Target
-			if req.SuccessorHandle != "" && !deleteAfter {
-				errorJSON(w, http.StatusBadRequest, "successor_handle is for delete_after only")
-				return
-			}
-			if c := req.Context; req.Operation == "reshare" &&
-				!reshareContextFits(c.TargetMrenclave, c.TargetVaults, c.Threshold, c.Helpers, c.PublicKey) {
-				errorJSON(w, http.StatusBadRequest, "reshare context field too long")
-				return
+			} else {
+				err = checkVaultMemberIdentities(req.Members, req.MemberIdentities)
 			}
 		}
-		// v1 operations and what each binds. A v2 request was checked above.
-		// v1 is issued for an app's own approvals only (wire formats §16.4,
-		// condition 6): every vault operation is on binding v2, and the wallet
-		// signs no v1 vault approval.
-		if !v2 && req.Operation != "app-policy" && req.Operation != "app-recovery" {
-			errorJSON(w, http.StatusBadRequest, "binding v1 is for app-policy and app-recovery only: use binding_version 2")
+		if err != nil {
+			errorJSON(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		if !v2 {
-			switch req.Operation {
-			case "export":
-				// Export binds the empty measurement slot; a measurement_digest is
-				// neither required nor honoured (force it empty so a caller cannot
-				// smuggle a non-empty binding that would collide with promote).
-				req.MeasurementDigest = ""
-			case "policy-update":
-				// A key-policy update (vault UpdatePolicy — e.g. arming the
-				// acceptable-TCB set, retiring a measurement under step-up). The
-				// vault's UpdatePolicy step-up condition is amr-only (non-bound),
-				// so the vault reads no binding from this token.
-				//
-				// The slot is NOT left empty. An empty slot is what "export"
-				// binds, so a token issued for a rules change would also be a
-				// valid export approval for the same key at the same policy
-				// version: a card that says "rules" yielding a token that can
-				// export. The slot carries the operation's own name instead,
-				// which no other operation binds (promote binds a 64-hex digest,
-				// export the empty string), so the token fits nothing else.
-				req.MeasurementDigest = vaultPolicyUpdateSlot
-			case "reshare":
-				// Resharing a threshold key: its old vaults deal their shares to
-				// new ones (a renewal, or a move to another constellation). The
-				// measurement slot carries the vault's resharing context (the key,
-				// the helpers, the new vaults, the threshold and the new vaults'
-				// build), so an approval moves the key to exactly those vaults.
-				if len(req.MeasurementDigest) != 64 {
-					errorJSON(w, http.StatusBadRequest, "measurement_digest (the 32-byte resharing context, hex) required for reshare")
-					return
-				}
-				c := req.Context
-				if !reshareContextFits(c.TargetMrenclave, c.TargetVaults, c.Threshold, c.Helpers, c.PublicKey) {
-					errorJSON(w, http.StatusBadRequest, "reshare context field too long")
-					return
-				}
-			case "", "promote":
-				req.Operation = "promote"
-				if req.MeasurementDigest == "" {
-					errorJSON(w, http.StatusBadRequest, "measurement_digest required for promote")
-					return
-				}
-			case "app-policy":
-				// An app's owner approving its policy document: who owns the app,
-				// which peers it may call and who may call it. The runtime
-				// recomputes this binding from the document in front of it, as the
-				// vault does for promote, so an approval installs one document and
-				// no other. handle is "app:<app-id>:policy", measurement_digest
-				// the SHA-256 of the document bytes, policy_version its seq.
-				if req.MeasurementDigest == "" {
-					errorJSON(w, http.StatusBadRequest, "measurement_digest (the policy document digest) required for app-policy")
-					return
-				}
-				if !strings.HasPrefix(req.Handle, "app:") || !strings.HasSuffix(req.Handle, ":policy") {
-					errorJSON(w, http.StatusBadRequest, "app-policy handle must be app:<app-id>:policy")
-					return
-				}
-			case "app-recovery":
-				// An app-defined recovery approval (e.g. Privasys Drive
-				// recover_tenant): the app computes a digest over its recovery
-				// tuple and the approver's assertion binds it. handle carries the
-				// app-scoped operation URI (e.g. "app:<app-id>:recover:<rid>"),
-				// measurement_digest the recovery digest (hex). The verifying app
-				// recomputes the binding from its own record plus the token's
-				// nonce/exp, exactly as the vault does for promote. Cannot collide
-				// with promote/export: the handle namespace is disjoint from vault
-				// key handles.
-				if req.MeasurementDigest == "" {
-					errorJSON(w, http.StatusBadRequest, "measurement_digest (the recovery digest) required for app-recovery")
-					return
-				}
-				if !strings.HasPrefix(req.Handle, "app:") {
-					errorJSON(w, http.StatusBadRequest, "app-recovery handle must be an app: URI")
-					return
-				}
-			default:
-				errorJSON(w, http.StatusBadRequest, "unknown operation")
-				return
-			}
+		// What the wallet shows as the bound value.
+		req.MeasurementDigest = v2Target
+		if req.SuccessorHandle != "" && !deleteAfter {
+			errorJSON(w, http.StatusBadRequest, "successor_handle is for delete_after only")
+			return
+		}
+		if c := req.Context; req.Operation == "reshare" &&
+			!reshareContextFits(c.TargetMrenclave, c.TargetVaults, c.Threshold, c.Helpers, c.PublicKey) {
+			errorJSON(w, http.StatusBadRequest, "reshare context field too long")
+			return
 		}
 		// Clamp, don't collapse: an over-long request used to fall back to
 		// the 120s default, so asking for MORE time silently gave you LESS
@@ -557,20 +445,12 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 		}
 		nonce := base64.RawURLEncoding.EncodeToString(nb)
 
-		var binding [32]byte
-		var vaultOp string
-		var v2Binding *vaultBindingFields
-		if v2 {
-			fields, sum, op, err := bindVaultV2(sub, v2Fields, v2Target, nonce, exp)
-			if err != nil {
-				errorJSON(w, http.StatusBadRequest, err.Error())
-				return
-			}
-			binding, vaultOp, v2Binding = sum, op, &fields
-		} else {
-			binding = computeVaultApprovalBinding(req.Handle, req.MeasurementDigest, req.PolicyVersion, nonce, exp)
-			vaultOp = base64.RawURLEncoding.EncodeToString(binding[:])
+		fields, binding, vaultOp, err := bindVaultV2(sub, v2Fields, v2Target, nonce, exp)
+		if err != nil {
+			errorJSON(w, http.StatusBadRequest, err.Error())
+			return
 		}
+		v2Binding := &fields
 
 		creds, err := h.loadCredentials(sub)
 		if err != nil || len(creds) == 0 {
@@ -625,8 +505,8 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 			VersionID:     req.Context.VersionID,
 		}.withReshare(req.Operation, req.Context.TargetMrenclave, req.Context.TargetVaults,
 			req.Context.Threshold, req.Context.Helpers, req.Context.PublicKey).
-			withBindingV2(v2Binding, req.MemberIdentities, req.NewPolicy).withCurrentPolicy(v2, req.CurrentPolicy).withV1Binding(v2, nonce, exp).
-			withSuccessor(v2, req.SuccessorHandle).withVaultRelease(req.Context.VaultRelease).withDocument(v2, req.Document).withRecovery(v2, req.Recovery), pendingExp)
+			withBindingV2(v2Binding, req.MemberIdentities, req.NewPolicy).withCurrentPolicy(req.CurrentPolicy).
+			withSuccessor(req.SuccessorHandle).withVaultRelease(req.Context.VaultRelease).withDocument(req.Document).withRecovery(req.Recovery), pendingExp)
 		// Log the REQUEST as well as the completion. Only /complete used to
 		// log ("vault-approval issued"), which reads like a request being
 		// created — so an operator watching the log could not tell an
@@ -644,9 +524,7 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 		// browser page) keep working; the extra keys are additive.
 		out := map[string]interface{}{"publicKey": options.Response, "vault_op": vaultOp,
 			"push_registered": pushRegistered, "approval_deeplink": walletDeepLink(vaultOp)}
-		if v2Binding != nil {
-			out["binding"] = v2Binding
-		}
+		out["binding"] = v2Binding
 		writeJSON(w, out)
 	}
 }

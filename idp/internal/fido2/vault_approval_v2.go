@@ -14,8 +14,7 @@ package fido2
 // An app's own approvals (app_policy, app_recovery) are on the same text with no vaults named (wire formats §16):
 // an empty member set for them only, and never for a vault's operation.
 //
-// v1 requests (no binding_version, or 1) are for app-policy and app-recovery
-// only, until their callers move (wire formats §16.4, condition 6).
+// Every approval privasys.id issues is on this text.
 
 import (
 	"crypto/sha256"

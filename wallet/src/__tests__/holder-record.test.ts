@@ -167,7 +167,7 @@ async function chain() {
             newRootEpoch: 1,
             sealed: [{ deviceId: A.entry.deviceId, ciphertext: SEALED_A }]
         },
-        A,
+        { root: R0.secretKey },
         1764000300
     );
     const s3 = applyStatement(s2, moveRoot);
@@ -587,11 +587,19 @@ describe('record state', () => {
         expect(s.devices.get(C.entry.deviceId)?.approvalKey).toBe(C.entry.approvalKey);
     });
 
-    it('lets the root or any enrolled phone move the root, and nobody else', async () => {
+    it('lets only the root move the root, as the vaults do', async () => {
         const c = await chain();
         const s2 = c.states[2] as RecordState;
         expect(mayMoveRoot('root', s2)).toBe(true);
-        expect(mayMoveRoot(A.entry.deviceId, s2)).toBe(true);
+        expect(mayMoveRoot(A.entry.deviceId, s2)).toBe(false);
+        // A record a wallet wrote under the old rule: a phone's move is refused, as by every vault.
+        const byPhone = await make(
+            s2,
+            { kind: 'move_root', newRootPub: bytesToHex(R1.publicKey), newRootEpoch: 1, sealed: null },
+            A,
+            1764000300
+        );
+        expect(() => applyStatement(s2, byPhone)).toThrow(HolderRecordError);
         expect(mayMoveRoot(B.entry.deviceId, s2)).toBe(false);
         const byRoot = await make(
             s2,
@@ -665,7 +673,7 @@ describe('record state', () => {
                     newRootEpoch: 1,
                     sealed: [{ deviceId: B.entry.deviceId, ciphertext: SEALED_A }]
                 },
-                A,
+                { root: R0.secretKey },
                 1
             ),
             'not-enrolled'
@@ -680,7 +688,7 @@ describe('record state', () => {
                     newRootEpoch: 1,
                     sealed: null
                 },
-                A,
+                { root: R0.secretKey },
                 1
             ),
             'same-root'

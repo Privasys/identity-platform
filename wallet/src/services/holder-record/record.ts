@@ -62,13 +62,14 @@ function fail(code: string, message: string): never {
 }
 
 /**
- * Who may move the root to a new phrase: the current root, or any enrolled
- * phone. A holder who lost their phrase can still replace it from a phone
- * they hold, as any enrolled phone may add a phone. This is the one place
- * that rule lives.
+ * Who may move the root: the current root only, as the vaults rule (wire
+ * formats §7, since 2026-12-01; enclave-os-holder `extend`). A phone could
+ * once move it, and a record a wallet wrote then may hold such a statement:
+ * it is refused here as by every vault, with whatever chains on it. This is
+ * the one place that rule lives.
  */
-export function mayMoveRoot(signer: Signer, state: RecordState): boolean {
-    return signer === 'root' || state.devices.has(signer);
+export function mayMoveRoot(signer: Signer, _state: RecordState): boolean {
+    return signer === 'root';
 }
 
 /**

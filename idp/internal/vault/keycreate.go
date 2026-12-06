@@ -12,26 +12,28 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/Privasys/idp/internal/store"
 	"github.com/Privasys/idp/internal/tokens"
+	"github.com/golang-jwt/jwt/v5"
 )
 
 const (
 	appScopePrefix   = "apps.privasys.org/"
 	userScopePrefix  = "users/"
 	vaultScopePrefix = "vaults/"
-	// platformManagerRole gates app-scoped grants: only an account holding the
-	// platform control-plane manager role may mint a grant naming an arbitrary
-	// owner. This is checked against the account's granted roles in the DB, NOT
-	// the bearer token's audience-filtered `roles` claim - so it is unaffected by
-	// whatever audience the caller minted its token with (the platform may serve
-	// many audiences; this authority is always the canonical platform one).
-	platformManagerRole = "privasys-platform:manager"
-	defaultTTLSeconds   = 300
-	maxTTLSeconds       = 900
+	// managerRole is the role, after "<platform audience>:", that app- and
+	// vault-scoped grants require. The platform is the audience of the
+	// caller's token, so each control plane needs the manager role of its own
+	// platform, and the grant names that platform for the vault to check.
+	// The role is read from the account's granted roles in the DB, not from
+	// the token's roles claim.
+	managerRole       = "manager"
+	defaultTTLSeconds = 300
+	maxTTLSeconds     = 900
 )
 
 type grantRequest struct {
@@ -67,6 +69,11 @@ func HandleKeyCreationGrant(iss *tokens.Issuer, db *store.DB) http.HandlerFunc {
 			return
 		}
 		callerSub, _ := claims["sub"].(string)
+		platform, err := platformOf(claims)
+		if err != nil {
+			errorJSON(w, http.StatusForbidden, err.Error())
+			return
+		}
 
 		var req grantRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil ||
@@ -75,7 +82,7 @@ func HandleKeyCreationGrant(iss *tokens.Issuer, db *store.DB) http.HandlerFunc {
 			return
 		}
 
-		owner, err := authorize(&req, callerSub, db)
+		owner, err := authorize(&req, callerSub, platform, db)
 		if err != nil {
 			errorJSON(w, http.StatusForbidden, err.Error())
 			return
@@ -88,6 +95,7 @@ func HandleKeyCreationGrant(iss *tokens.Issuer, db *store.DB) http.HandlerFunc {
 		grant, err := iss.IssueKeyCreationGrant(tokens.KeyCreationGrant{
 			Owner:      owner,
 			Scope:      req.Scope,
+			Platform:   platform,
 			KeyType:    req.KeyType,
 			Exportable: req.Exportable,
 			Policy:     req.Policy,
@@ -99,18 +107,19 @@ func HandleKeyCreationGrant(iss *tokens.Issuer, db *store.DB) http.HandlerFunc {
 			errorJSON(w, http.StatusInternalServerError, "grant issuance failed")
 			return
 		}
-		log.Printf("vault: key-creation grant issued (owner=%s scope=%s)", owner, req.Scope)
+		log.Printf("vault: key-creation grant issued (owner=%s scope=%s platform=%s)", owner, req.Scope, platform)
 		writeJSON(w, map[string]interface{}{"grant": grant})
 	}
 }
 
 // authorize validates the request against the caller and returns the owner the
 // grant must name.
-func authorize(req *grantRequest, callerSub string, db *store.DB) (string, error) {
+func authorize(req *grantRequest, callerSub, platform string, db *store.DB) (string, error) {
+	manager := platform + ":" + managerRole
 	switch {
 	case strings.HasPrefix(req.Scope, appScopePrefix):
-		if !accountHasRole(db, callerSub, platformManagerRole) {
-			return "", errForbidden("app-scoped grants require the platform manager role")
+		if !accountHasRole(db, callerSub, manager) {
+			return "", errForbidden("app-scoped grants require the manager role of the token's platform")
 		}
 		if req.Owner == "" {
 			return "", errForbidden("owner is required for an app-scoped grant")
@@ -134,8 +143,8 @@ func authorize(req *grantRequest, callerSub string, db *store.DB) (string, error
 		// holder-of-key cnf binds the grant to the agent that creates the key.
 		// The policy (which may grant ExportKey to a Tee principal) is authored
 		// by the control plane and signed here verbatim.
-		if !accountHasRole(db, callerSub, platformManagerRole) {
-			return "", errForbidden("vault-scoped grants require the platform manager role")
+		if !accountHasRole(db, callerSub, manager) {
+			return "", errForbidden("vault-scoped grants require the manager role of the token's platform")
 		}
 		if req.Owner == "" {
 			return "", errForbidden("owner is required for a vault-scoped grant")
@@ -148,6 +157,25 @@ func authorize(req *grantRequest, callerSub string, db *store.DB) (string, error
 	default:
 		return "", errForbidden("unsupported scope")
 	}
+}
+
+// platformOf returns the one platform audience of the caller's token. A token
+// for two platforms is refused: the grant must name a single one.
+func platformOf(claims map[string]interface{}) (string, error) {
+	aud, err := jwt.MapClaims(claims).GetAudience()
+	if err != nil {
+		return "", errForbidden("the token has no audience")
+	}
+	var found []string
+	for _, a := range aud {
+		if tokens.IsPlatformAudience(a) && !slices.Contains(found, a) {
+			found = append(found, a)
+		}
+	}
+	if len(found) != 1 {
+		return "", errForbidden("the token must be for exactly one platform")
+	}
+	return found[0], nil
 }
 
 func bearerClaims(r *http.Request, iss *tokens.Issuer) (map[string]interface{}, error) {

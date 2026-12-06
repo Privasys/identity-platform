@@ -337,6 +337,10 @@ type KeyCreationGrant struct {
 	Policy     json.RawMessage // the full vault KeyPolicy, embedded verbatim
 	CnfX5tS256 string          // optional base64url SHA-256 of the caller's RA-TLS leaf
 	Exp        int64           // expiry (unix seconds)
+	// Platform is the platform audience of the control plane that asked for
+	// the grant, e.g. privasys-platform or privasys-platform-test. A vault
+	// accepts only a grant for its own platform.
+	Platform string
 }
 
 // IssueKeyCreationGrant signs a single-call vault key-creation grant
@@ -357,6 +361,9 @@ func (iss *Issuer) IssueKeyCreationGrant(g KeyCreationGrant) (string, error) {
 	}
 	if g.CnfX5tS256 != "" {
 		c["cnf"] = map[string]string{"x5t#S256": g.CnfX5tS256}
+	}
+	if g.Platform != "" {
+		c["platform"] = g.Platform
 	}
 	return iss.sign(c)
 }

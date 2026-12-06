@@ -78,6 +78,12 @@ func TestAGrantNeedsTheManagerRoleOfTheTokensPlatform(t *testing.T) {
 			}
 		}
 	}
+	// A person's own grant needs no manager role, and names the platform too.
+	for _, aud := range []string{"privasys-platform", "privasys-platform-test"} {
+		if code, claims := ask("nobody", aud, "users/nobody"); code != http.StatusOK || claims["platform"] != aud {
+			t.Errorf("a user-scoped grant with %s: %d, platform %v", aud, code, claims["platform"])
+		}
+	}
 	// A token that is not for a platform gets no grant.
 	if code, _ := ask("prod", "attestation-server", "apps.privasys.org/app-1"); code == http.StatusOK {
 		t.Error("a token for another audience got a grant")

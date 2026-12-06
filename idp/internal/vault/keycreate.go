@@ -69,11 +69,7 @@ func HandleKeyCreationGrant(iss *tokens.Issuer, db *store.DB) http.HandlerFunc {
 			return
 		}
 		callerSub, _ := claims["sub"].(string)
-		platform, err := platformOf(claims)
-		if err != nil {
-			errorJSON(w, http.StatusForbidden, err.Error())
-			return
-		}
+		platforms := platformsOf(claims)
 
 		var req grantRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil ||
@@ -82,7 +78,7 @@ func HandleKeyCreationGrant(iss *tokens.Issuer, db *store.DB) http.HandlerFunc {
 			return
 		}
 
-		owner, err := authorize(&req, callerSub, platform, db)
+		owner, platform, err := authorize(&req, callerSub, platforms, db)
 		if err != nil {
 			errorJSON(w, http.StatusForbidden, err.Error())
 			return
@@ -112,29 +108,42 @@ func HandleKeyCreationGrant(iss *tokens.Issuer, db *store.DB) http.HandlerFunc {
 	}
 }
 
-// authorize validates the request against the caller and returns the owner the
-// grant must name.
-func authorize(req *grantRequest, callerSub, platform string, db *store.DB) (string, error) {
-	manager := platform + ":" + managerRole
+// authorize validates the request against the caller and returns the owner and
+// the platform the grant must name. App- and vault-scoped grants need a token
+// for exactly one platform and that platform's manager role. A user-scoped
+// grant names the platform only when the token is for exactly one.
+func authorize(req *grantRequest, callerSub string, platforms []string, db *store.DB) (owner, platform string, err error) {
+	if len(platforms) == 1 {
+		platform = platforms[0]
+	}
+	manager := func() error {
+		if platform == "" {
+			return errForbidden("the token must be for exactly one platform")
+		}
+		if !accountHasRole(db, callerSub, platform+":"+managerRole) {
+			return errForbidden("this grant requires the manager role of the token's platform")
+		}
+		return nil
+	}
 	switch {
 	case strings.HasPrefix(req.Scope, appScopePrefix):
-		if !accountHasRole(db, callerSub, manager) {
-			return "", errForbidden("app-scoped grants require the manager role of the token's platform")
+		if err := manager(); err != nil {
+			return "", "", err
 		}
 		if req.Owner == "" {
-			return "", errForbidden("owner is required for an app-scoped grant")
+			return "", "", errForbidden("owner is required for an app-scoped grant")
 		}
-		return req.Owner, nil
+		return req.Owner, platform, nil
 
 	case strings.HasPrefix(req.Scope, userScopePrefix):
 		sub := strings.TrimPrefix(req.Scope, userScopePrefix)
 		if sub == "" || sub != callerSub {
-			return "", errForbidden("a user-scoped grant must name the caller's own sub")
+			return "", "", errForbidden("a user-scoped grant must name the caller's own sub")
 		}
 		if req.CnfX5tS256 == "" {
-			return "", errForbidden("a user-scoped grant requires a holder-of-key cnf")
+			return "", "", errForbidden("a user-scoped grant requires a holder-of-key cnf")
 		}
-		return sub, nil
+		return sub, platform, nil
 
 	case strings.HasPrefix(req.Scope, vaultScopePrefix):
 		// A key inside a user-facing vault. The platform control plane (manager
@@ -143,39 +152,32 @@ func authorize(req *grantRequest, callerSub, platform string, db *store.DB) (str
 		// holder-of-key cnf binds the grant to the agent that creates the key.
 		// The policy (which may grant ExportKey to a Tee principal) is authored
 		// by the control plane and signed here verbatim.
-		if !accountHasRole(db, callerSub, manager) {
-			return "", errForbidden("vault-scoped grants require the manager role of the token's platform")
+		if err := manager(); err != nil {
+			return "", "", err
 		}
 		if req.Owner == "" {
-			return "", errForbidden("owner is required for a vault-scoped grant")
+			return "", "", errForbidden("owner is required for a vault-scoped grant")
 		}
 		if req.CnfX5tS256 == "" {
-			return "", errForbidden("a vault-scoped grant requires a holder-of-key cnf")
+			return "", "", errForbidden("a vault-scoped grant requires a holder-of-key cnf")
 		}
-		return req.Owner, nil
+		return req.Owner, platform, nil
 
 	default:
-		return "", errForbidden("unsupported scope")
+		return "", "", errForbidden("unsupported scope")
 	}
 }
 
-// platformOf returns the one platform audience of the caller's token. A token
-// for two platforms is refused: the grant must name a single one.
-func platformOf(claims map[string]interface{}) (string, error) {
-	aud, err := jwt.MapClaims(claims).GetAudience()
-	if err != nil {
-		return "", errForbidden("the token has no audience")
-	}
+// platformsOf returns the platform audiences of the caller's token.
+func platformsOf(claims map[string]interface{}) []string {
+	aud, _ := jwt.MapClaims(claims).GetAudience()
 	var found []string
 	for _, a := range aud {
 		if tokens.IsPlatformAudience(a) && !slices.Contains(found, a) {
 			found = append(found, a)
 		}
 	}
-	if len(found) != 1 {
-		return "", errForbidden("the token must be for exactly one platform")
-	}
-	return found[0], nil
+	return found
 }
 
 func bearerClaims(r *http.Request, iss *tokens.Issuer) (map[string]interface{}, error) {

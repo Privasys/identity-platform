@@ -1,18 +1,18 @@
 {
   "schema": 1,
-  "issuedAt": "2026-12-05T03:27:04Z",
+  "issuedAt": "2026-12-06T21:53:44Z",
   "platforms": {
     "ios": {
       "minimum": "1.5.16",
       "level": "required"
     },
     "android": {
-      "minimum": "1.5.16",
+      "minimum": "1.5.18",
       "level": "required"
     }
   },
   "notice": {
-    "id": "2026-12-05-wallet-1.5.16",
+    "id": "2026-12-06-wallet-1.5.18",
     "text": {
       "en-GB": {
         "title": "Update to keep using Privasys Wallet",

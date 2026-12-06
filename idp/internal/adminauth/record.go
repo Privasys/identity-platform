@@ -39,6 +39,9 @@ type Entry struct {
 	Other []string                   `json:"other,omitempty"`
 	// Created is the id of what the call made.
 	Created string `json:"created,omitempty"`
+	// Outcome is what a call did when its status alone does not say, e.g.
+	// "revoked" or "absent" for a role.
+	Outcome string `json:"outcome,omitempty"`
 }
 
 // recorded is the request fields whose values are kept. They are settings and
@@ -86,6 +89,13 @@ func OpenRecord(path string) (*Record, error) {
 	return &Record{f: f}, nil
 }
 
+// Close closes the record's file.
+func (rec *Record) Close() error {
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	return rec.f.Close()
+}
+
 func (rec *Record) write(e *Entry) {
 	line, err := json.Marshal(e)
 	if err == nil {
@@ -109,6 +119,13 @@ func entryOf(ctx context.Context) *Entry {
 func By(ctx context.Context, who string) {
 	if e := entryOf(ctx); e != nil {
 		e.By = who
+	}
+}
+
+// Outcome names what a call did.
+func Outcome(ctx context.Context, outcome string) {
+	if e := entryOf(ctx); e != nil {
+		e.Outcome = outcome
 	}
 }
 

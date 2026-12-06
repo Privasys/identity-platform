@@ -643,9 +643,14 @@ func (db *DB) GrantRole(userID, role, grantedBy string) error {
 }
 
 // RevokeRole removes a role from a user.
-func (db *DB) RevokeRole(userID, role string) error {
-	_, err := db.Exec("DELETE FROM roles WHERE user_id = ? AND role = ?", userID, role)
-	return err
+// RevokeRole removes a role and reports whether the account held it.
+func (db *DB) RevokeRole(userID, role string) (held bool, err error) {
+	res, err := db.Exec("DELETE FROM roles WHERE user_id = ? AND role = ?", userID, role)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 
 // --- Refresh token operations ---

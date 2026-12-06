@@ -80,14 +80,29 @@ func HandleRevokeAppRole(db *store.DB, issuer *tokens.Issuer, adminToken string)
 		if !ok {
 			return
 		}
-		if err := db.RevokeRole(userID, role); err != nil {
+		held, err := db.RevokeRole(userID, role)
+		if err != nil {
 			log.Printf("admin/app-roles: revoke failed: %v", err)
 			writeError(w, http.StatusInternalServerError, "failed to revoke role")
 			return
 		}
-		log.Printf("admin/app-roles: revoked %q from user %s (by %s)", role, userID, caller)
-		writeJSON(w, http.StatusOK, map[string]string{"status": "revoked"})
+		outcome := revokeOutcome(held)
+		adminauth.Outcome(r.Context(), outcome)
+		if held {
+			log.Printf("admin/app-roles: revoked %q from user %s (by %s)", role, userID, caller)
+		} else {
+			log.Printf("admin/app-roles: %q absent for user %s, nothing revoked (by %s)", role, userID, caller)
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"status": "revoked", "outcome": outcome})
 	}
+}
+
+// revokeOutcome is "revoked" when the account held the role, else "absent".
+func revokeOutcome(held bool) string {
+	if held {
+		return "revoked"
+	}
+	return "absent"
 }
 
 // readAppRoleBody decodes and validates the {user_id, role} body shared by

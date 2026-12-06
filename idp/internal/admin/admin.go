@@ -89,14 +89,21 @@ func HandleRevokeRole(db *store.DB, adminToken string) http.HandlerFunc {
 			return
 		}
 
-		if err := db.RevokeRole(req.UserID, req.Role); err != nil {
+		held, err := db.RevokeRole(req.UserID, req.Role)
+		if err != nil {
 			log.Printf("admin/roles: revoke failed: %v", err)
 			writeError(w, http.StatusInternalServerError, "failed to revoke role")
 			return
 		}
 
-		log.Printf("admin: revoked role %q from user %s", req.Role, req.UserID)
-		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+		outcome := revokeOutcome(held)
+		adminauth.Outcome(r.Context(), outcome)
+		if held {
+			log.Printf("admin: revoked role %q from user %s", req.Role, req.UserID)
+		} else {
+			log.Printf("admin: role %q absent for user %s, nothing revoked", req.Role, req.UserID)
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "outcome": outcome})
 	}
 }
 
@@ -166,7 +173,7 @@ func MaybeBootstrapAdmin(db *store.DB, sub string) {
 		return
 	}
 	// Best-effort cleanup of the legacy bare role granted by older builds.
-	if err := db.RevokeRole(sub, "platform:admin"); err != nil {
+	if _, err := db.RevokeRole(sub, "platform:admin"); err != nil {
 		log.Printf("bootstrap: failed to revoke legacy platform:admin from %s: %v", sub, err)
 	}
 	log.Printf("bootstrap: granted privasys-platform:admin to %s", sub)

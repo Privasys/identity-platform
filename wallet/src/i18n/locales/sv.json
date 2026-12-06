@@ -1530,6 +1530,8 @@
     "pinBody": "Dina enheter godkänner då själva dina valvnycklar, var och en med Face ID eller ett fingeravtryck, och ingen annan kan godkänna åt dig.",
     "pinAction": "Slå på",
     "pinOn": "På. Dina enheter godkänner själva dina valvnycklar.",
+    "pinNotHere": "På för dina andra enheter, men den här enheten godkänner inte än.",
+    "pinEnrolHere": "Godkänn även på den här enheten",
     "pinPhonesNotReady": "Öppna först den uppdaterade plånboken på {{names}} och slå sedan på det här igen. Alla dina enheter måste vara med.",
     "phraseTitle": "Ange din återställningsfras",
     "phraseBody": "Den här enheten kan inte själv signera den här ändringen av godkännandet av dina valvnycklar. Din återställningsfras kan signera den i stället.",

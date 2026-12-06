@@ -1568,6 +1568,8 @@
     "pinBody": "Dispozitivele tale vor aproba apoi singure cheile seifului tău, fiecare cu Face ID sau amprentă, și nimeni altcineva nu va putea aproba în locul tău.",
     "pinAction": "Activează",
     "pinOn": "Activat. Dispozitivele tale aprobă singure cheile seifului tău.",
+    "pinNotHere": "Activat pe celelalte dispozitive ale tale, dar acest dispozitiv nu aprobă încă.",
+    "pinEnrolHere": "Aprobă și pe acest dispozitiv",
     "pinPhonesNotReady": "Deschide mai întâi portofelul actualizat pe {{names}}, apoi activează din nou această opțiune. Toate dispozitivele tale trebuie incluse.",
     "phraseTitle": "Introdu fraza de recuperare",
     "phraseBody": "Acest dispozitiv nu poate semna singur această modificare a aprobării cheilor seifului tău. Fraza ta de recuperare o poate semna în locul lui.",

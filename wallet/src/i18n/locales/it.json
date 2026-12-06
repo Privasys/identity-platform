@@ -1557,6 +1557,8 @@
     "pinBody": "I tuoi dispositivi approveranno da soli le chiavi del tuo vault, ognuno con Face ID o un'impronta digitale, e nessun altro potrà approvare al posto tuo.",
     "pinAction": "Attiva",
     "pinOn": "Attivo. I tuoi dispositivi approvano da soli le chiavi del tuo vault.",
+    "pinNotHere": "Attivo sugli altri tuoi dispositivi, ma questo dispositivo non approva ancora.",
+    "pinEnrolHere": "Approva anche su questo dispositivo",
     "pinPhonesNotReady": "Apri prima il wallet aggiornato su {{names}}, poi riattiva questa opzione. Devono essere inclusi tutti i tuoi dispositivi.",
     "phraseTitle": "Inserisci la tua frase di recupero",
     "phraseBody": "Questo dispositivo non può firmare da solo questa modifica all'approvazione delle chiavi del tuo vault. Può firmarla al suo posto la tua frase di recupero.",

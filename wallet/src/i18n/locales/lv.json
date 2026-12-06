@@ -1568,6 +1568,8 @@
     "pinBody": "Tad jūsu ierīces pašas apstiprinās jūsu seifa atslēgas, katra ar Face ID vai pirksta nospiedumu, un neviens cits nevarēs apstiprināt jūsu vietā.",
     "pinAction": "Ieslēgt",
     "pinOn": "Ieslēgts. Jūsu ierīces pašas apstiprina jūsu seifa atslēgas.",
+    "pinNotHere": "Ieslēgts jūsu citās ierīcēs, bet šī ierīce vēl neapstiprina.",
+    "pinEnrolHere": "Apstiprināt arī šajā ierīcē",
     "pinPhonesNotReady": "Vispirms atveriet atjaunināto maku ierīcēs {{names}}, pēc tam ieslēdziet šo vēlreiz. Jāiekļauj visas jūsu ierīces.",
     "phraseTitle": "Ievadiet savu atkopšanas frāzi",
     "phraseBody": "Šī ierīce pati nevar parakstīt šīs izmaiņas jūsu seifa atslēgu apstiprināšanā. Tās vietā tās var parakstīt jūsu atkopšanas frāze.",

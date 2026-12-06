@@ -1559,6 +1559,8 @@
     "pinBody": "Vaše zařízení pak klíče trezoru schvalují sama, každé pomocí Face ID nebo otisku prstu, a nikdo jiný je za vás schválit nemůže.",
     "pinAction": "Zapnout",
     "pinOn": "Zapnuto. Vaše zařízení schvalují klíče trezoru sama.",
+    "pinNotHere": "Zapnuto pro vaše další zařízení, ale toto zařízení zatím neschvaluje.",
+    "pinEnrolHere": "Schvalovat i na tomto zařízení",
     "pinPhonesNotReady": "Nejprve otevřete aktualizovanou peněženku na {{names}} a pak tuto funkci zapněte znovu. Zahrnuta musí být všechna vaše zařízení.",
     "phraseTitle": "Zadejte obnovovací frázi",
     "phraseBody": "Toto zařízení nemůže tuto změnu ve schvalování klíčů trezoru podepsat samo. Místo něj ji může podepsat vaše obnovovací fráze.",

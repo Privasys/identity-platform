@@ -1541,6 +1541,8 @@
     "pinBody": "Teie seadmed kiidavad siis teie hoidla võtmed ise heaks, igaüks Face ID või sõrmejäljega, ja keegi teine ei saa teie eest heaks kiita.",
     "pinAction": "Lülita sisse",
     "pinOn": "Sees. Teie seadmed kiidavad teie hoidla võtmed ise heaks.",
+    "pinNotHere": "Teie teistes seadmetes sees, kuid see seade veel ei kinnita.",
+    "pinEnrolHere": "Kinnita ka selles seadmes",
     "pinPhonesNotReady": "Avage esmalt uuendatud rahakott seadmes {{names}} ja lülitage see seejärel uuesti sisse. Kaasatud peavad olema kõik teie seadmed.",
     "phraseTitle": "Sisestage oma taastefraas",
     "phraseBody": "See seade ei saa seda muudatust teie hoidla võtmete heakskiitmises ise allkirjastada. Selle asemel saab selle allkirjastada teie taastefraas.",

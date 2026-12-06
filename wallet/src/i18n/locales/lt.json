@@ -1570,6 +1570,8 @@
     "pinBody": "Tada jūsų įrenginiai patys tvirtins jūsų seifo raktus, kiekvienas su Face ID arba piršto atspaudu, ir niekas kitas negalės patvirtinti už jus.",
     "pinAction": "Įjungti",
     "pinOn": "Įjungta. Jūsų įrenginiai patys tvirtina jūsų seifo raktus.",
+    "pinNotHere": "Įjungta kituose jūsų įrenginiuose, bet šis įrenginys dar netvirtina.",
+    "pinEnrolHere": "Tvirtinti ir šiame įrenginyje",
     "pinPhonesNotReady": "Pirmiausia atidarykite atnaujintą piniginę įrenginiuose {{names}}, tada vėl įjunkite šią funkciją. Turi būti įtraukti visi jūsų įrenginiai.",
     "phraseTitle": "Įveskite savo atkūrimo frazę",
     "phraseBody": "Šis įrenginys pats negali pasirašyti šio jūsų seifo raktų tvirtinimo pakeitimo. Vietoj jo jį gali pasirašyti jūsų atkūrimo frazė.",

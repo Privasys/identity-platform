@@ -1530,6 +1530,8 @@
     "pinBody": "Dine enheder godkender så selv dine hvælvingsnøgler, hver med Face ID eller et fingeraftryk, og ingen andre kan godkende for dig.",
     "pinAction": "Slå til",
     "pinOn": "Slået til. Dine enheder godkender selv dine hvælvingsnøgler.",
+    "pinNotHere": "Slået til for dine andre enheder, men denne enhed godkender endnu ikke.",
+    "pinEnrolHere": "Godkend også på denne enhed",
     "pinPhonesNotReady": "Åbn først den opdaterede tegnebog på {{names}}, og slå derefter dette til igen. Alle dine enheder skal være med.",
     "phraseTitle": "Indtast din gendannelsessætning",
     "phraseBody": "Denne enhed kan ikke selv signere denne ændring af godkendelsen af dine hvælvingsnøgler. Din gendannelsessætning kan signere den i stedet.",

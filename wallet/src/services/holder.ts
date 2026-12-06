@@ -456,6 +456,41 @@ export async function ownHolderDeviceId(): Promise<string | undefined> {
     return (await loadHolderDevice())?.deviceId;
 }
 
+// ---------------------------------------------------------------- enrolling this phone
+
+/**
+ * Enrol this phone in the holder record it holds but is not in: a phone of the
+ * holder that got the record through the device registry after pinning was
+ * turned on elsewhere, before it had published its keys. The holder's root,
+ * which every phone of the holder holds, signs an add_device of this phone's
+ * keys, after the phone's unlock showing `reason`. No other phone is touched.
+ * Refused for a phone the record removed: only a phrase recovery brings it back.
+ */
+export async function enrolThisPhone(reason: string, session?: string): Promise<void> {
+    const held = await pinnedHolder();
+    if (!held) throw new HolderError('not-enrolled', 'this phone holds no holder record');
+    if (held.enrolled) return;
+    await withRoot(reason, async (root) => {
+        const local = await loadHolderRecord();
+        const state = local && local.holderId === held.holderId ? resolveRecord(local.holderId, local.statements).state : null;
+        if (!local || !state) throw new HolderError('not-enrolled', 'this phone holds no holder record');
+        if (state.rootPub !== bytesToHex(root.publicKey)) {
+            throw new HolderError('other-root', 'this wallet’s root is not the root of the holder record it holds');
+        }
+        const device = await ensureHolderDevice();
+        if (state.removed.has(device.deviceId)) {
+            throw new HolderError('removed-phone', 'this phone was removed from the holder record; only a phrase recovery brings it back');
+        }
+        if (state.devices.has(device.deviceId)) return;
+        const text = statementText({ ...header(state, 'root'), kind: 'add_device', device: entryOf(device) });
+        const signed = { text, signature: signAsRoot(text, root.secretKey) };
+        const { state: kept } = await addStatements(local.holderId, [signed]);
+        if (!kept.devices.has(device.deviceId)) throw new Error('the holder record did not take this phone');
+        await setHolderDeviceId(device.deviceId);
+        await publishStatements(local.holderId, [signed], session);
+    });
+}
+
 // ---------------------------------------------------------------- recovering with the phrase
 
 /** What a phrase recovery did to the holder record. */

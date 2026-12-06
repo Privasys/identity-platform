@@ -1568,6 +1568,8 @@
     "pinBody": "Vaši uređaji tada sami odobravaju ključeve vašeg trezora, svaki uz Face ID ili otisak prsta, i nitko drugi ne može odobravati umjesto vas.",
     "pinAction": "Uključi",
     "pinOn": "Uključeno. Vaši uređaji sami odobravaju ključeve vašeg trezora.",
+    "pinNotHere": "Uključeno za vaše druge uređaje, ali ovaj uređaj još ne odobrava.",
+    "pinEnrolHere": "Odobravaj i na ovom uređaju",
     "pinPhonesNotReady": "Najprije otvorite ažurirani novčanik na {{names}}, a zatim ponovno uključite ovu mogućnost. Moraju biti uključeni svi vaši uređaji.",
     "phraseTitle": "Unesite svoju frazu za oporavak",
     "phraseBody": "Ovaj uređaj ne može sam potpisati ovu promjenu u odobravanju ključeva vašeg trezora. Umjesto njega može je potpisati vaša fraza za oporavak.",

@@ -108,6 +108,7 @@ import {
     prepareAddDevice,
     publishHolderKeys,
     recoverHolder,
+    enrolThisPhone,
     removeFromRecord,
     startPinningIfOff,
     turnOnPinning,
@@ -428,6 +429,49 @@ describe('removing a phone', () => {
         mockWallet.refuse = false;
         mockWallet.dataRoot = new Uint8Array(32).fill(9);
         await expect(removeFromRecord(b.deviceId, 'Remove device')).rejects.toMatchObject({ reason: 'other-root' });
+        expect((await loadHolderRecord())!.statements).toHaveLength(before);
+    });
+});
+
+describe('enrolling a phone that holds the record but is not in it', () => {
+    /** Phone A turns pinning on; this phone is another of the holder's, with A's record and no place in it. */
+    async function heldButNotIn() {
+        const { held } = await pinOn();
+        const record = await loadHolderRecord();
+        mockStorage.clear();
+        await Promise.resolve();
+        for (const [i, s] of record!.statements.entries()) mockStorage.set(`privasys.holder.statement.${i}`, JSON.stringify(s));
+        mockStorage.set('privasys.holder.count', String(record!.statements.length));
+        mockStorage.set('privasys.holder.id', record!.holderId);
+        mockPhone.id = 'phone-late';
+        mockHardware.reasons = [];
+        mockWallet.unlocks = [];
+        return held;
+    }
+
+    it('adds this phone with the root, after the unlock, and keeps the other phones', async () => {
+        const held = await heldButNotIn();
+        expect((await pinnedHolder())?.enrolled).toBe(false);
+        const others = [...held.state.devices.keys()];
+        await enrolThisPhone('Approve here too', 'session');
+        const after = await pinnedHolder();
+        expect(after?.enrolled).toBe(true);
+        expect([...after!.state.devices.keys()].sort()).toEqual([...others, after!.device!.deviceId].sort());
+        expect(after!.state.removed.size).toBe(0);
+        expect(mockWallet.unlocks).toEqual(['Approve here too']);
+        expect(mockHardware.reasons).toEqual([]);
+        const last = (await loadHolderRecord())!.statements.at(-1)!;
+        expect([parseStatement(last.text).kind, parseStatement(last.text).signer]).toEqual(['add_device', 'root']);
+        // Once in, there is nothing more to sign.
+        await enrolThisPhone('Again', 'session');
+        expect(mockWallet.unlocks).toEqual(['Approve here too']);
+    });
+
+    it('signs nothing for a record whose root is not this wallet root', async () => {
+        await heldButNotIn();
+        const before = (await loadHolderRecord())!.statements.length;
+        mockWallet.dataRoot = new Uint8Array(32).fill(9);
+        await expect(enrolThisPhone('Approve here too', 'session')).rejects.toMatchObject({ reason: 'other-root' });
         expect((await loadHolderRecord())!.statements).toHaveLength(before);
     });
 });

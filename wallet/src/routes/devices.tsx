@@ -28,10 +28,15 @@ import { Text, usePalette, type Palette } from '@/components/Themed';
 import { useRemoveThisDevice } from '@/hooks/useRemoveThisDevice';
 import { revokeDevice, type InstallProgress } from '@/services/device-flows';
 import { MAX_DEVICES, deviceIcon, listDevices, renameDevice, syncRegistry, type RegistryDevice } from '@/services/devices';
-import { HolderError, isApprovalCancelled, pinnedHolder, turnOnPinning } from '@/services/holder';
+import { enrolThisPhone, HolderError, isApprovalCancelled, pinnedHolder, turnOnPinning } from '@/services/holder';
 import { ensurePrivasysSession } from '@/services/privasys-id';
 
 type Row = { device: RegistryDevice; isThis: boolean };
+
+/** What the pinning box shows, from what this phone knows of its holder. */
+function pinState(h: { enrolled: boolean } | null): 'here' | 'elsewhere' | 'off' {
+    return !h ? 'off' : h.enrolled ? 'here' : 'elsewhere';
+}
 
 export default function DevicesScreen() {
     const { t, i18n } = useTranslation();
@@ -44,20 +49,22 @@ export default function DevicesScreen() {
     const [busy, setBusy] = useState<string | null>(null);
     const [progress, setProgress] = useState<InstallProgress | null>(null);
     const [renaming, setRenaming] = useState<string | null>(null);
-    const [pinned, setPinned] = useState<boolean | null>(null);
+    // 'here': this phone approves; 'elsewhere': the record is on, but this
+    // phone is not in it yet; 'off': no record.
+    const [pinned, setPinned] = useState<'here' | 'elsewhere' | 'off' | null>(null);
     const [pinning, setPinning] = useState(false);
     // The phones that must open the updated wallet before pinning can turn on.
     const [notReady, setNotReady] = useState<string[]>([]);
     // The phone whose removal waits for the recovery phrase.
 
     const load = useCallback(async () => {
-        setPinned(!!(await pinnedHolder().catch(() => null)));
+        setPinned(pinState(await pinnedHolder().catch(() => null)));
         setRows(await listDevices());
         try {
             // A sync may bring the holder record another phone signed.
             await syncRegistry();
             setRows(await listDevices());
-            setPinned(!!(await pinnedHolder().catch(() => null)));
+            setPinned(pinState(await pinnedHolder().catch(() => null)));
         } catch {
             /* the list on this phone is shown */
         }
@@ -110,6 +117,20 @@ export default function DevicesScreen() {
         }
     };
 
+    // A phone that holds the record but is not in it: the root enrols it.
+    const enrolHere = async () => {
+        setPinning(true);
+        try {
+            const sess = await ensurePrivasysSession();
+            await enrolThisPhone(t('devices.pinEnrolHere'), sess.sessionToken);
+        } catch (e: any) {
+            if (!isApprovalCancelled(e)) Alert.alert(t('common.error'), e?.message ?? String(e));
+        } finally {
+            setPinning(false);
+            setPinned(pinState(await pinnedHolder().catch(() => null)));
+        }
+    };
+
     // Pinned wallet keys, for a holder with no holder record yet. The phone's
     // unlock is the confirmation; the recovery phrase is not touched.
     const turnOn = async () => {
@@ -125,7 +146,7 @@ export default function DevicesScreen() {
             else if (!isApprovalCancelled(e)) Alert.alert(t('common.error'), e?.message ?? String(e));
         } finally {
             setPinning(false);
-            setPinned(!!(await pinnedHolder().catch(() => null)));
+            setPinned(pinState(await pinnedHolder().catch(() => null)));
         }
     };
 
@@ -171,15 +192,28 @@ export default function DevicesScreen() {
                 {pinned !== null ? (
                     <RNView style={styles.pinCard} testID="devices-pin">
                         <Text style={styles.name}>{t('devices.pinTitle')}</Text>
-                        <Text style={styles.meta}>{pinned ? t('devices.pinOn') : t('devices.pinBody')}</Text>
-                        {!pinned && notReady.length > 0 ? (
+                        <Text style={styles.meta}>
+                            {t(pinned === 'here' ? 'devices.pinOn' : pinned === 'elsewhere' ? 'devices.pinNotHere' : 'devices.pinBody')}
+                        </Text>
+                        {pinned === 'off' && notReady.length > 0 ? (
                             <Text style={styles.notReady} testID="devices-pin-not-ready">
                                 {t('devices.pinPhonesNotReady', { names: notReady.join(', ') })}
                             </Text>
                         ) : null}
-                        {pinned ? null : (
-                            <Pressable style={styles.pinButton} disabled={!!busy || pinning} onPress={turnOn}>
-                                {pinning ? <ActivityIndicator color={p.action} /> : <Text style={styles.pinButtonText}>{t('devices.pinAction')}</Text>}
+                        {pinned === 'here' ? null : (
+                            <Pressable
+                                style={styles.pinButton}
+                                disabled={!!busy || pinning}
+                                onPress={pinned === 'elsewhere' ? enrolHere : turnOn}
+                                testID={pinned === 'elsewhere' ? 'devices-pin-enrol-here' : undefined}
+                            >
+                                {pinning ? (
+                                    <ActivityIndicator color={p.action} />
+                                ) : (
+                                    <Text style={styles.pinButtonText}>
+                                        {t(pinned === 'elsewhere' ? 'devices.pinEnrolHere' : 'devices.pinAction')}
+                                    </Text>
+                                )}
                             </Pressable>
                         )}
                     </RNView>

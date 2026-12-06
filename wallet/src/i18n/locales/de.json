@@ -1530,6 +1530,8 @@
     "pinBody": "Ihre Geräte geben Ihre Tresor-Schlüssel dann selbst frei, jedes mit Face ID oder Fingerabdruck, und niemand sonst kann für Sie freigeben.",
     "pinAction": "Einschalten",
     "pinOn": "Eingeschaltet. Ihre Geräte geben Ihre Tresor-Schlüssel selbst frei.",
+    "pinNotHere": "Für Ihre anderen Geräte aktiv, aber dieses Gerät gibt noch nicht frei.",
+    "pinEnrolHere": "Auch auf diesem Gerät freigeben",
     "pinPhonesNotReady": "Öffnen Sie zuerst die aktualisierte Wallet auf {{names}} und schalten Sie dies dann erneut ein. Alle Ihre Geräte müssen dabei sein.",
     "phraseTitle": "Wiederherstellungsphrase eingeben",
     "phraseBody": "Dieses Gerät kann diese Änderung an der Freigabe Ihrer Tresor-Schlüssel nicht selbst signieren. Stattdessen kann Ihre Wiederherstellungsphrase sie signieren.",

@@ -13,7 +13,17 @@ import { ScrollView, View as RNView } from 'react-native';
 
 import { Text, usePalette } from '@/components/Themed';
 import { vaultApprovalStyles, type VaultApprovalStyles } from '@/components/vault-approval-styles';
-import { machineLimit, PERSON_OPS, policyDiff, policyFacts, type Gate, type MachineLimit, type PersonOp } from '@/services/vault-policy-view';
+import {
+    machineLimit,
+    PERSON_OPS,
+    policyDiff,
+    policyFacts,
+    type Approver,
+    type Gate,
+    type MachineLimit,
+    type PersonOp,
+    type RulesChange,
+} from '@/services/vault-policy-view';
 
 const OP_LABEL: Record<PersonOp, string> = {
     PromoteProfile: 'vaultApprovals.policyOpPromote',
@@ -30,6 +40,25 @@ function gateText(gate: Gate, t: TFunction): string {
               ? 'vaultApprovals.policyGateOpen'
               : 'vaultApprovals.policyGateNone',
     );
+}
+
+/** An approver as the card names it: a phone or a security key says so. */
+function approverText(a: Approver, t: TFunction): string {
+    if (a.kind === 'phone') return t('vaultApprovals.approverPhone', { label: a.label });
+    if (a.kind === 'security-key') return t('vaultApprovals.approverSecurityKey', { label: a.label });
+    return a.label;
+}
+
+/** The easiest way to change the rules, in a line: who may ask, and what they need. */
+function rulesChangeText(c: RulesChange | null, t: TFunction): string {
+    if (!c) return t('vaultApprovals.policyGateNone');
+    const needs: string[] = [];
+    if (c.ownApproval) needs.push(t('vaultApprovals.policyRulesOwnApproval'));
+    for (const a of c.approvals) {
+        needs.push(t('vaultApprovals.policyRulesApprovals', { count: a.count, of: a.of.join(', ') || t('common.none') }));
+    }
+    if (needs.length === 0) needs.push(t('vaultApprovals.policyRulesNoApproval'));
+    return `${c.callers.join(', ') || t('common.none')}: ${needs.join(', ')}`;
 }
 
 /** Which machines may have the key, in a line: the machines' identities as the attestation server reports them. */
@@ -106,7 +135,11 @@ function PolicyFactRows({ policy, t, styles }: { policy: unknown; t: TFunction; 
     return (
         <RNView testID="vault-policy-facts">
             {facts.owner ? row('owner', t('vaultApprovals.policyOwner'), facts.owner) : null}
-            {facts.approvers.length > 0 ? row('approvers', t('vaultApprovals.policyApprovers'), facts.approvers.join(', ')) : null}
+            {facts.providers.length > 0 ? row('providers', t('vaultApprovals.policyProviders'), facts.providers.join(', ')) : null}
+            {facts.approverList.length > 0
+                ? row('approvers', t('vaultApprovals.policyApprovers'), facts.approverList.map((a) => approverText(a, t)).join(', '))
+                : null}
+            {row('rulesChange', t('vaultApprovals.policyRulesChange'), rulesChangeText(facts.rulesChange, t))}
             {row('builds', t('vaultApprovals.policyBuilds'), facts.builds.length > 0 ? facts.builds.join(', ') : t('common.none'))}
             {/* Shown only when the rules limit the machines: with no limit,
                 any machine running one of the builds above may have the key. */}
@@ -156,6 +189,18 @@ function PolicyChangeRows({ current, next, t, styles }: { current: unknown; next
                             'approvers',
                             t('vaultApprovals.policyApprovers'),
                             `${c.before.join(', ') || none} → ${c.after.join(', ') || none}`,
+                        );
+                    case 'providers':
+                        return row(
+                            'providers',
+                            t('vaultApprovals.policyProviders'),
+                            `${c.before.join(', ') || none} → ${c.after.join(', ') || none}`,
+                        );
+                    case 'rulesChange':
+                        return row(
+                            'rulesChange',
+                            t('vaultApprovals.policyRulesChange'),
+                            `${rulesChangeText(c.before, t)} → ${rulesChangeText(c.after, t)}`,
                         );
                     case 'builds':
                         return (

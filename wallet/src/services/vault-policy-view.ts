@@ -46,11 +46,43 @@ export type Gate = 'approval' | 'open' | 'none';
 export const PERSON_OPS = ['PromoteProfile', 'UpdatePolicy', 'DeleteKey', 'ExportKey'] as const;
 export type PersonOp = (typeof PERSON_OPS)[number];
 
+/** What kind of approver a key names. */
+export type ApproverKind = 'person' | 'phone' | 'security-key' | 'other';
+
+/** One approver, as the card names it. */
+export interface Approver {
+    kind: ApproverKind;
+    label: string;
+}
+
+/**
+ * The easiest way to change the key's rules: who may ask, and what their
+ * request must carry. Of all rules that let a person change the rules, the one
+ * that asks for the fewest approvals.
+ */
+export interface RulesChange {
+    /** Who may ask for the change, each as the card names them. */
+    callers: string[];
+    /** The caller confirms on their own device (a step-up of their sign-in). */
+    ownApproval: boolean;
+    /** Approvals the vault checks itself: `count` of the approvers in `of`. */
+    approvals: { count: number; of: string[] }[];
+}
+
 export interface PolicyFacts {
     /** Who owns the key, e.g. "r2C7Km0L… at privasys.id". Absent when not readable. */
     owner?: string;
     /** Who else may approve (managers), each as the role or person it names. */
     approvers: string[];
+    /** The same approvers, with their kind: a person, a phone, a security key. */
+    approverList: Approver[];
+    /**
+     * The sign-in providers the key trusts, each as its host and audience.
+     * Empty when it names none: then the platform's own (privasys.id).
+     */
+    providers: string[];
+    /** The easiest way to change the rules, or null when no person can. */
+    rulesChange: RulesChange | null;
     /** The builds that can use the key, each by a short label, for display. */
     builds: string[];
     /** What each build above IS, in full: never the label, which is short. */
@@ -117,8 +149,18 @@ function host(issuer: unknown): string {
     }
 }
 
-/** A person principal as a short label, or undefined when its shape is unknown. */
-function person(p: unknown): string | undefined {
+/** A provider the key names, as its host and audience. */
+function providerLabel(p: unknown): string | undefined {
+    if (!isObject(p) || typeof p.iss !== 'string' || typeof p.aud !== 'string') return undefined;
+    return `${host(p.iss)} (${shorten(p.aud)})`;
+}
+
+/**
+ * A principal as the card names it, or undefined when its shape is unknown.
+ * A person at a provider is named with that provider's host; a person in a
+ * policy with no providers, with the issuer it was written with.
+ */
+function principal(p: unknown, providers: unknown[]): Approver | undefined {
     if (!isObject(p)) return undefined;
     const oidc = p.Oidc;
     if (isObject(oidc)) {
@@ -126,11 +168,31 @@ function person(p: unknown): string | undefined {
         const sub = typeof oidc.sub === 'string' ? oidc.sub : '';
         // A role-only principal names a set of people by their role.
         const who = sub !== '' ? shorten(sub) : (roles as string[]).map((r) => r.split(':').slice(-1)[0]).join(', ');
-        return who === '' ? undefined : `${who} · ${host(oidc.issuer)}`;
+        if (who === '') return undefined;
+        let where: string;
+        if (oidc.provider === undefined || oidc.provider === null) {
+            where = host(oidc.issuer);
+        } else {
+            // An index that names no provider is a shape this card cannot read.
+            const at = Number.isSafeInteger(oidc.provider) ? providers[oidc.provider as number] : undefined;
+            if (!isObject(at) || typeof at.iss !== 'string') return undefined;
+            where = host(at.iss);
+        }
+        return { kind: 'person', label: `${who} · ${where}` };
     }
     const holder = p.Holder;
-    if (isObject(holder) && typeof holder.holder_id === 'string') return shorten(holder.holder_id);
+    if (isObject(holder) && typeof holder.holder_id === 'string') return { kind: 'phone', label: shorten(holder.holder_id) };
+    const key = p.Credential;
+    if (isObject(key) && typeof key.credential_id === 'string') {
+        const label = typeof key.label === 'string' && key.label !== '' ? key.label : shorten(key.credential_id);
+        return { kind: 'security-key', label };
+    }
     return undefined;
+}
+
+/** A person principal as a short label, or undefined when its shape is unknown. */
+function person(p: unknown, providers: unknown[] = []): string | undefined {
+    return principal(p, providers)?.label;
 }
 
 /** The certificate field that carries the digest of the code a build runs. */
@@ -188,6 +250,52 @@ function asksApproval(requires: unknown): boolean {
     });
 }
 
+/** The approver a rule's slot names (Owner, Manager or Auditor), or undefined. */
+function slotLabel(ref: unknown, owner: string | undefined, managers: string[], auditors: string[]): string | undefined {
+    if (ref === 'Owner') return owner;
+    if (!isObject(ref)) return undefined;
+    const at = (list: string[], i: unknown) => (Number.isSafeInteger(i) ? list[i as number] : undefined);
+    if ('Manager' in ref) return at(managers, ref.Manager);
+    if ('Auditor' in ref) return at(auditors, ref.Auditor);
+    return undefined;
+}
+
+/**
+ * The rule that changes the rules with the fewest approvals, read for people.
+ * An approval counts once for the caller's own (a step-up) and once for each
+ * approver an Approvals condition asks for. A condition that names a slot the
+ * card cannot read keeps its count, with that slot left out of the names.
+ */
+function easiestRulesChange(
+    operations: unknown[],
+    owner: string | undefined,
+    managers: string[],
+    auditors: string[],
+): RulesChange | null {
+    let best: { cost: number; change: RulesChange } | null = null;
+    for (const rule of operations) {
+        if (!isObject(rule) || !Array.isArray(rule.ops) || !rule.ops.includes('UpdatePolicy') || !namesPerson(rule.principals)) continue;
+        const callers = (rule.principals as unknown[])
+            .map((r) => slotLabel(r, owner, managers, auditors))
+            .filter((x): x is string => x !== undefined);
+        const requires = Array.isArray(rule.requires) ? rule.requires : [];
+        let ownApproval = false;
+        const approvals: RulesChange['approvals'] = [];
+        for (const c of requires) {
+            if (!isObject(c)) continue;
+            if ('OidcStepUp' in c) ownApproval = true;
+            const a = c.Approvals;
+            if (isObject(a) && Array.isArray(a.from) && Number.isSafeInteger(a.min_distinct) && (a.min_distinct as number) >= 1) {
+                const of = a.from.map((r) => slotLabel(r, owner, managers, auditors)).filter((x): x is string => x !== undefined);
+                approvals.push({ count: a.min_distinct as number, of });
+            }
+        }
+        const cost = (ownApproval ? 1 : 0) + approvals.reduce((n, a) => n + a.count, 0);
+        if (!best || cost < best.cost) best = { cost, change: { callers, ownApproval, approvals } };
+    }
+    return best ? best.change : null;
+}
+
 /**
  * Read the facts from a key's rules. Throws only on what the vault would
  * refuse too (the rules are not canonicalisable).
@@ -197,6 +305,8 @@ export function policyFacts(policy: unknown): PolicyFacts {
     const p = policy as Record<string, unknown>;
     const principals = isObject(p.principals) ? p.principals : {};
     const managers = Array.isArray(principals.managers) ? principals.managers : [];
+    const auditors = Array.isArray(principals.auditors) ? principals.auditors : [];
+    const providers = Array.isArray(p.providers) ? p.providers : [];
     const tees = Array.isArray(principals.tees) ? principals.tees : [];
     const operations = Array.isArray(p.operations) ? p.operations : [];
     const lifecycle = isObject(p.lifecycle) ? p.lifecycle : {};
@@ -223,6 +333,7 @@ export function policyFacts(policy: unknown): PolicyFacts {
     const rest = {
         ...p,
         principals: { ...principals, owner: undefined, managers: undefined, tees: undefined },
+        providers: undefined,
         lifecycle: { ...lifecycle, auto_migrate_to_next_attestation_profile: undefined },
         operations: operations.filter((rule) => !(isObject(rule) && namesPerson(rule.principals))),
     };
@@ -231,9 +342,17 @@ export function policyFacts(policy: unknown): PolicyFacts {
     const buildDetails: Record<string, string> = {};
     for (const b of builds) buildDetails[b.id] = b.details;
 
+    const owner = person(principals.owner, providers);
+    const approverList = managers.map((m): Approver => principal(m, providers) ?? { kind: 'other', label: digest(m).slice(0, 8) });
+    const approvers = approverList.map((a) => a.label);
+    const auditorLabels = auditors.map((m) => person(m, providers) ?? digest(m).slice(0, 8));
     return {
-        owner: person(principals.owner),
-        approvers: managers.map((m) => person(m) ?? digest(m).slice(0, 8)),
+        owner,
+        approvers,
+        approverList,
+        // A provider the card cannot read is still named, by its digest: it is never left out.
+        providers: providers.map((x) => providerLabel(x) ?? digest(x).slice(0, 8)),
+        rulesChange: easiestRulesChange(operations, owner, approvers, auditorLabels),
         builds: builds.map((b) => b.label),
         buildIds: builds.map((b) => b.id),
         buildDetails,
@@ -249,6 +368,8 @@ export function policyFacts(policy: unknown): PolicyFacts {
 export type PolicyChange =
     | { kind: 'owner'; before?: string; after?: string }
     | { kind: 'approvers'; before: string[]; after: string[] }
+    | { kind: 'providers'; before: string[]; after: string[] }
+    | { kind: 'rulesChange'; before: RulesChange | null; after: RulesChange | null }
     | { kind: 'builds'; added: string[]; removed: string[] }
     | { kind: 'machines'; before: MachineLimit; after: MachineLimit }
     | { kind: 'gate'; op: PersonOp; before: Gate; after: Gate }
@@ -301,6 +422,10 @@ export function policyDiff(current: unknown, next: unknown): PolicyDiff {
     const changes: PolicyChange[] = [];
     if (a.owner !== b.owner) changes.push({ kind: 'owner', before: a.owner, after: b.owner });
     if (!sameList(a.approvers, b.approvers)) changes.push({ kind: 'approvers', before: a.approvers, after: b.approvers });
+    if (!sameList(a.providers, b.providers)) changes.push({ kind: 'providers', before: a.providers, after: b.providers });
+    if (JSON.stringify(a.rulesChange) !== JSON.stringify(b.rulesChange)) {
+        changes.push({ kind: 'rulesChange', before: a.rulesChange, after: b.rulesChange });
+    }
     // By identity, never by label: two builds whose labels agree are still two.
     const added = b.builds.filter((_, i) => !a.buildIds.includes(b.buildIds[i]));
     const removed = a.builds.filter((_, i) => !b.buildIds.includes(a.buildIds[i]));

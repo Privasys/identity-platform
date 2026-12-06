@@ -61,6 +61,53 @@ describe('what a key\'s rules say', () => {
         expect(policyFacts(held).gates.UpdatePolicy).toBe('open');
     });
 
+    it('names the providers, each approver by kind, and a person by the provider it is at', () => {
+        const withProviders = rules({
+            providers: [
+                { iss: 'https://privasys.id', aud: 'privasys-platform', subject_claim: 'sub', roles_claim: 'roles', jwks_uri: null, binds: true },
+                { iss: 'https://login.microsoftonline.com/tenant/v2.0', aud: 'client-1', subject_claim: 'oid', roles_claim: 'roles', jwks_uri: null, binds: false },
+            ],
+        });
+        const p = withProviders.principals as any;
+        p.owner = { Oidc: { issuer: '', sub: 'owner-at-entra-0000000000', required_roles: [], provider: 1 } };
+        p.managers = [
+            { Oidc: { issuer: '', sub: 'officer-0000000000000000', required_roles: [], provider: 0 } },
+            { Holder: { holder_id: 'ab'.repeat(32) } },
+            { Credential: { credential_id: 'cred-0000000000000000', public_key: 'pk', label: 'YubiKey of Ada' } },
+            { Oidc: { issuer: '', sub: 'nobody', required_roles: [], provider: 7 } },
+        ];
+        const f = policyFacts(withProviders);
+        expect(f.providers).toEqual(['privasys.id (privasys…)', 'login.microsoftonline.com (client-1)']);
+        expect(f.owner).toBe('owner-at… · login.microsoftonline.com');
+        expect(f.approverList.map((a) => a.kind)).toEqual(['person', 'phone', 'security-key', 'other']);
+        expect(f.approverList[0].label).toBe('officer-… · privasys.id');
+        expect(f.approverList[2].label).toBe('YubiKey of Ada');
+        // A provider index that names no provider is never read as one.
+        expect(f.approverList[3].label).toMatch(/^[0-9a-f]{8}$/);
+        expect(policyFacts(rules()).providers).toEqual([]);
+    });
+
+    it('finds the easiest way to change the rules', () => {
+        const r = rules();
+        (r.principals.managers as any[]).push({ Holder: { holder_id: 'ab'.repeat(32) } });
+        const byHolder = { Approvals: { from: [{ Manager: 1 }], min_distinct: 1, distinct_from_proposer: false } };
+        (r.operations as any[])[2].requires = [stepUp, byHolder];
+        // A second rule, with only the owner's own approval: the easier one.
+        (r.operations as any[]).push({ ops: ['UpdatePolicy'], principals: ['Owner'], requires: [stepUp] });
+        expect(policyFacts(r).rulesChange).toEqual({ callers: ['r2C7Km0L… · privasys.id'], ownApproval: true, approvals: [] });
+        (r.operations as any[]).pop();
+        expect(policyFacts(r).rulesChange).toEqual({
+            callers: ['r2C7Km0L… · privasys.id', 'approver · privasys.id'],
+            ownApproval: true,
+            approvals: [{ count: 1, of: ['abababab…'] }],
+        });
+        // A rule with no condition is the easiest of all.
+        (r.operations as any[]).push({ ops: ['UpdatePolicy'], principals: [{ Manager: 0 }], requires: [] });
+        expect(policyFacts(r).rulesChange).toEqual({ callers: ['approver · privasys.id'], ownApproval: false, approvals: [] });
+        // No person can: none.
+        expect(policyFacts(rules({ operations: [{ ops: ['ExportKey'], principals: ['AnyTee'], requires: [] }] })).rulesChange).toBeNull();
+    });
+
     it('says an act is allowed to no person when no rule names one', () => {
         const none = rules({ operations: [{ ops: ['ExportKey'], principals: ['AnyTee'], requires: [] }] });
         expect(policyFacts(none).gates).toEqual({ PromoteProfile: 'none', UpdatePolicy: 'none', DeleteKey: 'none', ExportKey: 'none' });
@@ -94,6 +141,7 @@ describe('what changes between two sets of rules', () => {
         const d = policyDiff(open, rules());
         expect(d.other).toBe(false);
         expect(d.changes.map((c) => (c.kind === 'gate' ? `${c.op}:${c.before}>${c.after}` : c.kind))).toEqual([
+            'rulesChange',
             'PromoteProfile:open>approval',
             'UpdatePolicy:open>approval',
             'DeleteKey:open>approval',
@@ -119,7 +167,8 @@ describe('what changes between two sets of rules', () => {
         (next.principals.owner as any).Oidc.sub = 'someone-else-entirely-0000000000';
         (next.principals.managers as unknown[]).length = 0;
         const kinds = policyDiff(rules(), next).changes.map((c) => c.kind);
-        expect(kinds).toEqual(['owner', 'approvers']);
+        // Who can change the rules changes with them.
+        expect(kinds).toEqual(['owner', 'approvers', 'rulesChange']);
     });
 });
 

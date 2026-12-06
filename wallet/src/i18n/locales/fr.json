@@ -1559,6 +1559,8 @@
     "pinOn": "Activé. Vos appareils approuvent eux-mêmes vos clés de coffre.",
     "pinNotHere": "Activé sur vos autres appareils, mais cet appareil n’approuve pas encore.",
     "pinEnrolHere": "Approuver aussi sur cet appareil",
+    "approverJoined": "Un autre appareil approuve désormais vos clés de coffre",
+    "approverJoinedBody": "Si ce n’était pas vous, retirez-le dans Réglages, Appareils.",
     "pinPhonesNotReady": "Ouvrez d'abord le portefeuille mis à jour sur {{names}}, puis réactivez cette option. Tous vos appareils doivent être inclus.",
     "phraseTitle": "Saisissez votre phrase de récupération",
     "phraseBody": "Cet appareil ne peut pas signer lui-même ce changement dans l'approbation de vos clés de coffre. Votre phrase de récupération peut le signer à sa place.",

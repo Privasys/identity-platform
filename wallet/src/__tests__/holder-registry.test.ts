@@ -19,6 +19,8 @@ jest.mock('@/utils/storage', () => ({
     deleteItemAsync: jest.fn(async (k: string) => void mockStore.delete(k)),
 }));
 jest.mock('expo-device', () => ({ modelName: 'Test Phone' }));
+jest.mock('@/stores/notice', () => ({ notify: jest.fn() }));
+jest.mock('@/i18n', () => ({ i18next: { t: (k: string) => k } }));
 jest.mock('@/services/sovereign', () => ({
     ensureDataRoot: jest.fn(async () => new Uint8Array(32).fill(9)),
 }));
@@ -215,6 +217,18 @@ describe('a sync', () => {
         remote = reg({ holder: record(GENESIS) });
         await syncRegistry('session');
         expect(puts.at(-1)?.holder?.statements.map((s) => s.text)).toEqual([GENESIS.text, ADD_C.text]);
+    });
+
+    it('tells this phone when another device joins the record, never at its first record', async () => {
+        const { notify } = jest.requireMock('@/stores/notice') as { notify: jest.Mock };
+        notify.mockClear();
+        await setHolderKeys(B.keys);
+        remote = reg({ devices: [phone('a', A.keys)], holder: record(GENESIS) });
+        await syncRegistry('session');
+        expect(notify).not.toHaveBeenCalled();
+        remote = reg({ devices: [phone('a', A.keys)], holder: record(GENESIS, ADD_C) });
+        await syncRegistry('session');
+        expect(notify).toHaveBeenCalledWith('devices.approverJoined', 'devices.approverJoinedBody');
     });
 
     it('changes nothing for a holder without pinning', async () => {

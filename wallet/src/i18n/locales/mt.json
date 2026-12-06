@@ -1624,6 +1624,8 @@
     "pinOn": "Mixgħul. L-apparati tiegħek japprovaw huma stess iċ-ċwievet tas-safe tiegħek.",
     "pinNotHere": "Mixgħul għall-apparati l-oħra tiegħek, iżda dan l-apparat għadu ma japprovax.",
     "pinEnrolHere": "Approva fuq dan l-apparat ukoll",
+    "approverJoined": "Apparat ieħor issa japprova ċ-ċwievet tal-kaxxaforti tiegħek",
+    "approverJoinedBody": "Jekk ma kontx int, neħħih minn Settings, Apparati.",
     "pinPhonesNotReady": "L-ewwel iftaħ il-wallet aġġornat fuq {{names}}, imbagħad erġa' ixgħel dan. Kull wieħed mill-apparati tiegħek irid ikun inkluż.",
     "phraseTitle": "Daħħal il-frażi tal-irkupru tiegħek",
     "phraseBody": "Dan l-apparat ma jistax jiffirma waħdu din il-bidla fl-approvazzjoni taċ-ċwievet tas-safe tiegħek. Il-frażi tal-irkupru tiegħek tista' tiffirmaha minfloku.",

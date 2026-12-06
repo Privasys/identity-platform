@@ -51,6 +51,7 @@ import type { SignedStatement } from '@/services/holder-record/statement';
 import { addStatements, loadHolderRecord } from '@/services/holder-store';
 import { ensureDataRoot } from '@/services/sovereign';
 import { useAuthStore } from '@/stores/auth';
+import { notify } from '@/stores/notice';
 import { useProfileStore } from '@/stores/profile';
 import { base64urlToBytes, bytesToBase64url, hexToBytes } from '@/utils/encoding';
 import * as SecureStore from '@/utils/storage';
@@ -556,17 +557,27 @@ function keepRemoteNames(merged: Registry, remote: Registry): Registry {
  * the head only moves to a line that extends or out-ranks it. A record of
  * another holder, or one with a statement that does not hold, is not taken.
  * When the record enrols this phone by the keys it published, this phone
- * notes its device_id. Never throws.
+ * notes its device_id. A device that now approves and did not before, other
+ * than this phone, is never added silently: the holder is told, and where to
+ * remove it. Never throws.
  */
 async function adoptRegistryHolder(reg: Registry): Promise<void> {
     if (!reg.holder) return;
     try {
         const held = await loadHolderRecord();
         if (held && held.holderId !== reg.holder.holderId) return;
+        const before = held ? resolveRecord(held.holderId, held.statements).state?.devices : undefined;
         const { state } = await addStatements(reg.holder.holderId, reg.holder.statements, false, true);
         const keys = cleanHolderKeys((await ensureDevice()).holderKeys);
         const id = keys ? holderDeviceIdOf(hexToBytes(keys.approvalKey)) : undefined;
         if (id && state.devices.has(id)) await setHolderDeviceId(id);
+        // Only against a record this phone held already: the first one it takes is the holder's own start.
+        if (before && [...state.devices.keys()].some((d) => d !== id && !before.has(d))) {
+            // Loaded here: this module also runs where the app's texts are not loaded.
+            // eslint-disable-next-line @typescript-eslint/no-require-imports
+            const { i18next } = require('@/i18n') as { i18next: { t: (key: string) => string } };
+            notify(i18next.t('devices.approverJoined'), i18next.t('devices.approverJoinedBody'));
+        }
     } catch (e: any) {
         console.warn('[devices] the holder record in the registry was not taken:', e?.message ?? e);
     }

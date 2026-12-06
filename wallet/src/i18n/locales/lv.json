@@ -1570,6 +1570,8 @@
     "pinOn": "Ieslēgts. Jūsu ierīces pašas apstiprina jūsu seifa atslēgas.",
     "pinNotHere": "Ieslēgts jūsu citās ierīcēs, bet šī ierīce vēl neapstiprina.",
     "pinEnrolHere": "Apstiprināt arī šajā ierīcē",
+    "approverJoined": "Vēl viena ierīce tagad apstiprina jūsu glabātuves atslēgas",
+    "approverJoinedBody": "Ja tas nebijāt jūs, noņemiet to sadaļā Iestatījumi, Ierīces.",
     "pinPhonesNotReady": "Vispirms atveriet atjaunināto maku ierīcēs {{names}}, pēc tam ieslēdziet šo vēlreiz. Jāiekļauj visas jūsu ierīces.",
     "phraseTitle": "Ievadiet savu atkopšanas frāzi",
     "phraseBody": "Šī ierīce pati nevar parakstīt šīs izmaiņas jūsu seifa atslēgu apstiprināšanā. Tās vietā tās var parakstīt jūsu atkopšanas frāze.",

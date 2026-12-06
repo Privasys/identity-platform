@@ -1624,6 +1624,8 @@
     "pinOn": "Ar siúl. Ceadaíonn do ghléasanna eochracha do dhaingin iad féin.",
     "pinNotHere": "Ar siúl do do ghléasanna eile, ach ní cheadaíonn an gléas seo fós.",
     "pinEnrolHere": "Ceadaigh ar an ngléas seo freisin",
+    "approverJoined": "Ceadaíonn gléas eile d’eochracha cruinneacháin anois",
+    "approverJoinedBody": "Murab é tusa a rinne é, bain é i Socruithe, Gléasanna.",
     "pinPhonesNotReady": "Oscail an sparán nuashonraithe ar {{names}} ar dtús, ansin cuir é seo ar siúl arís. Caithfear gach ceann de do ghléasanna a áireamh.",
     "phraseTitle": "Cuir isteach do fhrása aisghabhála",
     "phraseBody": "Ní féidir leis an ngléas seo an t-athrú seo ar cheadú eochracha do dhaingin a shíniú é féin. Is féidir le do fhrása aisghabhála é a shíniú ina áit.",

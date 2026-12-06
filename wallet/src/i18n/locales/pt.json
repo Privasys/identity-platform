@@ -1559,6 +1559,8 @@
     "pinOn": "Ativado. Os seus dispositivos aprovam eles próprios as chaves do seu cofre.",
     "pinNotHere": "Ativado nos seus outros dispositivos, mas este dispositivo ainda não aprova.",
     "pinEnrolHere": "Aprovar também neste dispositivo",
+    "approverJoined": "Outro dispositivo aprova agora as suas chaves do cofre",
+    "approverJoinedBody": "Se não foi você, remova-o em Definições, Dispositivos.",
     "pinPhonesNotReady": "Abra primeiro a carteira atualizada em {{names}} e depois volte a ativar esta opção. Todos os seus dispositivos têm de ser incluídos.",
     "phraseTitle": "Introduza a sua frase de recuperação",
     "phraseBody": "Este dispositivo não consegue assinar sozinho esta alteração à aprovação das chaves do seu cofre. A sua frase de recuperação pode assiná-la em vez dele.",

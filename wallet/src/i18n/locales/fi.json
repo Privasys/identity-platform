@@ -1532,6 +1532,8 @@
     "pinOn": "Käytössä. Laitteesi hyväksyvät holviavaimesi itse.",
     "pinNotHere": "Käytössä muilla laitteillasi, mutta tämä laite ei vielä hyväksy.",
     "pinEnrolHere": "Hyväksy myös tällä laitteella",
+    "approverJoined": "Toinen laite hyväksyy nyt holviavaimesi",
+    "approverJoinedBody": "Jos se et ollut sinä, poista se kohdasta Asetukset, Laitteet.",
     "pinPhonesNotReady": "Avaa ensin päivitetty lompakko laitteessa {{names}} ja ota tämä sitten uudelleen käyttöön. Kaikkien laitteidesi on oltava mukana.",
     "phraseTitle": "Syötä palautuslauseesi",
     "phraseBody": "Tämä laite ei voi itse allekirjoittaa tätä muutosta holviavaintesi hyväksyntään. Palautuslauseesi voi allekirjoittaa sen sen sijaan.",

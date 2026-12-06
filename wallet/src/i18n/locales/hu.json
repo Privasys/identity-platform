@@ -1532,6 +1532,8 @@
     "pinOn": "Bekapcsolva. Az eszközei maguk hagyják jóvá a széfkulcsait.",
     "pinNotHere": "A többi eszközén be van kapcsolva, de ez az eszköz még nem hagy jóvá.",
     "pinEnrolHere": "Jóváhagyás ezen az eszközön is",
+    "approverJoined": "Egy másik eszköz is jóváhagyja most a széfkulcsait",
+    "approverJoinedBody": "Ha nem Ön volt, távolítsa el a Beállítások, Eszközök menüben.",
     "pinPhonesNotReady": "Először nyissa meg a frissített tárcát ezeken: {{names}}, majd kapcsolja be újra ezt. Minden eszközének szerepelnie kell.",
     "phraseTitle": "Adja meg a helyreállítási kifejezését",
     "phraseBody": "Ez az eszköz maga nem tudja aláírni a széfkulcsai jóváhagyásának ezt a módosítását. Helyette a helyreállítási kifejezése aláírhatja.",

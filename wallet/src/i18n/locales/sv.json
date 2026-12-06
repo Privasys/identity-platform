@@ -1532,6 +1532,8 @@
     "pinOn": "På. Dina enheter godkänner själva dina valvnycklar.",
     "pinNotHere": "På för dina andra enheter, men den här enheten godkänner inte än.",
     "pinEnrolHere": "Godkänn även på den här enheten",
+    "approverJoined": "En annan enhet godkänner nu dina valvnycklar",
+    "approverJoinedBody": "Om det inte var du, ta bort den under Inställningar, Enheter.",
     "pinPhonesNotReady": "Öppna först den uppdaterade plånboken på {{names}} och slå sedan på det här igen. Alla dina enheter måste vara med.",
     "phraseTitle": "Ange din återställningsfras",
     "phraseBody": "Den här enheten kan inte själv signera den här ändringen av godkännandet av dina valvnycklar. Din återställningsfras kan signera den i stället.",

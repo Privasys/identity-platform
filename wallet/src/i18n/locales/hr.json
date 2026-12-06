@@ -1570,6 +1570,8 @@
     "pinOn": "Uključeno. Vaši uređaji sami odobravaju ključeve vašeg trezora.",
     "pinNotHere": "Uključeno za vaše druge uređaje, ali ovaj uređaj još ne odobrava.",
     "pinEnrolHere": "Odobravaj i na ovom uređaju",
+    "approverJoined": "Još jedan uređaj sada odobrava vaše ključeve trezora",
+    "approverJoinedBody": "Ako to niste bili vi, uklonite ga u Postavke, Uređaji.",
     "pinPhonesNotReady": "Najprije otvorite ažurirani novčanik na {{names}}, a zatim ponovno uključite ovu mogućnost. Moraju biti uključeni svi vaši uređaji.",
     "phraseTitle": "Unesite svoju frazu za oporavak",
     "phraseBody": "Ovaj uređaj ne može sam potpisati ovu promjenu u odobravanju ključeva vašeg trezora. Umjesto njega može je potpisati vaša fraza za oporavak.",

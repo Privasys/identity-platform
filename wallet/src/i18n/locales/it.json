@@ -1559,6 +1559,8 @@
     "pinOn": "Attivo. I tuoi dispositivi approvano da soli le chiavi del tuo vault.",
     "pinNotHere": "Attivo sugli altri tuoi dispositivi, ma questo dispositivo non approva ancora.",
     "pinEnrolHere": "Approva anche su questo dispositivo",
+    "approverJoined": "Un altro dispositivo ora approva le tue chiavi del caveau",
+    "approverJoinedBody": "Se non sei stato tu, rimuovilo in Impostazioni, Dispositivi.",
     "pinPhonesNotReady": "Apri prima il wallet aggiornato su {{names}}, poi riattiva questa opzione. Devono essere inclusi tutti i tuoi dispositivi.",
     "phraseTitle": "Inserisci la tua frase di recupero",
     "phraseBody": "Questo dispositivo non può firmare da solo questa modifica all'approvazione delle chiavi del tuo vault. Può firmarla al suo posto la tua frase di recupero.",

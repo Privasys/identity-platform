@@ -1543,6 +1543,8 @@
     "pinOn": "Sees. Teie seadmed kiidavad teie hoidla võtmed ise heaks.",
     "pinNotHere": "Teie teistes seadmetes sees, kuid see seade veel ei kinnita.",
     "pinEnrolHere": "Kinnita ka selles seadmes",
+    "approverJoined": "Veel üks seade kinnitab nüüd teie hoidla võtmeid",
+    "approverJoinedBody": "Kui see polnud teie, eemaldage see menüüs Seaded, Seadmed.",
     "pinPhonesNotReady": "Avage esmalt uuendatud rahakott seadmes {{names}} ja lülitage see seejärel uuesti sisse. Kaasatud peavad olema kõik teie seadmed.",
     "phraseTitle": "Sisestage oma taastefraas",
     "phraseBody": "See seade ei saa seda muudatust teie hoidla võtmete heakskiitmises ise allkirjastada. Selle asemel saab selle allkirjastada teie taastefraas.",

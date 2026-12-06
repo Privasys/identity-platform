@@ -1597,6 +1597,8 @@
     "pinOn": "Vklopljeno. Vaše naprave same odobravajo ključe vašega trezorja.",
     "pinNotHere": "Vklopljeno za vaše druge naprave, vendar ta naprava še ne odobrava.",
     "pinEnrolHere": "Odobravaj tudi na tej napravi",
+    "approverJoined": "Druga naprava zdaj odobrava vaše ključe trezorja",
+    "approverJoinedBody": "Če to niste bili vi, jo odstranite v Nastavitve, Naprave.",
     "pinPhonesNotReady": "Najprej odprite posodobljeno denarnico na {{names}}, nato to znova vklopite. Vključene morajo biti vse vaše naprave.",
     "phraseTitle": "Vnesite svoje obnovitveno geslo",
     "phraseBody": "Ta naprava te spremembe pri odobravanju ključev vašega trezorja ne more podpisati sama. Namesto nje jo lahko podpiše vaše obnovitveno geslo.",

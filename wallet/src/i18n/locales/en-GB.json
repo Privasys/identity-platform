@@ -1543,6 +1543,8 @@
     "pinOn": "On. Your devices approve your vault keys themselves.",
     "pinNotHere": "On for your other devices, but this device does not approve yet.",
     "pinEnrolHere": "Approve on this device too",
+    "approverJoined": "Another device now approves your vault keys",
+    "approverJoinedBody": "If it was not you, remove it in Settings, Devices.",
     "pinPhonesNotReady": "First open the updated wallet on {{names}}, then turn this on again. Every one of your devices must be included.",
     "phraseTitle": "Enter your recovery phrase",
     "phraseBody": "This device cannot sign this change to your vault key approvals itself. Your recovery phrase can sign it instead.",

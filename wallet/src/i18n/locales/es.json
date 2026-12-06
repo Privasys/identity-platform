@@ -1559,6 +1559,8 @@
     "pinOn": "Activado. Tus dispositivos aprueban ellos mismos tus claves de bóveda.",
     "pinNotHere": "Activado en tus otros dispositivos, pero este dispositivo aún no aprueba.",
     "pinEnrolHere": "Aprobar también en este dispositivo",
+    "approverJoined": "Otro dispositivo aprueba ahora tus llaves de bóveda",
+    "approverJoinedBody": "Si no has sido tú, quítalo en Ajustes, Dispositivos.",
     "pinPhonesNotReady": "Primero abre la cartera actualizada en {{names}} y después vuelve a activar esta opción. Deben incluirse todos tus dispositivos.",
     "phraseTitle": "Introduce tu frase de recuperación",
     "phraseBody": "Este dispositivo no puede firmar por sí mismo este cambio en la aprobación de tus claves de bóveda. Tu frase de recuperación puede firmarlo en su lugar.",

@@ -1532,6 +1532,8 @@
     "pinOn": "Eingeschaltet. Ihre Geräte geben Ihre Tresor-Schlüssel selbst frei.",
     "pinNotHere": "Für Ihre anderen Geräte aktiv, aber dieses Gerät gibt noch nicht frei.",
     "pinEnrolHere": "Auch auf diesem Gerät freigeben",
+    "approverJoined": "Ein weiteres Gerät gibt jetzt Ihre Tresorschlüssel frei",
+    "approverJoinedBody": "Wenn Sie das nicht waren, entfernen Sie es unter Einstellungen, Geräte.",
     "pinPhonesNotReady": "Öffnen Sie zuerst die aktualisierte Wallet auf {{names}} und schalten Sie dies dann erneut ein. Alle Ihre Geräte müssen dabei sein.",
     "phraseTitle": "Wiederherstellungsphrase eingeben",
     "phraseBody": "Dieses Gerät kann diese Änderung an der Freigabe Ihrer Tresor-Schlüssel nicht selbst signieren. Stattdessen kann Ihre Wiederherstellungsphrase sie signieren.",

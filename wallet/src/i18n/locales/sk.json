@@ -1572,6 +1572,8 @@
     "pinOn": "Zapnuté. Vaše zariadenia schvaľujú kľúče vášho trezora samy.",
     "pinNotHere": "Zapnuté na vašich ďalších zariadeniach, ale toto zariadenie zatiaľ neschvaľuje.",
     "pinEnrolHere": "Schvaľovať aj na tomto zariadení",
+    "approverJoined": "Ďalšie zariadenie teraz schvaľuje vaše kľúče v trezore",
+    "approverJoinedBody": "Ak ste to neboli vy, odstráňte ho v Nastaveniach, Zariadenia.",
     "pinPhonesNotReady": "Najprv otvorte aktualizovanú peňaženku na {{names}} a potom túto funkciu znova zapnite. Zahrnuté musia byť všetky vaše zariadenia.",
     "phraseTitle": "Zadajte frázu na obnovu",
     "phraseBody": "Toto zariadenie nemôže túto zmenu v schvaľovaní kľúčov trezora podpísať samo. Namiesto neho ju môže podpísať vaša fráza na obnovu.",

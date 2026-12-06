@@ -1651,6 +1651,8 @@
     "pinOn": "Ymlaen. Mae eich dyfeisiau'n cymeradwyo allweddi eich cell eu hunain.",
     "pinNotHere": "Ymlaen ar gyfer eich dyfeisiau eraill, ond nid yw’r ddyfais hon yn cymeradwyo eto.",
     "pinEnrolHere": "Cymeradwyo ar y ddyfais hon hefyd",
+    "approverJoined": "Mae dyfais arall bellach yn cymeradwyo eich allweddi claddgell",
+    "approverJoinedBody": "Os nad chi oedd hyn, tynnwch hi yn Gosodiadau, Dyfeisiau.",
     "pinPhonesNotReady": "Agorwch y waled wedi'i diweddaru ar {{names}} yn gyntaf, yna trowch hyn ymlaen eto. Rhaid cynnwys pob un o'ch dyfeisiau.",
     "phraseTitle": "Rhowch eich ymadrodd adfer",
     "phraseBody": "Ni all y ddyfais hon lofnodi'r newid hwn i gymeradwyo allweddi eich cell ei hun. Gall eich ymadrodd adfer ei lofnodi yn lle hynny.",

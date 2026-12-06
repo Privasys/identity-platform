@@ -17,7 +17,6 @@ jest.mock('@/services/vault-reshare', () => ({
 }));
 jest.mock('@/services/holder-store', () => ({ holderApprovalStands: jest.fn() }));
 
-import { computeVaultOp } from '@/services/vault-approval-batch';
 import { holderApprovalStands } from '@/services/holder-store';
 import { checkV2, releaseVerdict } from '@/services/vault-approval-v2';
 import { checkReshare } from '@/services/vault-reshare';
@@ -138,28 +137,15 @@ describe('checkVaultRequest', () => {
 });
 
 describe('vaultCheckFor', () => {
-    const handle = 'app:abcd:policy';
-    const nonce = 'n'.repeat(64);
-    const exp = NOW + 300;
-    const appPolicy = (vaultOp: string) => ({
-        vault_op: vaultOp,
-        summary: { operation: 'app-policy', handle, measurement: 'aa', policy_version: 1, nonce, exp },
-    });
-
     it('shows a vault operation as checking until its check is in', () => {
         expect(vaultCheckFor(req('promote'), {})).toEqual({ kind: 'checking' });
         const done: VaultCheck = { kind: 'unreachable' };
         expect(vaultCheckFor(req('promote'), { op: done })).toBe(done);
     });
 
-    it('recomputes an app policy under its own binding: none when it holds, a mismatch when not', () => {
-        const op = computeVaultOp(handle, 'aa', 1, nonce, exp);
-        expect(vaultCheckFor(appPolicy(op), {})).toBeUndefined();
-        expect(vaultCheckFor(appPolicy('f'.repeat(64)), {})).toEqual({ kind: 'mismatch' });
-    });
-
-    it('never takes a stored check for an app approval', () => {
-        expect(vaultCheckFor(appPolicy('f'.repeat(64)), { ['f'.repeat(64)]: { kind: 'ok', release } })).toEqual({ kind: 'mismatch' });
+    it('never takes a stored check for an app approval that does not recompute', () => {
+        const appPolicy = { vault_op: 'f'.repeat(64), summary: { operation: 'app_policy', handle: 'app:abcd:policy', measurement: 'aa', policy_version: 1 } };
+        expect(vaultCheckFor(appPolicy, { ['f'.repeat(64)]: { kind: 'ok', release } })).toEqual({ kind: 'mismatch' });
     });
 });
 
@@ -168,8 +154,10 @@ describe('needsVaultCheck', () => {
         for (const op of ['promote', 'export', 'reshare', 'update_policy', 'update_policy_from', 'create', 'delete', 'delete_after', 'other']) {
             expect(needsVaultCheck(req(op))).toBe(true);
         }
-        expect(needsVaultCheck(req('app-policy'))).toBe(false);
-        expect(needsVaultCheck(req('app-recovery'))).toBe(false);
+        expect(needsVaultCheck(req('app_policy'))).toBe(false);
+        expect(needsVaultCheck(req('app_recovery'))).toBe(false);
+        // The first form is a vault operation now, and the vault check refuses it.
+        expect(needsVaultCheck(req('app-policy'))).toBe(true);
     });
 });
 

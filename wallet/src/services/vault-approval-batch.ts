@@ -11,12 +11,9 @@
  * and anything that does not hash to the challenge is refused before the holder
  * sees a row:
  *
- *   vault_op_i = b64url(SHA-256("privasys-vault-approval/v1\n" handle "\n"
- *                measurement_digest "\n" policy_version "\n" nonce "\n" exp))
+ *   vault_op_i = b64url(SHA-256(the entry's binding v2 text))
  *   batch_id   = b64url(SHA-256("privasys-vault-approval-batch-v1\n" label "\n"
  *                exp "\n" count ("\n" operation " " vault_op_i)...))
- *
- * Pinned against the identity provider by shared/vault-approval-batch-vectors.json.
  *
  * Each entry's `context` is written by whoever began the batch and is bound by
  * nothing, so it is dropped here: a verified batch cannot carry it to the screen.
@@ -33,7 +30,6 @@ import { checkAppPolicyV2 } from './app-approval';
 import { bytesToBase64url as base64url, dashedUuid } from '@/utils/encoding';
 
 const BATCH_DOMAIN = 'privasys-vault-approval-batch-v1';
-const SINGLE_DOMAIN = 'privasys-vault-approval/v1';
 
 export const VAULT_BATCH_MAX_ENTRIES = 32;
 /** A control-plane version id: the only form of entry context the card keeps. */
@@ -54,7 +50,6 @@ const DELETE_AFTER_MAX_SECONDS = 86400;
 
 const DIGEST_HEX = /^[0-9a-f]{64}$/;
 const BATCH_ID = /^[A-Za-z0-9_-]{43}$/;
-const NONCE = /^[A-Za-z0-9_-]+$/;
 const APP_ID_HEX = /^[0-9a-f]{32}$/;
 
 /** Characters that change how text reads without being seen: controls, format
@@ -86,7 +81,7 @@ export class VaultBatchRefused extends Error {
 }
 
 export interface VerifiedVaultBatchEntry {
-    operation: 'promote' | 'app-policy' | 'app_policy' | 'revoke_pending' | 'delete_after';
+    operation: 'promote' | 'app_policy' | 'revoke_pending' | 'delete_after';
     /** An app policy on the current text: its document, exactly as signed, which the check found to hash to what it binds. */
     document?: string;
     /** A binding v2 entry: when its own approval expires (a delete_after
@@ -127,18 +122,6 @@ export interface VerifiedVaultBatch {
 }
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
-
-/** The binding of an app policy approval, as the app's enclave recomputes it. */
-export function computeVaultOp(
-    handle: string,
-    measurementDigest: string,
-    policyVersion: number,
-    nonce: string,
-    exp: number,
-): string {
-    const input = [SINGLE_DOMAIN, handle, measurementDigest, policyVersion, nonce, exp].join('\n');
-    return base64url(sha256(utf8(input)));
-}
 
 /** The binding of the whole list: the batch id, and the WebAuthn challenge. */
 export function computeVaultBatchId(
@@ -298,14 +281,12 @@ export function verifyVaultBatch(requestedBatchId: string, answer: unknown): Ver
         throw new VaultBatchRefused('malformed');
     }
 
-    // A batch is all vault operations on binding v2, all app policies on
-    // binding v2 (wire formats §16.6), or all app policies on v1: never a mix.
-    const v2Count = entries.filter((e) => (e as Record<string, unknown> | null)?.binding != null).length;
-    if (v2Count !== 0 && v2Count !== entries.length) throw new VaultBatchRefused('malformed');
+    // A batch is all vault operations or all app policies (wire formats
+    // §16.6), every entry on binding v2: never a mix.
+    if (entries.some((e) => (e as Record<string, unknown> | null)?.binding == null)) throw new VaultBatchRefused('malformed');
     const appCount = entries.filter((e) => (e as Record<string, unknown> | null)?.operation === 'app_policy').length;
-    if (appCount !== 0 && (appCount !== entries.length || v2Count === 0)) throw new VaultBatchRefused('malformed');
+    if (appCount !== 0 && appCount !== entries.length) throw new VaultBatchRefused('malformed');
     const isAppBatch = appCount > 0;
-    const isV2Batch = v2Count > 0 && !isAppBatch;
     const builds = new Set<string>();
     const billingIds = new Set<string>();
     const successors = new Set<string>();
@@ -317,38 +298,13 @@ export function verifyVaultBatch(requestedBatchId: string, answer: unknown): Ver
             verified.push(verifyAppPolicyEntry(e, exp as number));
             continue;
         }
-        if (isV2Batch) {
-            const got = verifyV2Entry(e, exp as number, a.member_identities);
-            for (const b of got.builds) builds.add(b);
-            for (const b of got.billingIds) billingIds.add(b);
-            if (got.entry.operation === 'promote') {
-                successors.add(deleteAfterTarget(got.entry.handle, got.entry.measurementDigest));
-            }
-            verified.push(got.entry);
-            continue;
+        const got = verifyV2Entry(e, exp as number, a.member_identities);
+        for (const b of got.builds) builds.add(b);
+        for (const b of got.billingIds) billingIds.add(b);
+        if (got.entry.operation === 'promote') {
+            successors.add(deleteAfterTarget(got.entry.handle, got.entry.measurementDigest));
         }
-        if (e.operation !== 'app-policy') throw new VaultBatchRefused('operation');
-        const { handle, measurement_digest: digest, policy_version: version, nonce, vault_op: vaultOp } = e;
-        if (
-            !validHandle(handle) ||
-            typeof digest !== 'string' ||
-            !DIGEST_HEX.test(digest) ||
-            // Above 2^53 JSON has already rounded the number the vault will check.
-            !Number.isSafeInteger(version) ||
-            (version as number) < 0 ||
-            typeof nonce !== 'string' ||
-            !NONCE.test(nonce) ||
-            typeof vaultOp !== 'string'
-        ) {
-            throw new VaultBatchRefused('malformed');
-        }
-        if (!(handle.startsWith('app:') && handle.endsWith(':policy'))) {
-            throw new VaultBatchRefused('malformed');
-        }
-        if (computeVaultOp(handle, digest, version as number, nonce, exp as number) !== vaultOp) {
-            throw new VaultBatchRefused('entry');
-        }
-        verified.push({ operation: 'app-policy', handle, measurementDigest: digest, policyVersion: version as number, vaultOp });
+        verified.push(got.entry);
     }
 
     // Never sorted here: a list out of order is refused, not repaired. Strictly
@@ -377,7 +333,7 @@ export function verifyVaultBatch(requestedBatchId: string, answer: unknown): Ver
         label,
         exp: exp as number,
         entries: verified,
-        ...(isV2Batch ? { builds: [...builds].sort(), billingIds: [...billingIds].sort() } : {}),
+        ...(!isAppBatch ? { builds: [...builds].sort(), billingIds: [...billingIds].sort() } : {}),
         options: {
             publicKey: {
                 challenge: batchId,

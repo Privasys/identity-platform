@@ -72,10 +72,6 @@ export interface VaultApprovalSummary {
     // A Drive tenant recovery (app_recovery, binding v2): what it grants, when
     // the caller sent it. Its digest is the target.
     recovery?: import('./vault-approval-v2').AppRecoveryFields;
-    // An app policy approval says what it binds (its nonce and expiry), so the
-    // wallet recomputes the challenge from what the card shows.
-    nonce?: string;
-    exp?: number;
     member_identities?: VaultIdentity[];
     new_policy?: unknown;
     // update_policy_from: the rules in force, bound with the new ones.

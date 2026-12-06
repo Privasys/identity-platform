@@ -8,8 +8,8 @@
  * passkey would sign (binding v2, services/vault-approval-v2) and its vaults
  * run a published Enclave Vault release (releaseVerdict). A key renewal
  * (reshare) is also recomputed from its resharing context
- * (services/vault-reshare). An app's policy or recovery keeps its own binding
- * and is recomputed from what the card shows (checkAppApproval); a request
+ * (services/vault-reshare). An app's policy or recovery, on the same text with
+ * no vaults, is recomputed from what the card shows (checkAppApproval); a request
  * without its binding is refused. A holder's approval passes the same checks,
  * and is refused unless it names this phone's holder at a head on its winning
  * line, with this phone enrolled (services/holder-store).

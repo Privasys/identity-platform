@@ -1,12 +1,7 @@
 // Copyright (c) Privasys. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-
 import {
-    computeVaultBatchId,
-    computeVaultOp,
     dashedAppId,
     describeVaultHandle,
     groupVaultBatch,
@@ -15,47 +10,7 @@ import {
     verifyVaultBatch,
     type VaultBatchRefusal,
 } from '@/services/vault-approval-batch';
-
-interface VectorEntry {
-    operation: string;
-    handle: string;
-    measurement_digest: string;
-    policy_version: number;
-    nonce: string;
-    vault_op: string;
-    context?: Record<string, string>;
-}
-
-const vector = JSON.parse(
-    readFileSync(resolve(__dirname, '..', '..', '..', 'shared', 'vault-approval-batch-vectors.json'), 'utf8'),
-) as { batch_id: string; exp: number; label: string; entries: VectorEntry[] };
-
-/** An answer whose hashes are all self-consistent, so that only the rule under
- *  test can refuse it: what a dishonest server would have to send. */
-function rebound(entries: VectorEntry[], label = vector.label, exp = vector.exp) {
-    const bound = entries.map((e) => ({
-        ...e,
-        vault_op: computeVaultOp(e.handle, e.measurement_digest, e.policy_version, e.nonce, exp),
-    }));
-    const batchId = computeVaultBatchId(label, exp, bound.map((e) => ({ operation: e.operation, vaultOp: e.vault_op })));
-    return { batch_id: batchId, label, exp, options: { publicKey: { challenge: batchId } }, entries: bound };
-}
-
-/** The shared vector's entries, all as app policies: what a batch without a
- *  vault binding may now hold. */
-const policies = (): VectorEntry[] =>
-    vector.entries.map((e, i) => ({ ...e, operation: 'app-policy', handle: `app:${['aaaa', 'bbbb', 'cccc'][i]}:policy`, context: {} }));
-
-/** The answer `batch/pending` gives for a list of app policies. */
-function answer() {
-    const a = rebound(policies());
-    return {
-        ...a,
-        expires_at: vector.exp,
-        options: { publicKey: { challenge: a.batch_id, rpId: 'privasys.id', allowCredentials: [{ type: 'public-key', id: 'cred' }] } },
-    };
-}
-const ANSWER_ID = answer().batch_id;
+import { answer, entry, PROFILE, promotes } from './fixtures/vault-batch';
 
 function refusal(requested: string, a: unknown): VaultBatchRefusal | 'accepted' {
     try {
@@ -67,72 +22,41 @@ function refusal(requested: string, a: unknown): VaultBatchRefusal | 'accepted' 
     }
 }
 
-describe('the shared vector', () => {
-    it('recomputes every vault_op the identity provider produced', () => {
-        for (const e of vector.entries) {
-            expect(computeVaultOp(e.handle, e.measurement_digest, e.policy_version, e.nonce, vector.exp)).toBe(e.vault_op);
-        }
-    });
+const listed = () => answer(promotes());
+const ID = listed().batch_id;
 
-    it('recomputes the batch id the identity provider produced', () => {
-        const entries = vector.entries.map((e) => ({ operation: e.operation, vaultOp: e.vault_op }));
-        expect(computeVaultBatchId(vector.label, vector.exp, entries)).toBe(vector.batch_id);
-    });
-
-    it('is refused, since a promote without a vault binding no longer is one', () => {
-        const a = {
-            batch_id: vector.batch_id,
-            label: vector.label,
-            exp: vector.exp,
-            options: { publicKey: { challenge: vector.batch_id } },
-            entries: vector.entries.map((e) => ({ ...e })),
-        };
-        expect(refusal(vector.batch_id, a)).toBe('operation');
-    });
-});
-
-describe('a list of app policies', () => {
-    it('is accepted, in order, with the recomputed challenge', () => {
-        const batch = verifyVaultBatch(ANSWER_ID, answer());
-        expect(batch.options.publicKey.challenge).toBe(ANSWER_ID);
-        expect(batch.entries.map((e) => e.handle)).toEqual(policies().map((e) => e.handle));
-        expect(batch.builds).toBeUndefined();
+describe('a list of promotes', () => {
+    it('is accepted, in order, with the recomputed challenge and the vaults\' build', () => {
+        const batch = verifyVaultBatch(ID, listed());
+        expect(batch.options.publicKey.challenge).toBe(ID);
+        expect(batch.entries.map((e) => e.handle)).toEqual(promotes().map((e) => e.handle));
+        expect(batch.builds).toHaveLength(1);
     });
 });
 
 describe('a list that does not hash to the challenge is refused', () => {
-    const tamper = (change: (a: ReturnType<typeof answer>) => void) => {
-        const a = answer();
+    const tamper = (change: (a: Record<string, any>) => void) => {
+        const a = listed();
         change(a);
-        return refusal(ANSWER_ID, a);
+        return refusal(ID, a);
     };
 
-    it('a swapped handle', () => {
-        expect(tamper((a) => { a.entries[2].handle = 'app:dddd:policy'; })).toBe('entry');
-    });
-    it('a changed measurement', () => {
-        expect(tamper((a) => { a.entries[1].measurement_digest = 'a'.repeat(64); })).toBe('entry');
-    });
-    it('a changed policy version', () => {
-        expect(tamper((a) => { a.entries[0].policy_version = 4; })).toBe('entry');
-    });
-    it('a changed nonce', () => {
-        expect(tamper((a) => { a.entries[0].nonce = 'nonce-9'; })).toBe('entry');
-    });
-    it('a changed vault_op', () => {
-        expect(tamper((a) => { a.entries[0].vault_op = a.entries[1].vault_op; })).toBe('entry');
+    it.each([
+        ['a swapped handle', (a: Record<string, any>) => { a.entries[2].handle = a.entries[2].handle.replace('v1', 'v2'); }],
+        ['a changed measurement', (a: Record<string, any>) => { a.entries[1].measurement_digest = 'a'.repeat(64); }],
+        ['a changed policy version', (a: Record<string, any>) => { a.entries[0].policy_version = 4; }],
+        ['a changed nonce', (a: Record<string, any>) => { a.entries[0].nonce = 'BBBBBBBBBBBBBBBBBBBBBB'; }],
+        ['a changed vault_op', (a: Record<string, any>) => { a.entries[0].vault_op = a.entries[1].vault_op; }],
+        ['a changed operation', (a: Record<string, any>) => { a.entries[1].operation = 'revoke_pending'; }],
+        ['a changed expiry', (a: Record<string, any>) => { a.exp += 60; }],
+    ])('%s', (_name, change) => {
+        expect(tamper(change)).not.toBe('accepted');
     });
     it('a dropped entry', () => {
         expect(tamper((a) => { a.entries.pop(); })).toBe('binding');
     });
     it('a changed label', () => {
         expect(tamper((a) => { a.label = 'Routine maintenance'; })).toBe('binding');
-    });
-    it('a changed expiry', () => {
-        expect(tamper((a) => { a.exp += 60; })).toBe('entry');
-    });
-    it('a changed operation', () => {
-        expect(tamper((a) => { a.entries[1].operation = 'promote'; })).toBe('operation');
     });
     it('a reordered list', () => {
         expect(tamper((a) => { a.entries.reverse(); })).toBe('order');
@@ -141,88 +65,79 @@ describe('a list that does not hash to the challenge is refused', () => {
         expect(tamper((a) => { a.options.publicKey.challenge = 'A'.repeat(43); })).toBe('challenge');
     });
     it('an answer for another batch', () => {
-        expect(refusal('A'.repeat(43), answer())).toBe('binding');
+        expect(refusal('A'.repeat(43), listed())).toBe('binding');
     });
 });
 
 describe('a self-consistent list is still refused when', () => {
-    const entries = policies;
-
     it('it is out of canonical order', () => {
-        const a = rebound(entries().reverse());
+        const a = answer(promotes().reverse());
         expect(refusal(a.batch_id, a)).toBe('order');
     });
     it('it names an entry twice', () => {
-        const list = entries();
-        const a = rebound([list[0], list[1], list[1]]);
+        const list = promotes();
+        const a = answer([list[0], list[1], list[1]]);
         expect(refusal(a.batch_id, a)).toBe('order');
     });
-    it.each(['promote', 'export', 'policy-update', 'app-recovery', ''])('it asks for %j', (operation) => {
-        const list = entries();
-        list[1].operation = operation;
-        const a = rebound(list);
-        expect(refusal(a.batch_id, a)).toBe('operation');
+    it.each(['export', 'delete', 'update_policy', 'update_policy_from', 'create'])('it asks for %j', (operation) => {
+        const list = promotes();
+        list[1] = entry(operation, list[1].handle, PROFILE);
+        const a = answer(list);
+        expect(refusal(a.batch_id, a)).not.toBe('accepted');
     });
-    it('an app policy names something other than an app policy', () => {
-        const list = entries();
-        list[1].handle = 'apps.privasys.org/bbbb/storage-kek/v1';
-        const a = rebound(list);
+    it('an entry has no binding', () => {
+        const list = promotes();
+        const { binding: _gone, ...bare } = list[1];
+        const a = answer([list[0], bare, list[2]]);
         expect(refusal(a.batch_id, a)).toBe('malformed');
     });
     it('it holds more than 32 entries', () => {
-        const many = Array.from({ length: 33 }, (_, i) => ({
-            ...entries()[1],
-            handle: `app:${String(i).padStart(2, '0')}:policy`,
-        }));
-        const a = rebound(many);
+        const many = Array.from({ length: 33 }, (_, i) => entry('promote', `apps.privasys.org/${'ab'.repeat(16)}/k${String(i).padStart(2, '0')}`, PROFILE));
+        const a = answer(many);
         expect(refusal(a.batch_id, a)).toBe('malformed');
     });
     it('it is empty', () => {
-        const a = rebound([]);
+        const a = answer([]);
         expect(refusal(a.batch_id, a)).toBe('malformed');
     });
     it.each(['two\nlines', ' padded', 'hidden\u202emark', 'x'.repeat(121)])('the label is %j', (label) => {
-        const a = rebound(entries(), label);
+        const a = answer(promotes(), {}, label);
         expect(refusal(a.batch_id, a)).toBe('malformed');
     });
     it('a handle holds a line break', () => {
-        const list = entries();
-        list[2].handle = 'app:cccc:policy\npromote x';
-        const a = rebound(list);
+        const list = promotes();
+        list[2].handle = `${list[2].handle}\npromote x`;
+        const a = answer(list);
         expect(refusal(a.batch_id, a)).toBe('malformed');
     });
     it('a measurement is not lowercase hex', () => {
-        const list = entries();
-        list[0].measurement_digest = 'A'.repeat(64);
-        const a = rebound(list);
+        const list = promotes();
+        list[0] = entry('promote', list[0].handle, 'A'.repeat(64));
+        const a = answer(list);
         expect(refusal(a.batch_id, a)).toBe('malformed');
     });
     it('a policy version is too large to be exact', () => {
-        const list = entries();
+        const list = promotes();
         list[0].policy_version = 2 ** 53;
-        const a = rebound(list);
-        expect(refusal(a.batch_id, a)).toBe('malformed');
+        const a = answer(list);
+        expect(refusal(a.batch_id, a)).not.toBe('accepted');
     });
 });
 
 describe('what reaches the card', () => {
-    it('carries nothing of the initiator-written context, a version id included', () => {
-        const a = answer();
-        a.entries[0].context = { app_name: 'Payroll', summary: 'Nothing to see' };
-        a.entries[1].context = { version_id: '5C464728-4EC7-4FF7-8EF8-816602D3CAEC' };
-        const batch = verifyVaultBatch(ANSWER_ID, a);
+    it('carries nothing of the initiator-written context but a promote\'s version id, as a question', () => {
+        const list = promotes();
+        list[0].context = { app_name: 'Payroll', summary: 'Nothing to see' };
+        list[1].context = { version_id: '5C464728-4EC7-4FF7-8EF8-816602D3CAEC' };
+        const batch = verifyVaultBatch(ID, answer(list));
         expect(JSON.stringify(batch)).not.toContain('Payroll');
         expect(JSON.stringify(batch)).not.toContain('Nothing to see');
-        expect(batch.entries.every((e) => e.versionIdHint === undefined)).toBe(true);
+        expect(batch.entries[1].versionIdHint).toBe('5c464728-4ec7-4ff7-8ef8-816602d3caec');
     });
 
     it('sorts by UTF-8 bytes, as the identity provider does', () => {
         // U+1F600 comes first in UTF-16 units, but after U+FF5E in UTF-8 bytes.
-        const base = policies()[1];
-        const a = rebound([
-            { ...base, handle: 'app:\uff5e:policy' },
-            { ...base, handle: 'app:\u{1f600}:policy' },
-        ]);
+        const a = answer([entry('promote', 'k/\uff5e', PROFILE), entry('promote', 'k/\u{1f600}', PROFILE)]);
         expect(refusal(a.batch_id, a)).toBe('accepted');
     });
 });

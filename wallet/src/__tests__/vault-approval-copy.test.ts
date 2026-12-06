@@ -12,7 +12,7 @@ import { vaultApprovalCopy } from '@/services/vault-approval-copy';
 describe('vaultApprovalCopy', () => {
     it.each([
         ['export', 'approveKeyExport', 'explainExport'],
-        ['app-policy', 'approvePolicy', 'explainPolicy'],
+        ['app-policy', 'approveOperation', 'explainOther'],
         ['reshare', 'approveReshare', 'explainReshare'],
         ['update_policy', 'approveOperation', 'explainOther'],
         ['update_policy_from', 'approveKeyRules', 'explainKeyRules'],

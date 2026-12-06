@@ -3,10 +3,9 @@
 
 /**
  * A vault approval, checked before it is shown. Every vault operation is on
- * binding v2. An app's policy, which the app checks rather than a vault, is on
- * the same text with no vaults named (app_policy, wire formats §16), or, until
- * its callers move, on its own v1 binding, as an app's recovery still is
- * (checkAppApproval).
+ * binding v2. An app's own approvals, its policy and a recovery it defines,
+ * which the app checks rather than a vault, are on the same text with no
+ * vaults named (app_policy and app_recovery, wire formats §16; checkAppApproval).
  *
  * The request arrives through privasys.id with the fields of the binding, the
  * identities of the vaults it names and, for a policy change, the policies.
@@ -36,7 +35,6 @@ export {
     type CheckedAppPolicy,
     type CheckedAppRecovery,
 } from './app-approval';
-import { computeVaultOp } from './vault-approval-batch';
 import type { VaultApprovalSummary } from './vault-approval-api';
 import { billingPlatform, type BillingPlatform } from './platforms';
 import { vaultReleaseFor, type VaultRelease } from './vault-reshare';
@@ -69,30 +67,17 @@ export type V2Summary = Pick<
     | 'vault_release'
 >;
 
-/** An app's policy: approved for the app's enclave, which checks it, not a vault. */
-export const APP_POLICY = 'app-policy';
+/** Whether an operation is an app's policy: approved for the app's enclave, which checks it, not a vault. */
+export const isAppPolicy = (operation: string): boolean => operation === APP_POLICY_V2;
 
-/** Whether an operation is an app's policy, in either form. */
-export const isAppPolicy = (operation: string): boolean => operation === APP_POLICY || operation === APP_POLICY_V2;
-
-
-/** The approvals an app checks itself, not a vault, and the handle each must
- *  name: an app's policy (v1, and on the current text), or a recovery the app
- *  defines (a Drive's tenant recovery, app:<app id>:recover:<id>). */
-const APP_APPROVALS: Record<string, (handle: string) => boolean> = {
-    [APP_POLICY]: (h) => h.startsWith('app:') && h.endsWith(':policy'),
-    [APP_POLICY_V2]: (h) => APP_POLICY_HANDLE.test(h),
-    app_recovery: (h) => APP_RECOVERY_HANDLE.test(h),
-    'app-recovery': (h) => /^app:[^:\s]+:recover:\S+$/.test(h),
-};
-
-/** Whether an approval is one an app checks itself, under its own binding. */
-export const isAppApproval = (operation: string): boolean => Object.hasOwn(APP_APPROVALS, operation);
+/** Whether an approval is one an app checks itself, not a vault: its policy,
+ *  or a recovery it defines (a Drive's tenant recovery). */
+export const isAppApproval = (operation: string): boolean => operation === APP_POLICY_V2 || operation === APP_RECOVERY_V2;
 
 /**
  * An app's approval, recomputed: the challenge must be the binding of what the
- * card shows, for a handle of that kind, with the nonce and expiry privasys.id
- * says it binds, and not yet expired. Anything else is refused.
+ * card shows, with its document or what the recovery grants, and not yet
+ * expired. Anything else is refused.
  */
 export function checkAppApproval(
     vaultOp: string,
@@ -101,8 +86,6 @@ export function checkAppApproval(
         handle: string;
         measurement: string;
         policy_version?: number;
-        nonce?: string;
-        exp?: number;
         binding?: BindingFields;
         document?: string;
         recovery?: AppRecoveryFields;
@@ -111,11 +94,7 @@ export function checkAppApproval(
 ): boolean {
     if (summary.operation === APP_POLICY_V2) return checkAppPolicyV2(vaultOp, summary, nowSec) !== null;
     if (summary.operation === APP_RECOVERY_V2) return checkAppRecoveryV2(vaultOp, summary, nowSec) !== null;
-    const handleFits = Object.hasOwn(APP_APPROVALS, summary.operation) ? APP_APPROVALS[summary.operation] : undefined;
-    if (!handleFits || !handleFits(summary.handle)) return false;
-    if (typeof summary.nonce !== 'string' || !Number.isSafeInteger(summary.exp)) return false;
-    if ((summary.exp as number) <= nowSec) return false;
-    return computeVaultOp(summary.handle, summary.measurement ?? '', summary.policy_version ?? 0, summary.nonce, summary.exp as number) === vaultOp;
+    return false;
 }
 
 /**

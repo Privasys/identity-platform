@@ -11,9 +11,10 @@
  *   on it at each sync and takes the registry's by the record's rules.
  * - The vaults get it through privasys.id's holder record mailbox
  *   (/recovery/holder-record), kept per account: this phone leaves its whole
- *   record there after every change and at start-up, and the CLI, signed in
- *   as the same account, reads it and puts it on the vaults before an
- *   operation. The statements are signed by the root or the phones and every
+ *   record there after every change and at start-up, and the CLI reads it and
+ *   puts it on the vaults before an operation. The CLI signs in as the
+ *   identity the holder uses for the platform, which is not the wallet's main
+ *   account, so the record is left under both. The statements are signed by the root or the phones and every
  *   vault checks them, so privasys.id can withhold one but not forge one.
  *
  * A holder approval also carries the record's tail after the head it names,
@@ -21,6 +22,7 @@
  */
 
 import { registrySession, syncRegistry } from '@/services/devices';
+import { callWithPlatformToken } from '@/services/platform-token';
 import type { SignedStatement } from '@/services/holder-record/statement';
 import { loadHolderRecord, onTheWire } from '@/services/holder-store';
 
@@ -29,34 +31,56 @@ const MAILBOX = `${IDP_BASE}/recovery/holder-record`;
 /** The mailbox takes at most this many statements per write. */
 const PER_PUT = 64;
 
+/** Put the whole record in the mailbox with one credential, in parts. Resolves with the first refusal's status, or 0. */
+async function putRecord(authorization: string, holderId: string, statements: SignedStatement[]): Promise<number> {
+    for (let i = 0; i < statements.length; i += PER_PUT) {
+        const res = await fetch(MAILBOX, {
+            method: 'PUT',
+            headers: { Authorization: authorization, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ holder_id: holderId, statements: statements.slice(i, i + PER_PUT) }),
+        });
+        if (!res.ok) return res.status;
+    }
+    return 0;
+}
+
 /**
- * Leave this phone's whole record in privasys.id's mailbox. The mailbox keeps
- * each text once, in the order first sent, so sending all of it is harmless
- * and makes up for a send that failed before. Returns whether it all went.
- * Never throws.
+ * Leave this phone's whole record in privasys.id's mailbox: under the main
+ * account, and under the identity the holder uses for the platform, which is
+ * the one the CLI reads it as. The mailbox keeps each text once, in the order
+ * first sent, so sending all of it is harmless and makes up for a send that
+ * failed before. In the background no token is minted for the second: a
+ * phone without one sends it the next time it has one. Returns whether it all
+ * went under the main account. Never throws.
  */
 export async function mailHolderRecord(session: string | null = registrySession()): Promise<boolean> {
     if (!session) return false;
     const held = await loadHolderRecord();
     if (!held) return false;
     const statements = held.statements.map(onTheWire);
+    let mailed = false;
     try {
-        for (let i = 0; i < statements.length; i += PER_PUT) {
-            const res = await fetch(MAILBOX, {
-                method: 'PUT',
-                headers: { Authorization: `Bearer wallet:${session}`, 'Content-Type': 'application/json' },
-                body: JSON.stringify({ holder_id: held.holderId, statements: statements.slice(i, i + PER_PUT) }),
-            });
-            if (!res.ok) {
-                console.warn(`[holder] the holder record mailbox refused the record (HTTP ${res.status})`);
-                return false;
-            }
-        }
-        return true;
+        const refused = await putRecord(`Bearer wallet:${session}`, held.holderId, statements);
+        if (refused) console.warn(`[holder] the holder record mailbox refused the record (HTTP ${refused})`);
+        mailed = refused === 0;
     } catch (e: any) {
         console.warn('[holder] the holder record mailbox was not reached:', e?.message ?? e);
-        return false;
     }
+    try {
+        let refused = 0;
+        const called = await callWithPlatformToken(
+            async (token) => {
+                refused = await putRecord(`Bearer ${token}`, held.holderId, statements);
+                // A refused token is dropped and the call is not repeated in the background.
+                return new Response(null, { status: refused === 401 ? 401 : 204 });
+            },
+            { interactive: false },
+        );
+        if (called && refused) console.warn(`[holder] the mailbox refused the record for the platform identity (HTTP ${refused})`);
+    } catch (e: any) {
+        console.warn('[holder] the record was not left for the platform identity:', e?.message ?? e);
+    }
+    return mailed;
 }
 
 /**

@@ -9,6 +9,10 @@
  */
 
 const mockStorage = new Map<string, string>();
+// The identity for the platform: the account the CLI reads the record as.
+jest.mock('@/services/platform-token', () => ({
+    callWithPlatformToken: jest.fn(async (call: (t: string) => Promise<Response>) => ({ res: await call('platform-token'), token: 'platform-token' })),
+}));
 jest.mock('@/utils/storage', () => ({
     getItemAsync: jest.fn(async (k: string) => mockStorage.get(k) ?? null),
     setItemAsync: jest.fn(async (k: string, v: string) => void mockStorage.set(k, v)),

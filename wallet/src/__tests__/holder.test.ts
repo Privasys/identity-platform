@@ -79,6 +79,10 @@ jest.mock('@/services/devices', () => ({
 
 /** The wallet's data root (the same on every phone of the holder), and the phone's unlock checks. */
 const mockWallet = { dataRoot: new Uint8Array(32).fill(7), unlocks: [] as string[], refuse: false };
+// The identity for the platform: the account the CLI reads the record as.
+jest.mock('@/services/platform-token', () => ({
+    callWithPlatformToken: jest.fn(async (call: (t: string) => Promise<Response>) => ({ res: await call('platform-token'), token: 'platform-token' })),
+}));
 jest.mock('@/services/sovereign', () => ({ ensureDataRoot: jest.fn(async () => mockWallet.dataRoot) }));
 jest.mock('@/services/biometrics', () => ({
     freshBiometric: jest.fn(async (reason: string) => {
@@ -522,13 +526,13 @@ function holderRequest(holderId: string, holderHead: string): VaultApprovalReque
 
 describe('approving as the holder', () => {
     let posted: { url: string; body: any }[];
-    let mailed: { url: string; body: any }[];
+    let mailed: { url: string; body: any; auth?: string }[];
     beforeEach(() => {
         posted = [];
         mailed = [];
         (global as any).fetch = jest.fn(async (url: string, init: { method?: string; body: string }) => {
             // The holder record mailbox, for the vaults (services/holder-transport).
-            if (url.includes('/recovery/holder-record')) mailed.push({ url, body: JSON.parse(init.body) });
+            if (url.includes('/recovery/holder-record')) mailed.push({ url, body: JSON.parse(init.body), auth: (init as any).headers?.Authorization });
             else posted.push({ url, body: JSON.parse(init.body) });
             return { ok: true, status: 200, text: async () => '' };
         });
@@ -540,6 +544,10 @@ describe('approving as the holder', () => {
         await (await prepareAddDevice(otherPhone('b').keys, 'Add a device'))!.commit();
         expect(mailed.at(-1)?.body.statements).toHaveLength(2);
         expect(mailed.at(-1)?.body.statements.every((s: any) => !('receivedAt' in s))).toBe(true);
+        // Under the main account, and under the identity the CLI reads it as.
+        const last = mailed.slice(-2);
+        expect(last.map((m) => m.auth)).toEqual([expect.stringMatching(/^Bearer wallet:/), 'Bearer platform-token']);
+        expect(last[1].body).toEqual(last[0].body);
     });
 
     it('tells a holder approval from an issuer one', async () => {

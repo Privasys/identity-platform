@@ -47,6 +47,20 @@ describe('what a key\'s rules say', () => {
         expect(policyFacts(rules()).gates.ExportKey).toBe('approval');
     });
 
+    it('counts approvals the vault checks itself, such as a holder\'s phone, as an approval', () => {
+        const held = rules();
+        (held.principals.managers as any[]).push({ Holder: { holder_id: 'ab'.repeat(32) } });
+        const byHolder = { Approvals: { from: [{ Manager: 1 }], min_distinct: 1, distinct_from_proposer: false } };
+        (held.operations as any[])[2].requires = [byHolder];
+        expect(policyFacts(held).gates.UpdatePolicy).toBe('approval');
+        expect(policyFacts(held).gates.DeleteKey).toBe('approval');
+        // One that names nobody, or asks for none, is no approval.
+        (held.operations as any[])[2].requires = [{ Approvals: { from: [], min_distinct: 1, distinct_from_proposer: false } }];
+        expect(policyFacts(held).gates.UpdatePolicy).toBe('open');
+        (held.operations as any[])[2].requires = [{ Approvals: { from: [{ Manager: 1 }], min_distinct: 0, distinct_from_proposer: false } }];
+        expect(policyFacts(held).gates.UpdatePolicy).toBe('open');
+    });
+
     it('says an act is allowed to no person when no rule names one', () => {
         const none = rules({ operations: [{ ops: ['ExportKey'], principals: ['AnyTee'], requires: [] }] });
         expect(policyFacts(none).gates).toEqual({ PromoteProfile: 'none', UpdatePolicy: 'none', DeleteKey: 'none', ExportKey: 'none' });

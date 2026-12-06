@@ -173,10 +173,19 @@ function namesPerson(principals: unknown): boolean {
     return principals.some((p) => p === 'Owner' || (isObject(p) && ('Manager' in p || 'Owner' in p)));
 }
 
-/** Whether a rule asks for an approval before it lets a person act. */
+/**
+ * Whether a rule asks for an approval before it lets a person act: a step-up
+ * of the caller's sign-in, or approvals the vault checks itself (a holder's
+ * phone, a security key, another person's provider), at least one of them.
+ */
 function asksApproval(requires: unknown): boolean {
     if (!Array.isArray(requires)) return false;
-    return requires.some((c) => isObject(c) && 'OidcStepUp' in c);
+    return requires.some((c) => {
+        if (!isObject(c)) return false;
+        if ('OidcStepUp' in c) return true;
+        const a = c.Approvals;
+        return isObject(a) && Array.isArray(a.from) && a.from.length > 0 && Number.isSafeInteger(a.min_distinct) && (a.min_distinct as number) >= 1;
+    });
 }
 
 /**

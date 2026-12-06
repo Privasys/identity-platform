@@ -77,14 +77,25 @@ describe('what a key\'s rules say', () => {
             { Oidc: { issuer: '', sub: 'nobody', required_roles: [], provider: 7 } },
         ];
         const f = policyFacts(withProviders);
-        expect(f.providers).toEqual(['privasys.id (privasys…)', 'login.microsoftonline.com (client-1)']);
-        expect(f.owner).toBe('owner-at… · login.microsoftonline.com');
+        expect(f.providers).toEqual(['privasys.id (privasys-platform)', 'login.microsoftonline.com/tenant/v2.0 (client-1)']);
+        expect(f.owner).toBe('owner-at… · login.microsoftonline.com/tenant/v2.0 (client-1)');
         expect(f.approverList.map((a) => a.kind)).toEqual(['person', 'phone', 'security-key', 'other']);
-        expect(f.approverList[0].label).toBe('officer-… · privasys.id');
+        expect(f.approverList[0].label).toBe('officer-… · privasys.id (privasys-platform)');
         expect(f.approverList[2].label).toBe('YubiKey of Ada');
         // A provider index that names no provider is never read as one.
         expect(f.approverList[3].label).toMatch(/^[0-9a-f]{8}$/);
         expect(policyFacts(rules()).providers).toEqual([]);
+    });
+
+    it('tells apart the tenants of one host, and shows a long audience by both ends', () => {
+        const entra = (tenant: string, aud = 'client-1') => ({
+            iss: `https://login.microsoftonline.com/${tenant}/v2.0`, aud, subject_claim: 'oid', roles_claim: 'roles', jwks_uri: null, binds: false,
+        });
+        const f = policyFacts(rules({ providers: [entra('9188040d-6c67-4c5b-b112-36a304b66dad'), entra('72f988bf-86f1-41af-91ab-2d7cd011db47', 'a'.repeat(41))] }));
+        expect(f.providers).toEqual([
+            'login.microsoftonline.com/9188040d…/v2.0 (client-1)',
+            `login.microsoftonline.com/72f988bf…/v2.0 (${'a'.repeat(12)}…${'a'.repeat(8)})`,
+        ]);
     });
 
     it('finds the easiest way to change the rules', () => {
@@ -160,6 +171,37 @@ describe('what changes between two sets of rules', () => {
         const tee = clone(rules());
         (tee.operations as any[])[0].ops = ['ExportKey', 'Sign'];
         expect(policyDiff(rules(), tee).other).toBe(true);
+    });
+
+    describe('found on the exact values, never on labels', () => {
+        const entra = (tenant: string) => ({
+            iss: `https://login.microsoftonline.com/${tenant}/v2.0`, aud: 'client-1', subject_claim: 'oid', roles_claim: 'roles', jwks_uri: null, binds: false,
+        });
+        const atTenant = (tenant: string) => {
+            const r = rules({ providers: [entra(tenant)] });
+            (r.principals as any).owner = { Oidc: { issuer: '', sub: 'alice', required_roles: [], provider: 0 } };
+            return r;
+        };
+
+        it('shows another tenant of the same host, with the same audience, as a change of provider and owner', () => {
+            const kinds = policyDiff(atTenant('9188040d-6c67-4c5b-b112-36a304b66dad'), atTenant('attacker0-0000-0000-0000-000000000000')).changes.map((c) => c.kind);
+            expect(kinds).toContain('providers');
+            expect(kinds).toContain('owner');
+        });
+
+        it('says other details change when only values the labels do not show differ', () => {
+            // Two tenants whose labels agree: the first 8 characters of the id, the rest differing.
+            const d = policyDiff(atTenant('9188040d-aaaa-aaaa-aaaa-aaaaaaaaaaaa'), atTenant('9188040d-bbbb-bbbb-bbbb-bbbbbbbbbbbb'));
+            expect(d.changes.filter((c) => c.kind === 'providers' || c.kind === 'owner')).toEqual([]);
+            expect(d.other).toBe(true);
+            // A security key whose label stays but whose key is another.
+            const keyed = (pk: string) => {
+                const r = rules();
+                (r.principals.managers as any[]).push({ Credential: { credential_id: 'c1', public_key: pk, label: 'YubiKey' } });
+                return r;
+            };
+            expect(policyDiff(keyed('pk-1'), keyed('pk-2')).other).toBe(true);
+        });
     });
 
     it('shows a new owner or approver', () => {

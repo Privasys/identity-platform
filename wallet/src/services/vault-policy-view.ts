@@ -83,6 +83,12 @@ export interface PolicyFacts {
     providers: string[];
     /** The easiest way to change the rules, or null when no person can. */
     rulesChange: RulesChange | null;
+    /**
+     * The exact values the labels above stand for, as digests: the owner, each
+     * approver and each provider. Changes are found on these, never on labels,
+     * which can read the same for two different values.
+     */
+    exact: { owner: string; approvers: string[]; providers: string[] };
     /** The builds that can use the key, each by a short label, for display. */
     builds: string[];
     /** What each build above IS, in full: never the label, which is short. */
@@ -141,18 +147,37 @@ function shorten(s: string): string {
     return s.length > 14 ? `${s.slice(0, 8)}…` : s;
 }
 
-function host(issuer: unknown): string {
+/**
+ * An issuer as the card names it: its host and, when it has one, its path.
+ * Many providers share one host (Entra, Google, Okta's own servers), and the
+ * path is what tells their tenants apart, so it is never dropped. A long
+ * segment (a tenant id) keeps its first 8 characters.
+ */
+function issuerLabel(issuer: unknown): string {
+    let url: URL;
     try {
-        return new URL(String(issuer)).hostname;
+        url = new URL(String(issuer));
     } catch {
         return String(issuer ?? '');
     }
+    const path = url.pathname
+        .split('/')
+        .filter((x) => x !== '')
+        .map((x) => (x.length > 12 ? `${x.slice(0, 8)}…` : x))
+        .join('/');
+    const port = url.port ? `:${url.port}` : '';
+    return path === '' ? `${url.hostname}${port}` : `${url.hostname}${port}/${path}`;
 }
 
-/** A provider the key names, as its host and audience. */
+/** An audience, whole when it is short enough to read, else by both ends. */
+function audienceLabel(aud: string): string {
+    return aud.length <= 40 ? aud : `${aud.slice(0, 12)}…${aud.slice(-8)}`;
+}
+
+/** A provider the key names, as its issuer and audience. */
 function providerLabel(p: unknown): string | undefined {
     if (!isObject(p) || typeof p.iss !== 'string' || typeof p.aud !== 'string') return undefined;
-    return `${host(p.iss)} (${shorten(p.aud)})`;
+    return `${issuerLabel(p.iss)} (${audienceLabel(p.aud)})`;
 }
 
 /**
@@ -169,15 +194,17 @@ function principal(p: unknown, providers: unknown[]): Approver | undefined {
         // A role-only principal names a set of people by their role.
         const who = sub !== '' ? shorten(sub) : (roles as string[]).map((r) => r.split(':').slice(-1)[0]).join(', ');
         if (who === '') return undefined;
-        let where: string;
+        let where: string | undefined;
         if (oidc.provider === undefined || oidc.provider === null) {
-            where = host(oidc.issuer);
+            where = issuerLabel(oidc.issuer);
         } else {
-            // An index that names no provider is a shape this card cannot read.
+            // Named with its provider's whole label: the same name at two
+            // tenants of one host is two people. An index that names no
+            // provider is a shape this card cannot read.
             const at = Number.isSafeInteger(oidc.provider) ? providers[oidc.provider as number] : undefined;
-            if (!isObject(at) || typeof at.iss !== 'string') return undefined;
-            where = host(at.iss);
+            where = providerLabel(at);
         }
+        if (where === undefined) return undefined;
         return { kind: 'person', label: `${who} · ${where}` };
     }
     const holder = p.Holder;
@@ -346,6 +373,13 @@ export function policyFacts(policy: unknown): PolicyFacts {
     const approverList = managers.map((m): Approver => principal(m, providers) ?? { kind: 'other', label: digest(m).slice(0, 8) });
     const approvers = approverList.map((a) => a.label);
     const auditorLabels = auditors.map((m) => person(m, providers) ?? digest(m).slice(0, 8));
+    // A person at a provider is that entry and the provider it points to: the
+    // same entry pointing at another tenant is another person.
+    const exactOf = (m: unknown) => {
+        const oidc = isObject(m) && isObject(m.Oidc) ? m.Oidc : undefined;
+        const at = oidc && Number.isSafeInteger(oidc.provider) ? providers[oidc.provider as number] : undefined;
+        return digest([m ?? null, at ?? null]);
+    };
     return {
         owner,
         approvers,
@@ -353,6 +387,7 @@ export function policyFacts(policy: unknown): PolicyFacts {
         // A provider the card cannot read is still named, by its digest: it is never left out.
         providers: providers.map((x) => providerLabel(x) ?? digest(x).slice(0, 8)),
         rulesChange: easiestRulesChange(operations, owner, approvers, auditorLabels),
+        exact: { owner: exactOf(principals.owner), approvers: managers.map(exactOf), providers: providers.map(digest) },
         builds: builds.map((b) => b.label),
         buildIds: builds.map((b) => b.id),
         buildDetails,
@@ -420,9 +455,25 @@ export function policyDiff(current: unknown, next: unknown): PolicyDiff {
     const a = policyFacts(current);
     const b = policyFacts(next);
     const changes: PolicyChange[] = [];
-    if (a.owner !== b.owner) changes.push({ kind: 'owner', before: a.owner, after: b.owner });
-    if (!sameList(a.approvers, b.approvers)) changes.push({ kind: 'approvers', before: a.approvers, after: b.approvers });
-    if (!sameList(a.providers, b.providers)) changes.push({ kind: 'providers', before: a.providers, after: b.providers });
+    // Found on the exact values. When a change's labels read the same, the
+    // card cannot show it as before and after: it says other details change.
+    let unlabelled = false;
+    const found = (changed: boolean, labelsDiffer: boolean, change: PolicyChange) => {
+        if (!changed) return;
+        if (labelsDiffer) changes.push(change);
+        else unlabelled = true;
+    };
+    found(a.exact.owner !== b.exact.owner, a.owner !== b.owner, { kind: 'owner', before: a.owner, after: b.owner });
+    found(!sameList(a.exact.approvers, b.exact.approvers), !sameList(a.approvers, b.approvers), {
+        kind: 'approvers',
+        before: a.approvers,
+        after: b.approvers,
+    });
+    found(!sameList(a.exact.providers, b.exact.providers), !sameList(a.providers, b.providers), {
+        kind: 'providers',
+        before: a.providers,
+        after: b.providers,
+    });
     if (JSON.stringify(a.rulesChange) !== JSON.stringify(b.rulesChange)) {
         changes.push({ kind: 'rulesChange', before: a.rulesChange, after: b.rulesChange });
     }
@@ -444,5 +495,5 @@ export function policyDiff(current: unknown, next: unknown): PolicyDiff {
     if (a.followsUpdates !== b.followsUpdates) {
         changes.push({ kind: 'followsUpdates', before: a.followsUpdates, after: b.followsUpdates });
     }
-    return { changes, other: conditionsOnly || buildChanged || a.uncovered !== b.uncovered };
+    return { changes, other: unlabelled || conditionsOnly || buildChanged || a.uncovered !== b.uncovered };
 }

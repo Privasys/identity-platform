@@ -39,22 +39,22 @@ const PLATFORM_API_BASE =
     'https://api.developer.test.privasys.org';
 
 /** Store name of the Drive app to resolve. Prod build sets `privasys-drive`
- *  (eas.json); dev defaults to `drive-demo`. */
-const DRIVE_APP_NAME = process.env.EXPO_PUBLIC_DRIVE_APP ?? 'drive-demo';
+ *  (eas.json); dev defaults to `drive`. */
+const DRIVE_APP_NAME = process.env.EXPO_PUBLIC_DRIVE_APP ?? 'drive';
 
 /** Fallback Drive coordinates, mirroring the identity-verifier pattern
  *  (kyc.ts resolveVerifier): used until the app resolves from the store,
  *  and whenever the resolve API is unreachable — the resolved hostname +
  *  attested digest win when available. Keep the digest pinned to the
  *  live test deployment's image (OID 4.2) so the fallback attests the
- *  current enclave: drive-demo version 49, as the dev store resolved it on
- *  2026-11-16.
+ *  current enclave: drive (d72eae3c), version 2, as the dev store resolved it on
+ *  2026-12-06.
  *  Both overridable per build. */
 const FALLBACK_DRIVE_ORIGIN =
-    process.env.EXPO_PUBLIC_DRIVE_ORIGIN ?? 'drive-demo.apps.test.privasys.org';
+    process.env.EXPO_PUBLIC_DRIVE_ORIGIN ?? 'drive.apps.test.privasys.org';
 const FALLBACK_DRIVE_IMAGE_DIGEST =
     process.env.EXPO_PUBLIC_DRIVE_DIGEST ??
-    'da91afbd72f1e01fbbbdd25f11c7a201ad5a0f29c880f4cc7f7dc48cb7ce6b87';
+    'ba84ce9953eb6d3a4e71b52f0d3ac1fd7fe5a497988fac6366317afe74b69e73';
 
 interface ResolvedDrive {
     origin: string;

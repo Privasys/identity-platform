@@ -68,13 +68,11 @@ describe('a batch of v2 entries', () => {
         expect(got.entries[1].v2?.exp).toBe(EXP);
     });
 
-    it('carries a policy update bound to its policy', () => {
+    it('refuses a policy update: each is one approval, bound to the rules it replaces', () => {
         const policy = { operations: [], version: 2 };
-        const upd = entry('update_policy', 'apps/y/k', policyDigest(policy), { new_policy: policy });
+        const upd = entry('update_policy_from', 'apps/y/k', policyDigest(policy), { new_policy: policy, current_policy: policy });
         const ans = answer([upd]);
-        expect(verifyVaultBatch(ans.batch_id, ans).entries[0].v2?.newPolicy).toEqual(policy);
-        const other = answer([{ ...upd, new_policy: { ...policy, version: 3 } }]);
-        expect(() => verifyVaultBatch(other.batch_id, other)).toThrow(VaultBatchRefused);
+        expect(() => verifyVaultBatch(ans.batch_id, ans)).toThrow(VaultBatchRefused);
     });
 
     const refused = (entries: any[], over: Record<string, unknown> = {}) => {

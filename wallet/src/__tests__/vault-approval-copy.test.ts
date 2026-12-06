@@ -14,7 +14,7 @@ describe('vaultApprovalCopy', () => {
         ['export', 'approveKeyExport', 'explainExport'],
         ['app-policy', 'approvePolicy', 'explainPolicy'],
         ['reshare', 'approveReshare', 'explainReshare'],
-        ['update_policy', 'approveKeyRules', 'explainKeyRules'],
+        ['update_policy', 'approveOperation', 'explainOther'],
         ['update_policy_from', 'approveKeyRules', 'explainKeyRules'],
         ['create', 'approveKeyCreate', 'explainKeyCreate'],
         ['delete', 'approveKeyDelete', 'explainKeyDelete'],

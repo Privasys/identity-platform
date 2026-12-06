@@ -70,14 +70,14 @@ describe('checkVaultRequest', () => {
             newPolicy: { n: 1 },
             currentPolicy: { n: 0 },
         });
-        expect(releaseVerdict).toHaveBeenCalledWith(['b1'], ['update_policy_from'], { hint: 'vault-v0.42.0', billingIds: ['bill'] });
+        expect(releaseVerdict).toHaveBeenCalledWith(['b1'], { hint: 'vault-v0.42.0', billingIds: ['bill'] });
     });
 
     it('takes no release hint that is not a string', async () => {
         (checkV2 as jest.Mock).mockReturnValue({ op: 'export', builds: ['b1'], billingIds: [] });
         (releaseVerdict as jest.Mock).mockResolvedValue({ kind: 'unreachable' });
         await expect(checkVaultRequest(req('export', { vault_release: 7 }), NOW)).resolves.toEqual({ kind: 'unreachable' });
-        expect(releaseVerdict).toHaveBeenCalledWith(['b1'], ['export'], { hint: undefined, billingIds: [] });
+        expect(releaseVerdict).toHaveBeenCalledWith(['b1'], { hint: undefined, billingIds: [] });
     });
 
     it('checks a key renewal against its resharing context and its binding', async () => {
@@ -89,7 +89,7 @@ describe('checkVaultRequest', () => {
             release,
             quorum: { vaults: 3, threshold: 2 },
         });
-        expect(releaseVerdict).toHaveBeenCalledWith(['mr'], ['reshare']);
+        expect(releaseVerdict).toHaveBeenCalledWith(['mr']);
     });
 
     it('refuses a key renewal whose context or binding does not hold', async () => {

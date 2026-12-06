@@ -47,7 +47,7 @@ const MAX_HANDLE_BYTES = 512;
  *  accepted only beside its successor's promote. App policies, which the apps'
  *  enclaves check rather than a vault, are batched apart, under their own
  *  binding. */
-const BATCHABLE_V2 = new Set(['promote', 'update_policy', 'revoke_pending', 'delete_after']);
+const BATCHABLE_V2 = new Set(['promote', 'revoke_pending', 'delete_after']);
 /** A delete_after beside its successor's promote may outlive its batch by this
  *  much at most: it waits for the migrate or upgrade to succeed. */
 const DELETE_AFTER_MAX_SECONDS = 86400;
@@ -86,12 +86,12 @@ export class VaultBatchRefused extends Error {
 }
 
 export interface VerifiedVaultBatchEntry {
-    operation: 'promote' | 'app-policy' | 'app_policy' | 'update_policy' | 'revoke_pending' | 'delete_after';
+    operation: 'promote' | 'app-policy' | 'app_policy' | 'revoke_pending' | 'delete_after';
     /** An app policy on the current text: its document, exactly as signed, which the check found to hash to what it binds. */
     document?: string;
     /** A binding v2 entry: when its own approval expires (a delete_after
-     *  outlives the batch), and for a policy update the policy it installs. */
-    v2?: { exp: number; newPolicy?: unknown; successor?: string };
+     *  outlives the batch), and the key that replaces an old one. */
+    v2?: { exp: number; successor?: string };
     handle: string;
     measurementDigest: string;
     policyVersion: number;
@@ -235,7 +235,6 @@ function verifyV2Entry(
     } else if (checked.exp !== batchExp) {
         throw new VaultBatchRefused('entry');
     }
-    const hasPolicy = checked.newPolicy !== undefined;
     const successor = checked.successor;
     const hint = ((e.context ?? {}) as Record<string, unknown>).version_id;
     return {
@@ -247,7 +246,7 @@ function verifyV2Entry(
             measurementDigest: measurement,
             policyVersion: e.policy_version,
             vaultOp,
-            v2: { exp: checked.exp, ...(hasPolicy ? { newPolicy: checked.newPolicy } : {}), ...(successor ? { successor } : {}) },
+            v2: { exp: checked.exp, ...(successor ? { successor } : {}) },
             ...(e.operation === 'promote' && typeof hint === 'string' && VERSION_ID.test(hint)
                 ? { versionIdHint: hint.toLowerCase() }
                 : {}),

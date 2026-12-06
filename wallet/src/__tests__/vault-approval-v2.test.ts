@@ -17,7 +17,7 @@ jest.mock('@/utils/storage', () => {
 
 import { createHash } from 'crypto';
 
-import { bindsReplacedRules, checkAppApproval, checkV2, isAppApproval, refusedOnRelease, releaseVerdict, type V2Summary } from '@/services/vault-approval-v2';
+import { checkAppApproval, checkV2, isAppApproval, releaseVerdict, type V2Summary } from '@/services/vault-approval-v2';
 import { bindingVaultOp } from '@/services/vault-binding';
 import { policyDigest, type VaultIdentity } from '@/services/vault-identity';
 import { forgetPublishedReleases } from '@/services/vault-reshare';
@@ -149,13 +149,10 @@ describe('a v2 vault approval', () => {
         expect(checkV2(issuer.vaultOp, issuer.summary, NOW)?.holder).toBeUndefined();
     });
 
-    it('binds a policy update to the policy it shows', () => {
+    it('refuses a policy update that leaves out the rules it replaces, and a policy on another operation', () => {
         const policy = { operations: [{ ops: ['Sign'] }], version: 2 };
-        const good = approval({ op: 'update_policy', target: policyDigest(policy) }, { new_policy: policy });
-        expect(checkV2(good.vaultOp, good.summary, NOW)?.newPolicy).toEqual(policy);
-        // Another policy than the one bound, none at all, or one on another operation.
-        expect(checkV2(good.vaultOp, { ...good.summary, new_policy: { ...policy, version: 3 } }, NOW)).toBeNull();
-        expect(checkV2(good.vaultOp, { ...good.summary, new_policy: undefined }, NOW)).toBeNull();
+        const plain = approval({ op: 'update_policy', target: policyDigest(policy) }, { new_policy: policy });
+        expect(checkV2(plain.vaultOp, plain.summary, NOW)).toBeNull();
         const promote = approval({}, { new_policy: policy });
         expect(checkV2(promote.vaultOp, promote.summary, NOW)).toBeNull();
     });
@@ -175,36 +172,13 @@ describe('the vaults\' release', () => {
     it('is named when every vault runs one published release', async () => {
         const { vaultOp, summary } = approval();
         const checked = checkV2(vaultOp, summary, NOW)!;
-        const got = await releaseVerdict(checked.builds, [checked.op]);
+        const got = await releaseVerdict(checked.builds);
         expect(got).toEqual({ kind: 'ok', release: expect.objectContaining({ version: 'v0.39.0' }) });
     });
 
-    it('refuses a rule change without the rules it replaces, where the vaults can bind them', async () => {
-        const build = '28b01b4b2de825bf19ed6a8622af95ecf61d3f759bf5ed0d8e6c8415acc6fa4b'; // vault-v0.42.0
-        const on = (op: 'update_policy' | 'update_policy_from' | 'promote', b: string) =>
-            releaseVerdict([b], [op]);
-        expect((await on('update_policy', build)).kind).toBe('mismatch');
-        expect((await on('update_policy_from', build)).kind).toBe('ok');
-        expect((await on('promote', build)).kind).toBe('ok');
-        // A release from before the vaults could bind them keeps the plain form.
-        expect((await on('update_policy', PUBLISHED)).kind).toBe('ok');
-    });
-
-    it('knows which releases bind the rules being replaced', () => {
-        expect(['v0.39.0', 'v0.41.0', 'v0.41.9', 'main', ''].map(bindsReplacedRules)).toEqual([false, false, false, false, false]);
-        expect(['v0.42.0', 'v0.42.1', 'v0.100.0', 'v1.0.0'].map(bindsReplacedRules)).toEqual([true, true, true, true]);
-    });
-
-    it('is the same rule for a single approval and for each entry of a batch', () => {
-        expect(refusedOnRelease('update_policy', 'v0.42.0')).toBe(true);
-        expect(refusedOnRelease('update_policy', 'v0.41.0')).toBe(false);
-        expect(refusedOnRelease('update_policy_from', 'v0.42.0')).toBe(false);
-        expect(refusedOnRelease('promote', 'v0.44.0')).toBe(false);
-    });
-
     it('is not, when the vaults differ or GitHub cannot say', async () => {
-        expect((await releaseVerdict([PUBLISHED, 'ee'.repeat(32)], ['promote'])).kind).toBe('unpublished');
-        expect((await releaseVerdict(['ee'.repeat(32)], ['promote'])).kind).toBe('unreachable');
+        expect((await releaseVerdict([PUBLISHED, 'ee'.repeat(32)])).kind).toBe('unpublished');
+        expect((await releaseVerdict(['ee'.repeat(32)])).kind).toBe('unreachable');
     });
 });
 

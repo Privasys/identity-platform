@@ -77,7 +77,7 @@ describe('what Drive answers', () => {
 describe('an approval the wallet will ask for', () => {
     it("is a change to the rules of the holder's key at that Drive", () => {
         expect(refusalFor(approval(), APP, 'privasys-platform-test')).toBeNull();
-        expect(refusalFor(approval({ operation: 'update_policy' }), APP, 'privasys-platform-test')).toBeNull();
+        expect(refusalFor(approval({ operation: 'update_policy' }), APP, 'privasys-platform-test')).toMatch(/may not ask for/);
     });
 
     it('names the Drive by its app id, with or without dashes', () => {
@@ -213,6 +213,5 @@ describe('what is sent to privasys.id', () => {
             expect(() => requestBody(approval({ [name]: undefined }))).toThrow(new RegExp(`not well formed \\(${name}\\)`));
         }
         expect(() => requestBody(approval({ current_policy: undefined }))).toThrow(/not well formed \(current_policy\)/);
-        expect(requestBody(approval({ operation: 'update_policy', current_policy: undefined })).operation).toBe('update_policy');
     });
 });

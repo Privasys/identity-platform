@@ -118,7 +118,7 @@ export function VaultApprovalCard({
     // A Drive tenant recovery: what it grants is shown in its own rows.
     const isRecovery = s.operation === APP_RECOVERY_V2;
     const isReshare = s.operation === 'reshare';
-    const isKeyRules = s.operation === 'update_policy' || s.operation === 'update_policy_from';
+    const isKeyRules = s.operation === 'update_policy_from';
     const isKeyCreate = s.operation === 'create';
     const isOldKeyDelete = s.operation === 'delete_after';
     const canApprove = !busy && checkAllowsApproval(check);

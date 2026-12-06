@@ -156,46 +156,18 @@ export type ReleaseVerdict =
     | { kind: 'unpublished'; build: string }
     /** GitHub could not be reached. */
     | { kind: 'unreachable' }
-    /** A rule change that leaves out the rules it replaces, on vaults that can bind them. */
+    /** Never given here; the checks that call this give it for what they bind. */
     | { kind: 'mismatch' };
 
 /**
- * Whether a release binds a rule change to the rules it replaces
- * (`update_policy_from`): v0.42.0 and every release after it. The version is
- * that of a release the vaults' own quotes were matched to, so it is not a
- * claim of whoever relays the request.
- *
- * vault-v0.42.0 is the first release that carries it: it builds enclave-os-mini
- * 0b67549, which contains 1508ec0 (update_policy_from); vault-v0.41.0 builds
- * 463f005, which does not.
- */
-export function bindsReplacedRules(version: string): boolean {
-    const m = /^v(\d+)\.(\d+)\.(\d+)$/.exec(version);
-    if (!m) return false;
-    const [major, minor] = [Number(m[1]), Number(m[2])];
-    return major > 0 || minor >= 42;
-}
-
-/**
- * Whether an operation is refused on vaults running `version`: a rule change
- * that leaves out the rules it replaces, where the vaults can bind them, since
- * the card could not show what changes. The one rule for a single approval
- * and for every entry of a batch.
- */
-export function refusedOnRelease(op: string, version: string): boolean {
-    return op === 'update_policy' && bindsReplacedRules(version);
-}
-
-/**
  * The one release verdict, for a single approval, a key renewal and a batch:
- * the vaults' build named as a published Enclave Vault release, none of `ops`
- * refused on it, and, given their billing ids, the platform they are on.
+ * the vaults' build named as a published Enclave Vault release and, given
+ * their billing ids, the platform they are on.
  * `hint` is a release tag relayed with the request: it says where to look
  * first, and GitHub's answer is what counts.
  */
 export async function releaseVerdict(
     builds: readonly string[],
-    ops: readonly string[],
     opts: { hint?: string; billingIds?: readonly string[] } = {},
 ): Promise<ReleaseVerdict> {
     if (builds.length !== 1) return { kind: 'unpublished', build: builds.join(', ') };
@@ -206,10 +178,6 @@ export async function releaseVerdict(
         return { kind: 'unreachable' };
     }
     if (!release) return { kind: 'unpublished', build: builds[0] };
-    // On vaults that can bind the rules being replaced, a rule change that
-    // leaves them out is not signed: the card could not show what changes.
-    const version = release.version;
-    if (ops.some((op) => refusedOnRelease(op, version))) return { kind: 'mismatch' };
     if (!opts.billingIds) return { kind: 'ok', release };
     return { kind: 'ok', release, platform: await billingPlatform([...opts.billingIds]) };
 }

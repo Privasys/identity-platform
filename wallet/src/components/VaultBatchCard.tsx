@@ -414,9 +414,7 @@ function GroupBlock({
                             <Text style={styles.lineLabel}>
                                 {entry.operation === 'delete_after'
                                     ? t('vaultApprovals.batchDeleteOld')
-                                    : entry.operation === 'update_policy'
-                                      ? `${t('vaultApprovals.newKeyRules')} ${shortDigest(entry.measurementDigest)}`
-                                      : `${digestLabel} ${shortDigest(entry.measurementDigest)}`}
+                                    : `${digestLabel} ${shortDigest(entry.measurementDigest)}`}
                             </Text>
                         </RNView>
                         {/* An app policy on the current text: its whole

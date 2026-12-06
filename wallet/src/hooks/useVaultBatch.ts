@@ -65,8 +65,7 @@ export function useVaultBatch(batchId: string): VaultBatchState {
         }
         let cancelled = false;
         setRelease({ kind: 'checking' });
-        const ops = [...new Set(batch.entries.map((e) => e.operation))];
-        void releaseVerdict(batch.builds, ops, { billingIds: batch.billingIds ?? [] }).then((verdict) => {
+        void releaseVerdict(batch.builds, { billingIds: batch.billingIds ?? [] }).then((verdict) => {
             if (!cancelled) setRelease(verdict);
         });
         return () => {

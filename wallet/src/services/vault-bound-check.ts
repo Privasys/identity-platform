@@ -85,6 +85,9 @@ export function verifyBoundEntry(
     const b = (req.binding ?? null) as Record<string, unknown> | null;
     if (!b || typeof b !== 'object') return malformed;
     if (typeof b.op !== 'string' || !(VAULT_OPS as readonly string[]).includes(b.op)) return malformed;
+    // A rule change that leaves out the rules it replaces: no vault takes it
+    // (vault-v0.45.0 and later), and the card could not show what changes.
+    if (b.op === 'update_policy') return malformed;
     if (
         typeof b.handle !== 'string' ||
         !Number.isSafeInteger(b.policy_version) ||
@@ -134,10 +137,10 @@ export function verifyBoundEntry(
     const hasPolicy = req.newPolicy !== undefined && req.newPolicy !== null;
     const hasCurrent = req.currentPolicy !== undefined && req.currentPolicy !== null;
     try {
-        if (b.op === 'update_policy' || b.op === 'create') {
+        if (b.op === 'create') {
             // Bound to the policy it installs. A key being created has no version yet.
             if (!hasPolicy || hasCurrent) return malformed;
-            if (b.op === 'create' && b.policy_version !== 0) return disagrees;
+            if (b.policy_version !== 0) return disagrees;
             if (policyDigest(req.newPolicy) !== target) return disagrees;
         } else if (b.op === 'update_policy_from') {
             // Bound to the rules in force and the new ones together, so the

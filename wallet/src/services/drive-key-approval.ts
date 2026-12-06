@@ -33,9 +33,10 @@ const IDP_BASE = process.env['EXPO_PUBLIC_IDP_URL'] || 'https://privasys.id';
 const MAX_WAIT_SECONDS = 300;
 const POLL_MS = 2000;
 
-/** The only changes a Drive may ask the holder to approve: to the rules of
- *  the holder's own key there. Never a deletion, an export or a new key. */
-const OPERATIONS = new Set(['update_policy', 'update_policy_from']);
+/** The only change a Drive may ask the holder to approve: to the rules of
+ *  the holder's own key there, bound with the rules it replaces. Never a
+ *  deletion, an export or a new key. */
+const OPERATIONS = new Set(['update_policy_from']);
 
 /** The binding every vault approval is on: bound to the exact change, the
  *  policy it replaces and the vaults it is for. */
@@ -69,7 +70,7 @@ const FIELDS: Record<string, FieldType> = {
 };
 
 /** The fields of a binding v2 rules change that must be there. */
-const REQUIRED = ['target', 'policy_version', 'members', 'member_identities', 'new_policy'];
+const REQUIRED = ['target', 'policy_version', 'members', 'member_identities', 'new_policy', 'current_policy'];
 
 /** What a member's identity has: anything else Drive wrote is left behind. */
 const IDENTITY = ['member_id', 'member_public_key', 'billing_id', 'mrenclave', 'quote_b64'];
@@ -124,8 +125,7 @@ export function requestBody(approval: DriveKeyApproval): Record<string, unknown>
         if (kept === undefined) throw new Error(`the approval Drive described is not well formed (${name})`);
         body[name] = kept;
     }
-    const required = approval.operation === 'update_policy_from' ? [...REQUIRED, 'current_policy'] : REQUIRED;
-    for (const name of required) {
+    for (const name of REQUIRED) {
         if (body[name] === undefined) throw new Error(`the approval Drive described is not well formed (${name})`);
     }
     const given = approval.context;

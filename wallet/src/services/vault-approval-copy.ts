@@ -29,7 +29,6 @@ const COPY: Record<string, VaultApprovalCopy> = {
     [APP_POLICY_V2]: { title: 'vaultApprovals.approvePolicy', explain: 'vaultApprovals.explainPolicy' },
     [APP_RECOVERY_V2]: { title: 'vaultApprovals.approveAppRecovery', explain: 'vaultApprovals.explainAppRecovery' },
     reshare: { title: 'vaultApprovals.approveReshare', explain: 'vaultApprovals.explainReshare' },
-    update_policy: { title: 'vaultApprovals.approveKeyRules', explain: 'vaultApprovals.explainKeyRules' },
     update_policy_from: { title: 'vaultApprovals.approveKeyRules', explain: 'vaultApprovals.explainKeyRules' },
     create: { title: 'vaultApprovals.approveKeyCreate', explain: 'vaultApprovals.explainKeyCreate' },
     delete: { title: 'vaultApprovals.approveKeyDelete', explain: 'vaultApprovals.explainKeyDelete' },

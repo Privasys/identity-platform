@@ -51,13 +51,13 @@ export async function checkVaultRequest(
         const reshare = checkReshare(s);
         const bound = reshare ? checkV2(req.vault_op, s, nowSeconds) : null;
         if (!reshare || !bound || !(await holderIsMine(bound.holder))) return { kind: 'mismatch' };
-        const verdict = await releaseVerdict([reshare.mrenclave], ['reshare']);
+        const verdict = await releaseVerdict([reshare.mrenclave]);
         if (verdict.kind !== 'ok') return verdict;
         return { kind: 'ok', release: verdict.release, quorum: { vaults: reshare.vaults.length, threshold: reshare.threshold } };
     }
     const checked = checkV2(req.vault_op, s, nowSeconds);
     if (!checked || !(await holderIsMine(checked.holder))) return { kind: 'mismatch' };
-    const verdict = await releaseVerdict(checked.builds, [checked.op], {
+    const verdict = await releaseVerdict(checked.builds, {
         hint: typeof s.vault_release === 'string' ? s.vault_release : undefined,
         billingIds: checked.billingIds,
     });

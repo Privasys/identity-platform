@@ -38,6 +38,9 @@ type Issuer struct {
 	voucherFirst bool
 	// keyCreated: the token key was made by this start, not loaded.
 	keyCreated bool
+	// otherTokenKeys are published and accepted beside the token key; see
+	// other_token_keys.go.
+	otherTokenKeys []*ecdsa.PublicKey
 	// derivationRoot is what DeriveSecret derives from; see
 	// derivation_root.go. Nil: the token key's scalar.
 	derivationRoot []byte
@@ -700,7 +703,8 @@ func IsPlatformAudience(aud string) bool { return slices.Contains(platformAudien
 // accessTokenTyp is the `typ` claim every access token carries.
 const accessTokenTyp = "at+jwt"
 
-// verifySigned checks a JWT's signature against this issuer's key, its
+// verifySigned checks a JWT's signature against this issuer's token key, or a
+// listed other token key the token names (other_token_keys.go), its
 // expiry (required), and that its JOSE `typ` header is `typ` ("" accepts a
 // token with no typ header or "JWT").
 func (iss *Issuer) verifySigned(tokenStr, typ string) (jwt.MapClaims, error) {
@@ -715,7 +719,8 @@ func (iss *Issuer) verifySigned(tokenStr, typ string) (jwt.MapClaims, error) {
 		if got != typ {
 			return nil, fmt.Errorf("unexpected token type %q", got)
 		}
-		return &iss.privateKey.PublicKey, nil
+		kid, _ := t.Header["kid"].(string)
+		return iss.tokenKeyFor(kid), nil
 	}, jwt.WithValidMethods([]string{"ES256"}), jwt.WithExpirationRequired())
 	if err != nil {
 		return nil, err

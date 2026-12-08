@@ -57,14 +57,18 @@ func (iss *Issuer) UseVoucherKey(keyPath string, first bool) (kid string, err er
 
 // publishedKeys are the public keys of the JWKS, in order.
 func (iss *Issuer) publishedKeys() []*ecdsa.PublicKey {
+	var keys []*ecdsa.PublicKey
 	switch {
 	case iss.voucherKey == nil:
-		return []*ecdsa.PublicKey{&iss.privateKey.PublicKey}
+		keys = []*ecdsa.PublicKey{&iss.privateKey.PublicKey}
 	case iss.voucherFirst:
-		return []*ecdsa.PublicKey{&iss.voucherKey.PublicKey, &iss.privateKey.PublicKey}
+		keys = []*ecdsa.PublicKey{&iss.voucherKey.PublicKey, &iss.privateKey.PublicKey}
 	default:
-		return []*ecdsa.PublicKey{&iss.privateKey.PublicKey, &iss.voucherKey.PublicKey}
+		keys = []*ecdsa.PublicKey{&iss.privateKey.PublicKey, &iss.voucherKey.PublicKey}
 	}
+	// The other token keys come last: the order of the IdP's own keys is
+	// what the voucher rollout relies on.
+	return append(keys, iss.otherTokenKeys...)
 }
 
 // SignVoucher signs a voucher's bytes (ES256, the raw 64-byte R||S) with the
@@ -100,4 +104,12 @@ func (iss *Issuer) IssueEncAuthBind(sid string, voucherPayload, sdkPub []byte) (
 func sha256b64(b []byte) string {
 	h := sha256.Sum256(b)
 	return base64.RawURLEncoding.EncodeToString(h[:])
+}
+
+// publishes reports whether pub is the token key or the voucher key.
+func (iss *Issuer) publishes(pub *ecdsa.PublicKey) bool {
+	if pub.Equal(&iss.privateKey.PublicKey) {
+		return true
+	}
+	return iss.voucherKey != nil && pub.Equal(&iss.voucherKey.PublicKey)
 }

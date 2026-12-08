@@ -103,6 +103,15 @@ func main() {
 		}
 		log.Printf("voucher key %s published (first=%t)", kid, cfg.VoucherKeyFirst)
 	}
+	// Token keys published and accepted beside the current one, while the
+	// token key is being replaced.
+	if cfg.OtherTokenKeysPath != "" {
+		kids, err := issuer.UseOtherTokenKeys(cfg.OtherTokenKeysPath)
+		if err != nil {
+			log.Fatalf("%v", err)
+		}
+		log.Printf("other token keys published: %v", kids)
+	}
 	frameVerifier := framekey.New(cfg.IssuerURL, issuer.DeriveSecret("frame-nonce/v1"))
 	frameKeys, err := oidc.NewFrameKeys(frameVerifier, cfg.FrameKeys, cfg.FrameKeysLegacyDate)
 	if err != nil {

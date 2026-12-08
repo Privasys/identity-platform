@@ -24,6 +24,10 @@ type Config struct {
 	DerivationRootPath     string // the root's file; empty: derive from the token key's scalar
 	DerivationRootRequired bool   // a missing file stops the start; set before the token key is replaced
 
+	// Public keys published and accepted beside the token key, for replacing
+	// it without a gap (tokens.UseOtherTokenKeys). Empty: none.
+	OtherTokenKeysPath string
+
 	// Sealed-session vouchers are used with a key of their own, published in
 	// the JWKS beside the token key, and by a sign-in frame that proves its
 	// browser's key (internal/framekey, oidc.FrameKeys).
@@ -124,6 +128,7 @@ func Load() *Config {
 
 		DerivationRootPath:     envStr("IDP_DERIVATION_ROOT_FILE", "/data/derivation-root.key"),
 		DerivationRootRequired: envStr("IDP_DERIVATION_ROOT_REQUIRED", "") == "true",
+		OtherTokenKeysPath:     envStr("IDP_OTHER_TOKEN_KEYS_FILE", ""),
 
 		VoucherKeyPath:      envStr("IDP_VOUCHER_KEY_FILE", ""),
 		VoucherKeyFirst:     envStr("IDP_VOUCHER_KEY_FIRST", "") == "true",

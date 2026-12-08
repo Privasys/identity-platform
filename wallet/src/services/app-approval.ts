@@ -158,3 +158,149 @@ export function checkAppPolicyV2(
     return { appId: app[1] as string, seq: b.policy_version, document: doc };
 }
 
+/**
+ * A key owner's statement that a member of a vault group was destroyed with
+ * its host, or its withdrawal (op member_destroyed). The runtime and the CLI
+ * check it, never a vault, so its text names no vault. Everything the card
+ * shows comes from the statement's own bytes, which the approval binds.
+ */
+export const MEMBER_DESTROYED_V2 = 'member_destroyed';
+
+export const MEMBER_DESTROYED_HANDLE =
+    /^group:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):member:([0-9a-f]{64}|unknown)$/;
+
+const DESTROYED_TYPE = 'privasys-member-destroyed';
+const WITHDRAWN_TYPE = 'privasys-member-destroyed-withdrawn';
+const STATEMENT_FIELDS = [
+    'endpoint',
+    'evidence',
+    'group_id',
+    'group_name',
+    'member_id',
+    'member_name',
+    'remaining',
+    'stated_at',
+    'type',
+    'v',
+];
+/** How far stated_at may be from now, as the runtime allows from the token's iat. */
+const STATED_AT_WINDOW_SECONDS = 600;
+
+/** A destroyed member's statement, as checked. */
+export interface CheckedMemberStatement {
+    withdrawn: boolean;
+    groupId: string;
+    groupName: string;
+    /** The member's id, or null where it was never recorded (the address alone names it). */
+    memberId: string | null;
+    memberName: string;
+    endpoint: string;
+    evidence: string;
+    /** The members the keys then move with. */
+    remaining: { name: string; endpoint: string }[];
+    statedAt: number;
+}
+
+// Control and bidirectional-format characters; a newline only where allowed.
+const CONTROL = /[\u0000-\u001f\u007f-\u009f­؜᠎​-‏‪-‮⁠-⁤⁦-⁯﻿￹-￻]/u;
+const oneLine = (v: unknown): v is string => typeof v === 'string' && v !== '' && v.length <= 128 && !CONTROL.test(v);
+
+function endpointKey(v: unknown): string | null {
+    if (typeof v !== 'string' || CONTROL.test(v) || /[\s/]/.test(v)) return null;
+    const m = /^(\[[0-9A-Fa-f:.]+\]|[^:[\]]+):([1-9][0-9]{0,4})$/.exec(v);
+    if (!m || Number(m[2]) > 65535) return null;
+    return v.toLowerCase();
+}
+
+/** Parse a statement exactly as privasys.id and the runtime accept it, or null. */
+export function parseMemberStatement(doc: string, groupId: string, memberId: string, nowSec: number): CheckedMemberStatement | null {
+    if (doc === '' || doc.length > 16384) return null;
+    let s: Record<string, unknown>;
+    try {
+        s = JSON.parse(doc);
+    } catch {
+        return null;
+    }
+    if (!s || typeof s !== 'object' || Array.isArray(s)) return null;
+    const keys = Object.keys(s).sort();
+    if (keys.length !== STATEMENT_FIELDS.length || keys.some((k, i) => k !== STATEMENT_FIELDS[i])) return null;
+    if (s.v !== 1 || (s.type !== DESTROYED_TYPE && s.type !== WITHDRAWN_TYPE)) return null;
+    if (s.group_id !== groupId || s.member_id !== memberId) return null;
+    if (!oneLine(s.group_name) || !oneLine(s.member_name)) return null;
+    const own = endpointKey(s.endpoint);
+    if (!own) return null;
+    const evidence = s.evidence;
+    if (typeof evidence !== 'string' || evidence === '' || evidence.length > 2000 || CONTROL.test(evidence.replace(/\n/g, ' '))) return null;
+    if (!Array.isArray(s.remaining) || s.remaining.length === 0 || s.remaining.length > 16) return null;
+    const endpoints = new Set([own]);
+    const names = new Set([s.member_name]);
+    const remaining: { name: string; endpoint: string }[] = [];
+    for (const r of s.remaining as unknown[]) {
+        if (!r || typeof r !== 'object' || Array.isArray(r)) return null;
+        const e = r as Record<string, unknown>;
+        if (Object.keys(e).sort().join(',') !== 'endpoint,name') return null;
+        const key = endpointKey(e.endpoint);
+        if (!oneLine(e.name) || !key || endpoints.has(key) || names.has(e.name)) return null;
+        endpoints.add(key);
+        names.add(e.name);
+        remaining.push({ name: e.name, endpoint: e.endpoint as string });
+    }
+    const statedAt = s.stated_at;
+    if (!Number.isSafeInteger(statedAt) || (statedAt as number) <= 0) return null;
+    // privasys.id refuses a statement more than 10 minutes from the begin, and
+    // the card may be opened until the approval expires.
+    const skew = STATED_AT_WINDOW_SECONDS + APPROVAL_MAX_SECONDS + CLOCK_MARGIN_SECONDS;
+    if (Math.abs((statedAt as number) - nowSec) > skew) return null;
+    return {
+        withdrawn: s.type === WITHDRAWN_TYPE,
+        groupId,
+        groupName: s.group_name as string,
+        memberId: memberId === 'unknown' ? null : memberId,
+        memberName: s.member_name as string,
+        endpoint: s.endpoint as string,
+        evidence,
+        remaining,
+        statedAt: statedAt as number,
+    };
+}
+
+/**
+ * A destroyed member's statement on the current text (member_destroyed),
+ * rebuilt from the fields the card shows: no vaults, a group member's handle,
+ * the statement's digest as the target, policy version 1, an approver
+ * privasys.id signs for (issuer 0, never a holder), and not expired. The
+ * statement must come with it, hash to the target exactly as sent, and be in
+ * its exact form. Null when anything disagrees, or the statement is missing.
+ */
+export function checkMemberDestroyedV2(
+    vaultOp: string,
+    summary: Pick<VaultApprovalSummary, 'operation' | 'handle' | 'binding' | 'document'>,
+    nowSec: number = Math.floor(Date.now() / 1000),
+): CheckedMemberStatement | null {
+    const b = summary.binding;
+    if (summary.operation !== MEMBER_DESTROYED_V2 || !b || b.op !== MEMBER_DESTROYED_V2) return null;
+    if (!Array.isArray(b.members) || b.members.length !== 0 || b.handle !== summary.handle || b.policy_version !== 1) return null;
+    const m = MEMBER_DESTROYED_HANDLE.exec(b.handle);
+    if (!m || !HEX64.test(b.target)) return null;
+    if (!/^oidc:0:\S+$/.test(b.approver) || b.holder_head !== '-') return null;
+    if (!Number.isSafeInteger(b.exp) || b.exp <= nowSec || b.exp > nowSec + APPROVAL_MAX_SECONDS + CLOCK_MARGIN_SECONDS) return null;
+    let op: string;
+    try {
+        op = appBindingVaultOp({
+            op: MEMBER_DESTROYED_V2,
+            handle: b.handle,
+            target: b.target,
+            policyVersion: 1,
+            approver: b.approver,
+            nonce: b.nonce,
+            exp: b.exp,
+        });
+    } catch {
+        return null;
+    }
+    if (op !== vaultOp) return null;
+    const doc = summary.document;
+    if (typeof doc !== 'string' || bytesToHex(sha256(new TextEncoder().encode(doc))) !== b.target) return null;
+    return parseMemberStatement(doc, m[1] as string, m[2] as string, nowSec);
+}
+

@@ -21,7 +21,7 @@ import { VaultPolicyRows } from '@/components/VaultPolicyRows';
 import type { ReleaseProvenance } from '@/services/release-provenance';
 import type { VaultApprovalRequest } from '@/services/vault-approval-api';
 import { vaultApprovalCopy } from '@/services/vault-approval-copy';
-import { APP_RECOVERY_V2, isAppPolicy } from '@/services/vault-approval-v2';
+import { APP_RECOVERY_V2, checkMemberDestroyedV2, isAppPolicy, MEMBER_DESTROYED_V2 } from '@/services/vault-approval-v2';
 import { checkAllowsApproval, type VaultCheck } from '@/services/vault-request-check';
 
 function shortHandle(handle: string): string {
@@ -110,8 +110,16 @@ export function VaultApprovalCard({
     const remaining = formatRemaining(req.expires_at, now, t);
     const urgent = req.expires_at - now / 1000 < 60;
     const s = req.summary;
-    const subject = s.app_name || shortHandle(s.handle);
-    const copy = vaultApprovalCopy(s);
+    // A destroyed member's statement: everything shown comes from the
+    // statement's bytes, which the approval binds, never from the caller's
+    // display context (the control plane, which the statement keeps out).
+    const isDestroyed = s.operation === MEMBER_DESTROYED_V2;
+    const statement = isDestroyed ? checkMemberDestroyedV2(req.vault_op, s, Math.floor(now / 1000)) : null;
+    const subject = isDestroyed ? (statement?.groupName ?? '') : s.app_name || shortHandle(s.handle);
+    const baseCopy = vaultApprovalCopy(isDestroyed ? { operation: s.operation } : s);
+    const copy = statement?.withdrawn
+        ? { title: 'vaultApprovals.approveMemberWithdrawn', explain: 'vaultApprovals.explainMemberWithdrawn' }
+        : baseCopy;
     // An app's own policy: its handle is a namespace, not a key, and its
     // digest is the document's, not a measurement.
     const isPolicy = isAppPolicy(s.operation);
@@ -237,7 +245,7 @@ export function VaultApprovalCard({
                 />
             ) : null}
 
-            {s.summary ? (
+            {s.summary && !isDestroyed ? (
                 <RNView style={styles.summaryBox}>
                     <Text style={styles.summaryLabel}>
                         {isPolicy ? t('vaultApprovals.policyContents') : t('vaultApprovals.operationContents')}
@@ -286,7 +294,48 @@ export function VaultApprovalCard({
                 </RNView>
             ) : null}
 
-            {s.version && !isPolicy ? (
+            {/* A destroyed member's statement, as signed: the group, the
+                member, the evidence, and what it changes. */}
+            {statement ? (
+                <RNView testID="vault-member-destroyed">
+                    <RNView style={styles.row}>
+                        <Text style={styles.label}>{t('vaultApprovals.memberGroup')}</Text>
+                        <Text style={styles.value} selectable>
+                            {statement.groupName}
+                        </Text>
+                    </RNView>
+                    <RNView style={styles.row}>
+                        <Text style={styles.label}>{t('vaultApprovals.memberName')}</Text>
+                        <Text style={styles.value} selectable>
+                            {statement.memberName}
+                        </Text>
+                    </RNView>
+                    <RNView style={styles.row}>
+                        <Text style={styles.label}>{t('vaultApprovals.memberAddress')}</Text>
+                        <Text style={styles.mono} selectable>
+                            {statement.endpoint}
+                        </Text>
+                    </RNView>
+                    {statement.memberId === null ? <Text style={styles.plain}>{t('vaultApprovals.memberByAddressOnly')}</Text> : null}
+                    <RNView style={styles.summaryBox}>
+                        <Text style={styles.summaryLabel}>{t('vaultApprovals.memberEvidence')}</Text>
+                        <Text style={styles.summaryText}>{statement.evidence}</Text>
+                    </RNView>
+                    <RNView style={styles.summaryBox} testID="vault-member-effect">
+                        <Text style={styles.summaryLabel}>{t('vaultApprovals.memberEffect')}</Text>
+                        <Text style={styles.summaryText}>
+                            {statement.withdrawn
+                                ? t('vaultApprovals.memberWithdrawnEffect', { member: statement.memberName, group: statement.groupName })
+                                : t('vaultApprovals.memberDestroyedEffect', {
+                                      group: statement.groupName,
+                                      members: statement.remaining.map((r) => r.name).join(', '),
+                                  })}
+                        </Text>
+                    </RNView>
+                </RNView>
+            ) : null}
+
+            {s.version && !isPolicy && !isDestroyed ? (
                 <RNView style={styles.row}>
                     <Text style={styles.label}>{t('vaultApprovals.version')}</Text>
                     <Text style={styles.value}>{s.version}</Text>
@@ -298,13 +347,13 @@ export function VaultApprovalCard({
                 by Privasys), so the holder can read the diff before approving
                 an upgrade. */}
             {provenance ? <ProvenanceRows provenance={provenance} /> : null}
-            {s.key_type && !isPolicy ? (
+            {s.key_type && !isPolicy && !isDestroyed ? (
                 <RNView style={styles.row}>
                     <Text style={styles.label}>{t('vaultApprovals.keyType')}</Text>
                     <Text style={styles.value}>{s.key_type}</Text>
                 </RNView>
             ) : null}
-            {!isPolicy ? (
+            {!isPolicy && !isDestroyed ? (
                 <RNView style={styles.row}>
                     <Text style={styles.label}>{t('vaultApprovals.appKey')}</Text>
                     <Text style={styles.value} numberOfLines={1} ellipsizeMode="middle">
@@ -312,7 +361,7 @@ export function VaultApprovalCard({
                     </Text>
                 </RNView>
             ) : null}
-            {typeof s.policy_version === 'number' ? (
+            {typeof s.policy_version === 'number' && !isDestroyed ? (
                 <RNView style={styles.row}>
                     <Text style={styles.label}>{t('vaultApprovals.policyVersion')}</Text>
                     <Text style={styles.value}>{s.policy_version}</Text>
@@ -321,7 +370,7 @@ export function VaultApprovalCard({
             {/* A renewal's digest is its resharing context, not a measurement:
                 the release row above says what it binds. The delete of an old
                 key binds the key that replaces it, which the row above names. */}
-            {s.measurement && !isReshare && !isOldKeyDelete && !isRecovery ? (
+            {s.measurement && !isReshare && !isOldKeyDelete && !isRecovery && !isDestroyed ? (
                 <RNView style={styles.row}>
                     <Text style={styles.label}>
                         {isPolicy

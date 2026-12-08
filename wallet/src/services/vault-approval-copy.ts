@@ -7,7 +7,7 @@
  * explanation for any operation it does not name.
  */
 
-import { APP_POLICY_V2, APP_RECOVERY_V2 } from './vault-approval-v2';
+import { APP_POLICY_V2, APP_RECOVERY_V2, MEMBER_DESTROYED_V2 } from './vault-approval-v2';
 
 export interface VaultApprovalCopy {
     /** The card's title. */
@@ -27,6 +27,7 @@ const COPY: Record<string, VaultApprovalCopy> = {
     export: { title: 'vaultApprovals.approveKeyExport', explain: 'vaultApprovals.explainExport' },
     [APP_POLICY_V2]: { title: 'vaultApprovals.approvePolicy', explain: 'vaultApprovals.explainPolicy' },
     [APP_RECOVERY_V2]: { title: 'vaultApprovals.approveAppRecovery', explain: 'vaultApprovals.explainAppRecovery' },
+    [MEMBER_DESTROYED_V2]: { title: 'vaultApprovals.approveMemberDestroyed', explain: 'vaultApprovals.explainMemberDestroyed' },
     reshare: { title: 'vaultApprovals.approveReshare', explain: 'vaultApprovals.explainReshare' },
     update_policy_from: { title: 'vaultApprovals.approveKeyRules', explain: 'vaultApprovals.explainKeyRules' },
     create: { title: 'vaultApprovals.approveKeyCreate', explain: 'vaultApprovals.explainKeyCreate' },

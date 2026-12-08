@@ -22,6 +22,8 @@ import {
     APP_RECOVERY_HANDLE,
     checkAppPolicyV2,
     checkAppRecoveryV2,
+    checkMemberDestroyedV2,
+    MEMBER_DESTROYED_V2,
     type AppRecoveryFields,
 } from './app-approval';
 
@@ -31,8 +33,11 @@ export {
     appRecoveryTarget,
     checkAppPolicyV2,
     checkAppRecoveryV2,
+    checkMemberDestroyedV2,
+    MEMBER_DESTROYED_V2,
     type AppRecoveryFields,
     type CheckedAppPolicy,
+    type CheckedMemberStatement,
     type CheckedAppRecovery,
 } from './app-approval';
 import type { VaultApprovalSummary } from './vault-approval-api';
@@ -72,7 +77,8 @@ export const isAppPolicy = (operation: string): boolean => operation === APP_POL
 
 /** Whether an approval is one an app checks itself, not a vault: its policy,
  *  or a recovery it defines (a Drive's tenant recovery). */
-export const isAppApproval = (operation: string): boolean => operation === APP_POLICY_V2 || operation === APP_RECOVERY_V2;
+export const isAppApproval = (operation: string): boolean =>
+    operation === APP_POLICY_V2 || operation === APP_RECOVERY_V2 || operation === MEMBER_DESTROYED_V2;
 
 /**
  * An app's approval, recomputed: the challenge must be the binding of what the
@@ -94,6 +100,7 @@ export function checkAppApproval(
 ): boolean {
     if (summary.operation === APP_POLICY_V2) return checkAppPolicyV2(vaultOp, summary, nowSec) !== null;
     if (summary.operation === APP_RECOVERY_V2) return checkAppRecoveryV2(vaultOp, summary, nowSec) !== null;
+    if (summary.operation === MEMBER_DESTROYED_V2) return checkMemberDestroyedV2(vaultOp, summary, nowSec) !== null;
     return false;
 }
 

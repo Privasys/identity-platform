@@ -54,7 +54,7 @@ export type VaultOp = (typeof VAULT_OPS)[number];
  * (wire formats §16): no vault takes a text that does not name it, and a
  * vault's text always names its vaults, so neither verifies for the other.
  */
-export const APP_OPS = ['app_policy', 'app_recovery'] as const;
+export const APP_OPS = ['app_policy', 'app_recovery', 'member_destroyed'] as const;
 export type AppOp = (typeof APP_OPS)[number];
 
 /** An app's approval: a vault binding with no members. */

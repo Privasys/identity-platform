@@ -84,6 +84,16 @@ func main() {
 	if err != nil {
 		log.Fatalf("failed to create token issuer: %v", err)
 	}
+	// What the per-app subjects and the other derived secrets come from: a
+	// root of its own, so that the token key can be replaced. Before anything
+	// is derived.
+	if cfg.DerivationRootPath != "" {
+		source, err := issuer.UseDerivationRoot(cfg.DerivationRootPath, cfg.DerivationRootRequired, db)
+		if err != nil {
+			log.Fatalf("%v", err)
+		}
+		log.Printf("derivation root %s (%s)", source, cfg.DerivationRootPath)
+	}
 	// The key of sealed-session vouchers, beside the token key and never in
 	// its place.
 	if cfg.VoucherKeyPath != "" {

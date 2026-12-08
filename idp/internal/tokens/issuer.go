@@ -36,16 +36,23 @@ type Issuer struct {
 	// voucher_key.go.
 	voucherKey   *ecdsa.PrivateKey
 	voucherFirst bool
+	// keyCreated: the token key was made by this start, not loaded.
+	keyCreated bool
+	// derivationRoot is what DeriveSecret derives from; see
+	// derivation_root.go. Nil: the token key's scalar.
+	derivationRoot []byte
 }
 
 // NewIssuer loads an EC P-256 private key from a PEM file and creates an issuer.
 // If the file does not exist, a new key is generated and saved.
 func NewIssuer(keyPath, issuerURL string) (*Issuer, error) {
+	_, statErr := os.Stat(keyPath)
 	privKey, err := loadOrCreateKey(keyPath)
 	if err != nil {
 		return nil, err
 	}
 	return &Issuer{
+		keyCreated: os.IsNotExist(statErr),
 		privateKey: privKey,
 		keyID:      keyIDOf(&privKey.PublicKey),
 		issuerURL:  issuerURL,
@@ -423,13 +430,17 @@ func (iss *Issuer) IssueVoucher(c VoucherClaims) (string, error) {
 	return iss.signTyp(claims, "voucher+jwt")
 }
 
-// DeriveSecret returns a 32-byte secret for one named purpose, derived from
-// the signing key with HKDF-SHA256. A purpose that needs its own key (a MAC
-// over records it keeps, say) gets one without another file to provision and
-// back up. It changes when the signing key is rotated, so anything keyed by it
-// must tolerate starting over.
+// DeriveSecret returns a 32-byte secret for one named purpose, derived with
+// HKDF-SHA256 from the derivation root (derivation_root.go). A purpose that
+// needs its own key (a MAC over records it keeps, say) gets one without
+// another file to provision and back up. It stays the same when the token key
+// is replaced. An issuer given no root derives from its key's scalar, as every
+// issuer did before the root existed.
 func (iss *Issuer) DeriveSecret(purpose string) []byte {
-	ikm := iss.privateKey.D.FillBytes(make([]byte, 32))
+	ikm := iss.derivationRoot
+	if ikm == nil {
+		ikm = iss.privateKey.D.FillBytes(make([]byte, 32))
+	}
 	out := make([]byte, 32)
 	r := hkdf.New(sha256.New, ikm, nil, []byte("privasys-idp/"+purpose))
 	if _, err := io.ReadFull(r, out); err != nil {

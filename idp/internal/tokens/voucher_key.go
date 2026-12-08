@@ -15,7 +15,8 @@ import (
 
 // The voucher key signs what makes a sealed-session voucher usable, and
 // nothing else. It is a key beside the token key and never replaces it: the
-// token key also derives the per-app subjects (DeriveSecret).
+// token key signs every token, and its scalar is what the derivation root of
+// an IdP older than the root was copied from (derivation_root.go).
 
 // EncAuthBindTyp is the JOSE typ of the statement that ties one use of a
 // voucher to one SDK key, and EncAuthBindAudience its audience. Neither is

@@ -19,6 +19,11 @@ type Config struct {
 	SigningKeyPath string // Path to EC P-256 private key PEM
 	DBPath         string // SQLite database path
 
+	// The per-app subjects and the other derived secrets come from a root of
+	// their own (tokens.UseDerivationRoot), so the token key can be replaced.
+	DerivationRootPath     string // the root's file; empty: derive from the token key's scalar
+	DerivationRootRequired bool   // a missing file stops the start; set before the token key is replaced
+
 	// Sealed-session vouchers are used with a key of their own, published in
 	// the JWKS beside the token key, and by a sign-in frame that proves its
 	// browser's key (internal/framekey, oidc.FrameKeys).
@@ -116,6 +121,9 @@ func Load() *Config {
 		RPOrigins:      rpOrigins,
 		SigningKeyPath: envStr("IDP_SIGNING_KEY_FILE", "/data/signing-key.pem"),
 		DBPath:         envStr("IDP_DB_PATH", "/data/idp.db"),
+
+		DerivationRootPath:     envStr("IDP_DERIVATION_ROOT_FILE", "/data/derivation-root.key"),
+		DerivationRootRequired: envStr("IDP_DERIVATION_ROOT_REQUIRED", "") == "true",
 
 		VoucherKeyPath:      envStr("IDP_VOUCHER_KEY_FILE", ""),
 		VoucherKeyFirst:     envStr("IDP_VOUCHER_KEY_FIRST", "") == "true",

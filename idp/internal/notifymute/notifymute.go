@@ -68,7 +68,7 @@ type Service struct {
 }
 
 // New returns a service keyed by `key`, which should come from
-// tokens.Issuer.DeriveSecret("notify-mute"). Rotating the signing key changes
+// tokens.Issuer.DeriveSecret("notify-mute"). A new derivation root changes
 // it, so every mute lapses; the wallet keeps its own list and a holder who
 // notices can switch the app off again.
 func New(db Store, key []byte) *Service {

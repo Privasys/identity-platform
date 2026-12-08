@@ -84,6 +84,14 @@ func migrate(db *sql.DB) error {
 			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 		);
 
+		-- Which derivation root this database's subjects come from: a keyed
+		-- check value of it, one row, written once. See derivation_root.go.
+		CREATE TABLE IF NOT EXISTS derivation_root (
+			id          INTEGER PRIMARY KEY CHECK (id = 1),
+			check_value TEXT NOT NULL,
+			created_at  DATETIME DEFAULT CURRENT_TIMESTAMP
+		);
+
 		-- FIDO2 credentials (one user can have multiple).
 		CREATE TABLE IF NOT EXISTS credentials (
 			credential_id TEXT PRIMARY KEY,  -- base64url-encoded

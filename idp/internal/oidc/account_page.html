@@ -533,7 +533,7 @@
 
 <script src="/auth/v1/privasys-auth-client.iife.js"></script>
 <script src="/account/qr.js"></script>
-<script>
+<script nonce="__CSP_NONCE__">
 (function () {
   "use strict";
   var API = "__API_BASE__";
@@ -1165,14 +1165,35 @@
   // The wallet collects the result itself, with its PKCE verifier.
   var onCardCheck = location.pathname.indexOf("/account/card-check") === 0;
   var ccKey = "privasys.cardcheck";
+  // The wallet's return address: exactly <scheme>://card-check, the scheme one
+  // of the wallet's own, and with a query only on the address the control
+  // plane hands back. Checked on the text, as the URL parser lowercases a
+  // scheme, and then parsed.
+  var ccReturnRE = /^privasys-wallet(-dev|-preview|-demo)?:\/\/card-check$/;
+  var ccBackRE = /^privasys-wallet(-dev|-preview|-demo)?:\/\/card-check(\?[A-Za-z0-9_\-.~%=&]*)?$/;
+  function ccWalletURL(s, re) {
+    if (typeof s !== "string" || !re.test(s)) return null;
+    var u;
+    try { u = new URL(s); } catch (e) { return null; }
+    if (u.host !== "card-check" || u.pathname !== "" || u.username || u.password || u.hash) return null;
+    return u;
+  }
+  var ccBadReturn = false;
   function ccParams() {
     var q = new URLSearchParams(location.search);
     if (q.get("hb") && q.get("code_challenge") && q.get("return")) {
+      if (!ccWalletURL(q.get("return"), ccReturnRE)) {
+        ccBadReturn = true;
+        try { sessionStorage.removeItem(ccKey); } catch (e) { /* ignore */ }
+        return null;
+      }
       var p = { hb: q.get("hb"), cc: q.get("code_challenge"), ret: q.get("return"), api: q.get("api") === "test" ? "test" : "" };
       try { sessionStorage.setItem(ccKey, JSON.stringify(p)); } catch (e) { /* private mode: one go only */ }
       return p;
     }
-    try { return JSON.parse(sessionStorage.getItem(ccKey) || "null"); } catch (e) { return null; }
+    var saved = null;
+    try { saved = JSON.parse(sessionStorage.getItem(ccKey) || "null"); } catch (e) { return null; }
+    return saved && ccWalletURL(saved.ret, ccReturnRE) ? saved : null;
   }
   var ccQuery = new URLSearchParams(location.search);
   var ccSaved = onCardCheck ? ccParams() : null;
@@ -1182,9 +1203,10 @@
     return call(base, "/api/v1" + p, o);
   };
   function ccBackTo(err) {
-    if (!ccSaved || !ccSaved.ret) return;
-    var u = ccSaved.ret + (ccSaved.ret.indexOf("?") < 0 ? "?" : "&") + "error=" + encodeURIComponent(err);
-    $("ccBack").href = u;
+    var u = ccSaved && ccWalletURL(ccSaved.ret, ccReturnRE);
+    if (!u) return;
+    u.searchParams.set("error", err);
+    $("ccBack").href = u.href;
     $("ccBackRow").classList.remove("hidden");
   }
 
@@ -1196,7 +1218,7 @@
     $("cc").classList.remove("hidden");
     if (!ccSaved) {
       $("ccStart").disabled = true;
-      $("ccErr").textContent = "Open the card check from Privasys Wallet.";
+      $("ccErr").textContent = ccBadReturn ? "This link cannot be used. Open the card check from Privasys Wallet." : "Open the card check from Privasys Wallet.";
       return;
     }
     if (ccQuery.get("done")) {
@@ -1205,8 +1227,10 @@
       try {
         var r = await ccApi("/billing/address-checks/complete", { method: "POST", body: { session: ccQuery.get("done") } });
         try { sessionStorage.removeItem(ccKey); } catch (e) { /* ignore */ }
+        var back = ccWalletURL(r["return"], ccBackRE);
+        if (!back) throw new Error("The card check finished, but its way back to Privasys Wallet is not valid. Open Privasys Wallet to see the result.");
         $("ccStatus").textContent = "Done. Returning to Privasys Wallet.";
-        location.replace(r["return"]);
+        location.replace(back.href);
       } catch (e) { $("ccStatus").textContent = ""; $("ccErr").textContent = e.message; ccBackTo("failed"); }
       return;
     }
@@ -1221,7 +1245,10 @@
     this.disabled = true;
     try {
       var r = await ccApi("/billing/address-checks/start", { method: "POST", body: { holder_binding: ccSaved.hb, code_challenge: ccSaved.cc, "return": ccSaved.ret } });
-      location.assign(r.url);
+      var page;
+      try { page = new URL(r.url); } catch (e) { page = null; }
+      if (!page || page.protocol !== "https:") throw new Error("The card check returned no page.");
+      location.assign(page.href);
     } catch (e) { $("ccErr").textContent = e.message; this.disabled = false; }
   });
 

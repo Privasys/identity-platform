@@ -1222,13 +1222,22 @@ export class AuthUI {
         this.method = 'wallet';
         this.pushedTo = undefined;
         const client = this.getRelayClient();
-        const { sessionId, payload } = client.createQR(this.cfg.sessionId, this.cfg.sessionRelay);
-        this.sessionId = sessionId;
-        this.qrPayload = payload;
-        this.state = 'qr-scanning';
-        this.render();
-        this.startCompleteWatch();
+        client.createQR(this.cfg.sessionId, this.cfg.sessionRelay).then(
+            ({ sessionId, payload }) => {
+                // A flow the person has left while the QR was being made.
+                if (this.relayClient !== client) return;
+                this.sessionId = sessionId;
+                this.qrPayload = payload;
+                this.state = 'qr-scanning';
+                this.render();
+                this.startCompleteWatch();
+                this.waitForWallet(client, sessionId);
+            },
+            (err) => this.relayFailed(client, err, 'Wallet authentication failed'),
+        );
+    }
 
+    private waitForWallet(client: PrivasysAuth, sessionId: string): void {
         client.waitForResult(sessionId).then(
             (result) => {
                 this.sessionToken = result.sessionToken;

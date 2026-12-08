@@ -21,7 +21,7 @@ export class RelayLostError extends Error {}
  *   brokerUrl: 'wss://relay.privasys.org',
  * });
  *
- * const { sessionId, payload } = auth.createQR();
+ * const { sessionId, payload } = await auth.createQR();
  * // render `payload` as a QR code
  *
  * const result = await auth.waitForResult(sessionId);
@@ -50,10 +50,10 @@ export class PrivasysAuth {
      * so the wallet bootstraps a sealed session against the enclave during
      * the FIDO2 ceremony.
      */
-    createQR(
+    async createQR(
         sessionId?: string,
         sessionRelay?: { sdkPub: string; appHost: string; extraAppHosts?: string[]; nonce?: string; spend?: { cap?: number } },
-    ): { sessionId: string; payload: string; descriptorHash: string; descriptorPublished: Promise<void> } {
+    ): Promise<{ sessionId: string; payload: string; descriptorHash: string; descriptorPublished: Promise<void> }> {
         return generateQRPayload({
             rpId: this.config.rpId,
             idpOrigin: this.config.idpOrigin,
@@ -159,7 +159,7 @@ export class PrivasysAuth {
         // paid-disclosure vouchers) travels via the relay descriptor on BOTH
         // paths. The push carries only the descriptor hash; the wallet
         // fetches and pin-verifies the descriptor exactly as after a QR scan.
-        const qr = this.createQR(sessionId, sessionRelay);
+        const qr = await this.createQR(sessionId, sessionRelay);
         const sid = qr.sessionId;
         // Make sure the descriptor is on the relay before the push lands —
         // the wallet fetches it by hash as soon as the notification opens.

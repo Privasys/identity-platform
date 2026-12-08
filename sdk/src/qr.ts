@@ -1,8 +1,6 @@
 // Copyright (c) Privasys. All rights reserved.
 // Licensed under the GNU Affero General Public License v3.0.
 
-import { sha256 } from '@noble/hashes/sha2.js';
-
 /**
  * Generate a cryptographically random session ID (hex-encoded, 32 bytes).
  */
@@ -112,8 +110,9 @@ function b64url(bytes: Uint8Array): string {
  * second JSON body whose SHA-256 prefix collides AND publish it under the
  * same sessionId before the legitimate PUT, which is infeasible.
  */
-function descriptorHash(json: string): string {
-    return b64url(sha256(new TextEncoder().encode(json)).subarray(0, 16));
+async function descriptorHash(json: string): Promise<string> {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(json));
+    return b64url(new Uint8Array(digest, 0, 16));
 }
 
 function deriveRelayHost(brokerUrl: string): string {
@@ -175,7 +174,7 @@ export interface GenerateQRResult {
  * race against the PUT the relay returns 404 and the wallet retries
  * briefly, so callers can render the QR immediately.
  */
-export function generateQRPayload(opts: {
+export async function generateQRPayload(opts: {
     rpId: string;
     /** IdP hostname running /fido2/*. Defaults to `'privasys.id'`. */
     idpOrigin?: string;
@@ -198,7 +197,7 @@ export function generateQRPayload(opts: {
     clientId?: string;
     /** Override for the relay base URL (defaults to `brokerUrl`'s host). */
     relayBase?: string;
-}): GenerateQRResult {
+}): Promise<GenerateQRResult> {
     const sessionId = opts.sessionId ?? generateSessionId();
     // `origin` is the FIDO2 server (the IdP), NOT the relying-party ID.
     // Apps may set `rpId` to their own hostname while the wallet still
@@ -238,7 +237,7 @@ export function generateQRPayload(opts: {
     }
 
     const json = JSON.stringify(desc);
-    const hashB64 = descriptorHash(json);
+    const hashB64 = await descriptorHash(json);
 
     const relayBase = opts.relayBase ?? deriveRelayBase(opts.brokerUrl);
     const relayHost = opts.relayBase

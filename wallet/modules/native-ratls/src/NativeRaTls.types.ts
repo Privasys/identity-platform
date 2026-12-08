@@ -31,10 +31,33 @@ export interface AttestationResult {
 
     quote_verification_status?: string;
     advisory_ids?: string[];
+    /** The evidence family of an attested connection ("sgx", "tdx",
+     *  "tdx-gpu"), where `tee_type` names only the CPU TEE (ra-tls-clients 0.17). */
+    evidence_family?: string;
+    /** The attestation service's NVIDIA GPU verdict, for tdx-gpu evidence. */
+    gpu?: GpuVerdict;
     cert_subject: string;
     cert_not_before: string;
     cert_not_after: string;
     custom_oids?: Array<{ oid: string; label: string; value_hex: string }>;
+}
+
+/**
+ * The attestation service's GPU verdict. `verified`: a genuine NVIDIA GPU in
+ * confidential-computing mode, with a report bound to this evidence.
+ * `measurements_verified`: its firmware and driver also match NVIDIA's signed
+ * reference values.
+ */
+export interface GpuVerdict {
+    verified: boolean;
+    measurements_verified: boolean;
+    status: string;
+    message: string;
+    error: string;
+    gpu_uuid: string;
+    driver: string;
+    vbios: string;
+    cc_environment: string;
 }
 
 export interface VerificationPolicy {

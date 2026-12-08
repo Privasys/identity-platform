@@ -744,6 +744,36 @@ export function AttestationView({
                         {attestation.mrtd ? (
                             <PropRow label="MRTD" value={truncateHex(attestation.mrtd)} mono selectable styles={styles} />
                         ) : null}
+                        {/* The GPU, as the attestation service verified it: the
+                            device, then whether its firmware and driver match
+                            NVIDIA's signed reference values. */}
+                        {attestation.gpu ? (
+                            <>
+                                <PropRow
+                                    label={t('attestation.gpu')}
+                                    value={t(attestation.gpu.verified ? 'attestation.gpuVerified' : 'attestation.gpuNotVerified')}
+                                    styles={styles}
+                                />
+                                <PropRow
+                                    label={t('attestation.gpuMeasurements')}
+                                    value={t(
+                                        attestation.gpu.measurements_verified
+                                            ? 'attestation.gpuMeasurementsMatch'
+                                            : 'attestation.gpuMeasurementsNotMatched',
+                                    )}
+                                    styles={styles}
+                                />
+                                {attestation.gpu.driver ? (
+                                    <PropRow label={t('attestation.gpuDriver')} value={attestation.gpu.driver} mono styles={styles} />
+                                ) : null}
+                                {attestation.gpu.vbios ? (
+                                    <PropRow label={t('attestation.gpuVbios')} value={attestation.gpu.vbios} mono styles={styles} />
+                                ) : null}
+                                {attestation.gpu.gpu_uuid ? (
+                                    <PropRow label={t('attestation.gpuId')} value={attestation.gpu.gpu_uuid} mono selectable styles={styles} />
+                                ) : null}
+                            </>
+                        ) : null}
                         {attestation.workload_config_merkle_root ? (
                             <PropRow
                                 label={t('attestation.configRoot')}

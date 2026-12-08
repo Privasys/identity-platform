@@ -284,5 +284,5 @@ export function makeRaTlsFetch(opts: {
     return adapter as unknown as typeof fetch;
 }
 
-export type { AttestationResult, AttestationError, VerificationPolicy, PostResult, VerifyErrorKind } from './NativeRaTls.types.js';
+export type { AttestationResult, AttestationError, GpuVerdict, VerificationPolicy, PostResult, VerifyErrorKind } from './NativeRaTls.types.js';
 

@@ -35,6 +35,7 @@ import {
     type SharedAttributeTrace,
 } from '@/stores/service-sessions';
 import { useSessionsStore } from '@/stores/sessions';
+import { hasGpu } from '@/services/gpu-evidence';
 import { useTrustedAppsStore } from '@/stores/trusted-apps';
 import * as NativeKeys from '../../modules/native-keys/src/index';
 import type { AttestationResult } from '../../modules/native-ratls/src/NativeRaTls.types';
@@ -257,6 +258,7 @@ export function persistCredentialAndTrust(
             codeHash: attestation.workload_code_hash,
             configRoot: attestation.workload_config_merkle_root,
             teeType: attestation.tee_type || 'sgx',
+            gpu: hasGpu(attestation),
             lastVerified: Math.floor(Date.now() / 1000),
             credentialId,
         });

@@ -36,6 +36,7 @@ import { PaneProvider } from '@/components/PaneProvider';
 import { ChooseItem, emptyListWidth, LIST_WIDTH, SHEET_WIDTH } from '@/components/WideFrame';
 import { DriveFileView, type DriveFileParams } from '@/routes/drive-file';
 import { Text, usePalette, type Palette } from '@/components/Themed';
+import { hasGpu } from '@/services/gpu-evidence';
 import { diffTrustedAttestation, type AttestationDiff } from '@/services/attestation-diff';
 import { attestDrive, type DriveAttestation } from '@/services/drive';
 import {
@@ -131,6 +132,7 @@ export default function DriveScreen() {
                 codeHash: a.attestation.workload_code_hash,
                 configRoot: a.attestation.workload_config_merkle_root,
                 teeType: a.attestation.tee_type ?? 'tdx',
+                gpu: hasGpu(a.attestation),
                 lastVerified: Math.floor(Date.now() / 1000),
                 credentialId: '',
             });

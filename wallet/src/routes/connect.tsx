@@ -53,7 +53,7 @@ import { Text, View, usePalette, type Palette } from '@/components/Themed';
 import { useExpoPushToken } from '@/hooks/useExpoPushToken';
 import { NOT_ATTESTED, useAttestationStep, type Attested } from '@/hooks/useAttestationStep';
 import { getAttestationServerToken } from '@/services/app-attest';
-import { inspectAttestation, attestEnclave, isAttestableHost } from '@/services/attestation';
+import { inspectAttestation, attestEnclave, hasGpu, isAttestableHost } from '@/services/attestation';
 import { appIdFromOids } from '@/services/release-provenance';
 import { recordDeclaredDependencies } from '@/services/dependency-consent';
 import { fetchStoreListing, type StoreListing } from '@/services/store-listing';
@@ -1030,6 +1030,7 @@ function ConnectFlow() {
                 codeHash: att.workload_code_hash,
                 configRoot: att.workload_config_merkle_root,
                 teeType: att.tee_type || 'sgx',
+                gpu: hasGpu(att),
                 lastVerified: Math.floor(Date.now() / 1000),
                 credentialId: '', // voucher-only trust row (no passkey on this host)
             });

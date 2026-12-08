@@ -37,6 +37,13 @@ export interface TrustedApp {
     teeType: 'sgx' | 'tdx' | 'sev-snp' | 'nvidia-gpu' | 'none';
     /** Epoch seconds of last successful attestation verification. */
     lastVerified: number;
+    /**
+     * The enclave had a GPU (tdx-gpu evidence) at its last full verification.
+     * Such an enclave is verified fresh on every connection, its GPU included,
+     * and never continued without the attestation service's verdict. Absent
+     * when no full verification has said either way.
+     */
+    gpu?: boolean;
     /** Credential ID registered with this app. */
     credentialId: string;
 }
@@ -74,7 +81,11 @@ export const useTrustedAppsStore = create<TrustedAppsState>((set, get) => ({
             const existing = s.apps.findIndex((a) => a.rpId === app.rpId);
             if (existing >= 0) {
                 const updated = [...s.apps];
-                updated[existing] = app;
+                // Whether the enclave has a GPU changes only on a full
+                // verification's word; a record written from a cached result
+                // keeps what the last one said.
+                const gpu = app.gpu ?? s.apps[existing].gpu;
+                updated[existing] = gpu === undefined ? app : { ...app, gpu };
                 return { apps: updated };
             }
             return { apps: [...s.apps, app] };

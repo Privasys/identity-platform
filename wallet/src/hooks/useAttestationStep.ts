@@ -17,7 +17,7 @@ import { useTranslation } from 'react-i18next';
 
 import type { AttestationVerificationLevel, VerificationState } from '@/components/AttestationView';
 import { getAttestationServerToken } from '@/services/app-attest';
-import { attestEnclave, inspectAttestation } from '@/services/attestation';
+import { attestEnclave, hasGpu, inspectAttestation } from '@/services/attestation';
 import { diffTrustedAttestation, type AttestationDiff } from '@/services/attestation-diff';
 import { resolveDependencyConsent, type DependencyConsentItem } from '@/services/dependency-consent';
 import { appIdFromOids, fetchRunningAppReleases, type OsRelease, type WorkloadRelease } from '@/services/release-provenance';
@@ -220,8 +220,12 @@ export function useAttestationStep() {
                 });
             const cacheAgeMs = trustedApp ? Date.now() - trustedApp.lastVerified * 1000 : Infinity;
             const sampledForReverify = Math.random() < REVERIFY_RANDOM_P;
+            // An enclave with a GPU is verified fresh every time: the cache
+            // stands for the CPU's measurements, never for the GPU.
+            const knownGpu = trustedApp?.gpu === true;
             const reverifyDue =
                 !cachedMatch ||
+                knownGpu ||
                 cacheAgeMs > REVERIFY_TTL_MS ||
                 sampledForReverify;
 
@@ -237,6 +241,8 @@ export function useAttestationStep() {
                     ? 'first connect'
                     : !cachedMatch
                         ? 'cert measurements changed'
+                        : knownGpu
+                        ? 'enclave with a GPU'
                         : cacheAgeMs > REVERIFY_TTL_MS
                             ? `cache age ${Math.round(cacheAgeMs / 60000)}m exceeds TTL`
                             : 'random sample';
@@ -249,6 +255,14 @@ export function useAttestationStep() {
                     attestationServerToken: asToken,
                 });
                 if (outcome.status !== 'verified' || !outcome.result) {
+                    // A GPU nobody vouched for, or an enclave known to have a
+                    // GPU without the service's verdict: no "continue anyway"
+                    // and no override.
+                    if (outcome.gpuRefused || (knownGpu && outcome.status !== 'error')) {
+                        throw new Error(
+                            `${target} runs on a GPU that could not be verified: ${outcome.message ?? outcome.status}`
+                        );
+                    }
                     if (outcome.status === 'error') {
                         // Could not reach or handshake the enclave: nothing to
                         // proceed to, so a hard failure with a clear message.
@@ -307,6 +321,7 @@ export function useAttestationStep() {
             if (level === 'fresh-as-verified' && cachedMatch && trustedApp) {
                 addTrustedApp({
                     ...trustedApp,
+                    gpu: hasGpu(result),
                     lastVerified: Math.floor(Date.now() / 1000),
                 });
             }

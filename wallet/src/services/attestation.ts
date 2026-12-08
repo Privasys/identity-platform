@@ -24,6 +24,7 @@ import type {
 } from '../../modules/native-ratls/src/NativeRaTls.types';
 import type { VerificationMode } from '@/stores/settings';
 import { demo, isDemo } from '@/services/demo/gate';
+import { gpuProblem } from './gpu-evidence';
 
 export type { AttestationResult, VerificationPolicy };
 export type { VerificationMode };
@@ -107,9 +108,17 @@ export interface AttestationOutcome {
      * the app failed a check that never ran.
      */
     deviceUnattested?: boolean;
+    /**
+     * The enclave has a GPU (tdx-gpu evidence) whose verdict is missing or not
+     * verified. Always with status 'error': there is no "continue anyway" and
+     * no override for a GPU nobody vouched for.
+     */
+    gpuRefused?: boolean;
     /** Human-readable problem, when not verified. */
     message?: string;
 }
+
+export { gpuProblem, hasGpu } from './gpu-evidence';
 
 function splitOrigin(origin: string): { host: string; port: number } {
     const url = new URL(`https://${origin}`);
@@ -187,6 +196,11 @@ export async function attestEnclave(
 
     try {
         const result = await NativeRaTls.verify(host, port, policy);
+        const gpu = gpuProblem(result);
+        if (gpu) {
+            console.warn(`[attest] ${origin} ${opts.mode} → refused: ${gpu}`);
+            return { status: 'error', mode: opts.mode, challenged, gpuRefused: true, message: gpu };
+        }
         return { status: 'verified', mode: opts.mode, challenged, result };
     } catch (e: any) {
         const kind: VerifyErrorKind | undefined =

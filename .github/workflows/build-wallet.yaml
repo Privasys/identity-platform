@@ -157,8 +157,9 @@ env:
   # policy, a failed re-attestation closing the connection.
   # v0.15.2 is the same code built for iOS 16 and later: before it the
   # library's C and assembly were built for the SDK's own iOS version, newer
-  # than the wallet's deployment target.
-  RATLS_VERSION: v0.16.3
+  # than the wallet's deployment target. v0.17.0: rustls on aws-lc-rs
+  # (X25519MLKEM768 first), and the GPU verdict in the result.
+  RATLS_VERSION: v0.17.0
 
 jobs:
   # ─── Type-check & lint (runs on all PRs) ──────────────────────────
@@ -377,6 +378,9 @@ jobs:
           test -f libratls_mobile.a
           # An older library ignores the app a request is for (app_id).
           grep -aq 'app_id needs an attested connection' libratls_mobile.a
+          # An older library has no GPU verdict and no post-quantum key exchange.
+          grep -aq 'evidence_family' libratls_mobile.a
+          grep -aq 'X25519MLKEM768' libratls_mobile.a
 
       - name: Stage artefacts for EAS tarball
         run: |
@@ -491,6 +495,11 @@ jobs:
           # An older library ignores the app a request is for (app_id).
           grep -aq 'app_id needs an attested connection' arm64-v8a/libratls_mobile.so
           grep -aq 'app_id needs an attested connection' x86_64/libratls_mobile.so
+          # An older library has no GPU verdict and no post-quantum key exchange.
+          for so in arm64-v8a/libratls_mobile.so x86_64/libratls_mobile.so; do
+            grep -aq 'evidence_family' "$so"
+            grep -aq 'X25519MLKEM768' "$so"
+          done
 
       - name: Stage artefacts for EAS tarball
         run: |

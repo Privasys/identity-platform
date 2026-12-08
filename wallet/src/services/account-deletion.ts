@@ -20,7 +20,7 @@
  * a forged or replayed push cannot clear a wallet.
  */
 
-import { ed25519 } from '@noble/curves/ed25519.js';
+import { ed25519 } from '@/services/crypto';
 
 import { currentLocale } from '@/i18n';
 import { localRegistry } from '@/services/devices';

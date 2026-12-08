@@ -9,7 +9,7 @@
  * the Go manager (enclave-os-virtual/internal/sessionrelay/workload_digest.go)
  * — see the KAT in src/__tests__/workload-digest.test.ts.
  */
-import { sha256 } from '@noble/hashes/sha2.js';
+import { sha256 } from '@/services/crypto';
 
 import type { AttestationResult } from '../../modules/native-ratls/src/NativeRaTls.types';
 

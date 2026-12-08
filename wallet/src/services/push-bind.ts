@@ -26,9 +26,7 @@
  * phone and a reinstall makes a new one, proven by a new challenge.
  */
 
-import { ed25519 } from '@noble/curves/ed25519.js';
-import { hmac } from '@noble/hashes/hmac.js';
-import { sha256 } from '@noble/hashes/sha2.js';
+import { ed25519, hmac, sha256 } from '@/services/crypto';
 
 import { base64urlToBytes, bytesToBase64url } from '../utils/encoding';
 import { getPushToken, subscribePushToken } from './push-token';

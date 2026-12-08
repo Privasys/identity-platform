@@ -39,8 +39,7 @@
  *             keystores make them
  */
 
-import { ed25519 } from '@noble/curves/ed25519.js';
-import { p256 } from '@noble/curves/nist.js';
+import { ed25519, p256 } from '@/services/crypto';
 
 import { base64urlToBytes, bytesToBase64url, hexToBytes } from '@/utils/encoding';
 

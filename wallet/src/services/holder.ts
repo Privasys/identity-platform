@@ -35,8 +35,7 @@
  * wallet without a record is untouched by all of it.
  */
 
-import { p256 } from '@noble/curves/nist.js';
-import { sha256 } from '@noble/hashes/sha2.js';
+import { p256, sha256 } from '@/services/crypto';
 
 import {
     cleanHolderKeys,

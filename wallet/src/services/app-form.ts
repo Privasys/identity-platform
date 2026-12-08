@@ -24,8 +24,8 @@
  * saw is what they answer.
  */
 
-import { sha256 } from '@noble/hashes/sha2.js';
-import { bytesToHex } from '@noble/hashes/utils.js';
+import { sha256 } from '@/services/crypto';
+import { bytesToHex } from '@/utils/encoding';
 
 import { CANONICAL_KEYS } from '@/services/attributes';
 

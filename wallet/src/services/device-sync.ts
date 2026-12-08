@@ -21,9 +21,7 @@
  *   identity-check records are added, never replaced.
  */
 
-import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
-import { hkdf } from '@noble/hashes/hkdf.js';
-import { sha256 } from '@noble/hashes/sha2.js';
+import { hkdf, sha256, xchacha20poly1305 } from '@/services/crypto';
 import * as Crypto from 'expo-crypto';
 
 import { deviceTagFor, ensureDevice, localRegistry, mainAccountUserId, relayAddressFor, type RegistryDevice } from '@/services/devices';

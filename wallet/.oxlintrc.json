@@ -2,10 +2,30 @@
     "$schema": "./node_modules/oxlint/configuration_schema.json",
     "plugins": null,
     "categories": {},
-    "rules": {},
+    "rules": {
+        "no-restricted-imports": [
+            "error",
+            {
+                "patterns": [
+                    {
+                        "group": [
+                            "@noble/**"
+                        ],
+                        "message": "Cryptography comes from @/services/crypto only."
+                    }
+                ]
+            }
+        ]
+    },
     "settings": {
-        "jsx-a11y": { "polymorphicPropName": null, "components": {}, "attributes": {} },
-        "next": { "rootDir": [] },
+        "jsx-a11y": {
+            "polymorphicPropName": null,
+            "components": {},
+            "attributes": {}
+        },
+        "next": {
+            "rootDir": []
+        },
         "react": {
             "formComponents": [],
             "linkComponents": [],
@@ -22,9 +42,24 @@
             "exemptDestructuredRootsFromChecks": false,
             "tagNamePreference": {}
         },
-        "vitest": { "typecheck": false }
+        "vitest": {
+            "typecheck": false
+        }
     },
-    "env": { "builtin": true },
+    "env": {
+        "builtin": true
+    },
     "globals": {},
-    "ignorePatterns": []
+    "ignorePatterns": [],
+    "overrides": [
+        {
+            "files": [
+                "src/services/crypto.ts",
+                "src/__tests__/**"
+            ],
+            "rules": {
+                "no-restricted-imports": "off"
+            }
+        }
+    ]
 }

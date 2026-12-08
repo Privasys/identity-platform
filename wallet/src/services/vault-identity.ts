@@ -22,7 +22,7 @@
  *   no lone surrogates). It is what an update_policy approval binds.
  */
 
-import { sha256 } from '@noble/hashes/sha2.js';
+import { sha256 } from '@/services/crypto';
 import { base64urlToBytes, bytesToHex as hex, hexToBytesOrNull } from '@/utils/encoding';
 
 /** A vault's identity, with the vault's own field names. */

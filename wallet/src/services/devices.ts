@@ -34,11 +34,7 @@
  * record's rules, so a statement one phone signs reaches the others.
  */
 
-import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
-import { ed25519, x25519 } from '@noble/curves/ed25519.js';
-import { hkdf } from '@noble/hashes/hkdf.js';
-import { hmac } from '@noble/hashes/hmac.js';
-import { sha256 } from '@noble/hashes/sha2.js';
+import { ed25519, hkdf, hmac, sha256, x25519, xchacha20poly1305 } from '@/services/crypto';
 import * as Crypto from 'expo-crypto';
 import * as Device from 'expo-device';
 

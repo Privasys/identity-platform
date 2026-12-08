@@ -20,9 +20,8 @@
  * and the proofs (stores/profile).
  */
 
-import { p256 } from '@noble/curves/nist.js';
+import { p256, sha256 } from '@/services/crypto';
 import * as Crypto from 'expo-crypto';
-import { sha256 } from '@noble/hashes/sha2.js';
 
 import { getAttestationServerToken } from '@/services/app-attest';
 import { attestEnclave, inspectAttestation } from '@/services/attestation';

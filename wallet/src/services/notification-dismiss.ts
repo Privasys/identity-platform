@@ -17,7 +17,7 @@
  * the wallet runs when it opens takes away what can no longer be answered.
  */
 
-import { sha256 } from '@noble/hashes/sha2.js';
+import { sha256 } from '@/services/crypto';
 import { Platform } from 'react-native';
 
 import { bytesToBase64url } from '../utils/encoding';

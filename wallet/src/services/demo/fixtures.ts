@@ -12,8 +12,8 @@
  * recent activity rather than as a date long past.
  */
 
-import { sha512 } from '@noble/hashes/sha2.js';
-import { bytesToHex } from '@noble/hashes/utils.js';
+import { sha512 } from '@/services/crypto';
+import { bytesToHex } from '@/utils/encoding';
 
 import { parseApproval } from '@/services/approval';
 import { attributeLabel } from '@/services/attributes';

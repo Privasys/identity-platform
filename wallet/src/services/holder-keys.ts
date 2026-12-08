@@ -27,10 +27,7 @@
  * recompute the commitment from pub and salt.
  */
 
-import { mapHashToField } from '@noble/curves/abstract/modular.js';
-import { p256 } from '@noble/curves/nist.js';
-import { hkdf } from '@noble/hashes/hkdf.js';
-import { sha256 } from '@noble/hashes/sha2.js';
+import { hkdf, mapHashToField, p256, sha256 } from '@/services/crypto';
 
 import { base64urlToBytes, bytesToBase64url, hexToBytesOrNull } from '@/utils/encoding';
 

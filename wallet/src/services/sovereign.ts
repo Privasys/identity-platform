@@ -47,9 +47,7 @@
  * record to look for. A wallet without a record writes the payload without it.
  */
 
-import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
-import { hkdf } from '@noble/hashes/hkdf.js';
-import { sha256 } from '@noble/hashes/sha2.js';
+import { hkdf, sha256, xchacha20poly1305 } from '@/services/crypto';
 import * as Crypto from 'expo-crypto';
 import * as SecureStore from '@/utils/storage';
 import { bytesToBase64url, base64urlToBytes } from '@/utils/encoding';

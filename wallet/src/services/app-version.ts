@@ -41,7 +41,7 @@
  * key map is a safe default.
  */
 
-import { ed25519 } from '@noble/curves/ed25519.js';
+import { ed25519 } from '@/services/crypto';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 

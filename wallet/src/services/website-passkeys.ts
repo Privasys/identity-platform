@@ -21,10 +21,7 @@
  * devices share, and the count the warnings give.
  */
 
-import { mapHashToField } from '@noble/curves/abstract/modular.js';
-import { p256 } from '@noble/curves/nist.js';
-import { hkdf } from '@noble/hashes/hkdf.js';
-import { sha256 } from '@noble/hashes/sha2.js';
+import { hkdf, mapHashToField, p256, sha256 } from '@/services/crypto';
 
 import { bytesToBase64url, hexToBytesOrNull } from '@/utils/encoding';
 

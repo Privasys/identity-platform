@@ -19,9 +19,7 @@
  * v1 derived the root from the recovery phrase; no vault ever held a v1 root.
  */
 
-import { ed25519 } from '@noble/curves/ed25519.js';
-import { hkdf } from '@noble/hashes/hkdf.js';
-import { sha256 } from '@noble/hashes/sha2.js';
+import { ed25519, hkdf, sha256 } from '@/services/crypto';
 
 import { utf8 } from './ids';
 

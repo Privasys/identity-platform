@@ -27,7 +27,7 @@
  * `vault_op`. A phone's own approval key signs the text itself.
  */
 
-import { sha256 } from '@noble/hashes/sha2.js';
+import { sha256 } from '@/services/crypto';
 import { bytesToBase64url, bytesToHex } from '@/utils/encoding';
 
 export const BINDING_DOMAIN = 'privasys-vault-approval/v2';

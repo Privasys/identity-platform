@@ -22,7 +22,7 @@
  * This module has no native imports, so all of it runs under test.
  */
 
-import { sha256 } from '@noble/hashes/sha2.js';
+import { sha256 } from '@/services/crypto';
 
 import { deleteAfterTarget } from './vault-binding';
 import { APPROVAL_MAX_SECONDS, verifyBoundEntry } from './vault-bound-check';

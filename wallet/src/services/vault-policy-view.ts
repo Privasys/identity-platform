@@ -34,7 +34,7 @@
  * Reading the two as one would show a key being weakened as no change at all.
  */
 
-import { sha256 } from '@noble/hashes/sha2.js';
+import { sha256 } from '@/services/crypto';
 
 import { canonicalPolicy } from './vault-identity';
 import { bytesToHex as hex } from '@/utils/encoding';

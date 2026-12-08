@@ -2,7 +2,7 @@
 // Licensed under the GNU Affero General Public License v3.0.
 
 import { bytesToBase64url as b64urlEncode } from '@/utils/encoding';
-import { sha256 } from '@noble/hashes/sha2.js';
+import { sha256 } from '@/services/crypto';
 
 /** Default relay host the SDK and wallet talk to in production. */
 export const DEFAULT_RELAY_HOST = 'relay.privasys.org';

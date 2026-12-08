@@ -21,8 +21,7 @@
  */
 
 import { VerifierTimeoutError, withVerifierTimeout } from '@/services/verifier-timeout';
-import { p256 } from '@noble/curves/nist.js';
-import { sha256 } from '@noble/hashes/sha2.js';
+import { p256, sha256 } from '@/services/crypto';
 import * as Crypto from 'expo-crypto';
 import { deriveHolderKey } from '@/services/holder-keys';
 

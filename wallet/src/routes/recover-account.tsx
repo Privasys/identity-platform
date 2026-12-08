@@ -14,7 +14,7 @@
  */
 
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { bytesToHex } from '@noble/hashes/utils.js';
+import { bytesToHex } from '@/utils/encoding';
 import * as Crypto from 'expo-crypto';
 import { useRouter } from 'expo-router';
 import { useState, useEffect, useMemo, useRef } from 'react';

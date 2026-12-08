@@ -16,8 +16,8 @@
  * must not leave the device.
  */
 
-import { sha256 } from '@noble/hashes/sha2.js';
-import { bytesToHex } from '@noble/hashes/utils.js';
+import { sha256 } from '@/services/crypto';
+import { bytesToHex } from '@/utils/encoding';
 
 import * as SecureStore from '@/utils/storage';
 

@@ -9,7 +9,7 @@
  */
 
 import { bytesToBase64url as base64urlEncode, base64urlToBytes as base64urlDecode, hexToBytes } from '@/utils/encoding';
-import { sha256 } from '@noble/hashes/sha2.js';
+import { sha256 } from '@/services/crypto';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { Platform } from 'react-native';
 

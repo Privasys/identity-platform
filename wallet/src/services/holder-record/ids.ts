@@ -12,7 +12,7 @@
  * whatever root the record has moved to since.
  */
 
-import { sha256 } from '@noble/hashes/sha2.js';
+import { sha256 } from '@/services/crypto';
 
 import { bytesToHex } from '@/utils/encoding';
 

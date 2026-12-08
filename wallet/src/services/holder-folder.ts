@@ -34,8 +34,7 @@
  * own info label, so the two are independent even for the same app.
  */
 
-import { hkdf } from '@noble/hashes/hkdf.js';
-import { sha256 } from '@noble/hashes/sha2.js';
+import { hkdf, sha256 } from '@/services/crypto';
 
 import { ensureDataRoot } from '@/services/sovereign';
 import { bytesToBase64, undashedUuid } from '@/utils/encoding';

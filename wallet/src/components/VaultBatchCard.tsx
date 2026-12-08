@@ -280,6 +280,17 @@ export function VaultBatchCard({ batchId }: { batchId: string }) {
                             </Text>
                         </RNView>
                     ) : null}
+                    {/* The build(s) the vaults claim, as the single card shows
+                        them: several when the vaults do not agree on one. */}
+                    {release?.kind === 'unpublished' ? (
+                        <Text
+                            style={{ fontFamily: MONO, fontSize: 11, color: p.danger }}
+                            selectable
+                            testID="vault-batch-release-build"
+                        >
+                            {release.build || t('common.none')}
+                        </Text>
+                    ) : null}
                     <RNView style={styles.metaRow}>
                         <Ionicons name="finger-print-outline" size={16} color={p.textSecondary} />
                         <Text style={styles.meta}>{t('approval.assurance.device')}</Text>

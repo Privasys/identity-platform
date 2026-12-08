@@ -108,18 +108,24 @@ const (
 	// a vault's text, which always names its members, never verifies for an app.
 	BindAppPolicy   BindingOp = "app_policy"
 	BindAppRecovery BindingOp = "app_recovery"
+	// BindMemberDestroyed is a key owner's signed statement that one member of
+	// a vault group was destroyed with its host, or its withdrawal. The runtime
+	// and the CLI check it, never a vault: like an app's approvals, its text
+	// names no vault.
+	BindMemberDestroyed BindingOp = "member_destroyed"
 )
 
-// IsApp reports whether op is an approval an app checks, with no vaults named.
+// IsApp reports whether op is an approval with no vaults named: an app's own,
+// or a destroyed member's statement, which the runtime and the CLI check.
 func (o BindingOp) IsApp() bool {
-	return o == BindAppPolicy || o == BindAppRecovery
+	return o == BindAppPolicy || o == BindAppRecovery || o == BindMemberDestroyed
 }
 
 func (o BindingOp) valid() bool {
 	switch o {
 	case BindCreate, BindPromote, BindExport, BindExportAssembled, BindIssuerCreate,
 		BindIssuerUpdate, BindIssuerDelete, BindUpdatePolicy, BindDelete, BindReshare, BindRevokePending,
-		BindDeleteAfter, BindUpdatePolicyFrom, BindAppPolicy, BindAppRecovery:
+		BindDeleteAfter, BindUpdatePolicyFrom, BindAppPolicy, BindAppRecovery, BindMemberDestroyed:
 		return true
 	}
 	return false

@@ -12,7 +12,9 @@ package fido2
 // digest to trust: the caller and the wallet each rebuild the text.
 //
 // An app's own approvals (app_policy, app_recovery) are on the same text with no vaults named (wire formats §16):
-// an empty member set for them only, and never for a vault's operation.
+// an empty member set for them only, and never for a vault's operation. So is
+// a key owner's statement that a vault group member was destroyed
+// (member_destroyed, member_destroyed.go), which the runtime and the CLI check.
 //
 // Every approval privasys.id issues is on this text.
 
@@ -27,6 +29,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Privasys/idp/internal/vaultbinding"
 )
@@ -157,8 +160,8 @@ func checkVaultV2Fields(f vaultV2Fields, inBatch bool) (string, error) {
 	if !app && (len(f.Members) == 0 || len(f.Members) > vaultV2MaxMembers) {
 		return "", errors.New("members required")
 	}
-	if f.Document != nil && f.Operation != string(vaultbinding.BindAppPolicy) {
-		return "", errors.New("document is for app_policy only")
+	if f.Document != nil && f.Operation != string(vaultbinding.BindAppPolicy) && f.Operation != string(vaultbinding.BindMemberDestroyed) {
+		return "", errors.New("document is for app_policy and member_destroyed only")
 	}
 	if f.Recovery != nil && f.Operation != string(vaultbinding.BindAppRecovery) {
 		return "", errors.New("recovery is for app_recovery only")
@@ -323,6 +326,36 @@ func checkVaultV2Fields(f vaultV2Fields, inBatch bool) (string, error) {
 		}
 		if want != target {
 			return "", errors.New("target is not the digest of recovery")
+		}
+	case vaultbinding.BindMemberDestroyed:
+		// A key owner's statement about one member of a vault group (see
+		// member_destroyed.go). One approval each, on the text the runtime
+		// rebuilds: issuer 0, policy version 1, no holder.
+		if inBatch {
+			return "", errors.New("member_destroyed is one approval each")
+		}
+		m := memberDestroyedHandle.FindStringSubmatch(f.Handle)
+		if m == nil {
+			return "", errors.New("member_destroyed handle must be group:<group id>:member:<member id or unknown>")
+		}
+		if f.PolicyVersion != 1 {
+			return "", errors.New("policy_version must be 1 for member_destroyed")
+		}
+		if f.IssuerIndex != 0 {
+			return "", errors.New("issuer_index must be 0 for member_destroyed")
+		}
+		if f.HolderID != "" || f.HolderHead != "" {
+			return "", errors.New("member_destroyed is the key owner's, never a holder's")
+		}
+		if !vaultHex64.MatchString(target) {
+			return "", errors.New("target (the statement's SHA-256, 64 lowercase hex) required for member_destroyed")
+		}
+		// The statement is required: the owner approves what they can read.
+		if f.Document == nil {
+			return "", errors.New("document (the statement exactly as signed) required for member_destroyed")
+		}
+		if err := checkMemberDestroyedStatement(*f.Document, m[1], m[2], target, time.Now().Unix()); err != nil {
+			return "", err
 		}
 	default:
 		return "", errors.New("unknown operation")

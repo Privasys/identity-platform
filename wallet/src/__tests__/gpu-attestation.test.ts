@@ -55,6 +55,22 @@ describe('GPU attestation', () => {
         }
     });
 
+    it('refuses a GPU enclave the service could not vouch for, first contact included', async () => {
+        const { RaTlsError } = jest.requireMock('../../modules/native-ratls/src/index') as { RaTlsError: new (m: string) => Error };
+        const fail = (kind: string, family?: string) => Object.assign(new RaTlsError('service down'), { kind, evidenceFamily: family });
+        mockVerify.mockRejectedValue(fail('as_unreachable', 'tdx-gpu'));
+        let out = await attestEnclave('app.example:443', { tee: 'tdx', mode: 'challenge', attestationServerToken: 't' });
+        expect(out).toMatchObject({ status: 'error', gpuRefused: true });
+        mockVerify.mockRejectedValue(fail('as_rejected', 'tdx-gpu'));
+        out = await attestEnclave('app.example:443', { tee: 'tdx', mode: 'challenge', attestationServerToken: 't' });
+        expect(out).toMatchObject({ status: 'error', gpuRefused: true });
+        // Without a GPU, the recovery choices stay as they were.
+        mockVerify.mockRejectedValue(fail('as_unreachable', 'tdx'));
+        out = await attestEnclave('app.example:443', { tee: 'tdx', mode: 'challenge', attestationServerToken: 't' });
+        expect(out.status).toBe('unreachable');
+        expect(out.gpuRefused).toBeUndefined();
+    });
+
     it('leaves an enclave without a GPU as it was', async () => {
         mockVerify.mockResolvedValue({ ...base, evidence_family: 'tdx' });
         const out = await attestEnclave('app.example:443', { tee: 'tdx', mode: 'challenge', attestationServerToken: 't' });

@@ -210,6 +210,19 @@ export async function attestEnclave(
             `[attest] ${origin} ${opts.mode} → ${status}` +
             `${kind ? ` (${kind})` : ''}: ${e?.message}`
         );
+        // An enclave that presented GPU evidence and could not be verified is
+        // refused outright, first contact included: no "continue anyway" and
+        // no override for a GPU the attestation service did not vouch for.
+        if (e instanceof RaTlsError && e.evidenceFamily === 'tdx-gpu' && status !== 'error') {
+            return {
+                status: 'error',
+                mode: opts.mode,
+                challenged,
+                kind,
+                gpuRefused: true,
+                message: `the enclave has a GPU and could not be verified: ${e.message}`,
+            };
+        }
         return {
             status,
             mode: opts.mode,

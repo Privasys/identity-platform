@@ -21,10 +21,13 @@ export interface RequestOptions {
 
 export class RaTlsError extends Error {
     kind?: VerifyErrorKind;
+    /** The evidence family the enclave presented, when known (unverified). */
+    evidenceFamily?: string;
     constructor(result: AttestationError) {
         super(result.error);
         this.name = 'RaTlsError';
         this.kind = result.kind;
+        this.evidenceFamily = result.evidence_family;
     }
 }
 

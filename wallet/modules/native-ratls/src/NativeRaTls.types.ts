@@ -100,6 +100,10 @@ export interface AttestationError {
     error: string;
     /** Present on `verify` failures and on data-plane binding failures. */
     kind?: VerifyErrorKind;
+    /** On a `verify` failure, the evidence family the enclave presented
+     *  ("tdx-gpu", ...), when its evidence was fetched (ra-tls-clients 0.17.1).
+     *  Unverified: used only to refuse, never to trust. */
+    evidence_family?: string;
 }
 
 export interface PostResult {

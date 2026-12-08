@@ -64,9 +64,22 @@ export interface VaultRelease {
 
 /**
  * Releases known when this wallet was built, from the mrenclave.txt published
- * with each (checked 2026-11-25). Newer ones are read from GitHub.
+ * with each (checked 2026-11-25, v0.46.0 to v0.57.0 on 2026-12-08). Newer ones
+ * are read from GitHub. v0.45.0 is the same build as v0.44.0.
  */
 const PINNED: Record<string, VaultRelease> = {
+    '3bad881b7cf9623c63cb6126afc197fc36b7c75cea3707522d52461b09b9ffc2': release('vault-v0.57.0'),
+    'fb9753e68f460cbfb04eefe790f78082e68c4bbfa7634c50f641f67fc83357e9': release('vault-v0.56.0'),
+    '0c876663545ff4980601ace05e14fd5f9476a4264588fbebd5939194d7a59e50': release('vault-v0.55.0'),
+    '273f90ce8930b20e1d657b61f208a661ef781df2ca0d9d3d665d56800e237ffe': release('vault-v0.54.0'),
+    '59f60eb8d5f0d5aff9808f7a2d028d77022ff8e9ba41029ae9b8afd80a282f08': release('vault-v0.53.0'),
+    '8317eeb56a83154b36a13cf84d5796ffd2418a9d341b9254e3b8efca81cff5a5': release('vault-v0.52.0'),
+    '6313a1799cd5afc7d97b12572f1e21bca0b616cbd8bac6328b9c076a25abb5cb': release('vault-v0.51.0'),
+    '78c108297617318db7ac644c830aac321e17370f9501481acefed033abf59990': release('vault-v0.50.0'),
+    '51bce57bc6d3a50f31b747edde556cc488ace58917b6133fcccd508640526047': release('vault-v0.49.0'),
+    '9d6bf8b86a2c994661bdf96cb6a3666fc126761d028812611625fb63b39a9cc2': release('vault-v0.48.0'),
+    '0b0106717c6eec07cec34799c51cd92eb800f284fca877e079feab03a028f50e': release('vault-v0.47.0'),
+    '3d0716e9746af05d49b48f9cb21c4c3bf99d0739a7c2d7e78edb0f90a3acf546': release('vault-v0.46.0'),
     'e23a75f11a7964b9cb073ad3c4e97e61232e5c1fe33c29e2dd9a76a40c0e8ed2': release('vault-v0.44.0'),
     '1f038cf275208d0146535ae268d6cbffe89ed39cb2dfd7e1c719d8f678b04f26': release('vault-v0.43.0'),
     '28b01b4b2de825bf19ed6a8622af95ecf61d3f759bf5ed0d8e6c8415acc6fa4b': release('vault-v0.42.0'),
@@ -189,20 +202,22 @@ interface GitHubRelease {
     assets?: Array<{ name?: string; browser_download_url?: string }>;
 }
 
-/** The MRENCLAVE a published release states, or null when it states none. */
+/**
+ * The MRENCLAVE a published release states, or null when it states none (no
+ * file, a 404, or not a measurement). Throws when the file could not be read
+ * (no network, throttled, a server error): that is no answer, and a release
+ * left out for it would make its build look unpublished.
+ */
 async function mrenclaveOf(r: GitHubRelease): Promise<string | null> {
     if (!r.tag_name || !RELEASE_TAG.test(r.tag_name) || r.draft || r.prerelease) return null;
     const asset = r.assets?.find((a) => a.name === 'mrenclave.txt')?.browser_download_url;
     // Only this release's own file, in this repository.
     if (asset !== `${DOWNLOAD_PREFIX}${r.tag_name}/mrenclave.txt`) return null;
-    try {
-        const res = await fetch(asset);
-        if (!res.ok) return null;
-        const m = (await res.text()).trim().toLowerCase();
-        return HEX32.test(m) ? m : null;
-    } catch {
-        return null;
-    }
+    const res = await fetch(asset);
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`${r.tag_name} mrenclave.txt (${res.status})`);
+    const m = (await res.text()).trim().toLowerCase();
+    return HEX32.test(m) ? m : null;
 }
 
 let published: Promise<Record<string, VaultRelease>> | null = null;

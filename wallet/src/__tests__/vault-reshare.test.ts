@@ -189,6 +189,51 @@ describe('vault release lookup', () => {
         }
     });
 
+    it('says it could not check when a release file cannot be read, never "unpublished"', async () => {
+        const dl = (tag: string) => `https://github.com/Privasys/enclave-vaults/releases/download/${tag}/mrenclave.txt`;
+        const asset = (tag: string) => [{ name: 'mrenclave.txt', browser_download_url: dl(tag) }];
+        fetchMock.mockImplementation(async (url: string) => {
+            if (url.startsWith('https://api.github.com/')) {
+                return {
+                    ok: true,
+                    json: async () => [
+                        { tag_name: 'vault-v0.71.0', assets: asset('vault-v0.71.0') },
+                        { tag_name: 'vault-v0.70.0', assets: asset('vault-v0.70.0') },
+                    ],
+                };
+            }
+            // One file is throttled; the build asked for is the other release's.
+            if (url === dl('vault-v0.71.0')) return { ok: false, status: 429 };
+            return { ok: true, status: 200, text: async () => 'ee'.repeat(32) };
+        });
+        await expect(vaultReleaseFor('ff'.repeat(32))).rejects.toThrow();
+    });
+
+    it('takes a release whose file is gone (404) as stating no build', async () => {
+        const dl = (tag: string) => `https://github.com/Privasys/enclave-vaults/releases/download/${tag}/mrenclave.txt`;
+        const asset = (tag: string) => [{ name: 'mrenclave.txt', browser_download_url: dl(tag) }];
+        fetchMock.mockImplementation(async (url: string) => {
+            if (url.startsWith('https://api.github.com/')) {
+                return {
+                    ok: true,
+                    json: async () => [
+                        { tag_name: 'vault-v0.71.0', assets: asset('vault-v0.71.0') },
+                        { tag_name: 'vault-v0.70.0', assets: asset('vault-v0.70.0') },
+                    ],
+                };
+            }
+            if (url === dl('vault-v0.71.0')) return { ok: false, status: 404 };
+            return { ok: true, status: 200, text: async () => 'ee'.repeat(32) };
+        });
+        expect((await vaultReleaseFor('ee'.repeat(32)))?.version).toBe('v0.70.0');
+    });
+
+    it('names the releases pinned on 2026-12-08 without asking GitHub', async () => {
+        expect((await vaultReleaseFor('273f90ce8930b20e1d657b61f208a661ef781df2ca0d9d3d665d56800e237ffe'))?.version).toBe('v0.54.0');
+        expect((await vaultReleaseFor('3bad881b7cf9623c63cb6126afc197fc36b7c75cea3707522d52461b09b9ffc2'))?.version).toBe('v0.57.0');
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
     it('throws when GitHub cannot be reached for a build not pinned', async () => {
         fetchMock.mockResolvedValue({ ok: false, status: 403 });
         await expect(vaultReleaseFor('dd'.repeat(32))).rejects.toThrow();

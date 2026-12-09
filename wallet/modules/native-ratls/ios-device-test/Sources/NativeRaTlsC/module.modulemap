@@ -1,0 +1,5 @@
+module NativeRaTlsC {
+    header "../../../ios/include/ratls_mobile.h"
+    link "ratls_mobile-simulator"
+    export *
+}

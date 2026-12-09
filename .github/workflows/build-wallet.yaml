@@ -389,6 +389,31 @@ jobs:
           # exported symbol, which survives (operation names are compiled away).
           grep -aq 'ratls_crypto_keystore' libratls_mobile.a
 
+      # The X-Wing key store (ios/XWingKeyStore.swift) against the real
+      # library and the real Keychain, on a simulator: a key kept on the
+      # device comes back after the library loses it and still opens, and a
+      # second restore keeps the stored copy. What the test leaves is removed:
+      # .easignore does not exclude it.
+      - name: Run the key store device test
+        working-directory: wallet/modules/native-ratls/ios-device-test
+        run: |
+          set -euo pipefail
+          test -f ../ios/lib/libratls_mobile-simulator.a
+          mkdir -p Sources/KeyStoreGlue
+          cp ../ios/XWingKeyStore.swift Sources/KeyStoreGlue/
+          udid=$(xcrun simctl list devices available | grep -E '^ +iPhone' | head -1 | grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}' || true)
+          if [ -z "$udid" ]; then
+            rt=$(xcrun simctl list runtimes available | grep -oE 'com\.apple\.CoreSimulator\.SimRuntime\.iOS-[0-9-]+' | tail -1)
+            dt=$(xcrun simctl list devicetypes | grep -oE 'com\.apple\.CoreSimulator\.SimDeviceType\.iPhone-[0-9]+' | tail -1)
+            udid=$(xcrun simctl create keystore-test "$dt" "$rt")
+          fi
+          echo "Simulator: $udid"
+          xcodebuild test -scheme KeyStoreGlue -destination "id=$udid" \
+            -derivedDataPath "$RUNNER_TEMP/keystore-dd" 2>&1 | tee "$RUNNER_TEMP/keystore-test.log" | grep -E "Test (Case|Suite)|error:|Executed" || true
+          # Six tests, none failed: a test target xcodebuild skipped would pass with none run.
+          grep -qE 'Executed 6 tests, with 0 failures' "$RUNNER_TEMP/keystore-test.log"
+          rm -rf .build .swiftpm Package.resolved Sources/KeyStoreGlue "$RUNNER_TEMP/keystore-dd"
+
       - name: Stage artefacts for EAS tarball
         run: |
           # Force-track and commit so the EAS source tarball includes them
@@ -581,7 +606,44 @@ jobs:
           (cd android && ./gradlew :privasys-passkey-provider:testDebugUnitTest --console=plain)
           # A test source set Gradle did not pick up would pass with no tests run.
           test -f modules/passkey-provider/android/build/test-results/testDebugUnitTest/TEST-org.privasys.wallet.passkey.SyncedPasskeyDerivationTest.xml
-          rm -rf android modules/passkey-provider/android/build modules/passkey-provider/android/.gradle modules/passkey-provider/android/.cxx
+
+      # The X-Wing key store (XWingKeyStore.kt) against the real library and
+      # the real Android Keystore, on an emulator, in the Gradle project the
+      # step above wrote: a key kept on the device comes back after the
+      # library loses it and still opens, a second restore keeps the stored
+      # copy, and a file moved to another handle does not open.
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run the key store device test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          working-directory: wallet/android
+          script: ./gradlew :privasys-native-ratls:connectedDebugAndroidTest --console=plain
+
+      # Six tests, none failed: a test source set Gradle did not pick up would
+      # pass with none run. What the tests leave is removed: EAS prebuilds for
+      # itself, and .easignore does not exclude the modules' build folders.
+      - name: Check the device test ran, and clean up
+        working-directory: wallet
+        run: |
+          set -euo pipefail
+          f=$(find modules/native-ratls/android/build/outputs/androidTest-results -name 'TEST-*.xml' | head -1)
+          test -n "$f"
+          grep -qE 'tests="6"' "$f"
+          grep -qE 'failures="0"' "$f"
+          grep -qE 'errors="0"' "$f"
+          rm -rf android \
+            modules/passkey-provider/android/build modules/passkey-provider/android/.gradle modules/passkey-provider/android/.cxx \
+            modules/native-ratls/android/build modules/native-ratls/android/.gradle modules/native-ratls/android/.cxx
           git status --porcelain
 
       - name: Setup EAS

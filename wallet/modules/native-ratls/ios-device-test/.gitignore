@@ -1,0 +1,5 @@
+# Copied from ../ios before a run: the file under test is the app's own.
+Sources/KeyStoreGlue/XWingKeyStore.swift
+.build/
+.swiftpm/
+Package.resolved

@@ -20,6 +20,8 @@ android {
     defaultConfig {
         minSdk safeExtGet("minSdkVersion", 26)
         targetSdk safeExtGet("targetSdkVersion", 36)
+        // The key store device test (src/androidTest), run on an emulator by CI.
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
 
         externalNativeBuild {
             cmake {
@@ -54,6 +56,10 @@ android {
 
 dependencies {
     implementation project(':expo-modules-core')
+
+    androidTestImplementation "androidx.test:runner:1.6.2"
+    androidTestImplementation "androidx.test.ext:junit:1.2.1"
+    androidTestImplementation "junit:junit:4.13.2"
 }
 
 def safeExtGet(prop, fallback) {

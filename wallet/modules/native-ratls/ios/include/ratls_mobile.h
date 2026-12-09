@@ -135,6 +135,11 @@ void ratls_free_response(RatlsResponse *resp);
 /// {"ok": {...}} or {"error": "..."}. Call ratls_free_string() on the result.
 char *ratls_crypto(const char *request_json);
 
+/// The platform glue's own cryptographic entry: X-Wing keys kept on the
+/// device (made with their private key for the glue to store, and restored).
+/// Never exposed to JavaScript. Call ratls_free_string() on the result.
+char *ratls_crypto_keystore(const char *request_json);
+
 #ifdef __cplusplus
 }
 #endif

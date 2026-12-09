@@ -22,6 +22,19 @@ export function cryptoCall(request: Record<string, unknown>): Record<string, unk
     return out.ok;
 }
 
+/** A new X-Wing key kept on this device for `ttlSeconds` (at most a day).
+ *  Only its handle, public key and expiry come back; the private key stays in
+ *  the library and the platform's key store. */
+export function cryptoNewPersistedKey(ttlSeconds: number): { handle: string; pk: string; expires_at: number } {
+    if (!NativeRaTls) throw new Error('NativeRaTls is not available on web');
+    const out = JSON.parse(NativeRaTls.cryptoNewPersistedKey(ttlSeconds)) as {
+        ok?: { handle: string; pk: string; expires_at: number };
+        error?: string;
+    };
+    if (out.error !== undefined || !out.ok) throw new Error(`crypto persisted key: ${out.error ?? 'no answer'}`);
+    return out.ok;
+}
+
 /** At start-up: the unexpired persisted X-Wing keys back into the library.
  *  Returns how many were restored. */
 export function cryptoRestore(): number {

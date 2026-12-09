@@ -42,6 +42,23 @@ extern RatlsResponse *ratls_request_bytes(const char *method, const char *host, 
 extern void ratls_free_response(RatlsResponse *resp);
 /* One cryptographic operation (ra-tls-clients v0.19.0). */
 extern char *ratls_crypto(const char *request_json);
+/* The platform glue's own entry: persisted X-Wing keys. Never reaches JS. */
+extern char *ratls_crypto_keystore(const char *request_json);
+
+JNIEXPORT jstring JNICALL
+Java_org_privasys_nativeratls_NativeRaTlsBridge_nativeCryptoKeystore(
+    JNIEnv *env, jclass clazz, jstring request) {
+    const char *request_c = (*env)->GetStringUTFChars(env, request, NULL);
+    if (!request_c) {
+        /* Out of memory: the JVM has an OutOfMemoryError pending. */
+        return (*env)->NewStringUTF(env, "{\"error\":\"out of memory\"}");
+    }
+    char *result = ratls_crypto_keystore(request_c);
+    (*env)->ReleaseStringUTFChars(env, request, request_c);
+    jstring json = (*env)->NewStringUTF(env, result ? result : "{\"error\":\"FFI returned null\"}");
+    if (result) ratls_free_string(result);
+    return json;
+}
 
 JNIEXPORT jstring JNICALL
 Java_org_privasys_nativeratls_NativeRaTlsBridge_nativeCrypto(

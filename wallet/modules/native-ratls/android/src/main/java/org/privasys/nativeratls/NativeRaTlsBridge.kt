@@ -37,6 +37,10 @@ internal object NativeRaTlsBridge {
     @JvmStatic
     external fun nativeCrypto(request: String): String
 
+    /** The glue's own entry for persisted X-Wing keys. Never reaches JavaScript. */
+    @JvmStatic
+    external fun nativeCryptoKeystore(request: String): String
+
     /** [status: Int, body: ByteArray?, error: String?]: the body as raw bytes. */
     @JvmStatic
     external fun nativeRequestBytes(

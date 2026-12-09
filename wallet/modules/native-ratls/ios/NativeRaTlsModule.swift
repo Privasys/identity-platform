@@ -188,11 +188,15 @@ public class NativeRaTlsModule: Module {
         // Resolves {status, body} or {error} (the same error JSON as a string).
         // Synchronous: cryptographic operations are short and local, and the
         // wallet's crypto module calls them where it computes.
+        // The app's cryptography (ratls_crypto): never a private key in or out.
         Function("crypto") { (request: String) -> String in
-            // Persisted X-Wing keys go to the Keychain here and never reach
-            // JavaScript (XWingKeyStore).
-            if let refused = XWingKeyStore.refused(request) { return refused }
-            return XWingKeyStore.afterCall(request: request, response: XWingKeyStore.call(request))
+            XWingKeyStore.crypto(request)
+        }
+
+        // An X-Wing key kept on this device (Keychain); only its handle,
+        // public key and expiry come back.
+        Function("cryptoNewPersistedKey") { (ttlSeconds: Int) -> String in
+            XWingKeyStore.newPersisted(ttl: ttlSeconds)
         }
 
         // At start-up: the unexpired persisted X-Wing keys back into the library.

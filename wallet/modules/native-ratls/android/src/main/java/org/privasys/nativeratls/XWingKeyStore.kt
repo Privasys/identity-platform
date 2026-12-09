@@ -8,7 +8,6 @@ import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.security.keystore.StrongBoxUnavailableException
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.security.KeyStore
@@ -22,61 +21,75 @@ import javax.crypto.spec.GCMParameterSpec
  * keys of the HPKE design). Each is encrypted with an AES-256-GCM key that
  * lives in the Android Keystore (StrongBox where the phone has it), is not
  * exportable and needs no user authentication (a push is opened in the
- * background). The encrypted files are in the app's no-backup directory, so
- * they never reach a backup; and without the Keystore key they open nowhere
- * else. The key itself is handled here and in the Rust library only:
- * JavaScript never receives it.
+ * background), with the key's handle as associated data: a file renamed or
+ * copied to another handle does not open. The files are in the app's
+ * no-backup directory, so they never reach a backup; and without the
+ * Keystore key they open nowhere else.
  *
- * The crypto call passes through [afterCall]: a persisted new key is stored
- * and its `store_sk` stripped, a forgotten or swept key is deleted, and the
- * library's `xwing_key_restore` can't be called from JavaScript ([refused]).
- * [restoreAll] gives every unexpired stored key back to the library at start-up.
+ * The library decides what reaches JavaScript, not this file: the app's
+ * entry (ratls_crypto) never returns or takes a private key, whatever the
+ * request says, and persisted keys come only from the glue's own entry
+ * (ratls_crypto_keystore), which JavaScript can't call. This file never reads
+ * JavaScript's request: it reads only the library's answers.
  */
 internal object XWingKeyStore {
     private const val ALIAS = "org.privasys.wallet.xwing-wrap"
     private const val DIR = "xwing-keys"
     private const val GCM_TAG_BITS = 128
+    private const val IV_LEN = 12
 
     private fun dir(context: Context): File = File(context.noBackupFilesDir, DIR).apply { mkdirs() }
 
-    private fun file(context: Context, handle: String): File? =
-        if (handle.length == 32 && handle.all { it in "0123456789abcdef" }) File(dir(context), handle) else null
+    private fun isHandle(h: String) = h.length == 32 && h.all { it in "0123456789abcdef" }
 
-    private fun opOf(request: String): String? = try {
-        JSONObject(request).optString("op", null)
+    private fun file(context: Context, handle: String): File? =
+        if (isHandle(handle)) File(dir(context), handle) else null
+
+    /** The library's answer's `ok` object, or null. */
+    private fun ok(response: String): JSONObject? = try {
+        JSONObject(response).optJSONObject("ok")
     } catch (_: Exception) {
         null
     }
 
-    fun refused(request: String): String? =
-        if (opOf(request) == "xwing_key_restore") "{\"error\":\"xwing_key_restore is not available here\"}" else null
-
-    fun afterCall(context: Context, request: String, response: String): String {
-        val top = try { JSONObject(response) } catch (_: Exception) { return response }
-        val ok = top.optJSONObject("ok") ?: return response
-        when (opOf(request)) {
-            "xwing_key_new" -> {
-                val sk = ok.optString("store_sk", "")
-                if (sk.isEmpty()) return response
-                ok.remove("store_sk")
-                val handle = ok.optString("handle", "")
-                if (!save(context, handle, sk, ok.optLong("expires_at", 0))) {
-                    NativeRaTlsBridge.nativeCrypto(JSONObject().put("op", "xwing_key_forget").put("handle", handle).toString())
-                    return "{\"error\":\"the key could not be kept on this device\"}"
-                }
-            }
-            "xwing_key_forget" -> {
-                val handle = try { JSONObject(request).optString("handle", "") } catch (_: Exception) { "" }
-                file(context, handle)?.delete()
-            }
-            "xwing_key_sweep" -> {
-                val removed: JSONArray = ok.optJSONArray("removed") ?: JSONArray()
-                for (i in 0 until removed.length()) file(context, removed.optString(i))?.delete()
-                deleteExpired(context)
-            }
-            else -> return response
+    /**
+     * The app's crypto call. JavaScript's request goes to the library unread;
+     * afterwards the stored copy of a key the library says it forgot or swept
+     * is deleted.
+     */
+    fun crypto(context: Context, request: String): String {
+        val response = NativeRaTlsBridge.nativeCrypto(request)
+        val ok = ok(response) ?: return response
+        if (ok.has("forgotten")) file(context, ok.optString("handle", ""))?.delete()
+        ok.optJSONArray("removed")?.let { removed ->
+            for (i in 0 until removed.length()) file(context, removed.optString(i))?.delete()
+            deleteExpired(context)
         }
-        return top.toString()
+        return response
+    }
+
+    /**
+     * A new key kept on this device for [ttl] seconds (at most a day): its
+     * handle, public key and expiry, as JSON. The private key goes from the
+     * library to the Keystore-wrapped file, never to JavaScript.
+     */
+    fun newPersisted(context: Context, ttl: Int): String {
+        if (ttl <= 0) return "{\"error\":\"ttl must be positive\"}"
+        val response = NativeRaTlsBridge.nativeCryptoKeystore(
+            JSONObject().put("op", "xwing_key_new_persisted").put("ttl_s", ttl).toString()
+        )
+        val ok = ok(response) ?: return response
+        val handle = ok.optString("handle", "")
+        val sk = ok.optString("store_sk", "")
+        val expiresAt = ok.optLong("expires_at", 0)
+        if (!isHandle(handle) || sk.isEmpty() || !save(context, handle, sk, expiresAt)) {
+            NativeRaTlsBridge.nativeCrypto(JSONObject().put("op", "xwing_key_forget").put("handle", handle).toString())
+            return "{\"error\":\"the key could not be kept on this device\"}"
+        }
+        return JSONObject().put(
+            "ok",
+            JSONObject().put("handle", handle).put("pk", ok.optString("pk")).put("expires_at", expiresAt),
+        ).toString()
     }
 
     /** Give every unexpired stored key back to the library; delete the rest. */
@@ -94,7 +107,7 @@ internal object XWingKeyStore {
                 .put("handle", f.name)
                 .put("sk", entry.getString("sk"))
                 .put("expires_at", entry.getLong("expires_at"))
-            if (NativeRaTlsBridge.nativeCrypto(req.toString()).startsWith("{\"ok\"")) restored++ else f.delete()
+            if (ok(NativeRaTlsBridge.nativeCryptoKeystore(req.toString())) != null) restored++ else f.delete()
         }
         return restored
     }
@@ -124,7 +137,10 @@ internal object XWingKeyStore {
 
     private fun save(context: Context, handle: String, sk: String, expiresAt: Long): Boolean = try {
         val f = file(context, handle) ?: return false
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, wrapKey()) }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
+            init(Cipher.ENCRYPT_MODE, wrapKey())
+            updateAAD(handle.toByteArray())
+        }
         val ct = cipher.doFinal(JSONObject().put("sk", sk).put("expires_at", expiresAt).toString().toByteArray())
         f.writeBytes(cipher.iv + ct)
         true
@@ -132,12 +148,18 @@ internal object XWingKeyStore {
         false
     }
 
+    /** The entry in [f], opened with its own name as the handle; null if it does not open. */
     private fun load(f: File): JSONObject? = try {
-        val raw = f.readBytes()
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
-            init(Cipher.DECRYPT_MODE, wrapKey(), GCMParameterSpec(GCM_TAG_BITS, raw, 0, 12))
+        if (!isHandle(f.name)) {
+            null
+        } else {
+            val raw = f.readBytes()
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
+                init(Cipher.DECRYPT_MODE, wrapKey(), GCMParameterSpec(GCM_TAG_BITS, raw, 0, IV_LEN))
+                updateAAD(f.name.toByteArray())
+            }
+            JSONObject(String(cipher.doFinal(raw, IV_LEN, raw.size - IV_LEN)))
         }
-        JSONObject(String(cipher.doFinal(raw, 12, raw.size - 12)))
     } catch (_: Exception) {
         null
     }

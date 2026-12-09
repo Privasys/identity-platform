@@ -62,11 +62,16 @@ export const xwing = {
      * The private key never comes here.
      */
     newKey(ttlSeconds: number, persist: boolean): XWingKey {
-        const r = native({ op: 'xwing_key_new', ttl_s: ttlSeconds, persist }) as unknown as {
-            handle: string;
-            pk: string;
-            expires_at: number;
-        };
+        let r: { handle: string; pk: string; expires_at: number };
+        if (persist) {
+            // eslint-disable-next-line @typescript-eslint/no-require-imports
+            const { cryptoNewPersistedKey } = require('../../modules/native-ratls/src/index') as {
+                cryptoNewPersistedKey: (ttl: number) => { handle: string; pk: string; expires_at: number };
+            };
+            r = cryptoNewPersistedKey(ttlSeconds);
+        } else {
+            r = native({ op: 'xwing_key_new', ttl_s: ttlSeconds }) as unknown as typeof r;
+        }
         return { handle: r.handle, pk: hexToBytes(r.pk), expiresAt: r.expires_at };
     },
     /** Open enc || ct with a held key; throws when it does not open, or the key is gone. */

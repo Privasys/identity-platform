@@ -8,65 +8,68 @@ import Security
 /// Short-lived X-Wing private keys that must outlive the process (the push
 /// keys of the HPKE design), kept in the Keychain: this device only
 /// (`AfterFirstUnlockThisDeviceOnly`, so a push can be opened in the
-/// background), never synchronised and never in a backup. The key itself is
-/// handled here and in the Rust library only: JavaScript never receives it.
+/// background), never synchronised and never in a backup.
 ///
-/// The crypto call passes through `afterCall`: a persisted new key is stored
-/// and its `store_sk` stripped, a forgotten or swept key is deleted, and the
-/// library's `xwing_key_restore` can't be called from JavaScript (`refused`).
-/// `restoreAll` gives every unexpired stored key back to the library at start-up.
+/// The library decides what reaches JavaScript, not this file: the app's
+/// entry (`ratls_crypto`) never returns or takes a private key, whatever the
+/// request says, and persisted keys come only from the glue's own entry
+/// (`ratls_crypto_keystore`), which JavaScript can't call. This file never
+/// reads JavaScript's request: it reads only the library's answers.
 enum XWingKeyStore {
     private static let service = "org.privasys.wallet.xwing-keys"
 
-    static func call(_ request: String) -> String {
-        let result = request.withCString { ratls_crypto($0) }
+    private static func ffi(_ fn: (UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>?, _ request: String) -> String {
+        let result = request.withCString { fn($0) }
         guard let result else { return "{\"error\":\"FFI returned null\"}" }
         let json = String(cString: result)
         ratls_free_string(result)
         return json
     }
 
-    /// The request's op, or nil.
-    private static func op(of request: String) -> String? {
-        guard let data = request.data(using: .utf8),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
-        return obj["op"] as? String
+    /// The library's answer's `ok` object, or nil.
+    private static func ok(_ response: String) -> [String: Any]? {
+        guard let obj = try? JSONSerialization.jsonObject(with: Data(response.utf8)) as? [String: Any] else { return nil }
+        return obj["ok"] as? [String: Any]
     }
 
-    /// Ops only this glue may send to the library.
-    static func refused(_ request: String) -> String? {
-        op(of: request) == "xwing_key_restore" ? "{\"error\":\"xwing_key_restore is not available here\"}" : nil
+    private static func json(_ obj: [String: Any]) -> String? {
+        guard let data = try? JSONSerialization.data(withJSONObject: obj) else { return nil }
+        return String(data: data, encoding: .utf8)
     }
 
-    static func afterCall(request: String, response: String) -> String {
-        guard let data = response.data(using: .utf8),
-              var top = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              var ok = top["ok"] as? [String: Any] else { return response }
-        switch op(of: request) {
-        case "xwing_key_new":
-            guard let sk = ok["store_sk"] as? String else { return response }
-            ok.removeValue(forKey: "store_sk")
-            let handle = ok["handle"] as? String ?? ""
-            let expiresAt = (ok["expires_at"] as? NSNumber)?.uint64Value ?? 0
-            if !save(handle: handle, sk: sk, expiresAt: expiresAt) {
-                _ = call("{\"op\":\"xwing_key_forget\",\"handle\":\"\(handle)\"}")
-                return "{\"error\":\"the key could not be kept on this device\"}"
+    /// The app's crypto call. JavaScript's request goes to the library
+    /// unread; afterwards the stored copy of a key the library says it forgot
+    /// or swept is deleted.
+    static func crypto(_ request: String) -> String {
+        let response = ffi({ ratls_crypto($0) }, request)
+        if let ok = ok(response) {
+            if ok["forgotten"] != nil, let handle = ok["handle"] as? String { delete(handle: handle) }
+            if let removed = ok["removed"] as? [String] {
+                for handle in removed { delete(handle: handle) }
+                deleteExpired()
             }
-        case "xwing_key_forget":
-            if let req = try? JSONSerialization.jsonObject(with: Data(request.utf8)) as? [String: Any],
-               let handle = req["handle"] as? String {
-                delete(handle: handle)
-            }
-        case "xwing_key_sweep":
-            for handle in ok["removed"] as? [String] ?? [] { delete(handle: handle) }
-            deleteExpired()
-        default:
-            return response
         }
-        top["ok"] = ok
-        guard let out = try? JSONSerialization.data(withJSONObject: top),
-              let s = String(data: out, encoding: .utf8) else { return "{\"error\":\"encoding\"}" }
-        return s
+        return response
+    }
+
+    /// A new key kept on this device for `ttl` seconds (at most a day): its
+    /// handle, public key and expiry, as JSON. The private key goes from the
+    /// library to the Keychain, never to JavaScript.
+    static func newPersisted(ttl: Int) -> String {
+        guard ttl > 0, let req = json(["op": "xwing_key_new_persisted", "ttl_s": ttl]) else {
+            return "{\"error\":\"ttl must be positive\"}"
+        }
+        let response = ffi({ ratls_crypto_keystore($0) }, req)
+        guard let ok = ok(response),
+              let handle = ok["handle"] as? String,
+              let pk = ok["pk"] as? String,
+              let expiresAt = (ok["expires_at"] as? NSNumber)?.uint64Value,
+              let sk = ok["store_sk"] as? String else { return response.contains("\"error\"") ? response : "{\"error\":\"no key\"}" }
+        if !save(handle: handle, sk: sk, expiresAt: expiresAt) {
+            _ = ffi({ ratls_crypto($0) }, "{\"op\":\"xwing_key_forget\",\"handle\":\"\(handle)\"}")
+            return "{\"error\":\"the key could not be kept on this device\"}"
+        }
+        return json(["ok": ["handle": handle, "pk": pk, "expires_at": expiresAt]]) ?? "{\"error\":\"encoding\"}"
     }
 
     /// Give every unexpired stored key back to the library; delete the rest.
@@ -76,14 +79,14 @@ enum XWingKeyStore {
         let now = UInt64(Date().timeIntervalSince1970)
         for (handle, sk, expiresAt) in all() {
             if expiresAt <= now { delete(handle: handle); continue }
-            let req: [String: Any] = ["op": "xwing_key_restore", "handle": handle, "sk": sk, "expires_at": expiresAt]
-            guard let body = try? JSONSerialization.data(withJSONObject: req),
-                  let s = String(data: body, encoding: .utf8) else { continue }
-            if call(s).hasPrefix("{\"ok\"") { restored += 1 } else { delete(handle: handle) }
+            guard let req = json(["op": "xwing_key_restore", "handle": handle, "sk": sk, "expires_at": expiresAt]) else { continue }
+            if ok(ffi({ ratls_crypto_keystore($0) }, req)) != nil { restored += 1 } else { delete(handle: handle) }
         }
         return restored
     }
 
+    /// Every query, add and delete names this service and sets
+    /// kSecAttrSynchronizable to false explicitly: nothing here is ever in iCloud.
     private static func base(_ handle: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
          kSecAttrService as String: service,

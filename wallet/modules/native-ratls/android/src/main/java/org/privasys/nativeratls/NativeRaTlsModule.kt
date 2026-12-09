@@ -13,13 +13,17 @@ class NativeRaTlsModule : Module() {
         Name("NativeRaTls")
 
         // Synchronous: cryptographic operations are short and local.
-        // Persisted X-Wing keys go to the Keystore-wrapped store here and never
-        // reach JavaScript (XWingKeyStore).
+        // The app's cryptography (ratls_crypto): never a private key in or out.
         Function("crypto") { request: String ->
-            XWingKeyStore.refused(request) ?: run {
-                val context = appContext.reactContext ?: throw IllegalStateException("no context")
-                XWingKeyStore.afterCall(context, request, NativeRaTlsBridge.nativeCrypto(request))
-            }
+            val context = appContext.reactContext ?: throw IllegalStateException("no context")
+            XWingKeyStore.crypto(context, request)
+        }
+
+        // An X-Wing key kept on this device (Keystore-wrapped, outside
+        // backups); only its handle, public key and expiry come back.
+        Function("cryptoNewPersistedKey") { ttlSeconds: Int ->
+            val context = appContext.reactContext ?: throw IllegalStateException("no context")
+            XWingKeyStore.newPersisted(context, ttlSeconds)
         }
 
         // At start-up: the unexpired persisted X-Wing keys back into the library.

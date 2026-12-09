@@ -7,6 +7,21 @@ import type { AttestationResult, AttestationError, VerificationPolicy, PostResul
 
 const NativeRaTls = Platform.OS !== 'web' ? requireNativeModule('NativeRaTls') : null;
 
+/**
+ * One cryptographic operation, synchronously (ra-tls-clients
+ * v0.18.0). Byte strings travel as lowercase hex. Throws on a refusal; use the
+ * wallet's crypto module (src/services/crypto.ts), not this.
+ */
+export function cryptoCall(request: Record<string, unknown>): Record<string, unknown> {
+    if (!NativeRaTls) throw new Error('NativeRaTls is not available on web');
+    const out = JSON.parse(NativeRaTls.crypto(JSON.stringify(request))) as {
+        ok?: Record<string, unknown>;
+        error?: string;
+    };
+    if (out.error !== undefined || !out.ok) throw new Error(`crypto ${String(request.op)}: ${out.error ?? 'no answer'}`);
+    return out.ok;
+}
+
 /** An Error carrying the native RA-TLS failure category, so callers can branch
  *  their recovery UX (continue-anyway vs show-the-problem). */
 /** Connection options of `request()` (RA-TLS v2 trust selection). */

@@ -16,6 +16,8 @@
  * are not here: they never leave the hardware (modules/native-keys).
  */
 
+import { bytesToHex, hexToBytes } from '@/utils/encoding';
+
 export { sha256, sha512 } from '@noble/hashes/sha2.js';
 export { hmac } from '@noble/hashes/hmac.js';
 export { hkdf } from '@noble/hashes/hkdf.js';
@@ -23,3 +25,43 @@ export { ed25519, x25519 } from '@noble/curves/ed25519.js';
 export { p256 } from '@noble/curves/nist.js';
 export { mapHashToField } from '@noble/curves/abstract/modular.js';
 export { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
+
+// ── X-Wing HPKE, through the native module ─────────────────────────────────
+//
+// The HPKE profile's one sealing suite: KEM X-Wing (ML-KEM-768 + X25519),
+// HKDF-SHA256, AES-256-GCM, base mode, single shot. A sealed message is
+// enc || ct (enc 1120 bytes). X-Wing private keys are short-lived by rule
+// (one operation, one session, at most a day), and where a real use keeps
+// them is designed and reviewed before that use: nothing calls these yet.
+
+function native(request: Record<string, unknown>): Record<string, string> {
+    // Loaded when first used, so this module stays importable where the
+    // native module is not (tests, web).
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { cryptoCall } = require('../../modules/native-ratls/src/index') as {
+        cryptoCall: (r: Record<string, unknown>) => Record<string, unknown>;
+    };
+    return cryptoCall(request) as Record<string, string>;
+}
+
+const h = (b: Uint8Array) => bytesToHex(b);
+
+export const xwing = {
+    /** A new key pair: the 32-byte private key and the 1216-byte public key. */
+    generate(): { sk: Uint8Array; pk: Uint8Array } {
+        const r = native({ op: 'xwing_generate' });
+        return { sk: hexToBytes(r.sk), pk: hexToBytes(r.pk) };
+    },
+    /** The public key of a private key. */
+    publicKey(sk: Uint8Array): Uint8Array {
+        return hexToBytes(native({ op: 'xwing_public_key', sk: h(sk) }).pk);
+    },
+    /** Seal to a public key: enc || ct. */
+    seal(pk: Uint8Array, info: Uint8Array, aad: Uint8Array, pt: Uint8Array): Uint8Array {
+        return hexToBytes(native({ op: 'xwing_seal', pk: h(pk), info: h(info), aad: h(aad), pt: h(pt) }).sealed);
+    },
+    /** Open enc || ct; throws when it does not open. */
+    open(sk: Uint8Array, sealed: Uint8Array, info: Uint8Array, aad: Uint8Array): Uint8Array {
+        return hexToBytes(native({ op: 'xwing_open', sk: h(sk), sealed: h(sealed), info: h(info), aad: h(aad) }).pt);
+    },
+};

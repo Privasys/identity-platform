@@ -130,6 +130,11 @@ RatlsResponse *ratls_request_bytes(const char *method, const char *host, uint16_
 /// Free a response from ratls_request_bytes, with its body and error.
 void ratls_free_response(RatlsResponse *resp);
 
+/// One cryptographic operation (ra-tls-clients v0.19.0): a JSON
+/// request {"op": ..., ...} with byte strings in lowercase hex, answered
+/// {"ok": {...}} or {"error": "..."}. Call ratls_free_string() on the result.
+char *ratls_crypto(const char *request_json);
+
 #ifdef __cplusplus
 }
 #endif

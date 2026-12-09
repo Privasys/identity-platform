@@ -12,6 +12,11 @@ class NativeRaTlsModule : Module() {
     override fun definition() = ModuleDefinition {
         Name("NativeRaTls")
 
+        // Synchronous: cryptographic operations are short and local.
+        Function("crypto") { request: String ->
+            NativeRaTlsBridge.nativeCrypto(request)
+        }
+
         AsyncFunction("inspect") { host: String, port: Int, caCertPath: String? ->
             runBlocking(Dispatchers.IO) {
                 NativeRaTlsBridge.nativeInspect(host, port, caCertPath)

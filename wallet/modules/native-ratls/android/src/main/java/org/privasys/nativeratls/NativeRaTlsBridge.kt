@@ -33,6 +33,10 @@ internal object NativeRaTlsBridge {
         path: String, body: String, headersJson: String?, optionsJson: String?
     ): String
 
+    /** One cryptographic operation: JSON request, JSON answer. */
+    @JvmStatic
+    external fun nativeCrypto(request: String): String
+
     /** [status: Int, body: ByteArray?, error: String?]: the body as raw bytes. */
     @JvmStatic
     external fun nativeRequestBytes(

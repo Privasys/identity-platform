@@ -186,6 +186,16 @@ public class NativeRaTlsModule: Module {
         // `requestWith`, with the response body as bytes (a JS Uint8Array)
         // rather than inside a JSON string, so a binary body arrives intact.
         // Resolves {status, body} or {error} (the same error JSON as a string).
+        // Synchronous: cryptographic operations are short and local, and the
+        // wallet's crypto module calls them where it computes.
+        Function("crypto") { (request: String) -> String in
+            let result = request.withCString { ratls_crypto($0) }
+            guard let result else { return "{\"error\":\"FFI returned null\"}" }
+            let json = String(cString: result)
+            ratls_free_string(result)
+            return json
+        }
+
         AsyncFunction("requestBytes") { (method: String, host: String, port: Int, path: String, body: String, headersJson: String?, caCertPath: String?, optionsJson: String?) -> [String: Any] in
             return await withCheckedContinuation { continuation in
                 DispatchQueue.global(qos: .userInitiated).async {

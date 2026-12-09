@@ -22,6 +22,13 @@ export function cryptoCall(request: Record<string, unknown>): Record<string, unk
     return out.ok;
 }
 
+/** At start-up: the unexpired persisted X-Wing keys back into the library.
+ *  Returns how many were restored. */
+export function cryptoRestore(): number {
+    if (!NativeRaTls) throw new Error('NativeRaTls is not available on web');
+    return NativeRaTls.cryptoRestore() as number;
+}
+
 /** An Error carrying the native RA-TLS failure category, so callers can branch
  *  their recovery UX (continue-anyway vs show-the-problem). */
 /** Connection options of `request()` (RA-TLS v2 trust selection). */

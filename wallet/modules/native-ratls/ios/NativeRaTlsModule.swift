@@ -189,11 +189,15 @@ public class NativeRaTlsModule: Module {
         // Synchronous: cryptographic operations are short and local, and the
         // wallet's crypto module calls them where it computes.
         Function("crypto") { (request: String) -> String in
-            let result = request.withCString { ratls_crypto($0) }
-            guard let result else { return "{\"error\":\"FFI returned null\"}" }
-            let json = String(cString: result)
-            ratls_free_string(result)
-            return json
+            // Persisted X-Wing keys go to the Keychain here and never reach
+            // JavaScript (XWingKeyStore).
+            if let refused = XWingKeyStore.refused(request) { return refused }
+            return XWingKeyStore.afterCall(request: request, response: XWingKeyStore.call(request))
+        }
+
+        // At start-up: the unexpired persisted X-Wing keys back into the library.
+        Function("cryptoRestore") { () -> Int in
+            XWingKeyStore.restoreAll()
         }
 
         AsyncFunction("requestBytes") { (method: String, host: String, port: Int, path: String, body: String, headersJson: String?, caCertPath: String?, optionsJson: String?) -> [String: Any] in

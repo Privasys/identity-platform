@@ -161,7 +161,9 @@ env:
   # (X25519MLKEM768 first), and the GPU verdict in the result. v0.17.1: a
   # failed verification names the evidence family the enclave presented.
   # v0.19.0: the crypto entry point (ratls_crypto), with X-Wing HPKE.
-  RATLS_VERSION: v0.19.0
+  # v0.20.0: X-Wing keys held by the library behind handles, and the glue's
+  # own entry for keys kept on the device (ratls_crypto_keystore).
+  RATLS_VERSION: v0.20.0
 
 jobs:
   # ─── Type-check & lint (runs on all PRs) ──────────────────────────
@@ -383,8 +385,9 @@ jobs:
           # An older library has no GPU verdict and no post-quantum key exchange.
           grep -aq 'evidence_family' libratls_mobile.a
           grep -aq 'X25519MLKEM768' libratls_mobile.a
-          # An older library has no crypto entry point.
-          grep -aq 'xwing_seal' libratls_mobile.a
+          # An older library has no X-Wing key handles: the glue's entry is an
+          # exported symbol, which survives (operation names are compiled away).
+          grep -aq 'ratls_crypto_keystore' libratls_mobile.a
 
       - name: Stage artefacts for EAS tarball
         run: |
@@ -503,7 +506,7 @@ jobs:
           for so in arm64-v8a/libratls_mobile.so x86_64/libratls_mobile.so; do
             grep -aq 'evidence_family' "$so"
             grep -aq 'X25519MLKEM768' "$so"
-            grep -aq 'xwing_seal' "$so"
+            grep -aq 'ratls_crypto_keystore' "$so"
           done
 
       - name: Stage artefacts for EAS tarball

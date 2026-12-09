@@ -72,18 +72,28 @@ enum XWingKeyStore {
         return json(["ok": ["handle": handle, "pk": pk, "expires_at": expiresAt]]) ?? "{\"error\":\"encoding\"}"
     }
 
-    /// Give every unexpired stored key back to the library; delete the rest.
+    /// Give every stored key back to the library and delete the expired ones.
     /// Returns how many were restored.
+    ///
+    /// A refused restore deletes nothing: the library refuses a key it still
+    /// holds, which happens when JavaScript restarts and the process does not
+    /// (an over-the-air update), and deleting there would lose the key at the
+    /// next restart. A stored copy the library can't use stays until its
+    /// expiry, at most a day; one claiming to live longer than a day is not
+    /// ours and is deleted.
     static func restoreAll() -> Int {
         var restored = 0
         let now = UInt64(Date().timeIntervalSince1970)
         for (handle, sk, expiresAt) in all() {
-            if expiresAt <= now { delete(handle: handle); continue }
+            if expiresAt <= now || expiresAt > now + maxTtl { delete(handle: handle); continue }
             guard let req = json(["op": "xwing_key_restore", "handle": handle, "sk": sk, "expires_at": expiresAt]) else { continue }
-            if ok(ffi({ ratls_crypto_keystore($0) }, req)) != nil { restored += 1 } else { delete(handle: handle) }
+            if ok(ffi({ ratls_crypto_keystore($0) }, req)) != nil { restored += 1 }
         }
         return restored
     }
+
+    /// The longest a key may live (the library's own bound): one day.
+    private static let maxTtl: UInt64 = 86_400
 
     /// Every query, add and delete names this service and sets
     /// kSecAttrSynchronizable to false explicitly: nothing here is ever in iCloud.

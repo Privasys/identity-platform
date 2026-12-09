@@ -38,6 +38,9 @@ internal object XWingKeyStore {
     private const val GCM_TAG_BITS = 128
     private const val IV_LEN = 12
 
+    /** The longest a key may live (the library's own bound): one day. */
+    private const val MAX_TTL = 86_400L
+
     private fun dir(context: Context): File = File(context.noBackupFilesDir, DIR).apply { mkdirs() }
 
     private fun isHandle(h: String) = h.length == 32 && h.all { it in "0123456789abcdef" }
@@ -92,22 +95,34 @@ internal object XWingKeyStore {
         ).toString()
     }
 
-    /** Give every unexpired stored key back to the library; delete the rest. */
+    /**
+     * Give every stored key back to the library and delete the expired ones
+     * and those that do not open. Returns how many were restored.
+     *
+     * A refused restore deletes nothing: the library refuses a key it still
+     * holds, which happens when JavaScript restarts and the process does not
+     * (an over-the-air update), and deleting there would lose the key at the
+     * next restart. A stored copy the library can't use stays until its
+     * expiry, at most a day; one claiming to live longer than a day is not
+     * ours and is deleted.
+     */
     fun restoreAll(context: Context): Int {
         var restored = 0
         val now = System.currentTimeMillis() / 1000
         for (f in dir(context).listFiles() ?: emptyArray()) {
             val entry = load(f)
-            if (entry == null || entry.optLong("expires_at", 0) <= now) {
+            val expiresAt = entry?.optLong("expires_at", 0) ?: 0
+            val sk = entry?.optString("sk", "") ?: ""
+            if (entry == null || sk.isEmpty() || expiresAt <= now || expiresAt > now + MAX_TTL) {
                 f.delete()
                 continue
             }
             val req = JSONObject()
                 .put("op", "xwing_key_restore")
                 .put("handle", f.name)
-                .put("sk", entry.getString("sk"))
-                .put("expires_at", entry.getLong("expires_at"))
-            if (ok(NativeRaTlsBridge.nativeCryptoKeystore(req.toString())) != null) restored++ else f.delete()
+                .put("sk", sk)
+                .put("expires_at", expiresAt)
+            if (ok(NativeRaTlsBridge.nativeCryptoKeystore(req.toString())) != null) restored++
         }
         return restored
     }

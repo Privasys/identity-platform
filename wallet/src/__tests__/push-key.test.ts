@@ -10,11 +10,20 @@
  * the wallet hands it.
  */
 
+// Refuses the names expo-secure-store refuses on the phone.
 const mockStorage = new Map<string, string>();
+const mockName = (k: string) => {
+    if (!/^[A-Za-z0-9._-]+$/.test(k)) throw new Error('Invalid key provided to SecureStore.');
+    return k;
+};
+let mockFailWrites = false;
 jest.mock('@/utils/storage', () => ({
-    getItemAsync: jest.fn(async (k: string) => mockStorage.get(k) ?? null),
-    setItemAsync: jest.fn(async (k: string, v: string) => void mockStorage.set(k, v)),
-    deleteItemAsync: jest.fn(async (k: string) => void mockStorage.delete(k)),
+    getItemAsync: jest.fn(async (k: string) => mockStorage.get(mockName(k)) ?? null),
+    setItemAsync: jest.fn(async (k: string, v: string) => {
+        if (mockFailWrites) throw new Error('keychain write failed');
+        mockStorage.set(mockName(k), v);
+    }),
+    deleteItemAsync: jest.fn(async (k: string) => void mockStorage.delete(mockName(k))),
 }));
 jest.mock('@/services/devices', () => ({ myDeviceTag: jest.fn(async (userId: string) => `tag-of-${userId}`) }));
 jest.mock('@/services/identities', () => ({ IDP_HOST: 'privasys.id', serverIdOf: (c: { userHandle: string }) => c.userHandle }));
@@ -95,7 +104,16 @@ describe('push keys', () => {
         expect(a1).toBe(a2);
         expect(b).not.toBe(a1);
         expect(xwing.newPushKey).toHaveBeenCalledTimes(2);
-        expect(mockStorage.get('push-xwing-keys/v1')).not.toMatch(/"sk"/);
+        expect(mockStorage.get('push-xwing-keys.v1')).not.toMatch(/"sk"/);
+    });
+
+    it('forgets a new key it could not record, and makes one again next time', async () => {
+        mockFailWrites = true;
+        await expect(pushPublicKeyFor('alice')).rejects.toThrow('keychain write failed');
+        mockFailWrites = false;
+        expect(mockForgotten).toEqual(['h' + String(mockCounter)]);
+        const pk = await pushPublicKeyFor('alice');
+        expect(handleOf(pk)).toBe('h' + String(mockCounter));
     });
 
     it('opens a payload only for the identity, phone and message it was sealed for', async () => {

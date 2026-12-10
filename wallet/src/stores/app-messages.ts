@@ -204,7 +204,7 @@ const loadList = oneLoadAtATime(async (interactive) => {
 // privasys.id could have listed them (72 hours): a push replayed within that
 // time, carrying the same message id, does not show one again. Kept on the
 // phone across restarts.
-const SETTLED_KEY = 'app-messages-settled/v1';
+const SETTLED_KEY = 'app-messages-settled.v1';
 const SETTLED_FOR_MS = 72 * 60 * 60 * 1000;
 const settled = new Map<string, number>();
 let settledLoaded: Promise<void> | null = null;

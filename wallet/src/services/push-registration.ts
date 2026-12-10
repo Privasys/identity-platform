@@ -12,7 +12,7 @@ import { Platform } from 'react-native';
 
 import { mainAccountUserId, myDeviceTag } from './devices';
 import { mainAccountSealPub } from './notify-seal';
-import { getPrivasysAccount } from './privasys-id';
+import { ensurePrivasysSession, getPrivasysAccount } from './privasys-id';
 import { registrationProof, repeatWhenBound } from './push-bind';
 import { pushPublicKeyFor, replacePushKey } from './push-key';
 import { getNotifications } from './push-notifications';
@@ -139,19 +139,17 @@ async function registerWithWalletSession(token: string): Promise<void> {
 /**
  * Replace the main account's push key on this phone (Settings, Replace key):
  * the new key is registered with privasys.id first, and the old one retired
- * only once it has it, so no push falls between them. Needs a live session;
- * throws when there is none or privasys.id refuses.
+ * only once it has it, so no push falls between them. A session lasts 25
+ * minutes, so this opens a fresh one when needed (Face ID, as removing a
+ * phone does). Throws when privasys.id refuses.
  */
 export async function replaceMainPushKey(): Promise<void> {
     const token = getPushToken();
-    const account = getPrivasysAccount();
     if (!token) throw new Error('this phone has no push token');
-    if (!account?.sessionToken || !account.sessionExpiresAt || Date.now() >= account.sessionExpiresAt) {
-        throw new Error('no live session');
-    }
-    const userId = mainAccountUserId(account.userId);
+    const session = await ensurePrivasysSession();
+    const userId = mainAccountUserId(session.userId);
     await replacePushKey(userId, (pub) =>
-        registerPushTokenWithIdp(account.sessionToken!, token, mainAccountSealPub(), userId, false, pub),
+        registerPushTokenWithIdp(session.sessionToken, token, mainAccountSealPub(), userId, false, pub),
     );
 }
 

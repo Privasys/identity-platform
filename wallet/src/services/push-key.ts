@@ -21,8 +21,8 @@ import { openSealedNotification } from '@/services/notify-seal';
 import { base64urlToBytes, bytesToBase64url } from '@/utils/encoding';
 import * as SecureStore from '@/utils/storage';
 
-const CURRENT_KEY = 'push-xwing-keys/v1';
-const RETIRED_KEY = 'push-xwing-retired/v1';
+const CURRENT_KEY = 'push-xwing-keys.v1';
+const RETIRED_KEY = 'push-xwing-retired.v1';
 /** How long a replaced key still opens what was already sealed to it. */
 const RETIRED_FOR_MS = 7 * 24 * 60 * 60 * 1000;
 const INFO = new TextEncoder().encode('privasys-notify/v2');
@@ -142,7 +142,13 @@ export async function pushPublicKeyFor(userId: string): Promise<string> {
         if (have) return have.pk;
         const k = xwing.newPushKey();
         keys[userId] = { handle: k.handle, pk: bytesToBase64url(k.pk) };
-        await SecureStore.setItemAsync(CURRENT_KEY, JSON.stringify(keys));
+        try {
+            await SecureStore.setItemAsync(CURRENT_KEY, JSON.stringify(keys));
+        } catch (e) {
+            // Not recorded, so never used: the native copy goes too.
+            forgetQuietly(k.handle);
+            throw e;
+        }
         return keys[userId].pk;
     });
 }

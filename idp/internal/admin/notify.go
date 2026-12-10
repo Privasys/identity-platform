@@ -11,6 +11,7 @@ import (
 	"github.com/Privasys/idp/internal/capasks"
 	"github.com/Privasys/idp/internal/notifymute"
 	"github.com/Privasys/idp/internal/push"
+	"github.com/Privasys/idp/internal/pushseal"
 	"io"
 	"log"
 	"net/http"
@@ -76,6 +77,12 @@ func sealToWallet(encPubB64, typ string, payload []byte) (string, error) {
 }
 
 var errInvalidKey = errors.New("wallet sealing key must be base64url of 32 raw bytes")
+
+// maxSealedV2 bounds an X-Wing-sealed payload in a push (base64url
+// characters). Push services cap a notification at about 4 KB with its
+// title and fields; a larger one is sent without its payload, which the
+// wallet completes from the list when the message waits there.
+const maxSealedV2 = 3000
 
 // notifyTitleBody maps a notification type to the generic, PII-free
 // text shown by the OS. appName is the platform-verified display name
@@ -243,18 +250,29 @@ func HandleNotify(db *store.DB, adminToken string, asks *capasks.Store, mutes *n
 		messageID := ""
 		isForm := req.Type == appmessages.FormType
 		if msgs != nil && (appmessages.Waits(kind) || isForm || isApproval) {
+			id := appmessages.NewID()
+			// One copy per phone with an X-Wing push key, sealed to that key
+			// and bound to this message. The X25519 copy only for phones
+			// without one (older wallets): a phone with an X-Wing key is
+			// never handed an X25519 copy made for it.
 			sealed := ""
+			byTag := map[string]string{}
 			for _, t := range targets {
-				if t.EncPub == "" {
+				if t.XWingPub != "" && t.DeviceTag != "" {
+					if sl, err := pushseal.Seal(t.XWingPub, req.Type, req.Sub, t.DeviceTag, id, req.Payload); err == nil {
+						byTag[t.DeviceTag] = sl
+					}
 					continue
 				}
-				if sl, err := sealToWallet(t.EncPub, req.Type, req.Payload); err == nil {
-					sealed = sl
+				if sealed == "" && t.EncPub != "" {
+					if sl, err := sealToWallet(t.EncPub, req.Type, req.Payload); err == nil {
+						sealed = sl
+					}
 				}
-				break
 			}
 			m := appmessages.Message{
-				Type: req.Type, Kind: kind, AppID: req.AppID, AppName: req.AppName, AppHost: req.AppHost, Sealed: sealed,
+				ID: id, Type: req.Type, Kind: kind, AppID: req.AppID, AppName: req.AppName, AppHost: req.AppHost,
+				Sealed: sealed, SealedByTag: byTag,
 			}
 			if isForm {
 				m.FormID, m.FormDigest, m.Actions = form.ID, form.Digest, form.Actions
@@ -277,9 +295,14 @@ func HandleNotify(db *store.DB, adminToken string, asks *capasks.Store, mutes *n
 			return
 		}
 
-		// Every phone of the holder gets it. Each is sealed to that phone's
-		// registered key (the same per-identity key on every phone of one
-		// holder, so in practice one sealing).
+		// Every phone of the holder gets it. A phone with an X-Wing push key
+		// gets the payload sealed to that key alone, bound to a push id; a
+		// phone without one (an older wallet), sealed to the identity's
+		// X25519 key as before.
+		pushID := messageID
+		if pushID == "" {
+			pushID = appmessages.NewID()
+		}
 		title, body := notifyTitleBody(req.Type, req.AppName)
 		if req.Type == appmessages.Type || req.Type == appmessages.FormType {
 			body = appmessages.BannerBody(kind)
@@ -318,7 +341,23 @@ func HandleNotify(db *store.DB, adminToken string, asks *capasks.Store, mutes *n
 					data["message_id"] = messageID
 				}
 			}
-			if t.EncPub != "" && len(req.Payload) > 0 {
+			if t.XWingPub != "" && t.DeviceTag != "" {
+				if len(req.Payload) > 0 {
+					sealed, err := pushseal.Seal(t.XWingPub, req.Type, req.Sub, t.DeviceTag, pushID, req.Payload)
+					if err != nil {
+						log.Printf("admin/notify: seal failed for %s: %v", req.Type, err)
+						writeError(w, http.StatusInternalServerError, "seal failed")
+						return
+					}
+					if len(sealed) <= maxSealedV2 {
+						data["sealed_v2"] = sealed
+						data["push_id"] = pushID
+						status = "sent"
+					} else {
+						log.Printf("admin/notify: %s payload too large for a push (%d), sent without it", req.Type, len(sealed))
+					}
+				}
+			} else if t.EncPub != "" && len(req.Payload) > 0 {
 				sealed, err := sealToWallet(t.EncPub, req.Type, req.Payload)
 				if err != nil {
 					log.Printf("admin/notify: seal failed for %s: %v", req.Type, err)

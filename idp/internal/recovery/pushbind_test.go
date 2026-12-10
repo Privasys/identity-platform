@@ -305,7 +305,7 @@ func TestPushBindRebind(t *testing.T) {
 func TestPushPeersAreBoundOnly(t *testing.T) {
 	r := newBindRig(t)
 	for _, d := range [][2]string{{"tag-phone-000000000000", "tok-phone"}, {"tag-pad-00000000000000", "tok-pad"}} {
-		if err := r.db.UpsertDevicePushTarget("alice", d[0], d[1], ""); err != nil {
+		if err := r.db.UpsertDevicePushTarget("alice", d[0], d[1], "", ""); err != nil {
 			t.Fatal(err)
 		}
 	}

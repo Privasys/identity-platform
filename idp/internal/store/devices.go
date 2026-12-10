@@ -117,13 +117,20 @@ func hasColumn(db *sql.DB, table, column string) bool {
 
 // PushTarget is one phone's way to be reached for an identity.
 type PushTarget struct {
-	Token  string
+	Token string
+	// EncPub is the identity's X25519 sealing key (base64url), the same on
+	// every phone of the holder. Used only while XWingPub is empty.
 	EncPub string
+	// XWingPub is this phone's own X-Wing push key (base64url, 1216 bytes),
+	// registered by a wallet that has E2. Once set, payloads to this target
+	// are sealed to it alone.
+	XWingPub  string
+	DeviceTag string
 }
 
 // GetPushTargets returns every phone registered for a user.
 func (db *DB) GetPushTargets(userID string) []PushTarget {
-	rows, err := db.Query("SELECT push_token, enc_pub FROM push_tokens WHERE user_id = ? ORDER BY updated_at DESC", userID)
+	rows, err := db.Query("SELECT push_token, enc_pub, xwing_pub, device_tag FROM push_tokens WHERE user_id = ? ORDER BY updated_at DESC", userID)
 	if err != nil {
 		return nil
 	}
@@ -131,7 +138,7 @@ func (db *DB) GetPushTargets(userID string) []PushTarget {
 	var out []PushTarget
 	for rows.Next() {
 		var t PushTarget
-		if rows.Scan(&t.Token, &t.EncPub) == nil && t.Token != "" {
+		if rows.Scan(&t.Token, &t.EncPub, &t.XWingPub, &t.DeviceTag) == nil && t.Token != "" {
 			out = append(out, t)
 		}
 	}
@@ -243,11 +250,12 @@ func (db *DB) GetPushTokens(userID string) []string {
 	return out
 }
 
-// UpsertDevicePushTarget stores one phone's push token and sealing key for an
-// identity. A tagged registration replaces the untagged row a wallet wrote
+// UpsertDevicePushTarget stores one phone's push token and sealing keys for an
+// identity. An empty encPub or xwingPub keeps the one already stored: a key
+// is replaced by a new one, never removed by a registration without it. A tagged registration replaces the untagged row a wallet wrote
 // before tags existed: that row was this phone's own (one wallet per identity
 // until devices), and keeping it would deliver everything twice.
-func (db *DB) UpsertDevicePushTarget(userID, deviceTag, pushToken, encPub string) error {
+func (db *DB) UpsertDevicePushTarget(userID, deviceTag, pushToken, encPub, xwingPub string) error {
 	tx, err := db.Begin()
 	if err != nil {
 		return err
@@ -264,12 +272,13 @@ func (db *DB) UpsertDevicePushTarget(userID, deviceTag, pushToken, encPub string
 		return err
 	}
 	if _, err := tx.Exec(`
-		INSERT INTO push_tokens (user_id, device_tag, push_token, enc_pub, updated_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+		INSERT INTO push_tokens (user_id, device_tag, push_token, enc_pub, xwing_pub, updated_at) VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
 		ON CONFLICT(user_id, device_tag) DO UPDATE SET
 			push_token = excluded.push_token,
 			enc_pub = CASE WHEN excluded.enc_pub = '' THEN push_tokens.enc_pub ELSE excluded.enc_pub END,
+			xwing_pub = CASE WHEN excluded.xwing_pub = '' THEN push_tokens.xwing_pub ELSE excluded.xwing_pub END,
 			updated_at = CURRENT_TIMESTAMP
-	`, userID, deviceTag, pushToken, encPub); err != nil {
+	`, userID, deviceTag, pushToken, encPub, xwingPub); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -483,7 +492,7 @@ func ValidDeviceTag(s string) bool {
 // GetDevicePushTargets returns one phone's push target for a user.
 func (db *DB) GetDevicePushTargets(userID, deviceTag string) []PushTarget {
 	var t PushTarget
-	if db.QueryRow("SELECT push_token, enc_pub FROM push_tokens WHERE user_id = ? AND device_tag = ?", userID, deviceTag).Scan(&t.Token, &t.EncPub) != nil || t.Token == "" {
+	if db.QueryRow("SELECT push_token, enc_pub, xwing_pub, device_tag FROM push_tokens WHERE user_id = ? AND device_tag = ?", userID, deviceTag).Scan(&t.Token, &t.EncPub, &t.XWingPub, &t.DeviceTag) != nil || t.Token == "" {
 		return nil
 	}
 	return []PushTarget{t}

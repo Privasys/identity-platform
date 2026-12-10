@@ -92,7 +92,7 @@ func dismissMux(t *testing.T) (*http.ServeMux, func(user, tag, token string)) {
 	h, db, mux := identityTestHandler(t)
 	mux.HandleFunc("POST /push/dismiss", h.HandleDismissNotification)
 	return mux, func(user, tag, token string) {
-		if err := db.UpsertDevicePushTarget(user, tag, token, ""); err != nil {
+		if err := db.UpsertDevicePushTarget(user, tag, token, "", ""); err != nil {
 			t.Fatal(err)
 		}
 		// A token named "claimed…" stays as a registration nobody proved.

@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Privasys/idp/internal/pushseal"
 	"github.com/Privasys/idp/internal/store"
 	"github.com/Privasys/idp/internal/tokens"
 )
@@ -730,6 +731,10 @@ func (h *Handler) HandleRevokeDevice(w http.ResponseWriter, r *http.Request) {
 // user, plus (optionally) the wallet's X25519 notification-sealing
 // public key so app notifications can carry a sealed payload.
 // POST /push-token  { "push_token": "ExponentPushToken[...]", "enc_pub": "<base64url 32B>" }
+//
+// A wallet with E2 also sends "xwing_pub": this phone's own X-Wing push key
+// for this identity (base64url, 1216 bytes), with its device tag. From then on
+// this target's payloads are sealed to that key alone (internal/pushseal).
 func (h *Handler) HandleRegisterPushToken(w http.ResponseWriter, r *http.Request) {
 	userID := h.authenticateBearer(w, r)
 	if userID == "" {
@@ -739,6 +744,8 @@ func (h *Handler) HandleRegisterPushToken(w http.ResponseWriter, r *http.Request
 	var req struct {
 		PushToken string `json:"push_token"`
 		EncPub    string `json:"enc_pub"`
+		// XWingPub is this phone's X-Wing push key for this identity.
+		XWingPub string `json:"xwing_pub"`
 		// DeviceTag names this phone for this identity; with it, each phone
 		// of a holder keeps its own target and all of them are notified.
 		DeviceTag string `json:"device_tag"`
@@ -762,8 +769,14 @@ func (h *Handler) HandleRegisterPushToken(w http.ResponseWriter, r *http.Request
 		http.Error(w, `{"error":"invalid device_tag"}`, http.StatusBadRequest)
 		return
 	}
+	// A push key belongs to one phone: it comes with that phone's tag, and
+	// must be exactly an X-Wing public key.
+	if req.XWingPub != "" && (req.DeviceTag == "" || !pushseal.ValidPublicKey(req.XWingPub)) {
+		http.Error(w, `{"error":"xwing_pub must be a base64url X-Wing key, with a device_tag"}`, http.StatusBadRequest)
+		return
+	}
 
-	if err := h.db.UpsertDevicePushTarget(userID, req.DeviceTag, req.PushToken, req.EncPub); err != nil {
+	if err := h.db.UpsertDevicePushTarget(userID, req.DeviceTag, req.PushToken, req.EncPub, req.XWingPub); err != nil {
 		log.Printf("[push-token] upsert failed for %s: %v", userID, err)
 		http.Error(w, `{"error":"internal error"}`, http.StatusInternalServerError)
 		return

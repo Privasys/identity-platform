@@ -469,6 +469,12 @@ func migrate(db *sql.DB) error {
 	if err := migrateDevices(db); err != nil {
 		return err
 	}
+	// Migration: each phone's X-Wing push key (wallet E2), after
+	// migrateDevices, which rebuilds push_tokens. Once a target has one, its
+	// payloads are sealed to it alone, never to enc_pub again.
+	if err := addPushTokenColumn(db, "xwing_pub", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
 	if err := migrateHolderRecords(db); err != nil {
 		return err
 	}
@@ -479,7 +485,7 @@ func migrate(db *sql.DB) error {
 
 // UpsertPushToken stores or updates the Expo push token for a user.
 func (db *DB) UpsertPushToken(userID, pushToken string) error {
-	return db.UpsertDevicePushTarget(userID, "", pushToken, "")
+	return db.UpsertDevicePushTarget(userID, "", pushToken, "", "")
 }
 
 // GetPushToken returns the stored push token for a user, or "" if none.
@@ -493,7 +499,7 @@ func (db *DB) GetPushToken(userID string) string {
 // notification-sealing public key (base64url raw 32 bytes; empty keeps
 // any previously registered key).
 func (db *DB) UpsertPushTarget(userID, pushToken, encPub string) error {
-	return db.UpsertDevicePushTarget(userID, "", pushToken, encPub)
+	return db.UpsertDevicePushTarget(userID, "", pushToken, encPub, "")
 }
 
 // MuteNotify records a silenced (identity, app) pair by its keyed hash.
@@ -1530,4 +1536,31 @@ func (db *DB) DeletePushToken(pushToken string) error {
 		log.Printf("[push] retired a dead token from %d registration(s)", n)
 	}
 	return nil
+}
+
+// addPushTokenColumn adds a column to push_tokens when it is missing.
+func addPushTokenColumn(db *sql.DB, name, def string) error {
+	rows, err := db.Query("PRAGMA table_info(push_tokens)")
+	if err != nil {
+		return err
+	}
+	found := false
+	for rows.Next() {
+		var cid, notnull, pk int
+		var colName, ctype string
+		var dfltValue *string
+		if err := rows.Scan(&cid, &colName, &ctype, &notnull, &dfltValue, &pk); err != nil {
+			rows.Close()
+			return err
+		}
+		if colName == name {
+			found = true
+		}
+	}
+	rows.Close()
+	if found {
+		return nil
+	}
+	_, err = db.Exec("ALTER TABLE push_tokens ADD COLUMN " + name + " " + def)
+	return err
 }

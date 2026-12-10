@@ -133,8 +133,8 @@ func TestRevokeIdentityDeviceRotatesTheKey(t *testing.T) {
 	addCredential(t, db, "alice-drive", "cred-a", tagA)
 	addCredential(t, db, "alice-drive", "cred-b", tagB)
 	addCredential(t, db, "alice-drive", "cred-legacy", "")
-	db.UpsertDevicePushTarget("alice-drive", tagA, "tokA", "")
-	db.UpsertDevicePushTarget("alice-drive", tagB, "tokB", "")
+	db.UpsertDevicePushTarget("alice-drive", tagA, "tokA", "", "")
+	db.UpsertDevicePushTarget("alice-drive", tagB, "tokB", "", "")
 
 	newKey := keyFor(9)
 	newPub := b64(newKey.Public().(ed25519.PublicKey))
@@ -320,7 +320,7 @@ func TestRevokeAllOtherPhones(t *testing.T) {
 	setKey(t, mux, "alice-ai", key)
 	addCredential(t, db, "alice-ai", "lost-tagged", tagB)
 	addCredential(t, db, "alice-ai", "lost-untagged", "")
-	db.UpsertDevicePushTarget("alice-ai", tagB, "tokB", "")
+	db.UpsertDevicePushTarget("alice-ai", tagB, "tokB", "", "")
 	_, c := begin(t, mux, "alice-ai")
 	sig := ed25519.Sign(key, IdentityRevokeMessage("alice-ai", c, "*", ""))
 	rec := call(mux, "POST", "/recovery/identity/revoke-device",

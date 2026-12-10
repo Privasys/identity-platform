@@ -23,7 +23,7 @@ func TestPushBadgeSetting(t *testing.T) {
 	}
 	// One phone under two identities, and a tablet under one.
 	for _, r := range [][3]string{{"alice-a", "tag-phone", "phone"}, {"alice-b", "tag-phone", "phone"}, {"alice-a", "tag-tablet", "tablet"}} {
-		if err := db.UpsertDevicePushTarget(r[0], r[1], r[2], ""); err != nil {
+		if err := db.UpsertDevicePushTarget(r[0], r[1], r[2], "", ""); err != nil {
 			t.Fatalf("register: %v", err)
 		}
 	}

@@ -139,10 +139,15 @@ type Message struct {
 	ActDigest string `json:"act_digest,omitempty"`
 	Assurance string `json:"assurance,omitempty"`
 	// TTL, when set, replaces the default wait (an approval's own ttl).
-	TTL       time.Duration `json:"-"`
-	Sealed    string        `json:"sealed,omitempty"`
-	CreatedAt int64         `json:"created_at"`
-	ExpiresAt int64         `json:"expires_at"`
+	TTL    time.Duration `json:"-"`
+	Sealed string        `json:"sealed,omitempty"`
+	// SealedByTag holds one copy per phone, sealed to that phone's X-Wing
+	// push key (internal/pushseal), keyed by the phone's device tag. The
+	// list hands each phone only its own, as sealed_v2.
+	SealedByTag map[string]string `json:"-"`
+	SealedV2    string            `json:"sealed_v2,omitempty"`
+	CreatedAt   int64             `json:"created_at"`
+	ExpiresAt   int64             `json:"expires_at"`
 }
 
 // Store keeps the waiting messages.
@@ -191,6 +196,8 @@ func open(db *sql.DB, now func() time.Time) (*Store, error) {
 		"app_slug TEXT NOT NULL DEFAULT ''",
 		// For approvals.
 		"act_digest TEXT NOT NULL DEFAULT ''", "assurance TEXT NOT NULL DEFAULT ''",
+		// One X-Wing-sealed copy per phone (wallet E2): JSON, device tag to copy.
+		"sealed_v2 TEXT NOT NULL DEFAULT ''",
 	} {
 		name := strings.Fields(col)[0]
 		if !hasColumn(db, name) {
@@ -221,7 +228,9 @@ func hasColumn(db *sql.DB, name string) bool {
 	return false
 }
 
-func newID() string {
+// NewID is a new message id. The sender picks it before sealing, because the
+// sealed copies are bound to it.
+func NewID() string {
 	b := make([]byte, 16)
 	_, _ = rand.Read(b)
 	return base64.RawURLEncoding.EncodeToString(b)
@@ -237,18 +246,29 @@ func (s *Store) Put(userID string, m Message) (string, error) {
 		return "", nil
 	}
 	now := s.now()
-	id := newID()
+	id := m.ID
+	if id == "" {
+		id = NewID()
+	}
+	byTag := ""
+	if len(m.SealedByTag) > 0 {
+		b, err := json.Marshal(m.SealedByTag)
+		if err != nil {
+			return "", err
+		}
+		byTag = string(b)
+	}
 	ttl := TTL
 	if m.TTL > 0 && m.TTL < TTL {
 		ttl = m.TTL
 	}
 	if _, err := s.db.Exec(`INSERT INTO app_messages
 		(id, user_id, app_id, app_name, app_host, kind, sealed, created_at, expires_at,
-		 type, form_id, form_digest, actions, platform_host, app_sub, app_slug, act_digest, assurance)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 type, form_id, form_digest, actions, platform_host, app_sub, app_slug, act_digest, assurance, sealed_v2)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		id, userID, m.AppID, m.AppName, m.AppHost, m.Kind, m.Sealed, now.Unix(), now.Add(ttl).Unix(),
 		m.Type, m.FormID, m.FormDigest, strings.Join(m.Actions, ","), m.PlatformHost, m.AppSub, m.AppSlug,
-		m.ActDigest, m.Assurance); err != nil {
+		m.ActDigest, m.Assurance, byTag); err != nil {
 		return "", err
 	}
 	// Over the bound, the oldest go: the newest is the one the holder is
@@ -260,17 +280,20 @@ func (s *Store) Put(userID string, m Message) (string, error) {
 }
 
 const messageColumns = `id, type, kind, app_id, app_name, app_host, sealed, created_at, expires_at,
-	form_id, form_digest, actions, platform_host, app_sub, app_slug, act_digest, assurance`
+	form_id, form_digest, actions, platform_host, app_sub, app_slug, act_digest, assurance, sealed_v2`
 
 type scanner interface{ Scan(...any) error }
 
 func scanMessage(r scanner) (Message, error) {
 	var m Message
-	var actions string
+	var actions, byTag string
 	err := r.Scan(&m.ID, &m.Type, &m.Kind, &m.AppID, &m.AppName, &m.AppHost, &m.Sealed, &m.CreatedAt, &m.ExpiresAt,
-		&m.FormID, &m.FormDigest, &actions, &m.PlatformHost, &m.AppSub, &m.AppSlug, &m.ActDigest, &m.Assurance)
+		&m.FormID, &m.FormDigest, &actions, &m.PlatformHost, &m.AppSub, &m.AppSlug, &m.ActDigest, &m.Assurance, &byTag)
 	if actions != "" {
 		m.Actions = strings.Split(actions, ",")
+	}
+	if byTag != "" {
+		_ = json.Unmarshal([]byte(byTag), &m.SealedByTag)
 	}
 	return m, err
 }
@@ -345,15 +368,25 @@ func (s *Store) sweep() {
 type Authenticate func(w http.ResponseWriter, r *http.Request) string
 
 // HandleList serves GET /wallet/app-messages: the caller's waiting messages.
+// With ?device_tag=, each message also carries, as sealed_v2, the copy sealed
+// to that phone's X-Wing push key, and no other phone's.
 func HandleList(s *Store, auth Authenticate) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		userID := auth(w, r)
 		if userID == "" {
 			return
 		}
+		tag := r.URL.Query().Get("device_tag")
+		msgs := s.ListFor(userID)
+		for i := range msgs {
+			if tag != "" {
+				msgs[i].SealedV2 = msgs[i].SealedByTag[tag]
+			}
+			msgs[i].SealedByTag = nil
+		}
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
-		_ = json.NewEncoder(w).Encode(map[string][]Message{"messages": s.ListFor(userID)})
+		_ = json.NewEncoder(w).Encode(map[string][]Message{"messages": msgs})
 	}
 }
 

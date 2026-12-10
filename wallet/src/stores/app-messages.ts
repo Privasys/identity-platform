@@ -59,6 +59,8 @@ export interface ListedMessage {
     app_platform_host?: unknown;
     form_digest?: unknown;
     sealed?: unknown;
+    /** The copy sealed to this phone's X-Wing push key, bound to the id. */
+    sealed_v2?: unknown;
     created_at?: unknown;
     expires_at?: unknown;
 }
@@ -70,7 +72,15 @@ export async function readMessage(r: ListedMessage): Promise<WaitingAppMessage |
     const kindHint = typeof r.kind === 'string' ? r.kind : undefined;
     // Sealed with the type as associated data, so a message cannot be
     // replayed as a form or the other way round.
-    const payload = typeof r.sealed === 'string' && r.sealed ? await openSealedNotification(r.sealed, type) : null;
+    // This phone's own X-Wing copy when there is one (services/push-key),
+    // bound to the message id; otherwise the X25519 copy.
+    const payload =
+        typeof r.sealed_v2 === 'string' && r.sealed_v2
+            ? // eslint-disable-next-line @typescript-eslint/no-require-imports
+              await (require('@/services/push-key') as typeof import('@/services/push-key')).openPushPayload(r.sealed_v2, type, r.id)
+            : typeof r.sealed === 'string' && r.sealed
+              ? await openSealedNotification(r.sealed, type)
+              : null;
     const appHost = typeof r.app_host === 'string' ? r.app_host : undefined;
     const base = {
         id: r.id,
@@ -146,11 +156,29 @@ interface AppMessagesState {
  * (platform-token); in the background nothing is minted, so the list says it
  * could not load and the holder's Try again mints one.
  */
+/** ?device_tag= for this phone on the main account, so privasys.id hands
+ *  over the copies sealed to this phone's push key; empty without one. */
+async function listQuery(): Promise<string> {
+    try {
+        // Loaded when listing, so this store stays importable without them.
+        /* eslint-disable @typescript-eslint/no-require-imports */
+        const { getPrivasysAccount } = require('@/services/privasys-id') as typeof import('@/services/privasys-id');
+        const { mainAccountUserId, myDeviceTag } = require('@/services/devices') as typeof import('@/services/devices');
+        /* eslint-enable @typescript-eslint/no-require-imports */
+        const account = getPrivasysAccount();
+        if (!account?.userId) return '';
+        return `?device_tag=${encodeURIComponent(await myDeviceTag(mainAccountUserId(account.userId)))}`;
+    } catch {
+        return '';
+    }
+}
+
 const loadList = oneLoadAtATime(async (interactive) => {
     const set = useAppMessagesStore.setState;
     try {
+        const query = await listQuery();
         const called = await callWithPlatformToken(
-            (token) => fetch(`${IDP_BASE}/wallet/app-messages`, { headers: { Authorization: `Bearer ${token}` } }),
+            (token) => fetch(`${IDP_BASE}/wallet/app-messages${query}`, { headers: { Authorization: `Bearer ${token}` } }),
             { interactive },
         );
         if (!called) {

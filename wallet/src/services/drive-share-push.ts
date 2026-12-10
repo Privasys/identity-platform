@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { DRIVE_ID } from './drive-files';
-import { openSealedNotification } from './notify-seal';
+import { openPushData } from './push-key';
 import { useDriveNotificationsStore } from '../stores/drive-notifications';
 
 /** Whether a notification is a Drive share request or decision. */
@@ -18,9 +18,8 @@ export function isDriveShare(data: Record<string, unknown> | undefined): boolean
 export async function fileDriveNotification(data: Record<string, unknown>): Promise<boolean> {
     if (!isDriveShare(data)) return false;
     const type = String(data.type);
-    const sealed = typeof data.sealed === 'string' ? data.sealed : '';
-    if (!sealed) return true; // unsealed generic push: nothing to file
-    const payload = await openSealedNotification(sealed, type);
+    // Unsealed generic push, or one this phone cannot open: nothing to file.
+    const payload = await openPushData(data, type);
     if (!payload) return true;
     const store = useDriveNotificationsStore.getState();
     await store.hydrate();

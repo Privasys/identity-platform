@@ -20,7 +20,7 @@ import { pullRelay } from './device-sync';
 import { driveRouteFor } from './drive-files';
 import { fileDriveNotification } from './drive-share-push';
 import { dismissHere, DISMISS_TYPE, notificationAnswered } from './notification-dismiss';
-import { openSealedNotification } from './notify-seal';
+import { openPushData } from './push-key';
 import { answerBindChallenge, carriesBindChallenge } from './push-bind';
 import { getNotifications, opensAtOnce } from './push-notifications';
 import { sweepTray } from './push-tray';
@@ -169,7 +169,7 @@ function openAppMessage(pathname: '/approval' | '/app-form', what: string): Hand
             const m = await readMessage({
                 id, type: String(data.type), kind: data.kind, app_id: data.app_id,
                 app_name: typeof data.app_name === 'string' ? data.app_name : undefined,
-                app_host: data.app_host, sealed: data.sealed,
+                app_host: data.app_host, sealed: data.sealed, sealed_v2: data.sealed_v2,
                 app_slug: data.app_slug, app_platform_host: data.app_platform_host,
             });
             if (m) useAppMessagesStore.getState().remember(m);
@@ -187,8 +187,7 @@ function openAppMessage(pathname: '/approval' | '/app-form', what: string): Hand
  * usable link, Access lists the ones still waiting.
  */
 async function openAppNotice(data: Data, router: Router): Promise<void> {
-    const sealed = text(data.sealed);
-    const payload = sealed ? await openSealedNotification(sealed, APP_MESSAGE_TYPE) : null;
+    const payload = await openPushData(data, APP_MESSAGE_TYPE);
     const kind = typeof data.kind === 'string' ? data.kind : undefined;
     const appHost = typeof data.app_host === 'string' ? data.app_host : undefined;
     const messageId = text(data.message_id);

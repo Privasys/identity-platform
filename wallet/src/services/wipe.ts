@@ -52,6 +52,7 @@ import { clearGrantsIndexLocalState } from '@/services/grants-index';
 import { clearDeviceFlowsLocalState } from '@/services/device-flows';
 import { clearDeviceSyncLocalState } from '@/services/device-sync';
 import { clearDevicesLocalState } from '@/services/devices';
+import { clearPushKeys } from '@/services/push-key';
 import { clearHolderLocalState, loadHolderAliases } from '@/services/holder-store';
 import { clearIdentitiesLocalState } from '@/services/identities';
 import { clearProfileBackupLocalState } from '@/services/profile-backup';
@@ -143,6 +144,8 @@ export async function wipeWallet(): Promise<void> {
         settle('grants index', clearGrantsIndexLocalState()),
         settle('identities', clearIdentitiesLocalState()),
         settle('devices', clearDevicesLocalState()),
+        // This phone's push keys, the native module's kept copies included.
+        settle('push keys', clearPushKeys()),
         // The holder record and this phone's place in it. Neither the phrase
         // nor its root is ever stored, so there is nothing more of them here.
         settle('holder record', clearHolderLocalState()),

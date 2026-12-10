@@ -1222,7 +1222,7 @@
     "iconBadgeLabel": "Zahl auf dem App-Symbol",
     "iconBadgeHint": "Zeigt, wie viele Anfragen auf Sie warten. Wenn Sie dies ausschalten, wird keine Zahl an dieses Gerät gesendet.",
     "pushTokenLabel": "Push-Token dieses Telefons",
-    "pushKeyHint": "Benachrichtigungen werden für dieses Telefon mit einem Post-Quanten-Schlüssel verschlüsselt, der es nie verlässt. Sie können ihn jederzeit ersetzen.",
+    "pushKeyHint": "Benachrichtigungen werden für dieses Telefon mit einem Schlüssel verschlüsselt, der es nie verlässt. Sie können ihn jederzeit ersetzen.",
     "pushKeyReplace": "Schlüssel ersetzen",
     "pushKeyReplaced": "Schlüssel ersetzt. Neue Benachrichtigungen verwenden ihn.",
     "pushKeyFailed": "Der Schlüssel konnte nicht ersetzt werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",

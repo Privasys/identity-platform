@@ -1241,7 +1241,7 @@
     "iconBadgeLabel": "Číslo na ikoně aplikace",
     "iconBadgeHint": "Ukazuje, kolik žádostí na vás čeká. Když to vypnete, na toto zařízení se žádné číslo neposílá.",
     "pushTokenLabel": "Token oznámení tohoto telefonu",
-    "pushKeyHint": "Oznámení jsou pro tento telefon šifrována postkvantovým klíčem, který ho nikdy neopouští. Můžete ho kdykoli vyměnit.",
+    "pushKeyHint": "Oznámení jsou pro tento telefon šifrována klíčem, který ho nikdy neopouští. Můžete ho kdykoli vyměnit.",
     "pushKeyReplace": "Vyměnit klíč",
     "pushKeyReplaced": "Klíč byl vyměněn. Nová oznámení ho používají.",
     "pushKeyFailed": "Klíč se nepodařilo vyměnit. Zkontrolujte připojení a zkuste to znovu.",

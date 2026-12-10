@@ -1255,7 +1255,7 @@
     "iconBadgeLabel": "Číslo na ikone aplikácie",
     "iconBadgeHint": "Ukazuje, koľko žiadostí na vás čaká. Keď to vypnete, na toto zariadenie sa žiadne číslo neposiela.",
     "pushTokenLabel": "Token upozornení tohto telefónu",
-    "pushKeyHint": "Upozornenia sú pre tento telefón šifrované postkvantovým kľúčom, ktorý ho nikdy neopustí. Môžete ho kedykoľvek vymeniť.",
+    "pushKeyHint": "Upozornenia sú pre tento telefón šifrované kľúčom, ktorý ho nikdy neopustí. Môžete ho kedykoľvek vymeniť.",
     "pushKeyReplace": "Vymeniť kľúč",
     "pushKeyReplaced": "Kľúč bol vymenený. Nové upozornenia ho používajú.",
     "pushKeyFailed": "Kľúč sa nepodarilo vymeniť. Skontrolujte pripojenie a skúste to znova.",

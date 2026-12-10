@@ -1241,7 +1241,7 @@
     "iconBadgeLabel": "Número no ícone da aplicação",
     "iconBadgeHint": "Mostra quantos pedidos estão à sua espera. Se desativar, nenhum número é enviado para este dispositivo.",
     "pushTokenLabel": "Token de notificações deste telemóvel",
-    "pushKeyHint": "As notificações são cifradas para este telemóvel com uma chave pós-quântica que nunca sai dele. Pode substituí-la a qualquer momento.",
+    "pushKeyHint": "As notificações são cifradas para este telemóvel com uma chave que nunca sai dele. Pode substituí-la a qualquer momento.",
     "pushKeyReplace": "Substituir chave",
     "pushKeyReplaced": "Chave substituída. As novas notificações usam-na.",
     "pushKeyFailed": "Não foi possível substituir a chave. Verifique a ligação e tente novamente.",

@@ -156,22 +156,25 @@ export default function SettingsScreen() {
                             <>
                                 <RNView style={styles.toggleText}>
                                     <Text style={styles.toggleLabel}>{t('settings.pushTokenLabel')}</Text>
-                                    {/* Only its end, and not selectable: a whole token copied
-                                        and shared would let anyone send this phone
-                                        notifications that look like the wallet's. */}
-                                    <Text style={styles.toggleHint}>{`…${pushToken.replace(/]$/, '').slice(-6)}`}</Text>
+                                    {/* Whole and selectable: Expo requires the wallet's
+                                        access token to send, so a copied token sends nothing. */}
+                                    <Text style={styles.toggleHint} selectable>
+                                        {pushToken}
+                                    </Text>
                                 </RNView>
                                 <Text style={styles.sectionDescription}>{t('settings.pushKeyHint')}</Text>
                                 <Pressable
-                                    style={styles.logsButton}
+                                    style={[styles.actionButton, pushKeyState === 'busy' && styles.actionButtonIdle]}
                                     onPress={replacePushKey}
                                     disabled={pushKeyState === 'busy'}
                                     accessibilityRole="button"
                                     testID="settings-replace-push-key"
                                 >
-                                    <Ionicons name="key-outline" size={18} color={p.textPrimary} />
-                                    <Text style={styles.logsButtonText}>{t('settings.pushKeyReplace')}</Text>
-                                    {pushKeyState === 'busy' ? <ActivityIndicator size="small" color={p.textMuted} /> : null}
+                                    {pushKeyState === 'busy' ? (
+                                        <ActivityIndicator size="small" color="#FFFFFF" />
+                                    ) : (
+                                        <Text style={styles.actionButtonText}>{t('settings.pushKeyReplace')}</Text>
+                                    )}
                                 </Pressable>
                                 {pushKeyState === 'done' ? (
                                     <Text style={styles.toggleHint}>{t('settings.pushKeyReplaced')}</Text>
@@ -457,6 +460,10 @@ const makeStyles = (p: Palette) => StyleSheet.create({
     dangerRule: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 32, marginBottom: 8 },
     dangerLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: p.border },
     dangerTitle: { fontSize: 12, fontWeight: '700', letterSpacing: 1, textTransform: 'uppercase', color: p.danger },
+    // The app's action button (the Done of the finished screens, task-styles).
+    actionButton: { paddingVertical: 14, paddingHorizontal: 20, borderRadius: 14, alignItems: 'center', backgroundColor: p.action },
+    actionButtonIdle: { opacity: 0.5 },
+    actionButtonText: { fontSize: 16, fontWeight: '600', color: '#FFFFFF' },
     logsButtonText: { flex: 1, fontSize: 15, fontWeight: '500', color: p.textPrimary },
     toggleRow: {
         flexDirection: 'row',

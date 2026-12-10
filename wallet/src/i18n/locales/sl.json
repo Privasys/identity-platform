@@ -1274,7 +1274,7 @@
     "iconBadgeLabel": "Številka na ikoni aplikacije",
     "iconBadgeHint": "Kaže, koliko zahtev vas čaka. Če to izklopite, se tej napravi ne pošlje nobena številka.",
     "pushTokenLabel": "Žeton obvestil tega telefona",
-    "pushKeyHint": "Obvestila so za ta telefon šifrirana s postkvantnim ključem, ki ga nikoli ne zapusti. Zamenjate ga lahko kadar koli.",
+    "pushKeyHint": "Obvestila so za ta telefon šifrirana s ključem, ki ga nikoli ne zapusti. Zamenjate ga lahko kadar koli.",
     "pushKeyReplace": "Zamenjaj ključ",
     "pushKeyReplaced": "Ključ je zamenjan. Nova obvestila ga uporabljajo.",
     "pushKeyFailed": "Ključa ni bilo mogoče zamenjati. Preverite povezavo in poskusite znova.",

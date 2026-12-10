@@ -1255,7 +1255,7 @@
     "iconBadgeLabel": "Număr pe pictograma aplicației",
     "iconBadgeHint": "Arată câte solicitări vă așteaptă. Dacă îl dezactivați, niciun număr nu este trimis către acest dispozitiv.",
     "pushTokenLabel": "Tokenul de notificări al acestui telefon",
-    "pushKeyHint": "Notificările sunt criptate pentru acest telefon cu o cheie post-cuantică ce nu îl părăsește niciodată. O puteți înlocui oricând.",
+    "pushKeyHint": "Notificările sunt criptate pentru acest telefon cu o cheie care nu îl părăsește niciodată. O puteți înlocui oricând.",
     "pushKeyReplace": "Înlocuiește cheia",
     "pushKeyReplaced": "Cheia a fost înlocuită. Notificările noi o folosesc.",
     "pushKeyFailed": "Cheia nu a putut fi înlocuită. Verificați conexiunea și încercați din nou.",

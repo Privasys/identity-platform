@@ -1241,7 +1241,7 @@
     "iconBadgeLabel": "Número en el icono de la aplicación",
     "iconBadgeHint": "Muestra cuántas solicitudes le esperan. Si lo desactiva, no se envía ningún número a este dispositivo.",
     "pushTokenLabel": "Token de notificaciones de este teléfono",
-    "pushKeyHint": "Las notificaciones se cifran para este teléfono con una clave poscuántica que nunca sale de él. Puedes sustituirla en cualquier momento.",
+    "pushKeyHint": "Las notificaciones se cifran para este teléfono con una clave que nunca sale de él. Puedes sustituirla en cualquier momento.",
     "pushKeyReplace": "Sustituir clave",
     "pushKeyReplaced": "Clave sustituida. Las nuevas notificaciones la usan.",
     "pushKeyFailed": "No se ha podido sustituir la clave. Comprueba tu conexión y vuelve a intentarlo.",

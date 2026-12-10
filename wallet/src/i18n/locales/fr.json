@@ -1241,7 +1241,7 @@
     "iconBadgeLabel": "Nombre sur l’icône de l’application",
     "iconBadgeHint": "Indique combien de demandes vous attendent. Si vous le désactivez, aucun nombre n’est envoyé à cet appareil.",
     "pushTokenLabel": "Jeton de notification de ce téléphone",
-    "pushKeyHint": "Les notifications sont chiffrées pour ce téléphone avec une clé post-quantique qui ne le quitte jamais. Vous pouvez la remplacer à tout moment.",
+    "pushKeyHint": "Les notifications sont chiffrées pour ce téléphone avec une clé qui ne le quitte jamais. Vous pouvez la remplacer à tout moment.",
     "pushKeyReplace": "Remplacer la clé",
     "pushKeyReplaced": "Clé remplacée. Les nouvelles notifications l’utilisent.",
     "pushKeyFailed": "La clé n’a pas pu être remplacée. Vérifiez votre connexion et réessayez.",

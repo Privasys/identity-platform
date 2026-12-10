@@ -1255,7 +1255,7 @@
     "iconBadgeLabel": "Skaitlis uz lietotnes ikonas",
     "iconBadgeHint": "Rāda, cik pieprasījumu jūs gaida. Ja to izslēdzat, uz šo ierīci skaitlis netiek sūtīts.",
     "pushTokenLabel": "Šī tālruņa paziņojumu marķieris",
-    "pushKeyHint": "Paziņojumi šim tālrunim tiek šifrēti ar pēckvantu atslēgu, kas to nekad nepamet. Varat to nomainīt jebkurā laikā.",
+    "pushKeyHint": "Paziņojumi šim tālrunim tiek šifrēti ar atslēgu, kas to nekad nepamet. Varat to nomainīt jebkurā laikā.",
     "pushKeyReplace": "Nomainīt atslēgu",
     "pushKeyReplaced": "Atslēga nomainīta. Jaunie paziņojumi to izmanto.",
     "pushKeyFailed": "Atslēgu neizdevās nomainīt. Pārbaudiet savienojumu un mēģiniet vēlreiz.",

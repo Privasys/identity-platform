@@ -1222,7 +1222,7 @@
     "iconBadgeLabel": "Szám az alkalmazás ikonján",
     "iconBadgeHint": "Megmutatja, hány kérés vár Önre. Ha kikapcsolja, erre az eszközre nem küldünk számot.",
     "pushTokenLabel": "A telefon értesítési tokenje",
-    "pushKeyHint": "Az értesítések ehhez a telefonhoz egy kvantumbiztos kulccsal vannak titkosítva, amely sosem hagyja el. Bármikor lecserélheti.",
+    "pushKeyHint": "Az értesítések ehhez a telefonhoz egy olyan kulccsal vannak titkosítva, amely sosem hagyja el. Bármikor lecserélheti.",
     "pushKeyReplace": "Kulcs cseréje",
     "pushKeyReplaced": "A kulcs lecserélve. Az új értesítések ezt használják.",
     "pushKeyFailed": "A kulcsot nem sikerült lecserélni. Ellenőrizze a kapcsolatot, és próbálja újra.",

@@ -1260,7 +1260,7 @@
     "iconBadgeLabel": "Liczba na ikonie aplikacji",
     "iconBadgeHint": "Pokazuje, ile próśb na Ciebie czeka. Po wyłączeniu żadna liczba nie jest wysyłana na to urządzenie.",
     "pushTokenLabel": "Token powiadomień tego telefonu",
-    "pushKeyHint": "Powiadomienia są szyfrowane dla tego telefonu kluczem postkwantowym, który nigdy go nie opuszcza. Możesz go wymienić w dowolnym momencie.",
+    "pushKeyHint": "Powiadomienia są szyfrowane dla tego telefonu kluczem, który nigdy go nie opuszcza. Możesz go wymienić w dowolnym momencie.",
     "pushKeyReplace": "Wymień klucz",
     "pushKeyReplaced": "Klucz wymieniony. Nowe powiadomienia go używają.",
     "pushKeyFailed": "Nie udało się wymienić klucza. Sprawdź połączenie i spróbuj ponownie.",

@@ -1236,7 +1236,7 @@
     "iconBadgeLabel": "Number rakenduse ikoonil",
     "iconBadgeHint": "Näitab, mitu taotlust teid ootab. Kui selle välja lülitate, ei saadeta sellesse seadmesse ühtegi numbrit.",
     "pushTokenLabel": "Selle telefoni tõuketeavituste märk",
-    "pushKeyHint": "Teavitused krüpteeritakse selle telefoni jaoks kvantjärgse võtmega, mis ei lahku telefonist kunagi. Saate selle igal ajal välja vahetada.",
+    "pushKeyHint": "Teavitused krüpteeritakse selle telefoni jaoks võtmega, mis ei lahku telefonist kunagi. Saate selle igal ajal välja vahetada.",
     "pushKeyReplace": "Vaheta võti",
     "pushKeyReplaced": "Võti on vahetatud. Uued teavitused kasutavad seda.",
     "pushKeyFailed": "Võtit ei õnnestunud vahetada. Kontrollige ühendust ja proovige uuesti.",

@@ -1236,7 +1236,7 @@
     "iconBadgeLabel": "Number on the app icon",
     "iconBadgeHint": "Shows how many requests are waiting for you. Turn it off and no number is sent to this device.",
     "pushTokenLabel": "This phone’s push token",
-    "pushKeyHint": "Notifications are encrypted for this phone with a post-quantum key that never leaves it. You can replace it at any time.",
+    "pushKeyHint": "Notifications are encrypted for this phone with a key that never leaves it. You can replace it at any time.",
     "pushKeyReplace": "Replace key",
     "pushKeyReplaced": "Key replaced. New notifications use it.",
     "pushKeyFailed": "The key could not be replaced. Check your connection and try again.",

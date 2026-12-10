@@ -343,13 +343,12 @@ func HandleNotify(db *store.DB, adminToken string, asks *capasks.Store, mutes *n
 			}
 			if t.XWingPub != "" && t.DeviceTag != "" {
 				if len(req.Payload) > 0 {
+					// A key that will not seal costs this phone its payload,
+					// never the holder's other phones their push.
 					sealed, err := pushseal.Seal(t.XWingPub, req.Type, req.Sub, t.DeviceTag, pushID, req.Payload)
 					if err != nil {
-						log.Printf("admin/notify: seal failed for %s: %v", req.Type, err)
-						writeError(w, http.StatusInternalServerError, "seal failed")
-						return
-					}
-					if len(sealed) <= maxSealedV2 {
+						log.Printf("admin/notify: X-Wing seal failed for %s: %v", req.Type, err)
+					} else if len(sealed) <= maxSealedV2 {
 						data["sealed_v2"] = sealed
 						data["push_id"] = pushID
 						status = "sent"

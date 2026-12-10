@@ -507,6 +507,20 @@ func (db *DB) CountDevices(userID string) (int, error) {
 	return tagged + untagged, err
 }
 
+// HasDeviceCredential reports whether userID has a passkey on the phone named
+// deviceTag. Revoking a phone deletes its passkeys, so a revoked phone has
+// none.
+func (db *DB) HasDeviceCredential(userID, deviceTag string) bool {
+	if deviceTag == "" {
+		return false
+	}
+	var n int
+	if err := db.QueryRow("SELECT COUNT(*) FROM credentials WHERE user_id = ? AND device_tag = ?", userID, deviceTag).Scan(&n); err != nil {
+		return false
+	}
+	return n > 0
+}
+
 // MaxDevices is how many phones one holder may have.
 const MaxDevices = 5
 

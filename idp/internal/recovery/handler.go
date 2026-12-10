@@ -775,6 +775,12 @@ func (h *Handler) HandleRegisterPushToken(w http.ResponseWriter, r *http.Request
 		http.Error(w, `{"error":"xwing_pub must be a base64url X-Wing key, with a device_tag"}`, http.StatusBadRequest)
 		return
 	}
+	// And to a real phone of this identity: one holding a passkey of it,
+	// not revoked. A session cannot make up a phone to receive pushes on.
+	if req.XWingPub != "" && !h.db.HasDeviceCredential(userID, req.DeviceTag) {
+		http.Error(w, `{"error":"xwing_pub is for a phone holding a passkey of this identity"}`, http.StatusForbidden)
+		return
+	}
 
 	if err := h.db.UpsertDevicePushTarget(userID, req.DeviceTag, req.PushToken, req.EncPub, req.XWingPub); err != nil {
 		log.Printf("[push-token] upsert failed for %s: %v", userID, err)

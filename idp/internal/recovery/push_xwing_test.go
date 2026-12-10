@@ -43,6 +43,12 @@ func TestAnXWingPushKeyIsExactlyOneAndBelongsToAPhone(t *testing.T) {
 			t.Fatalf("%v: %d", bad["xwing_pub"] != nil, code)
 		}
 	}
+	// A phone holding no passkey of this identity: a session cannot make
+	// one up to receive pushes on.
+	if code := r.registerRaw("alice", map[string]any{"push_token": "ExponentPushToken[a]", "device_tag": tag, "xwing_pub": pub}); code != http.StatusForbidden {
+		t.Fatalf("made-up phone: %d", code)
+	}
+	addCredential(t, r.db, "alice", "cred-a", tag)
 	if code := r.registerRaw("alice", map[string]any{"push_token": "ExponentPushToken[a]", "device_tag": tag, "xwing_pub": pub}); code != http.StatusOK {
 		t.Fatalf("good key: %d", code)
 	}
@@ -57,11 +63,18 @@ func TestAnXWingPushKeyIsExactlyOneAndBelongsToAPhone(t *testing.T) {
 	if got := r.db.GetDevicePushTargets("alice", tag); got[0].XWingPub != pub {
 		t.Fatal("the push key was dropped")
 	}
-	// Another identity's registration cannot reach alice's target.
-	if code := r.registerRaw("bob", map[string]any{"push_token": "ExponentPushToken[b]", "device_tag": tag, "xwing_pub": pub}); code != http.StatusOK {
+	// Another identity naming alice's phone: it holds no passkey of bob's.
+	if code := r.registerRaw("bob", map[string]any{"push_token": "ExponentPushToken[b]", "device_tag": tag, "xwing_pub": pub}); code != http.StatusForbidden {
 		t.Fatalf("bob: %d", code)
 	}
 	if got := r.db.GetDevicePushTargets("alice", tag); got[0].Token != "ExponentPushToken[a]" {
 		t.Fatal("bob's registration changed alice's target")
+	}
+	// A revoked phone (its passkeys deleted) can no longer register a key.
+	if _, err := r.db.Exec("DELETE FROM credentials WHERE credential_id = ?", "cred-a"); err != nil {
+		t.Fatal(err)
+	}
+	if code := r.registerRaw("alice", map[string]any{"push_token": "ExponentPushToken[a]", "device_tag": tag, "xwing_pub": pub}); code != http.StatusForbidden {
+		t.Fatalf("revoked phone: %d", code)
 	}
 }

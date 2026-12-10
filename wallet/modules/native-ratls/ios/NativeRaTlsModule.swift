@@ -8,6 +8,28 @@ public class NativeRaTlsModule: Module {
     public func definition() -> ModuleDefinition {
         Name("NativeRaTls")
 
+        // WebSockets on URLSession (WebSockets.swift): TLS 1.3, which React
+        // Native's own iOS WebSocket cannot do.
+        Events("onWebSocket")
+
+        OnCreate {
+            WebSockets.shared.emit = { [weak self] event in
+                self?.sendEvent("onWebSocket", event)
+            }
+        }
+
+        Function("wsOpen") { (url: String) -> Int in
+            WebSockets.shared.open(url)
+        }
+
+        Function("wsSend") { (id: Int, text: String) in
+            WebSockets.shared.sendText(id, text)
+        }
+
+        Function("wsClose") { (id: Int) in
+            WebSockets.shared.close(id)
+        }
+
         AsyncFunction("inspect") { (host: String, port: Int, caCertPath: String?) -> String in
             return await withCheckedContinuation { continuation in
                 DispatchQueue.global(qos: .userInitiated).async {

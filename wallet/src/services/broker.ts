@@ -9,6 +9,27 @@
  * verbatim between paired WebSocket connections sharing a session ID.
  */
 
+/** The socket the relay is reached on: on iOS, URLSession's (TLS 1.3, which
+ *  the relay requires and React Native's iOS WebSocket cannot do); elsewhere,
+ *  or where the native module has none, React Native's. */
+function openSocket(url: string): Pick<WebSocket, 'send' | 'close'> & {
+    onopen: (() => void) | null;
+    onmessage: ((event: { data: unknown }) => void) | null;
+    onerror: (() => void) | null;
+    onclose: (() => void) | null;
+} {
+    try {
+        // Loaded here, so this module stays importable without the native module.
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { openNativeWebSocket } = require('../../modules/native-ratls/src/websocket') as typeof import('../../modules/native-ratls/src/websocket');
+        const native = openNativeWebSocket(url);
+        if (native) return native as unknown as ReturnType<typeof openSocket>;
+    } catch {
+        /* no native WebSocket here */
+    }
+    return new WebSocket(url) as never;
+}
+
 export interface BrokerMessage {
     type: string;
     payload?: Record<string, unknown>;
@@ -58,7 +79,7 @@ export function relaySessionToken(
         }, 15_000);
 
         const wsUrl = `${brokerUrl}?session=${encodeURIComponent(sessionId)}&role=wallet`;
-        const ws = new WebSocket(wsUrl);
+        const ws = openSocket(wsUrl);
 
         const sendResult = () => {
             if (settled) return;

@@ -41,9 +41,6 @@ export interface SettingsState {
     appLockSec: AppLockSeconds | null;
     /** Whether the holder has answered the one-time question about the lock. */
     appLockAsked: boolean;
-    /** Whether the app's icon shows how many requests wait on the holder. On
-     *  unless turned off; off, privasys.id sends this device no number. */
-    iconBadge: boolean;
     /** Whether the stored settings have been read: until then the values
      *  above are defaults, not the holder's choices. */
     hydrated: boolean;
@@ -54,7 +51,6 @@ export interface SettingsState {
     setSeenFirstConnect: (seen: boolean) => void;
     setAppLock: (seconds: AppLockSeconds | null) => void;
     setAppLockAsked: () => void;
-    setIconBadge: (on: boolean) => void;
     /**
      * Reset to first-run defaults, EXCEPT the explicit app-language override.
      * Everything else here is state the wallet inferred or the user set while
@@ -83,7 +79,6 @@ function persist(get: () => SettingsState) {
             seenFirstConnect: s.seenFirstConnect,
             appLockSec: s.appLockSec,
             appLockAsked: s.appLockAsked,
-            iconBadge: s.iconBadge,
         })
     ).catch(console.error);
 }
@@ -95,7 +90,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     seenFirstConnect: false,
     appLockSec: null,
     appLockAsked: false,
-    iconBadge: true,
     hydrated: false,
 
     setGracePeriod: (seconds) => {
@@ -128,14 +122,9 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         persist(get);
     },
 
-    setIconBadge: (on) => {
-        set({ iconBadge: on });
-        persist(get);
-    },
-
     clearAll: () => {
         // A wiped wallet asks again once it is set up anew.
-        set({ gracePeriodSec: 30, verificationMode: 'deterministic', seenFirstConnect: false, appLockSec: null, appLockAsked: false, iconBadge: true });
+        set({ gracePeriodSec: 30, verificationMode: 'deterministic', seenFirstConnect: false, appLockSec: null, appLockAsked: false });
         persist(get);
     },
 
@@ -170,9 +159,6 @@ async function readStored(set: (s: Partial<SettingsState>) => void): Promise<voi
         }
         if (typeof data.appLockAsked === 'boolean') {
             set({ appLockAsked: data.appLockAsked });
-        }
-        if (typeof data.iconBadge === 'boolean') {
-            set({ iconBadge: data.iconBadge });
         }
     } catch {
         // Corrupted: the defaults stand.

@@ -1309,8 +1309,6 @@
   "settings": {
     "title": "Gosodiadau",
     "iconBadgeTitle": "Hysbysiadau",
-    "iconBadgeLabel": "Rhif ar eicon yr ap",
-    "iconBadgeHint": "Mae’n dangos faint o geisiadau sy’n aros amdanoch. Diffoddwch ef ac ni anfonir rhif i’r ddyfais hon.",
     "pushTokenLabel": "Tocyn hysbysiadau’r ffôn hwn",
     "pushKeyHint": "Mae hysbysiadau’n cael eu hamgryptio ar gyfer y ffôn hwn gydag allwedd nad yw byth yn ei adael. Gallwch ei disodli ar unrhyw adeg.",
     "pushKeyReplace": "Disodli’r allwedd",

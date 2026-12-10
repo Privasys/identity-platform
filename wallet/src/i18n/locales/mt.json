@@ -1290,8 +1290,6 @@
   "settings": {
     "title": "Issettjar",
     "iconBadgeTitle": "Notifiki",
-    "iconBadgeLabel": "Numru fuq l-ikona tal-app",
-    "iconBadgeHint": "Juri kemm hemm talbiet jistennewk. Itfih u ma jintbagħat l-ebda numru lil dan l-apparat.",
     "pushTokenLabel": "It-token tan-notifiki ta’ dan it-telefon",
     "pushKeyHint": "In-notifiki huma kriptati għal dan it-telefon b’ċavetta li qatt ma titilqu. Tista’ tibdilha f’kull ħin.",
     "pushKeyReplace": "Ibdel iċ-ċavetta",

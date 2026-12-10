@@ -1290,8 +1290,6 @@
   "settings": {
     "title": "Socruithe",
     "iconBadgeTitle": "Fógraí",
-    "iconBadgeLabel": "Uimhir ar dheilbhín na haipe",
-    "iconBadgeHint": "Taispeánann sé cé mhéad iarratas atá ag fanacht ort. Múch é agus ní sheoltar aon uimhir chuig an ngléas seo.",
     "pushTokenLabel": "Comhartha brúfhógraí an fhóin seo",
     "pushKeyHint": "Criptítear fógraí don fhón seo le heochair nach bhfágann an fón riamh. Is féidir leat í a athsholáthar am ar bith.",
     "pushKeyReplace": "Athsholáthair an eochair",

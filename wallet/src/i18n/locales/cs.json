@@ -1238,8 +1238,6 @@
   "settings": {
     "title": "Nastavení",
     "iconBadgeTitle": "Oznámení",
-    "iconBadgeLabel": "Číslo na ikoně aplikace",
-    "iconBadgeHint": "Ukazuje, kolik žádostí na vás čeká. Když to vypnete, na toto zařízení se žádné číslo neposílá.",
     "pushTokenLabel": "Token oznámení tohoto telefonu",
     "pushKeyHint": "Oznámení jsou pro tento telefon šifrována klíčem, který ho nikdy neopouští. Můžete ho kdykoli vyměnit.",
     "pushKeyReplace": "Vyměnit klíč",

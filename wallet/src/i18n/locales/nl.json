@@ -1219,8 +1219,6 @@
   "settings": {
     "title": "Instellingen",
     "iconBadgeTitle": "Meldingen",
-    "iconBadgeLabel": "Getal op het app-pictogram",
-    "iconBadgeHint": "Toont hoeveel verzoeken op u wachten. Als u dit uitzet, wordt er geen getal naar dit apparaat gestuurd.",
     "pushTokenLabel": "Pushtoken van deze telefoon",
     "pushKeyHint": "Meldingen worden voor deze telefoon versleuteld met een sleutel die de telefoon nooit verlaat. Je kunt hem op elk moment vervangen.",
     "pushKeyReplace": "Sleutel vervangen",

@@ -1252,8 +1252,6 @@
   "settings": {
     "title": "Nustatymai",
     "iconBadgeTitle": "Pranešimai",
-    "iconBadgeLabel": "Skaičius ant programėlės piktogramos",
-    "iconBadgeHint": "Rodo, kiek užklausų jūsų laukia. Išjungus, į šį įrenginį skaičius nesiunčiamas.",
     "pushTokenLabel": "Šio telefono pranešimų žetonas",
     "pushKeyHint": "Pranešimai šiam telefonui šifruojami raktu, kuris niekada jo nepalieka. Galite jį pakeisti bet kuriuo metu.",
     "pushKeyReplace": "Pakeisti raktą",

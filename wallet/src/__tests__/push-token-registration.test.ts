@@ -2,11 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Registering this phone's push token says whether it wants the number on its
- * icon, read from the holder's settings, and only once they have been read.
+ * Registering this phone's push token: the number on its icon, and its push key.
  */
 
-const mockSettings = { hydrated: false, iconBadge: true };
 
 jest.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
 jest.mock('../services/devices', () => ({ myDeviceTag: jest.fn(async () => 'tag'), mainAccountUserId: (id: string) => id }));
@@ -20,7 +18,6 @@ jest.mock('../services/push-key', () => ({
     pushPublicKeyFor: jest.fn(async () => 'XWING'),
     replacePushKey: jest.fn(),
 }));
-jest.mock('../stores/settings', () => ({ useSettingsStore: { getState: () => mockSettings } }));
 
 import { registerPushTokenWithIdp } from '../services/push-registration';
 
@@ -39,20 +36,9 @@ beforeEach(() => {
     });
 });
 
-it('says nothing about the icon before the settings are read', async () => {
-    Object.assign(mockSettings, { hydrated: false, iconBadge: false });
+it('always asks for the number on the icon', async () => {
     await registerPushTokenWithIdp('session', 'ExponentPushToken[me]', 'enc', 'user');
-    expect(sent[0]).not.toHaveProperty('badge');
-});
-
-it('sends the holder\'s choice once they are read', async () => {
-    Object.assign(mockSettings, { hydrated: true, iconBadge: false });
-    await registerPushTokenWithIdp('session', 'ExponentPushToken[me]', 'enc', 'user');
-    expect(sent[0]).toMatchObject({ push_token: 'ExponentPushToken[me]', badge: false });
-
-    Object.assign(mockSettings, { hydrated: true, iconBadge: true });
-    await registerPushTokenWithIdp('session', 'ExponentPushToken[me]', 'enc', 'user');
-    expect(sent[1]).toMatchObject({ badge: true });
+    expect(sent[0]).toMatchObject({ push_token: 'ExponentPushToken[me]', badge: true });
 });
 
 describe('the push key', () => {

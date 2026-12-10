@@ -1252,8 +1252,6 @@
   "settings": {
     "title": "Postavke",
     "iconBadgeTitle": "Obavijesti",
-    "iconBadgeLabel": "Broj na ikoni aplikacije",
-    "iconBadgeHint": "Pokazuje koliko vas zahtjeva čeka. Ako to isključite, na ovaj se uređaj ne šalje nikakav broj.",
     "pushTokenLabel": "Token obavijesti ovog telefona",
     "pushKeyHint": "Obavijesti se za ovaj telefon šifriraju ključem koji ga nikada ne napušta. Možete ga zamijeniti u bilo kojem trenutku.",
     "pushKeyReplace": "Zamijeni ključ",

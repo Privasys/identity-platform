@@ -1252,8 +1252,6 @@
   "settings": {
     "title": "Nastavenia",
     "iconBadgeTitle": "Oznámenia",
-    "iconBadgeLabel": "Číslo na ikone aplikácie",
-    "iconBadgeHint": "Ukazuje, koľko žiadostí na vás čaká. Keď to vypnete, na toto zariadenie sa žiadne číslo neposiela.",
     "pushTokenLabel": "Token upozornení tohto telefónu",
     "pushKeyHint": "Upozornenia sú pre tento telefón šifrované kľúčom, ktorý ho nikdy neopustí. Môžete ho kedykoľvek vymeniť.",
     "pushKeyReplace": "Vymeniť kľúč",

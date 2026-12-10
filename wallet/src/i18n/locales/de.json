@@ -1219,8 +1219,6 @@
   "settings": {
     "title": "Einstellungen",
     "iconBadgeTitle": "Benachrichtigungen",
-    "iconBadgeLabel": "Zahl auf dem App-Symbol",
-    "iconBadgeHint": "Zeigt, wie viele Anfragen auf Sie warten. Wenn Sie dies ausschalten, wird keine Zahl an dieses Gerät gesendet.",
     "pushTokenLabel": "Push-Token dieses Telefons",
     "pushKeyHint": "Benachrichtigungen werden für dieses Telefon mit einem Schlüssel verschlüsselt, der es nie verlässt. Sie können ihn jederzeit ersetzen.",
     "pushKeyReplace": "Schlüssel ersetzen",

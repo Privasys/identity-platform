@@ -17,7 +17,6 @@ import { registrationProof, repeatWhenBound } from './push-bind';
 import { pushPublicKeyFor, replacePushKey } from './push-key';
 import { getNotifications } from './push-notifications';
 import { getPushToken, setPushToken } from './push-token';
-import { useSettingsStore } from '../stores/settings';
 
 const IDP_BASE = process.env['EXPO_PUBLIC_IDP_URL'] || 'https://privasys.id';
 
@@ -55,11 +54,10 @@ export async function registerPushTokenWithIdp(
     } catch {
         /* registers unbound */
     }
-    // Whether this device wants its icon's number sent with its pushes. Not
-    // said before the settings are read: privasys.id then keeps what it last
-    // heard.
-    const settings = useSettingsStore.getState();
-    const badge = settings.hydrated ? { badge: settings.iconBadge } : {};
+    // The icon always shows how many requests wait: privasys.id sends this
+    // device the number with its pushes. Said every time, so a phone that
+    // once turned it off (an earlier setting, since removed) gets it again.
+    const badge = { badge: true };
     // This phone's X-Wing push key for this identity (services/push-key):
     // once privasys.id holds it, every payload to this phone is sealed to it
     // alone. It belongs to a phone, so it goes only with the device tag.
@@ -155,13 +153,6 @@ export async function replaceMainPushKey(): Promise<void> {
     await replacePushKey(userId, (pub) =>
         registerPushTokenWithIdp(account.sessionToken!, token, mainAccountSealPub(), userId, false, pub),
     );
-}
-
-/** Tell privasys.id again what this device wants (the number on its icon),
- *  when the wallet holds a live session. Otherwise the next sign-in does. */
-export async function registerPushTokenAgain(): Promise<void> {
-    const token = getPushToken();
-    if (token) await registerWithWalletSession(token);
 }
 
 let started = false;

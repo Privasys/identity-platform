@@ -1257,8 +1257,6 @@
   "settings": {
     "title": "Ustawienia",
     "iconBadgeTitle": "Powiadomienia",
-    "iconBadgeLabel": "Liczba na ikonie aplikacji",
-    "iconBadgeHint": "Pokazuje, ile próśb na Ciebie czeka. Po wyłączeniu żadna liczba nie jest wysyłana na to urządzenie.",
     "pushTokenLabel": "Token powiadomień tego telefonu",
     "pushKeyHint": "Powiadomienia są szyfrowane dla tego telefonu kluczem, który nigdy go nie opuszcza. Możesz go wymienić w dowolnym momencie.",
     "pushKeyReplace": "Wymień klucz",

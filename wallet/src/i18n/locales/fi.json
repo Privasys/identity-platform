@@ -1219,8 +1219,6 @@
   "settings": {
     "title": "Asetukset",
     "iconBadgeTitle": "Ilmoitukset",
-    "iconBadgeLabel": "Numero sovelluksen kuvakkeessa",
-    "iconBadgeHint": "Näyttää, kuinka monta pyyntöä odottaa sinua. Jos poistat tämän käytöstä, tähän laitteeseen ei lähetetä numeroa.",
     "pushTokenLabel": "Tämän puhelimen ilmoitustunnus",
     "pushKeyHint": "Ilmoitukset salataan tälle puhelimelle avaimella, joka ei koskaan poistu siitä. Voit vaihtaa sen milloin tahansa.",
     "pushKeyReplace": "Vaihda avain",

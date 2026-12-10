@@ -1238,8 +1238,6 @@
   "settings": {
     "title": "Ajustes",
     "iconBadgeTitle": "Notificaciones",
-    "iconBadgeLabel": "Número en el icono de la aplicación",
-    "iconBadgeHint": "Muestra cuántas solicitudes le esperan. Si lo desactiva, no se envía ningún número a este dispositivo.",
     "pushTokenLabel": "Token de notificaciones de este teléfono",
     "pushKeyHint": "Las notificaciones se cifran para este teléfono con una clave que nunca sale de él. Puedes sustituirla en cualquier momento.",
     "pushKeyReplace": "Sustituir clave",

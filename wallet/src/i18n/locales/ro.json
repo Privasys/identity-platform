@@ -1252,8 +1252,6 @@
   "settings": {
     "title": "Setări",
     "iconBadgeTitle": "Notificări",
-    "iconBadgeLabel": "Număr pe pictograma aplicației",
-    "iconBadgeHint": "Arată câte solicitări vă așteaptă. Dacă îl dezactivați, niciun număr nu este trimis către acest dispozitiv.",
     "pushTokenLabel": "Tokenul de notificări al acestui telefon",
     "pushKeyHint": "Notificările sunt criptate pentru acest telefon cu o cheie care nu îl părăsește niciodată. O puteți înlocui oricând.",
     "pushKeyReplace": "Înlocuiește cheia",

@@ -1233,8 +1233,6 @@
   "settings": {
     "title": "Settings",
     "iconBadgeTitle": "Notifications",
-    "iconBadgeLabel": "Number on the app icon",
-    "iconBadgeHint": "Shows how many requests are waiting for you. Turn it off and no number is sent to this device.",
     "pushTokenLabel": "This phone’s push token",
     "pushKeyHint": "Notifications are encrypted for this phone with a key that never leaves it. You can replace it at any time.",
     "pushKeyReplace": "Replace key",

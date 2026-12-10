@@ -19,7 +19,7 @@ import { ExternalLink } from '@/components/ExternalLink';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { sectionTitleStyle } from '@/components/section-title';
 import { Text, View, usePalette, type Palette } from '@/components/Themed';
-import { registerPushTokenAgain, replaceMainPushKey } from '@/services/push-registration';
+import { replaceMainPushKey } from '@/services/push-registration';
 import { getPushToken } from '@/services/push-token';
 import { APP_LOCK_DEFAULT, APP_LOCK_OPTIONS, type AppLockSeconds } from '@/services/app-lock';
 import { AccountDeletionBanner } from '@/components/AccountDeletionBanner';
@@ -53,13 +53,6 @@ export default function SettingsScreen() {
         },
         [t],
     );
-    const iconBadge = useSettingsStore((s) => s.iconBadge);
-    // The icon follows at once; privasys.id is told so that it stops, or
-    // starts, sending this device its number.
-    const chooseIconBadge = useCallback((on: boolean) => {
-        useSettingsStore.getState().setIconBadge(on);
-        void registerPushTokenAgain();
-    }, []);
     // This phone's push key: the holder can replace it at any time. The new
     // key is registered with privasys.id before the old one is retired, so
     // no notification falls between them (services/push-key).
@@ -134,26 +127,12 @@ export default function SettingsScreen() {
                     </>
                 )}
 
-                {/* The number on the app's icon. */}
+                {/* Notifications: this phone's push token and its key. */}
                 {isDemo() ? null : (
                     <>
-                        <Text style={styles.sectionTitle}>{t('settings.iconBadgeTitle')}</Text>
-                        <RNView style={styles.toggleRow}>
-                            <RNView style={styles.toggleText}>
-                                <Text style={styles.toggleLabel}>{t('settings.iconBadgeLabel')}</Text>
-                                <Text style={styles.toggleHint}>{t('settings.iconBadgeHint')}</Text>
-                            </RNView>
-                            <Switch
-                                value={iconBadge}
-                                onValueChange={chooseIconBadge}
-                                trackColor={{ false: p.border, true: p.green }}
-                                thumbColor="#FFFFFF"
-                                accessibilityLabel={t('settings.iconBadgeLabel')}
-                                testID="settings-icon-badge"
-                            />
-                        </RNView>
                         {pushToken ? (
                             <>
+                                <Text style={styles.sectionTitle}>{t('settings.iconBadgeTitle')}</Text>
                                 <RNView style={styles.toggleRow}>
                                     <RNView style={styles.toggleText}>
                                         <Text style={styles.toggleLabel}>{t('settings.pushTokenLabel')}</Text>

@@ -1233,8 +1233,6 @@
   "settings": {
     "title": "Sätted",
     "iconBadgeTitle": "Teavitused",
-    "iconBadgeLabel": "Number rakenduse ikoonil",
-    "iconBadgeHint": "Näitab, mitu taotlust teid ootab. Kui selle välja lülitate, ei saadeta sellesse seadmesse ühtegi numbrit.",
     "pushTokenLabel": "Selle telefoni tõuketeavituste märk",
     "pushKeyHint": "Teavitused krüpteeritakse selle telefoni jaoks võtmega, mis ei lahku telefonist kunagi. Saate selle igal ajal välja vahetada.",
     "pushKeyReplace": "Vaheta võti",

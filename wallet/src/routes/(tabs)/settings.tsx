@@ -156,9 +156,10 @@ export default function SettingsScreen() {
                             <>
                                 <RNView style={styles.toggleText}>
                                     <Text style={styles.toggleLabel}>{t('settings.pushTokenLabel')}</Text>
-                                    <Text style={styles.toggleHint} selectable numberOfLines={1} ellipsizeMode="middle">
-                                        {pushToken}
-                                    </Text>
+                                    {/* Only its end, and not selectable: a whole token copied
+                                        and shared would let anyone send this phone
+                                        notifications that look like the wallet's. */}
+                                    <Text style={styles.toggleHint}>{`…${pushToken.replace(/]$/, '').slice(-6)}`}</Text>
                                 </RNView>
                                 <Text style={styles.sectionDescription}>{t('settings.pushKeyHint')}</Text>
                                 <Pressable

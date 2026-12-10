@@ -1232,6 +1232,9 @@
   },
   "settings": {
     "title": "Sätted",
+    "security": "Turvalisus",
+    "securityRow": "Rakenduse lukk, Face ID ja teavituste võti",
+    "help": "Abi",
     "iconBadgeTitle": "Teavitused",
     "pushTokenLabel": "Selle telefoni tõuketeavituste märk",
     "pushKeyHint": "Teavitused krüpteeritakse selle telefoni jaoks võtmega, mis ei lahku telefonist kunagi. Saate selle igal ajal välja vahetada.",

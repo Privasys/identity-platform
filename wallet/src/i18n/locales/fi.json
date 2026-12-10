@@ -1218,6 +1218,9 @@
 
   "settings": {
     "title": "Asetukset",
+    "security": "Suojaus",
+    "securityRow": "Sovelluslukitus, Face ID ja ilmoitusavain",
+    "help": "Ohje",
     "iconBadgeTitle": "Ilmoitukset",
     "pushTokenLabel": "Tämän puhelimen ilmoitustunnus",
     "pushKeyHint": "Ilmoitukset salataan tälle puhelimelle avaimella, joka ei koskaan poistu siitä. Voit vaihtaa sen milloin tahansa.",

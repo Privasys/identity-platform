@@ -1256,6 +1256,9 @@
 
   "settings": {
     "title": "Ustawienia",
+    "security": "Bezpieczeństwo",
+    "securityRow": "Blokada aplikacji, Face ID i klucz powiadomień",
+    "help": "Pomoc",
     "iconBadgeTitle": "Powiadomienia",
     "pushTokenLabel": "Token powiadomień tego telefonu",
     "pushKeyHint": "Powiadomienia są szyfrowane dla tego telefonu kluczem, który nigdy go nie opuszcza. Możesz go wymienić w dowolnym momencie.",

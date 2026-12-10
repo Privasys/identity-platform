@@ -1218,6 +1218,9 @@
 
   "settings": {
     "title": "Indstillinger",
+    "security": "Sikkerhed",
+    "securityRow": "Applås, Face ID og notifikationsnøgle",
+    "help": "Hjælp",
     "iconBadgeTitle": "Notifikationer",
     "pushTokenLabel": "Denne telefons push-token",
     "pushKeyHint": "Notifikationer krypteres til denne telefon med en nøgle, der aldrig forlader den. Du kan udskifte den når som helst.",

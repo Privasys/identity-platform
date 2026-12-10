@@ -1218,6 +1218,9 @@
 
   "settings": {
     "title": "Instellingen",
+    "security": "Beveiliging",
+    "securityRow": "App-vergrendeling, Face ID en meldingssleutel",
+    "help": "Help",
     "iconBadgeTitle": "Meldingen",
     "pushTokenLabel": "Pushtoken van deze telefoon",
     "pushKeyHint": "Meldingen worden voor deze telefoon versleuteld met een sleutel die de telefoon nooit verlaat. Je kunt hem op elk moment vervangen.",

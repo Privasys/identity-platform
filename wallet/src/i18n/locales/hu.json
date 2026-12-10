@@ -1218,6 +1218,9 @@
 
   "settings": {
     "title": "Beállítások",
+    "security": "Biztonság",
+    "securityRow": "Alkalmazászár, Face ID és értesítési kulcs",
+    "help": "Súgó",
     "iconBadgeTitle": "Értesítések",
     "pushTokenLabel": "A telefon értesítési tokenje",
     "pushKeyHint": "Az értesítések ehhez a telefonhoz egy olyan kulccsal vannak titkosítva, amely sosem hagyja el. Bármikor lecserélheti.",

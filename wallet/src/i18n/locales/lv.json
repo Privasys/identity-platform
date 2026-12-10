@@ -1251,6 +1251,9 @@
   },
   "settings": {
     "title": "Iestatījumi",
+    "security": "Drošība",
+    "securityRow": "Lietotnes bloķēšana, Face ID un paziņojumu atslēga",
+    "help": "Palīdzība",
     "iconBadgeTitle": "Paziņojumi",
     "pushTokenLabel": "Šī tālruņa paziņojumu marķieris",
     "pushKeyHint": "Paziņojumi šim tālrunim tiek šifrēti ar atslēgu, kas to nekad nepamet. Varat to nomainīt jebkurā laikā.",

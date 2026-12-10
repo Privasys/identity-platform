@@ -1218,6 +1218,9 @@
 
   "settings": {
     "title": "Einstellungen",
+    "security": "Sicherheit",
+    "securityRow": "App-Sperre, Face ID und Benachrichtigungsschlüssel",
+    "help": "Hilfe",
     "iconBadgeTitle": "Benachrichtigungen",
     "pushTokenLabel": "Push-Token dieses Telefons",
     "pushKeyHint": "Benachrichtigungen werden für dieses Telefon mit einem Schlüssel verschlüsselt, der es nie verlässt. Sie können ihn jederzeit ersetzen.",

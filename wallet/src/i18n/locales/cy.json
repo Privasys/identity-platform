@@ -1308,6 +1308,9 @@
   },
   "settings": {
     "title": "Gosodiadau",
+    "security": "Diogelwch",
+    "securityRow": "Clo’r ap, Face ID ac allwedd hysbysiadau",
+    "help": "Help",
     "iconBadgeTitle": "Hysbysiadau",
     "pushTokenLabel": "Tocyn hysbysiadau’r ffôn hwn",
     "pushKeyHint": "Mae hysbysiadau’n cael eu hamgryptio ar gyfer y ffôn hwn gydag allwedd nad yw byth yn ei adael. Gallwch ei disodli ar unrhyw adeg.",

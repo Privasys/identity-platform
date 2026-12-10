@@ -1232,6 +1232,9 @@
   },
   "settings": {
     "title": "Settings",
+    "security": "Security",
+    "securityRow": "App lock, Face ID and notification key",
+    "help": "Help",
     "iconBadgeTitle": "Notifications",
     "pushTokenLabel": "This phone’s push token",
     "pushKeyHint": "Notifications are encrypted for this phone with a key that never leaves it. You can replace it at any time.",

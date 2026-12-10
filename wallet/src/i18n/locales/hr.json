@@ -1251,6 +1251,9 @@
   },
   "settings": {
     "title": "Postavke",
+    "security": "Sigurnost",
+    "securityRow": "Zaključavanje aplikacije, Face ID i ključ obavijesti",
+    "help": "Pomoć",
     "iconBadgeTitle": "Obavijesti",
     "pushTokenLabel": "Token obavijesti ovog telefona",
     "pushKeyHint": "Obavijesti se za ovaj telefon šifriraju ključem koji ga nikada ne napušta. Možete ga zamijeniti u bilo kojem trenutku.",

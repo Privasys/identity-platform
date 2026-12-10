@@ -1237,6 +1237,9 @@
 
   "settings": {
     "title": "Nastavení",
+    "security": "Zabezpečení",
+    "securityRow": "Zámek aplikace, Face ID a klíč oznámení",
+    "help": "Nápověda",
     "iconBadgeTitle": "Oznámení",
     "pushTokenLabel": "Token oznámení tohoto telefonu",
     "pushKeyHint": "Oznámení jsou pro tento telefon šifrována klíčem, který ho nikdy neopouští. Můžete ho kdykoli vyměnit.",

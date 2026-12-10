@@ -1289,6 +1289,9 @@
   },
   "settings": {
     "title": "Issettjar",
+    "security": "Sigurtà",
+    "securityRow": "Qfil tal-app, Face ID u ċavetta tan-notifiki",
+    "help": "Għajnuna",
     "iconBadgeTitle": "Notifiki",
     "pushTokenLabel": "It-token tan-notifiki ta’ dan it-telefon",
     "pushKeyHint": "In-notifiki huma kriptati għal dan it-telefon b’ċavetta li qatt ma titilqu. Tista’ tibdilha f’kull ħin.",

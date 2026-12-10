@@ -30,6 +30,7 @@ import { revokeDevice, type InstallProgress } from '@/services/device-flows';
 import { MAX_DEVICES, deviceIcon, listDevices, renameDevice, syncRegistry, type RegistryDevice } from '@/services/devices';
 import { enrolThisPhone, HolderError, isApprovalCancelled, pinnedHolder, turnOnPinning } from '@/services/holder';
 import { ensurePrivasysSession } from '@/services/privasys-id';
+import { getPushToken } from '@/services/push-token';
 
 type Row = { device: RegistryDevice; isThis: boolean };
 
@@ -150,6 +151,8 @@ export default function DevicesScreen() {
         }
     };
 
+    const pushToken = getPushToken();
+
     // The same as Settings' Remove this device, offline fallback included.
     const removeThis = useRemoveThisDevice();
 
@@ -164,6 +167,13 @@ export default function DevicesScreen() {
                         <RNView style={styles.cardText}>
                             <Text style={styles.name}>{device.name}</Text>
                             <Text style={styles.meta}>{isThis ? t('devices.thisPhone') : added(device)}</Text>
+                            {/* This phone's push token, whole and selectable: Expo requires
+                                the wallet's access token to send, so a copied token sends nothing. */}
+                            {isThis && pushToken ? (
+                                <Text style={[styles.meta, styles.token]} selectable>
+                                    {t('settings.pushTokenLabel')}: {pushToken}
+                                </Text>
+                            ) : null}
                         </RNView>
                         {isThis ? (
                             <Pressable disabled={!!busy} onPress={() => setRenaming(device.name)} hitSlop={8}>
@@ -282,6 +292,7 @@ const makeStyles = (p: Palette) =>
         cardText: { flex: 1 },
         name: { fontSize: 15, fontWeight: '600', color: p.textPrimary, marginBottom: 2 },
         meta: { fontSize: 12.5, color: p.textSecondary },
+        token: { marginTop: 4 },
         busy: { alignItems: 'flex-end', gap: 4 },
         remove: { color: p.danger, fontSize: 14, fontWeight: '600' },
         rename: { color: p.action, fontSize: 14, fontWeight: '600' },

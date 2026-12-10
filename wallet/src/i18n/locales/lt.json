@@ -1251,6 +1251,9 @@
   },
   "settings": {
     "title": "Nustatymai",
+    "security": "Sauga",
+    "securityRow": "Programėlės užraktas, Face ID ir pranešimų raktas",
+    "help": "Pagalba",
     "iconBadgeTitle": "Pranešimai",
     "pushTokenLabel": "Šio telefono pranešimų žetonas",
     "pushKeyHint": "Pranešimai šiam telefonui šifruojami raktu, kuris niekada jo nepalieka. Galite jį pakeisti bet kuriuo metu.",

@@ -1289,6 +1289,9 @@
   },
   "settings": {
     "title": "Socruithe",
+    "security": "Slándáil",
+    "securityRow": "Glas na haipe, Face ID agus eochair fógraí",
+    "help": "Cabhair",
     "iconBadgeTitle": "Fógraí",
     "pushTokenLabel": "Comhartha brúfhógraí an fhóin seo",
     "pushKeyHint": "Criptítear fógraí don fhón seo le heochair nach bhfágann an fón riamh. Is féidir leat í a athsholáthar am ar bith.",

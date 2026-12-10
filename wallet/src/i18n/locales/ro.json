@@ -1251,6 +1251,9 @@
   },
   "settings": {
     "title": "Setări",
+    "security": "Securitate",
+    "securityRow": "Blocarea aplicației, Face ID și cheia notificărilor",
+    "help": "Ajutor",
     "iconBadgeTitle": "Notificări",
     "pushTokenLabel": "Tokenul de notificări al acestui telefon",
     "pushKeyHint": "Notificările sunt criptate pentru acest telefon cu o cheie care nu îl părăsește niciodată. O puteți înlocui oricând.",

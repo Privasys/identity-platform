@@ -1237,6 +1237,9 @@
 
   "settings": {
     "title": "Réglages",
+    "security": "Sécurité",
+    "securityRow": "Verrouillage, Face ID et clé de notification",
+    "help": "Aide",
     "iconBadgeTitle": "Notifications",
     "pushTokenLabel": "Jeton de notification de ce téléphone",
     "pushKeyHint": "Les notifications sont chiffrées pour ce téléphone avec une clé qui ne le quitte jamais. Vous pouvez la remplacer à tout moment.",

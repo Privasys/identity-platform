@@ -1270,6 +1270,9 @@
   },
   "settings": {
     "title": "Nastavitve",
+    "security": "Varnost",
+    "securityRow": "Zaklep aplikacije, Face ID in ključ obvestil",
+    "help": "Pomoč",
     "iconBadgeTitle": "Obvestila",
     "pushTokenLabel": "Žeton obvestil tega telefona",
     "pushKeyHint": "Obvestila so za ta telefon šifrirana s ključem, ki ga nikoli ne zapusti. Zamenjate ga lahko kadar koli.",

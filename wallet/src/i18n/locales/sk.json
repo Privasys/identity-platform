@@ -1251,6 +1251,9 @@
   },
   "settings": {
     "title": "Nastavenia",
+    "security": "Zabezpečenie",
+    "securityRow": "Zámok aplikácie, Face ID a kľúč upozornení",
+    "help": "Pomocník",
     "iconBadgeTitle": "Oznámenia",
     "pushTokenLabel": "Token upozornení tohto telefónu",
     "pushKeyHint": "Upozornenia sú pre tento telefón šifrované kľúčom, ktorý ho nikdy neopustí. Môžete ho kedykoľvek vymeniť.",

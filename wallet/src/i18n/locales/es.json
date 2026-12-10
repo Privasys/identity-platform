@@ -1237,6 +1237,9 @@
 
   "settings": {
     "title": "Ajustes",
+    "security": "Seguridad",
+    "securityRow": "Bloqueo de la app, Face ID y clave de notificaciones",
+    "help": "Ayuda",
     "iconBadgeTitle": "Notificaciones",
     "pushTokenLabel": "Token de notificaciones de este teléfono",
     "pushKeyHint": "Las notificaciones se cifran para este teléfono con una clave que nunca sale de él. Puedes sustituirla en cualquier momento.",

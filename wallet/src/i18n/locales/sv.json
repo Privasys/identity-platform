@@ -1218,6 +1218,9 @@
 
   "settings": {
     "title": "Inställningar",
+    "security": "Säkerhet",
+    "securityRow": "Applås, Face ID och aviseringsnyckel",
+    "help": "Hjälp",
     "iconBadgeTitle": "Aviseringar",
     "pushTokenLabel": "Telefonens push-token",
     "pushKeyHint": "Aviseringar krypteras för den här telefonen med en nyckel som aldrig lämnar den. Du kan byta ut den när som helst.",

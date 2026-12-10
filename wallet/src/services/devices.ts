@@ -34,7 +34,7 @@
  * record's rules, so a statement one phone signs reaches the others.
  */
 
-import { ed25519, hkdf, hmac, sha256, x25519, xchacha20poly1305 } from '@/services/crypto';
+import { ed25519, hkdf, hmac, sha256, x25519, xchacha20poly1305, xwing } from '@/services/crypto';
 import * as Crypto from 'expo-crypto';
 import * as Device from 'expo-device';
 
@@ -654,6 +654,58 @@ export function pairingCode(receiverPubB64: string, senderPubB64: string): strin
     return String(n % 1_000_000).padStart(6, '0').replace(/^(\d{3})(\d{3})$/, '$1 $2');
 }
 
+// Pairing v2: the new phone's key is an X-Wing key (HPKE profile: X-Wing,
+// HKDF-SHA256, AES-256-GCM, base mode), held by the native module behind a
+// handle for the one pairing. The QR code carries the slot and the full
+// SHA-256 of the key (1216 bytes is too large for a QR code that scans
+// reliably); the old phone fetches the key from the slot and refuses it unless
+// the hash matches, so privasys.id cannot swap it.
+
+const PAIR_INFO_V2 = 'privasys-device-pairing/v2';
+const CODE_INFO_V2 = 'privasys-device-pairing-code/v2';
+/** An X-Wing public key and encapsulation, in bytes. */
+export const XWING_PK_LEN = 1216;
+export const XWING_ENC_LEN = 1120;
+
+/** The associated data of a v2 transfer: the slot, then SHA-256 of the key. */
+function pairingAadV2(slot: string, pk: Uint8Array): Uint8Array {
+    return join(utf8(slot), sha256(pk));
+}
+
+/** Seal the transfer to the new phone's X-Wing key: enc || ct. */
+export function sealTransferV2(slot: string, pk: Uint8Array, payload: unknown): Uint8Array {
+    return xwing.seal(pk, utf8(PAIR_INFO_V2), pairingAadV2(slot, pk), utf8(JSON.stringify(payload)));
+}
+
+/** Open a v2 transfer with the key the native module holds. Throws when it does not open. */
+export function openTransferV2<T>(handle: string, slot: string, pk: Uint8Array, sealed: Uint8Array): T {
+    const pt = xwing.open(handle, sealed, utf8(PAIR_INFO_V2), pairingAadV2(slot, pk));
+    return JSON.parse(new TextDecoder().decode(pt)) as T;
+}
+
+/**
+ * The six digits both phones show in v2: SHA-256 over the label, a zero byte,
+ * the key and the encapsulation. With a KEM the sender has no key of its own
+ * to show, so this is what tells the holder the wallet that arrived is the
+ * one their old phone sealed.
+ */
+export function pairingCodeV2(pk: Uint8Array, enc: Uint8Array): string {
+    const d = sha256(join(join(utf8(CODE_INFO_V2), new Uint8Array([0])), join(pk, enc)));
+    const n = ((d[0] << 24) | (d[1] << 16) | (d[2] << 8) | d[3]) >>> 0;
+    return String(n % 1_000_000).padStart(6, '0').replace(/^(\d{3})(\d{3})$/, '$1 $2');
+}
+
+/** Whether a key fetched from the slot is the one the QR code names. */
+export function keyMatchesHash(pk: Uint8Array, hashB64: string): boolean {
+    if (pk.length !== XWING_PK_LEN) return false;
+    const want = base64urlToBytes(hashB64);
+    const got = sha256(pk);
+    if (want.length !== got.length) return false;
+    let diff = 0;
+    for (let i = 0; i < got.length; i++) diff |= got[i] ^ want[i];
+    return diff === 0;
+}
+
 /**
  * The new phone's approval and receive public keys (base64url, SEC1
  * uncompressed P-256), which the old phone pins in the holder record when the
@@ -666,9 +718,16 @@ export interface PairingHolderKeys {
 
 const SEC1_P256_B64U = /^[A-Za-z0-9_-]{87}$/;
 
-/** The link the new phone's QR code carries; with its holder keys when it could make them. */
-export function pairingLink(slot: string, receiverPubB64: string, holderKeys?: PairingHolderKeys | null): string {
-    const base = `privasys-wallet://pair?s=${encodeURIComponent(slot)}&k=${encodeURIComponent(receiverPubB64)}`;
+/**
+ * The link the new phone's QR code carries; with its holder keys when it
+ * could make them. Version 1 carries the X25519 key (k); version 2 the
+ * SHA-256 of the X-Wing key (h).
+ */
+export function pairingLink(slot: string, key: string, holderKeys?: PairingHolderKeys | null, v: 1 | 2 = 1): string {
+    const base =
+        v === 2
+            ? `privasys-wallet://pair?v=2&s=${encodeURIComponent(slot)}&h=${encodeURIComponent(key)}`
+            : `privasys-wallet://pair?s=${encodeURIComponent(slot)}&k=${encodeURIComponent(key)}`;
     return holderKeys ? `${base}&a=${encodeURIComponent(holderKeys.approvalKey)}&r=${encodeURIComponent(holderKeys.receiveKey)}` : base;
 }
 
@@ -677,20 +736,46 @@ export function holderKeyParams(keys: PairingHolderKeys | undefined): { a?: stri
     return keys ? { a: keys.approvalKey, r: keys.receiveKey } : {};
 }
 
-/** Parse a pairing link, or null. Holder keys that are not both well formed are left out. */
-export function parsePairingLink(text: string): { slot: string; key: string; holderKeys?: PairingHolderKeys } | null {
+/** A parsed pairing link: `key` is the X25519 key (v1) or the X-Wing key's SHA-256 (v2). */
+export interface PairingLink {
+    slot: string;
+    key: string;
+    v?: 2;
+    holderKeys?: PairingHolderKeys;
+}
+
+/**
+ * Parse a pairing link, or null. Holder keys that are not both well formed
+ * are left out. A link names one version: v=2 with h, or no v with k.
+ */
+export function parsePairingLink(text: string): PairingLink | null {
     const m = /^privasys-wallet:\/\/pair\?(.*)$/.exec(text.trim());
     if (!m) return null;
     const q = new URLSearchParams(m[1]);
     const slot = q.get('s');
-    const key = q.get('k');
+    const version = q.get('v');
+    if (version !== null && version !== '2') return null;
+    const key = version === '2' ? (q.has('k') ? null : q.get('h')) : q.has('h') ? null : q.get('k');
     if (!slot || !key || !/^[A-Za-z0-9_-]{16,64}$/.test(slot) || !/^[A-Za-z0-9_-]{43}$/.test(key)) return null;
+    const link: PairingLink = version === '2' ? { slot, key, v: 2 } : { slot, key };
     const a = q.get('a');
     const r = q.get('r');
     if (a && r && SEC1_P256_B64U.test(a) && SEC1_P256_B64U.test(r) && a !== r) {
-        return { slot, key, holderKeys: { approvalKey: a, receiveKey: r } };
+        link.holderKeys = { approvalKey: a, receiveKey: r };
     }
-    return { slot, key };
+    return link;
+}
+
+/** A pairing link's route parameters (scan → pair → device-send). */
+export function pairingParams(link: PairingLink): Record<string, string> {
+    return { s: link.slot, k: link.key, ...(link.v === 2 ? { v: '2' } : {}), ...holderKeyParams(link.holderKeys) };
+}
+
+/** The pairing link back from route parameters, checked as the link itself is. */
+export function pairingFromParams(params: { s?: unknown; k?: unknown; v?: unknown; a?: unknown; r?: unknown }): PairingLink | null {
+    const v = String(params.v ?? '') === '2' ? 2 : 1;
+    const holderKeys = params.a && params.r ? { approvalKey: String(params.a), receiveKey: String(params.r) } : null;
+    return parsePairingLink(pairingLink(String(params.s ?? ''), String(params.k ?? ''), holderKeys, v));
 }
 
 // ---------------------------------------------------------------- signatures

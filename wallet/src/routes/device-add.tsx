@@ -25,6 +25,7 @@ import { SubPageHeader } from '@/components/SubPageHeader';
 import { Text, usePalette, type Palette } from '@/components/Themed';
 import {
     installTransfer,
+    closePairing,
     openPairing,
     waitForTransfer,
     type InstallProgress,
@@ -61,7 +62,10 @@ export default function DeviceAddScreen() {
         setProblem('');
         try {
             const s = await openPairing();
-            if (signal.aborted) return;
+            if (signal.aborted) {
+                closePairing(s);
+                return;
+            }
             setSession(s);
             setPhase('showing');
             const r = await waitForTransfer(s, signal);
@@ -116,7 +120,7 @@ export default function DeviceAddScreen() {
                     <>
                         <Text style={styles.lede}>{t('devices.addLede')}</Text>
                         <RNView style={styles.qrWrap}>
-                            <QrCode value={pairingLink(session.slot, session.publicKey, session.holderKeys)} size={large ? 320 : 240} />
+                            <QrCode value={pairingLink(session.slot, session.publicKey, session.holderKeys, session.version)} size={large ? 320 : 240} />
                         </RNView>
                         <RNView style={styles.waiting}>
                             <ActivityIndicator color={p.textMuted} />

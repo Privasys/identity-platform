@@ -46,7 +46,13 @@ import {
     mainAccountUserId,
     mergeRegistries,
     openTransfer,
+    openTransferV2,
     pairingCode,
+    pairingCodeV2,
+    keyMatchesHash,
+    sealTransferV2,
+    XWING_ENC_LEN,
+    type PairingLink,
     remoteDevices,
     pairingKeys,
     revokeMessage,
@@ -69,6 +75,7 @@ import {
     removeFromRecord,
     type HolderTransfer,
 } from '@/services/holder';
+import { sha256, xwing } from '@/services/crypto';
 import { generateCanonicalDid, generateDid, ensureDeviceKey } from '@/services/did';
 import { getDeviceLocale } from '@/services/device-locale';
 import * as fido2 from '@/services/fido2';
@@ -98,6 +105,12 @@ import * as SecureStore from '@/utils/storage';
 const PRIVASYS_ORIGIN = 'privasys.id';
 const SESSION_TTL_MS = 25 * 60 * 1000;
 const PAIRING_POLL_MS = 2000;
+/**
+ * The pairing a new phone offers. Version 2 (X-Wing) is read only by wallets
+ * that have this code, so new phones offer it once those are the minimum;
+ * until then they offer version 1, and every wallet answers both.
+ */
+export const PAIRING_VERSION: 1 | 2 = 1;
 /** How often the sending device looks for the new one. */
 const NEW_DEVICE_POLL_MS = 3000;
 
@@ -160,12 +173,20 @@ export interface SentTransfer {
  * the new device to it. Returns the six digits the holder types on the new
  * device.
  */
-export async function sendToNewPhone(
-    link: { slot: string; key: string; holderKeys?: PairingHolderKeys },
-    reason = 'Add a device',
-): Promise<SentTransfer> {
+export async function sendToNewPhone(link: PairingLink, reason = 'Add a device'): Promise<SentTransfer> {
     const profile = useProfileStore.getState().profile;
     if (!profile?.pairwiseSeed) throw new DeviceError('no-seed', 'this wallet is not set up');
+    // Version 2: the new phone's X-Wing key, from the slot, checked against
+    // the hash its QR code carries before anything else is asked or sealed.
+    let xwingKey: Uint8Array | null = null;
+    if (link.v === 2) {
+        const res = await idp<{ public_key?: string }>(`/devices/pair/${encodeURIComponent(link.slot)}/key`);
+        if (res.status === 404) throw new DeviceError('expired', 'the code on the new phone has expired');
+        if (res.status !== 200 || !res.body?.public_key) throw new DeviceError('network', `could not reach the new phone (HTTP ${res.status})`);
+        const pk = base64urlToBytes(res.body.public_key);
+        if (!keyMatchesHash(pk, link.key)) throw new DeviceError('not-ours', 'the new phone’s key is not the one its code names');
+        xwingKey = pk;
+    }
     const { sessionToken } = await ensurePrivasysSession();
     const reg = await syncRegistry(sessionToken);
     if (reg.devices.length >= MAX_DEVICES) {
@@ -191,18 +212,28 @@ export async function sendToNewPhone(
         from: me.name,
         ...(holder ? { holder: holder.transfer } : {}),
     };
-    const { senderPub, blob } = sealTransfer(link.key, payload);
+    let body: string;
+    let code: string;
+    if (xwingKey) {
+        const sealed = sealTransferV2(link.slot, xwingKey, payload);
+        body = JSON.stringify({ version: 2, blob: bytesToBase64url(sealed) });
+        code = pairingCodeV2(xwingKey, sealed.slice(0, XWING_ENC_LEN));
+    } else {
+        const { senderPub, blob } = sealTransfer(link.key, payload);
+        body = JSON.stringify({ sender_public_key: senderPub, blob });
+        code = pairingCode(link.key, senderPub);
+    }
     const put = await idp<{ error?: string }>(`/devices/pair/${encodeURIComponent(link.slot)}`, {
         method: 'PUT',
         headers: json(sessionToken),
-        body: JSON.stringify({ sender_public_key: senderPub, blob }),
+        body,
     });
     if (put.status === 404) throw new DeviceError('expired', 'the code on the new phone has expired');
     if (put.status === 409) throw new DeviceError('used', 'that code was already used');
     if (put.status !== 200) throw new DeviceError('network', put.body?.error ?? `could not send (HTTP ${put.status})`);
     // Kept only once it was sent: a send that failed added no phone.
     await holder?.commit();
-    return { code: pairingCode(link.key, senderPub), session: sessionToken, known: reg.devices.map((d) => d.id) };
+    return { code, session: sessionToken, known: reg.devices.map((d) => d.id) };
 }
 
 /**
@@ -234,9 +265,17 @@ export async function waitForNewDevice(
 // ---------------------------------------------------------------- the new phone
 
 export interface PairingSession {
+    /** 1: an X25519 key in JavaScript; 2: an X-Wing key in the native module. */
+    version: 1 | 2;
     slot: string;
+    /** What the QR code carries: the X25519 key (v1) or the X-Wing key's SHA-256 (v2), base64url. */
     publicKey: string;
-    secretKey: Uint8Array;
+    /** Version 1 only. */
+    secretKey?: Uint8Array;
+    /** Version 2 only: the native module's handle, the key, and the slot's read token. */
+    handle?: string;
+    xwingPublicKey?: Uint8Array;
+    readToken?: string;
     expiresAt: number;
     /** This phone's approval and receive keys, for the QR code; null when it could not make them. */
     holderKeys: PairingHolderKeys | null;
@@ -247,7 +286,8 @@ export interface PairingSession {
  * approval and receive keys, which the old phone pins in the holder record
  * when the holder has one.
  */
-export async function openPairing(): Promise<PairingSession> {
+export async function openPairing(version: 1 | 2 = PAIRING_VERSION): Promise<PairingSession> {
+    if (version === 2) return openPairingV2();
     const keys = pairingKeys();
     const holderKeys = await pairingHolderKeys();
     const publicKey = bytesToBase64url(keys.publicKey);
@@ -260,12 +300,55 @@ export async function openPairing(): Promise<PairingSession> {
         throw new DeviceError('network', res.body?.error ?? `could not start (HTTP ${res.status})`);
     }
     return {
+        version: 1,
         slot: res.body.slot,
         publicKey,
         secretKey: keys.secretKey,
         expiresAt: Date.now() + (res.body.expires_in ?? 600) * 1000,
         holderKeys,
     };
+}
+
+/** The key lives a little longer than the slot (10 minutes at privasys.id). */
+const PAIRING_KEY_TTL_S = 15 * 60;
+
+async function openPairingV2(): Promise<PairingSession> {
+    const key = xwing.newKey(PAIRING_KEY_TTL_S, false);
+    try {
+        const holderKeys = await pairingHolderKeys();
+        const res = await idp<{ slot?: string; expires_in?: number; read_token?: string; error?: string }>('/devices/pair', {
+            method: 'POST',
+            headers: json(),
+            body: JSON.stringify({ version: 2, public_key: bytesToBase64url(key.pk) }),
+        });
+        if (res.status !== 200 || !res.body?.slot || !res.body.read_token) {
+            throw new DeviceError('network', res.body?.error ?? `could not start (HTTP ${res.status})`);
+        }
+        return {
+            version: 2,
+            slot: res.body.slot,
+            publicKey: bytesToBase64url(sha256(key.pk)),
+            handle: key.handle,
+            xwingPublicKey: key.pk,
+            readToken: res.body.read_token,
+            expiresAt: Date.now() + (res.body.expires_in ?? 600) * 1000,
+            holderKeys,
+        };
+    } catch (e) {
+        xwing.forget(key.handle);
+        throw e;
+    }
+}
+
+/** Forget a pairing's key: once what arrived is open, or the pairing is given up. */
+export function closePairing(p: PairingSession): void {
+    if (p.handle) {
+        try {
+            xwing.forget(p.handle);
+        } catch {
+            // Gone already: it lives in memory and expires by itself.
+        }
+    }
 }
 
 export interface ReceivedTransfer {
@@ -276,13 +359,20 @@ export interface ReceivedTransfer {
 
 /** Wait for the old phone. Resolves with what it sent, or rejects on expiry or abort. */
 export async function waitForTransfer(p: PairingSession, signal?: { aborted: boolean }): Promise<ReceivedTransfer> {
+    if (p.version === 2) {
+        try {
+            return await waitForTransferV2(p, signal);
+        } finally {
+            closePairing(p);
+        }
+    }
     while (!signal?.aborted) {
         if (Date.now() > p.expiresAt) break;
         const res = await idp<{ sender_public_key?: string; blob?: string }>(`/devices/pair/${encodeURIComponent(p.slot)}`);
         if (res.status === 200 && res.body?.sender_public_key && res.body.blob) {
             let payload: Transfer;
             try {
-                payload = openTransfer<Transfer>(p.secretKey, res.body.sender_public_key, res.body.blob);
+                payload = openTransfer<Transfer>(p.secretKey!, res.body.sender_public_key, res.body.blob);
             } catch {
                 throw new DeviceError('not-ours', 'what arrived does not open with this phone’s key');
             }
@@ -290,6 +380,33 @@ export async function waitForTransfer(p: PairingSession, signal?: { aborted: boo
                 throw new DeviceError('not-ours', 'what arrived is not a Privasys Wallet');
             }
             return { code: pairingCode(p.publicKey, res.body.sender_public_key), from: payload.from, payload };
+        }
+        if (res.status === 404) break;
+        await new Promise((r) => setTimeout(r, PAIRING_POLL_MS));
+    }
+    throw new DeviceError('expired', 'the code expired before the other phone sent anything');
+}
+
+async function waitForTransferV2(p: PairingSession, signal?: { aborted: boolean }): Promise<ReceivedTransfer> {
+    const pk = p.xwingPublicKey!;
+    while (!signal?.aborted) {
+        if (Date.now() > p.expiresAt) break;
+        const res = await idp<{ version?: number; blob?: string }>(`/devices/pair/${encodeURIComponent(p.slot)}`, {
+            headers: { 'X-Pairing-Token': p.readToken! },
+        });
+        if (res.status === 200 && res.body?.version === 2 && res.body.blob) {
+            let payload: Transfer;
+            let sealed: Uint8Array;
+            try {
+                sealed = base64urlToBytes(res.body.blob);
+                payload = openTransferV2<Transfer>(p.handle!, p.slot, pk, sealed);
+            } catch {
+                throw new DeviceError('not-ours', 'what arrived does not open with this phone’s key');
+            }
+            if (payload?.v !== 1 || !payload.seed || !payload.dataRoot || !payload.ticket) {
+                throw new DeviceError('not-ours', 'what arrived is not a Privasys Wallet');
+            }
+            return { code: pairingCodeV2(pk, sealed.slice(0, XWING_ENC_LEN)), from: payload.from, payload };
         }
         if (res.status === 404) break;
         await new Promise((r) => setTimeout(r, PAIRING_POLL_MS));

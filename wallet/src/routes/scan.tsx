@@ -7,7 +7,7 @@ import { Pressable, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text, View, usePalette, type Palette } from '@/components/Themed';
-import { holderKeyParams, parsePairingLink } from '@/services/devices';
+import { pairingParams, parsePairingLink } from '@/services/devices';
 import { useTranslation } from 'react-i18next';
 
 export default function TabScanScreen() {
@@ -173,7 +173,7 @@ export default function TabScanScreen() {
             const pair = parsePairingLink(result.data);
             if (pair) {
                 navigating.current = true;
-                router.replace({ pathname: '/device-send', params: { s: pair.slot, k: pair.key, ...holderKeyParams(pair.holderKeys) } });
+                router.replace({ pathname: '/device-send', params: pairingParams(pair) });
                 return;
             }
 

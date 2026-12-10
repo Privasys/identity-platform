@@ -21,7 +21,7 @@ import { useTranslation } from 'react-i18next';
 import { SubPageHeader } from '@/components/SubPageHeader';
 import { Text, usePalette, type Palette } from '@/components/Themed';
 import { DeviceError, sendToNewPhone, waitForNewDevice, type SentTransfer } from '@/services/device-flows';
-import { MAX_DEVICES, parsePairingLink } from '@/services/devices';
+import { MAX_DEVICES, pairingFromParams } from '@/services/devices';
 import { isApprovalCancelled } from '@/services/holder';
 import { notify } from '@/stores/notice';
 
@@ -41,14 +41,10 @@ export default function DeviceSendScreen() {
     const styles = useMemo(() => makeStyles(p), [p]);
     const insets = useSafeAreaInsets();
     const router = useRouter();
-    const params = useLocalSearchParams<{ s?: string; k?: string; a?: string; r?: string }>();
-    const slot = String(params.s ?? '');
-    const key = String(params.k ?? '');
-    // The new device's approval and receive keys, when its code carried them:
-    // checked again as the pairing link checks them.
-    const holderKeys = params.a && params.r
-        ? parsePairingLink(`privasys-wallet://pair?s=${encodeURIComponent(slot)}&k=${encodeURIComponent(key)}&a=${encodeURIComponent(String(params.a))}&r=${encodeURIComponent(String(params.r))}`)?.holderKeys
-        : undefined;
+    const params = useLocalSearchParams<{ s?: string; k?: string; v?: string; a?: string; r?: string }>();
+    // The new device's link, with its approval and receive keys when its
+    // code carried them: checked again as the pairing link checks it.
+    const link = useMemo(() => pairingFromParams(params), [params.s, params.k, params.v, params.a, params.r]);
 
     const [phase, setPhase] = useState<Phase>('ready');
     const [sent, setSent] = useState<SentTransfer | null>(null);
@@ -73,10 +69,11 @@ export default function DeviceSendScreen() {
     }, [sent, router, t]);
 
     const send = async () => {
+        if (!link) return;
         setPhase('sending');
         setProblem('');
         try {
-            setSent(await sendToNewPhone({ slot, key, holderKeys }, t('devices.sendTitle')));
+            setSent(await sendToNewPhone(link, t('devices.sendTitle')));
             setPhase('sent');
         } catch (e: any) {
             // Face ID dismissed: nothing was sent; Continue is offered again.
@@ -139,7 +136,7 @@ export default function DeviceSendScreen() {
                         {problem ? <Text style={styles.problem}>{problem}</Text> : null}
                         <Pressable
                             style={[styles.primary, phase === 'sending' && styles.disabled]}
-                            disabled={phase === 'sending' || !slot || !key}
+                            disabled={phase === 'sending' || !link}
                             onPress={() => void send()}
                             testID="device-send-continue"
                         >

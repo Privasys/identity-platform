@@ -50,6 +50,22 @@ jest.mock('@/services/devices', () => ({
     revokeMessage: () => new Uint8Array(1),
     signWith: () => 'sig',
     remoteDevices: jest.fn(),
+    XWING_ENC_LEN: 1120,
+    keyMatchesHash: jest.fn((pk: Uint8Array, h: string) => pk.length === 1216 && h === 'match'),
+    sealTransferV2: jest.fn((_slot: string, _pk: Uint8Array, payload: unknown) => {
+        mockSealed.push(payload);
+        return new Uint8Array(1130);
+    }),
+    openTransferV2: jest.fn(() => ({ v: 1, seed: 'seed', dataRoot: 'AAAA', ticket: 't', from: 'Old' })),
+    pairingCodeV2: () => '654 321',
+}));
+const mockForgotten: string[] = [];
+jest.mock('@/services/crypto', () => ({
+    ...jest.requireActual('@/services/crypto'),
+    xwing: {
+        newKey: jest.fn(() => ({ handle: 'H', pk: new Uint8Array(1216).fill(2), expiresAt: 0 })),
+        forget: jest.fn((h: string) => void mockForgotten.push(h)),
+    },
 }));
 jest.mock('@/services/holder', () => ({
     prepareAddDevice: jest.fn(),
@@ -61,10 +77,19 @@ jest.mock('@/services/holder', () => ({
     ownHolderDeviceId: jest.fn(async () => 'cd'.repeat(32)),
     adoptHolderRecord: jest.fn(async () => void mockEvents.push('adopt')),
 }));
-const mockIdp = { status: 200 };
+const mockIdp = { status: 200, openStatus: 200, v2Key: '' };
+const mockCalls: { path: string; init: any }[] = [];
 jest.mock('@/services/idp-json', () => ({
-    idpJson: jest.fn(async (path: string) => {
+    idpJson: jest.fn(async (path: string, init: any = {}) => {
         mockEvents.push(`idp ${path}`);
+        mockCalls.push({ path, init });
+        if (path === '/devices/pair' && init.body?.includes('"version":2')) {
+            return mockIdp.openStatus === 200
+                ? { status: 200, body: { slot: 'slot', expires_in: 600, read_token: 'T' } }
+                : { status: mockIdp.openStatus, body: {} };
+        }
+        if (path === '/devices/pair/slot/key') return { status: 200, body: { public_key: mockIdp.v2Key } };
+        if (path === '/devices/pair/slot' && !init.method) return { status: 200, body: { version: 2, blob: 'AAAA' } };
         if (path === '/devices/enrol-ticket') return { status: 200, body: { ticket: 't' } };
         if (path === '/devices/pair') return { status: 200, body: { slot: 'slot', expires_in: 600 } };
         if (path === '/devices/enrol') return { status: 200, body: { user_id: 'u' } };
@@ -118,9 +143,12 @@ import {
     removeThisPhone,
     revokeDevice,
     sendToNewPhone,
+    waitForTransfer,
     type ReceivedTransfer,
 } from '@/services/device-flows';
 import { syncRegistry } from '@/services/devices';
+import { ensurePrivasysSession } from '@/services/privasys-id';
+import { bytesToBase64url } from '@/utils/encoding';
 import { adoptHolderRecord, pairingHolderKeys, prepareAddDevice, removeFromRecord } from '@/services/holder';
 import { deviceId } from '@/services/holder-record/ids';
 import { hexToBytes } from '@/utils/encoding';
@@ -132,6 +160,10 @@ beforeEach(() => {
     mockEvents.length = 0;
     mockSealed.length = 0;
     mockIdp.status = 200;
+    mockIdp.openStatus = 200;
+    mockIdp.v2Key = '';
+    mockCalls.length = 0;
+    mockForgotten.length = 0;
     mockProfile.profile = { pairwiseSeed: 'seed' };
     jest.clearAllMocks();
 });
@@ -248,5 +280,62 @@ describe('removing a phone', () => {
         (removeFromRecord as jest.Mock).mockRejectedValueOnce(cancelled);
         await expect(removeThisPhone('Remove this device')).rejects.toBe(cancelled);
         expect(mockEvents.filter((e) => e.startsWith('idp') || e === 'registry')).toEqual([]);
+    });
+});
+
+describe('adding a phone with pairing v2 (X-Wing)', () => {
+    const PK = bytesToBase64url(new Uint8Array(1216).fill(2));
+
+    it("opens a v2 slot with the key, and the code carries the key's hash and a handle, not the key", async () => {
+        (pairingHolderKeys as jest.Mock).mockResolvedValue(null);
+        const p = await openPairing(2);
+        const post = mockCalls.find((c) => c.path === '/devices/pair')!;
+        expect(JSON.parse(post.init.body)).toEqual({ version: 2, public_key: PK });
+        expect(p).toMatchObject({ version: 2, handle: 'H', readToken: 'T' });
+        expect(p.publicKey).toHaveLength(43);
+        expect(p.secretKey).toBeUndefined();
+    });
+
+    it('forgets the key when the slot could not be opened', async () => {
+        (pairingHolderKeys as jest.Mock).mockResolvedValue(null);
+        mockIdp.openStatus = 500;
+        await expect(openPairing(2)).rejects.toMatchObject({ reason: 'network' });
+        expect(mockForgotten).toEqual(['H']);
+    });
+
+    it("refuses a key that is not the code's before asking for anything or sealing", async () => {
+        mockIdp.v2Key = PK;
+        await expect(sendToNewPhone({ slot: 'slot', key: 'other', v: 2 })).rejects.toMatchObject({ reason: 'not-ours' });
+        expect(ensurePrivasysSession).not.toHaveBeenCalled();
+        expect(mockSealed).toEqual([]);
+        expect(mockCalls.some((c) => c.init.method === 'PUT')).toBe(false);
+    });
+
+    it('sends a v2 transfer, with no key of its own, to the slot whose key matched', async () => {
+        mockIdp.v2Key = PK;
+        (prepareAddDevice as jest.Mock).mockResolvedValue(null);
+        const sent = await sendToNewPhone({ slot: 'slot', key: 'match', v: 2 });
+        const put = mockCalls.find((c) => c.init.method === 'PUT')!;
+        const body = JSON.parse(put.init.body);
+        expect(body.version).toBe(2);
+        expect(body).not.toHaveProperty('sender_public_key');
+        expect(sent.code).toBe('654 321');
+    });
+
+    it("reads with the slot's token and forgets the key once the transfer is open", async () => {
+        (pairingHolderKeys as jest.Mock).mockResolvedValue(null);
+        const p = await openPairing(2);
+        const r = await waitForTransfer(p);
+        const read = mockCalls.find((c) => c.path === '/devices/pair/slot' && !c.init.method)!;
+        expect(read.init.headers).toEqual({ 'X-Pairing-Token': 'T' });
+        expect(r.code).toBe('654 321');
+        expect(mockForgotten).toEqual(['H']);
+    });
+
+    it('forgets the key when the wait is given up', async () => {
+        (pairingHolderKeys as jest.Mock).mockResolvedValue(null);
+        const p = await openPairing(2);
+        await expect(waitForTransfer(p, { aborted: true })).rejects.toMatchObject({ reason: 'expired' });
+        expect(mockForgotten).toEqual(['H']);
     });
 });

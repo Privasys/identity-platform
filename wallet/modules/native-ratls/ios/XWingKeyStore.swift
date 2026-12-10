@@ -15,6 +15,11 @@ import Security
 /// request says, and persisted keys come only from the glue's own entry
 /// (`ratls_crypto_keystore`), which JavaScript can't call. This file never
 /// reads JavaScript's request: it reads only the library's answers.
+///
+/// A static key (the wallet's push keys, the one exception to the one-day
+/// life) is stored marked as such, with its use; only those skip the expiry
+/// checks at restore, and the library lets them open only their use's
+/// messages.
 enum XWingKeyStore {
     private static let service = "org.privasys.wallet.xwing-keys"
 
@@ -65,11 +70,29 @@ enum XWingKeyStore {
               let pk = ok["pk"] as? String,
               let expiresAt = (ok["expires_at"] as? NSNumber)?.uint64Value,
               let sk = ok["store_sk"] as? String else { return response.contains("\"error\"") ? response : "{\"error\":\"no key\"}" }
-        if !save(handle: handle, sk: sk, expiresAt: expiresAt) {
+        if !save(handle: handle, entry: ["sk": sk, "expires_at": expiresAt]) {
             _ = ffi({ ratls_crypto($0) }, "{\"op\":\"xwing_key_forget\",\"handle\":\"\(handle)\"}")
             return "{\"error\":\"the key could not be kept on this device\"}"
         }
         return json(["ok": ["handle": handle, "pk": pk, "expires_at": expiresAt]]) ?? "{\"error\":\"encoding\"}"
+    }
+
+    /// A new static key for `use` ("notify"), kept on this device until it is
+    /// forgotten: its handle and public key, as JSON. The private key goes
+    /// from the library to the Keychain, never to JavaScript.
+    static func newStatic(use: String) -> String {
+        guard let req = json(["op": "xwing_key_new_static", "use": use]) else { return "{\"error\":\"encoding\"}" }
+        let response = ffi({ ratls_crypto_keystore($0) }, req)
+        guard let ok = ok(response),
+              let handle = ok["handle"] as? String,
+              let pk = ok["pk"] as? String,
+              let keptUse = ok["use"] as? String,
+              let sk = ok["store_sk"] as? String else { return response.contains("\"error\"") ? response : "{\"error\":\"no key\"}" }
+        if !save(handle: handle, entry: ["sk": sk, "static": true, "use": keptUse]) {
+            _ = ffi({ ratls_crypto($0) }, "{\"op\":\"xwing_key_forget\",\"handle\":\"\(handle)\"}")
+            return "{\"error\":\"the key could not be kept on this device\"}"
+        }
+        return json(["ok": ["handle": handle, "pk": pk, "use": keptUse]]) ?? "{\"error\":\"encoding\"}"
     }
 
     /// Give every stored key back to the library and delete the expired ones.
@@ -80,13 +103,24 @@ enum XWingKeyStore {
     /// (an over-the-air update), and deleting there would lose the key at the
     /// next restart. A stored copy the library can't use stays until its
     /// expiry, at most a day; one claiming to live longer than a day is not
-    /// ours and is deleted.
+    /// ours and is deleted. A static copy (marked by this file when it was
+    /// stored) has no expiry: it goes back through the library's static
+    /// restore, and stays until it is forgotten.
     static func restoreAll() -> Int {
         var restored = 0
         let now = UInt64(Date().timeIntervalSince1970)
-        for (handle, sk, expiresAt) in all() {
-            if expiresAt <= now || expiresAt > now + maxTtl { delete(handle: handle); continue }
-            guard let req = json(["op": "xwing_key_restore", "handle": handle, "sk": sk, "expires_at": expiresAt]) else { continue }
+        for (handle, entry) in all() {
+            guard let sk = entry["sk"] as? String, !sk.isEmpty else { delete(handle: handle); continue }
+            let req: String?
+            if entry["static"] as? Bool == true {
+                guard let use = entry["use"] as? String else { delete(handle: handle); continue }
+                req = json(["op": "xwing_key_restore_static", "handle": handle, "sk": sk, "use": use])
+            } else {
+                guard let expiresAt = (entry["expires_at"] as? NSNumber)?.uint64Value,
+                      expiresAt > now, expiresAt <= now + maxTtl else { delete(handle: handle); continue }
+                req = json(["op": "xwing_key_restore", "handle": handle, "sk": sk, "expires_at": expiresAt])
+            }
+            guard let req else { continue }
             if ok(ffi({ ratls_crypto_keystore($0) }, req)) != nil { restored += 1 }
         }
         return restored
@@ -104,9 +138,9 @@ enum XWingKeyStore {
          kSecAttrSynchronizable as String: kCFBooleanFalse as Any]
     }
 
-    private static func save(handle: String, sk: String, expiresAt: UInt64) -> Bool {
+    private static func save(handle: String, entry: [String: Any]) -> Bool {
         guard !handle.isEmpty,
-              let value = try? JSONSerialization.data(withJSONObject: ["sk": sk, "expires_at": expiresAt]) else { return false }
+              let value = try? JSONSerialization.data(withJSONObject: entry) else { return false }
         delete(handle: handle)
         var q = base(handle)
         q[kSecValueData as String] = value
@@ -118,7 +152,8 @@ enum XWingKeyStore {
         SecItemDelete(base(handle) as CFDictionary)
     }
 
-    private static func all() -> [(String, String, UInt64)] {
+    /// Every stored entry, by handle; one that does not parse is deleted.
+    private static func all() -> [(String, [String: Any])] {
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
                                 kSecAttrService as String: service,
                                 kSecAttrSynchronizable as String: kCFBooleanFalse as Any,
@@ -129,17 +164,21 @@ enum XWingKeyStore {
         guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess,
               let items = out as? [[String: Any]] else { return [] }
         return items.compactMap { item in
-            guard let handle = item[kSecAttrAccount as String] as? String,
-                  let data = item[kSecValueData as String] as? Data,
-                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let sk = obj["sk"] as? String,
-                  let exp = (obj["expires_at"] as? NSNumber)?.uint64Value else { return nil }
-            return (handle, sk, exp)
+            guard let handle = item[kSecAttrAccount as String] as? String else { return nil }
+            guard let data = item[kSecValueData as String] as? Data,
+                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                delete(handle: handle)
+                return nil
+            }
+            return (handle, obj)
         }
     }
 
     private static func deleteExpired() {
         let now = UInt64(Date().timeIntervalSince1970)
-        for (handle, _, expiresAt) in all() where expiresAt <= now { delete(handle: handle) }
+        for (handle, entry) in all() where entry["static"] as? Bool != true {
+            let expiresAt = (entry["expires_at"] as? NSNumber)?.uint64Value ?? 0
+            if expiresAt <= now { delete(handle: handle) }
+        }
     }
 }

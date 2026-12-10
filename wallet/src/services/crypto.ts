@@ -74,6 +74,19 @@ export const xwing = {
         }
         return { handle: r.handle, pk: hexToBytes(r.pk), expiresAt: r.expires_at };
     },
+    /**
+     * A static key for the wallet's pushes, kept on this device until it is
+     * forgotten (the one exception to the one-day life; HPKE profile section
+     * 10). It opens only messages whose info is privasys-notify/v2.
+     */
+    newPushKey(): { handle: string; pk: Uint8Array } {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { cryptoNewStaticKey } = require('../../modules/native-ratls/src/index') as {
+            cryptoNewStaticKey: (use: 'notify') => { handle: string; pk: string };
+        };
+        const r = cryptoNewStaticKey('notify');
+        return { handle: r.handle, pk: hexToBytes(r.pk) };
+    },
     /** Open enc || ct with a held key; throws when it does not open, or the key is gone. */
     open(handle: string, sealed: Uint8Array, info: Uint8Array, aad: Uint8Array): Uint8Array {
         return hexToBytes(native({ op: 'xwing_key_open', handle, sealed: h(sealed), info: h(info), aad: h(aad) }).pt);

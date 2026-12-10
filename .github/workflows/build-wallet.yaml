@@ -162,8 +162,10 @@ env:
   # failed verification names the evidence family the enclave presented.
   # v0.19.0: the crypto entry point (ratls_crypto), with X-Wing HPKE.
   # v0.20.0: X-Wing keys held by the library behind handles, and the glue's
-  # own entry for keys kept on the device (ratls_crypto_keystore).
-  RATLS_VERSION: v0.20.0
+  # own entry for keys kept on the device (ratls_crypto_keystore). v0.21.0:
+  # a static X-Wing key for the wallet's pushes, which opens only push
+  # messages.
+  RATLS_VERSION: v0.21.0
 
 jobs:
   # ─── Type-check & lint (runs on all PRs) ──────────────────────────
@@ -388,6 +390,8 @@ jobs:
           # An older library has no X-Wing key handles: the glue's entry is an
           # exported symbol, which survives (operation names are compiled away).
           grep -aq 'ratls_crypto_keystore' libratls_mobile.a
+          # An older library has no static push key.
+          grep -aq "this key opens only its own use" libratls_mobile.a
 
       # The X-Wing key store (ios/XWingKeyStore.swift) against the real
       # library and the real Keychain, on a simulator: a key kept on the
@@ -419,8 +423,8 @@ jobs:
           echo "Simulator: $udid"
           xcodebuild test -project KeyStoreDeviceTest.xcodeproj -scheme KeyStoreDeviceTest -destination "id=$udid" \
             -derivedDataPath "$RUNNER_TEMP/keystore-dd" 2>&1 | tee "$RUNNER_TEMP/keystore-test.log" | grep -E "Test (Case|Suite)|error:|Executed" || true
-          # Six tests, none failed: a test target xcodebuild skipped would pass with none run.
-          grep -qE 'Executed 6 tests, with 0 failures' "$RUNNER_TEMP/keystore-test.log"
+          # Nine tests, none failed: a test target xcodebuild skipped would pass with none run.
+          grep -qE 'Executed 9 tests, with 0 failures' "$RUNNER_TEMP/keystore-test.log"
           rm -rf KeyStoreDeviceTest.xcodeproj Sources/KeyStoreGlue "$RUNNER_TEMP/keystore-dd" "$xg"
 
       - name: Stage artefacts for EAS tarball
@@ -541,6 +545,7 @@ jobs:
             grep -aq 'evidence_family' "$so"
             grep -aq 'X25519MLKEM768' "$so"
             grep -aq 'ratls_crypto_keystore' "$so"
+            grep -aq "this key opens only its own use" "$so"
           done
 
       - name: Stage artefacts for EAS tarball
@@ -640,7 +645,7 @@ jobs:
           working-directory: wallet/android
           script: ./gradlew :privasys-native-ratls:connectedDebugAndroidTest --console=plain
 
-      # Six tests, none failed: a test source set Gradle did not pick up would
+      # Nine tests, none failed: a test source set Gradle did not pick up would
       # pass with none run. What the tests leave is removed: EAS prebuilds for
       # itself, and .easignore does not exclude the modules' build folders.
       - name: Check the device test ran, and clean up
@@ -649,7 +654,7 @@ jobs:
           set -euo pipefail
           f=$(find modules/native-ratls/android/build/outputs/androidTest-results -name 'TEST-*.xml' | head -1)
           test -n "$f"
-          grep -qE 'tests="6"' "$f"
+          grep -qE 'tests="9"' "$f"
           grep -qE 'failures="0"' "$f"
           grep -qE 'errors="0"' "$f"
           rm -rf android \

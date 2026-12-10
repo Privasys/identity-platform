@@ -117,7 +117,50 @@ class XWingKeyStoreDeviceTest {
         }
     }
 
+    @Test
+    fun aStaticPushKeyComesBackWithNoExpiryAndStillOpensPushes() {
+        val (handle, pk) = newStatic()
+        val notify = hex("privasys-notify/v2".toByteArray())
+        val sealed = seal(pk, notify)
+        libraryForgets(handle)
+        assertEquals(1, XWingKeyStore.restoreAll(context))
+        assertEquals(message, open(handle, sealed, notify).getJSONObject("ok").getString("pt"))
+        // A sweep leaves it, and its file too.
+        XWingKeyStore.crypto(context, JSONObject().put("op", "xwing_key_sweep").toString())
+        assertTrue(File(dir, handle).exists())
+        assertTrue(open(handle, sealed, notify).has("ok"))
+    }
+
+    @Test
+    fun aStaticPushKeyRefusesEveryOtherUse() {
+        val (handle, pk) = newStatic()
+        for (other in listOf("privasys-device-pairing/v2", "privasys-notify/v1", "privasys-device-test/v1", "")) {
+            val otherInfo = hex(other.toByteArray())
+            assertTrue(other, open(handle, seal(pk, otherInfo), otherInfo).has("error"))
+        }
+    }
+
+    @Test
+    fun anOrdinaryCopyWithoutExpiryOrFarAheadIsStillDeleted() {
+        // Only a copy the glue stored as static skips the expiry checks.
+        val noExpiry = "c".repeat(32)
+        val farAhead = "d".repeat(32)
+        assertTrue(XWingKeyStore.save(context, noExpiry, JSONObject().put("sk", "00")))
+        assertTrue(XWingKeyStore.save(context, farAhead, JSONObject().put("sk", "00").put("expires_at", Long.MAX_VALUE)))
+        assertEquals(0, XWingKeyStore.restoreAll(context))
+        assertFalse(File(dir, noExpiry).exists())
+        assertFalse(File(dir, farAhead).exists())
+    }
+
     // ── Helpers ──────────────────────────────────────────────────────────
+
+    private fun newStatic(): Pair<String, String> {
+        val made = XWingKeyStore.newStatic(context, "notify")
+        assertFalse(made, made.contains("store_sk"))
+        val ok = JSONObject(made).optJSONObject("ok")
+        assertNotNull("newStatic: $made", ok)
+        return ok!!.getString("handle") to ok.getString("pk")
+    }
 
     private fun newKept(): Pair<String, String> {
         val made = XWingKeyStore.newPersisted(context, 600)
@@ -126,17 +169,17 @@ class XWingKeyStoreDeviceTest {
         return ok!!.getString("handle") to ok.getString("pk")
     }
 
-    private fun seal(pk: String): String {
-        val r = raw(JSONObject().put("op", "xwing_seal").put("pk", pk).put("info", info).put("aad", aad).put("pt", message))
+    private fun seal(pk: String, sealInfo: String = info): String {
+        val r = raw(JSONObject().put("op", "xwing_seal").put("pk", pk).put("info", sealInfo).put("aad", aad).put("pt", message))
         return r.getJSONObject("ok").getString("sealed")
     }
 
     /** Open through the app's path (the glue), as JavaScript does. */
-    private fun open(handle: String, sealed: String): JSONObject = JSONObject(
+    private fun open(handle: String, sealed: String, openInfo: String = info): JSONObject = JSONObject(
         XWingKeyStore.crypto(
             context,
             JSONObject().put("op", "xwing_key_open").put("handle", handle).put("sealed", sealed)
-                .put("info", info).put("aad", aad).toString(),
+                .put("info", openInfo).put("aad", aad).toString(),
         ),
     )
 

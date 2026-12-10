@@ -26,7 +26,16 @@ class NativeRaTlsModule : Module() {
             XWingKeyStore.newPersisted(context, ttlSeconds)
         }
 
-        // At start-up: the unexpired persisted X-Wing keys back into the library.
+        // A static X-Wing key for one use ("notify": the wallet's push keys),
+        // kept on this device until forgotten; only its handle and public key
+        // come back.
+        Function("cryptoNewStaticKey") { use: String ->
+            val context = appContext.reactContext ?: throw IllegalStateException("no context")
+            XWingKeyStore.newStatic(context, use)
+        }
+
+        // At start-up: the kept X-Wing keys back into the library (unexpired
+        // ones, and static ones).
         Function("cryptoRestore") {
             val context = appContext.reactContext ?: throw IllegalStateException("no context")
             XWingKeyStore.restoreAll(context)

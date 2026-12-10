@@ -31,6 +31,11 @@ import javax.crypto.spec.GCMParameterSpec
  * request says, and persisted keys come only from the glue's own entry
  * (ratls_crypto_keystore), which JavaScript can't call. This file never reads
  * JavaScript's request: it reads only the library's answers.
+ *
+ * A static key (the wallet's push keys, the one exception to the one-day
+ * life) is stored marked as such, with its use; only those skip the expiry
+ * checks at restore, and the library lets them open only their use's
+ * messages.
  */
 internal object XWingKeyStore {
     private const val ALIAS = "org.privasys.wallet.xwing-wrap"
@@ -85,13 +90,38 @@ internal object XWingKeyStore {
         val handle = ok.optString("handle", "")
         val sk = ok.optString("store_sk", "")
         val expiresAt = ok.optLong("expires_at", 0)
-        if (!isHandle(handle) || sk.isEmpty() || !save(context, handle, sk, expiresAt)) {
+        if (!isHandle(handle) || sk.isEmpty() || !save(context, handle, JSONObject().put("sk", sk).put("expires_at", expiresAt))) {
             NativeRaTlsBridge.nativeCrypto(JSONObject().put("op", "xwing_key_forget").put("handle", handle).toString())
             return "{\"error\":\"the key could not be kept on this device\"}"
         }
         return JSONObject().put(
             "ok",
             JSONObject().put("handle", handle).put("pk", ok.optString("pk")).put("expires_at", expiresAt),
+        ).toString()
+    }
+
+    /**
+     * A new static key for [use] ("notify"), kept on this device until it is
+     * forgotten: its handle and public key, as JSON. The private key goes from
+     * the library to the Keystore-wrapped file, never to JavaScript.
+     */
+    fun newStatic(context: Context, use: String): String {
+        val response = NativeRaTlsBridge.nativeCryptoKeystore(
+            JSONObject().put("op", "xwing_key_new_static").put("use", use).toString()
+        )
+        val ok = ok(response) ?: return response
+        val handle = ok.optString("handle", "")
+        val sk = ok.optString("store_sk", "")
+        val keptUse = ok.optString("use", "")
+        if (!isHandle(handle) || sk.isEmpty() || keptUse.isEmpty() ||
+            !save(context, handle, JSONObject().put("sk", sk).put("static", true).put("use", keptUse))
+        ) {
+            NativeRaTlsBridge.nativeCrypto(JSONObject().put("op", "xwing_key_forget").put("handle", handle).toString())
+            return "{\"error\":\"the key could not be kept on this device\"}"
+        }
+        return JSONObject().put(
+            "ok",
+            JSONObject().put("handle", handle).put("pk", ok.optString("pk")).put("use", keptUse),
         ).toString()
     }
 
@@ -104,24 +134,35 @@ internal object XWingKeyStore {
      * (an over-the-air update), and deleting there would lose the key at the
      * next restart. A stored copy the library can't use stays until its
      * expiry, at most a day; one claiming to live longer than a day is not
-     * ours and is deleted.
+     * ours and is deleted. A static copy (marked by this file when it was
+     * stored) has no expiry: it goes back through the library's static
+     * restore, and stays until it is forgotten.
      */
     fun restoreAll(context: Context): Int {
         var restored = 0
         val now = System.currentTimeMillis() / 1000
         for (f in dir(context).listFiles() ?: emptyArray()) {
             val entry = load(f)
-            val expiresAt = entry?.optLong("expires_at", 0) ?: 0
             val sk = entry?.optString("sk", "") ?: ""
-            if (entry == null || sk.isEmpty() || expiresAt <= now || expiresAt > now + MAX_TTL) {
+            if (entry == null || sk.isEmpty()) {
                 f.delete()
                 continue
             }
-            val req = JSONObject()
-                .put("op", "xwing_key_restore")
-                .put("handle", f.name)
-                .put("sk", sk)
-                .put("expires_at", expiresAt)
+            val req = if (entry.optBoolean("static", false)) {
+                val use = entry.optString("use", "")
+                if (use.isEmpty()) {
+                    f.delete()
+                    continue
+                }
+                JSONObject().put("op", "xwing_key_restore_static").put("handle", f.name).put("sk", sk).put("use", use)
+            } else {
+                val expiresAt = entry.optLong("expires_at", 0)
+                if (expiresAt <= now || expiresAt > now + MAX_TTL) {
+                    f.delete()
+                    continue
+                }
+                JSONObject().put("op", "xwing_key_restore").put("handle", f.name).put("sk", sk).put("expires_at", expiresAt)
+            }
             if (ok(NativeRaTlsBridge.nativeCryptoKeystore(req.toString())) != null) restored++
         }
         return restored
@@ -150,13 +191,14 @@ internal object XWingKeyStore {
         }
     }
 
-    private fun save(context: Context, handle: String, sk: String, expiresAt: Long): Boolean = try {
+    /** Wrap [entry] into the file for [handle]. Internal for the device test. */
+    internal fun save(context: Context, handle: String, entry: JSONObject): Boolean = try {
         val f = file(context, handle) ?: return false
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
             init(Cipher.ENCRYPT_MODE, wrapKey())
             updateAAD(handle.toByteArray())
         }
-        val ct = cipher.doFinal(JSONObject().put("sk", sk).put("expires_at", expiresAt).toString().toByteArray())
+        val ct = cipher.doFinal(entry.toString().toByteArray())
         f.writeBytes(cipher.iv + ct)
         true
     } catch (_: Exception) {
@@ -183,7 +225,11 @@ internal object XWingKeyStore {
         val now = System.currentTimeMillis() / 1000
         for (f in dir(context).listFiles() ?: emptyArray()) {
             val e = load(f)
-            if (e == null || e.optLong("expires_at", 0) <= now) f.delete()
+            if (e == null) {
+                f.delete()
+            } else if (!e.optBoolean("static", false) && e.optLong("expires_at", 0) <= now) {
+                f.delete()
+            }
         }
     }
 }

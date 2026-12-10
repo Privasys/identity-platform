@@ -99,7 +99,57 @@ final class XWingKeyStoreDeviceTests: XCTestCase {
         }
     }
 
+    func testAStaticPushKeyComesBackWithNoExpiryAndStillOpensPushes() throws {
+        let (handle, pk) = try newStatic()
+        let notify = Data("privasys-notify/v2".utf8)
+        let sealed = try seal(to: pk, info: notify)
+        let stored = try XCTUnwrap(storedEntry(handle))
+        let entry = try XCTUnwrap(try JSONSerialization.jsonObject(with: stored) as? [String: Any])
+        XCTAssertEqual(entry["static"] as? Bool, true)
+        XCTAssertEqual(entry["use"] as? String, "notify")
+        XCTAssertNil(entry["expires_at"], "a static key has no expiry")
+
+        libraryForgets(handle)
+        XCTAssertEqual(XWingKeyStore.restoreAll(), 1)
+        let opened = try XCTUnwrap(open(handle, sealed, info: notify)["ok"] as? [String: Any])
+        XCTAssertEqual(opened["pt"] as? String, hex(message))
+        // A sweep leaves it, and its stored copy too.
+        _ = XWingKeyStore.crypto(json(["op": "xwing_key_sweep"]))
+        XCTAssertNotNil(storedEntry(handle))
+        XCTAssertNotNil(open(handle, sealed, info: notify)["ok"])
+    }
+
+    func testAStaticPushKeyRefusesEveryOtherUse() throws {
+        let (handle, pk) = try newStatic()
+        for other in ["privasys-device-pairing/v2", "privasys-notify/v1", "privasys-device-test/v1", ""] {
+            let otherInfo = Data(other.utf8)
+            let sealed = try seal(to: pk, info: otherInfo)
+            XCTAssertNotNil(open(handle, sealed, info: otherInfo)["error"], other)
+        }
+    }
+
+    func testAnOrdinaryCopyMarkedWithoutExpiryIsStillDeleted() throws {
+        // Only a copy the glue stored as static skips the expiry checks: an
+        // ordinary entry with no expiry, or one set far ahead, is deleted.
+        let noExpiry = String(repeating: "c", count: 32)
+        var q = base(noExpiry)
+        q[kSecValueData as String] = Data(json(["sk": "00"]).utf8)
+        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        XCTAssertEqual(SecItemAdd(q as CFDictionary, nil), errSecSuccess)
+        addRaw(String(repeating: "d", count: 32), sk: "00", expiresAt: UInt64.max)
+        XCTAssertEqual(XWingKeyStore.restoreAll(), 0)
+        XCTAssertNil(storedEntry(noExpiry))
+        XCTAssertNil(storedEntry(String(repeating: "d", count: 32)))
+    }
+
     // MARK: - Helpers
+
+    private func newStatic() throws -> (String, String) {
+        let made = XWingKeyStore.newStatic(use: "notify")
+        XCTAssertFalse(made.contains("store_sk"), made)
+        let ok = try XCTUnwrap(parse(made)["ok"] as? [String: Any], "newStatic: \(made)")
+        return (try XCTUnwrap(ok["handle"] as? String), try XCTUnwrap(ok["pk"] as? String))
+    }
 
     private func newKept() throws -> (String, String) {
         let made = XWingKeyStore.newPersisted(ttl: 600)
@@ -107,15 +157,15 @@ final class XWingKeyStoreDeviceTests: XCTestCase {
         return (try XCTUnwrap(ok["handle"] as? String), try XCTUnwrap(ok["pk"] as? String))
     }
 
-    private func seal(to pk: String) throws -> String {
-        let r = raw(["op": "xwing_seal", "pk": pk, "info": hex(info), "aad": hex(aad), "pt": hex(message)])
+    private func seal(to pk: String, info sealInfo: Data? = nil) throws -> String {
+        let r = raw(["op": "xwing_seal", "pk": pk, "info": hex(sealInfo ?? info), "aad": hex(aad), "pt": hex(message)])
         return try XCTUnwrap((r["ok"] as? [String: Any])?["sealed"] as? String, "seal: \(r)")
     }
 
     /// Open through the app's path (the glue), as JavaScript does.
-    private func open(_ handle: String, _ sealed: String) -> [String: Any] {
+    private func open(_ handle: String, _ sealed: String, info openInfo: Data? = nil) -> [String: Any] {
         parse(XWingKeyStore.crypto(json(["op": "xwing_key_open", "handle": handle, "sealed": sealed,
-                                         "info": hex(info), "aad": hex(aad)])))
+                                         "info": hex(openInfo ?? info), "aad": hex(aad)])))
     }
 
     /// The library forgets; the glue is not told, so the Keychain keeps its copy.

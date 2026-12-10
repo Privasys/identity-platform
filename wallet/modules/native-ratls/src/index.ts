@@ -35,8 +35,21 @@ export function cryptoNewPersistedKey(ttlSeconds: number): { handle: string; pk:
     return out.ok;
 }
 
-/** At start-up: the unexpired persisted X-Wing keys back into the library.
- *  Returns how many were restored. */
+/** A new static X-Wing key for one use ("notify": the wallet's push keys),
+ *  kept on this device until forgotten. It opens only that use's messages.
+ *  Only its handle and public key come back. */
+export function cryptoNewStaticKey(use: 'notify'): { handle: string; pk: string; use: string } {
+    if (!NativeRaTls) throw new Error('NativeRaTls is not available on web');
+    const out = JSON.parse(NativeRaTls.cryptoNewStaticKey(use)) as {
+        ok?: { handle: string; pk: string; use: string };
+        error?: string;
+    };
+    if (out.error !== undefined || !out.ok) throw new Error(`crypto static key: ${out.error ?? 'no answer'}`);
+    return out.ok;
+}
+
+/** At start-up: the kept X-Wing keys back into the library (unexpired ones,
+ *  and static ones). Returns how many were restored. */
 export function cryptoRestore(): number {
     if (!NativeRaTls) throw new Error('NativeRaTls is not available on web');
     return NativeRaTls.cryptoRestore() as number;

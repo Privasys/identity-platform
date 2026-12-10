@@ -154,15 +154,17 @@ export default function SettingsScreen() {
                         </RNView>
                         {pushToken ? (
                             <>
-                                <RNView style={styles.toggleText}>
-                                    <Text style={styles.toggleLabel}>{t('settings.pushTokenLabel')}</Text>
-                                    {/* Whole and selectable: Expo requires the wallet's
-                                        access token to send, so a copied token sends nothing. */}
-                                    <Text style={styles.toggleHint} selectable>
-                                        {pushToken}
-                                    </Text>
+                                <RNView style={styles.toggleRow}>
+                                    <RNView style={styles.toggleText}>
+                                        <Text style={styles.toggleLabel}>{t('settings.pushTokenLabel')}</Text>
+                                        {/* Whole and selectable: Expo requires the wallet's
+                                            access token to send, so a copied token sends nothing. */}
+                                        <Text style={styles.toggleHint} selectable>
+                                            {pushToken}
+                                        </Text>
+                                    </RNView>
                                 </RNView>
-                                <Text style={styles.sectionDescription}>{t('settings.pushKeyHint')}</Text>
+                                <Text style={[styles.sectionDescription, styles.pushKeyHint]}>{t('settings.pushKeyHint')}</Text>
                                 <Pressable
                                     style={[styles.actionButton, pushKeyState === 'busy' && styles.actionButtonIdle]}
                                     onPress={replacePushKey}
@@ -177,10 +179,10 @@ export default function SettingsScreen() {
                                     )}
                                 </Pressable>
                                 {pushKeyState === 'done' ? (
-                                    <Text style={styles.toggleHint}>{t('settings.pushKeyReplaced')}</Text>
+                                    <Text style={styles.pushKeyStatus}>{t('settings.pushKeyReplaced')}</Text>
                                 ) : null}
                                 {pushKeyState === 'failed' ? (
-                                    <Text style={styles.toggleHint}>{t('settings.pushKeyFailed')}</Text>
+                                    <Text style={styles.pushKeyStatus}>{t('settings.pushKeyFailed')}</Text>
                                 ) : null}
                             </>
                         ) : null}
@@ -478,4 +480,6 @@ const makeStyles = (p: Palette) => StyleSheet.create({
     toggleText: { flex: 1, backgroundColor: 'transparent' },
     toggleLabel: { fontSize: 15, fontWeight: '600', color: p.textPrimary },
     toggleHint: { fontSize: 12, color: p.textSecondary, marginTop: 2 },
+    pushKeyHint: { marginTop: 8 },
+    pushKeyStatus: { fontSize: 13, color: p.textSecondary, marginTop: 8, textAlign: 'center' },
 });

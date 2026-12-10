@@ -1,0 +1,64 @@
+# The X-Wing key store (../ios/XWingKeyStore.swift) against the real library
+# and the real Keychain, on the iOS simulator: a key kept on the device must
+# come back after the library has lost it, and still open what was sealed to
+# it. Not part of the app.
+#
+# The tests run inside a small host app: iOS refuses the Keychain (-34018,
+# missing entitlement) to a test bundle that runs on its own, which is how a
+# Swift package's tests run. Generated with XcodeGen, then run as the
+# wallet's CI does:
+#
+#   cp ../ios/XWingKeyStore.swift Sources/KeyStoreGlue/
+#   (the ra-tls-clients iOS release unpacked in ../ios/lib)
+#   xcodegen generate
+#   xcodebuild test -project KeyStoreDeviceTest.xcodeproj -scheme KeyStoreDeviceTest \
+#     -destination 'platform=iOS Simulator,id=<id>'
+
+name: KeyStoreDeviceTest
+options:
+  bundleIdPrefix: org.privasys.keystore-test
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    GENERATE_INFOPLIST_FILE: YES
+    # The library's C header (module NativeRaTlsC), linked against its
+    # simulator build, which is Apple silicon only.
+    SWIFT_INCLUDE_PATHS: $(SRCROOT)/Sources/NativeRaTlsC
+    LIBRARY_SEARCH_PATHS: $(SRCROOT)/../ios/lib
+    EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
+    # Signed to run on the simulator only, with no team.
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    DEVELOPMENT_TEAM: ""
+targets:
+  KeyStoreHost:
+    type: application
+    platform: iOS
+    sources: [Host]
+  KeyStoreGlue:
+    type: library.static
+    platform: iOS
+    sources: [Sources/KeyStoreGlue]
+  KeyStoreGlueTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests/KeyStoreGlueTests]
+    dependencies:
+      - target: KeyStoreHost
+      - target: KeyStoreGlue
+    settings:
+      base:
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/KeyStoreHost.app/KeyStoreHost
+        BUNDLE_LOADER: $(TEST_HOST)
+        OTHER_LDFLAGS: -lratls_mobile-simulator -lc++ -framework Security -framework SystemConfiguration
+schemes:
+  KeyStoreDeviceTest:
+    build:
+      targets:
+        KeyStoreHost: all
+        KeyStoreGlueTests: [test]
+    test:
+      config: Debug
+      targets: [KeyStoreGlueTests]

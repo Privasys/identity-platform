@@ -392,15 +392,19 @@ jobs:
       # The X-Wing key store (ios/XWingKeyStore.swift) against the real
       # library and the real Keychain, on a simulator: a key kept on the
       # device comes back after the library loses it and still opens, and a
-      # second restore keeps the stored copy. What the test leaves is removed:
+      # second restore keeps the stored copy. The tests run inside a small
+      # host app (project.yml, generated with XcodeGen): iOS refuses the
+      # Keychain to a test bundle on its own. What the test leaves is removed:
       # .easignore does not exclude it.
       - name: Run the key store device test
         working-directory: wallet/modules/native-ratls/ios-device-test
         run: |
           set -euo pipefail
           test -f ../ios/lib/libratls_mobile-simulator.a
+          command -v xcodegen >/dev/null || brew install xcodegen
           mkdir -p Sources/KeyStoreGlue
           cp ../ios/XWingKeyStore.swift Sources/KeyStoreGlue/
+          xcodegen generate
           udid=$(xcrun simctl list devices available | grep -E '^ +iPhone' | head -1 | grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}' || true)
           if [ -z "$udid" ]; then
             rt=$(xcrun simctl list runtimes available | grep -oE 'com\.apple\.CoreSimulator\.SimRuntime\.iOS-[0-9-]+' | tail -1)
@@ -408,20 +412,11 @@ jobs:
             udid=$(xcrun simctl create keystore-test "$dt" "$rt")
           fi
           echo "Simulator: $udid"
-          # The scheme Xcode makes for the package: its name differs between
-          # Xcode versions (the product, the package, or "<package>-Package").
-          schemes=$(xcodebuild -list 2>/dev/null | sed -n '/Schemes:/,$p' | tail -n +2 | sed 's/^ *//' | sed '/^$/d')
-          echo "Schemes: $(echo "$schemes" | tr '\n' ' ')"
-          scheme=""
-          for want in KeyStoreDeviceTest-Package KeyStoreDeviceTest KeyStoreGlue; do
-            if echo "$schemes" | grep -qx "$want"; then scheme="$want"; break; fi
-          done
-          test -n "$scheme" || { echo "::error::no scheme for the key store package"; exit 1; }
-          xcodebuild test -scheme "$scheme" -destination "id=$udid" \
+          xcodebuild test -project KeyStoreDeviceTest.xcodeproj -scheme KeyStoreDeviceTest -destination "id=$udid" \
             -derivedDataPath "$RUNNER_TEMP/keystore-dd" 2>&1 | tee "$RUNNER_TEMP/keystore-test.log" | grep -E "Test (Case|Suite)|error:|Executed" || true
           # Six tests, none failed: a test target xcodebuild skipped would pass with none run.
           grep -qE 'Executed 6 tests, with 0 failures' "$RUNNER_TEMP/keystore-test.log"
-          rm -rf .build .swiftpm Package.resolved Sources/KeyStoreGlue "$RUNNER_TEMP/keystore-dd"
+          rm -rf KeyStoreDeviceTest.xcodeproj Sources/KeyStoreGlue "$RUNNER_TEMP/keystore-dd"
 
       - name: Stage artefacts for EAS tarball
         run: |

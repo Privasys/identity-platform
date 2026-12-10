@@ -19,7 +19,8 @@ import { ExternalLink } from '@/components/ExternalLink';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { sectionTitleStyle } from '@/components/section-title';
 import { Text, View, usePalette, type Palette } from '@/components/Themed';
-import { registerPushTokenAgain } from '@/services/push-registration';
+import { registerPushTokenAgain, replaceMainPushKey } from '@/services/push-registration';
+import { getPushToken } from '@/services/push-token';
 import { APP_LOCK_DEFAULT, APP_LOCK_OPTIONS, type AppLockSeconds } from '@/services/app-lock';
 import { AccountDeletionBanner } from '@/components/AccountDeletionBanner';
 import { useRemoveThisDevice } from '@/hooks/useRemoveThisDevice';
@@ -59,6 +60,21 @@ export default function SettingsScreen() {
         useSettingsStore.getState().setIconBadge(on);
         void registerPushTokenAgain();
     }, []);
+    // This phone's push key: the holder can replace it at any time. The new
+    // key is registered with privasys.id before the old one is retired, so
+    // no notification falls between them (services/push-key).
+    const [pushKeyState, setPushKeyState] = useState<'idle' | 'busy' | 'done' | 'failed'>('idle');
+    const replacePushKey = useCallback(async () => {
+        setPushKeyState('busy');
+        try {
+            await replaceMainPushKey();
+            setPushKeyState('done');
+        } catch (e) {
+            console.warn('[settings] could not replace the push key', e);
+            setPushKeyState('failed');
+        }
+    }, []);
+    const pushToken = getPushToken();
     // Devices shows from the first phone: it is where the phone is named.
     const [phones, setPhones] = useState(0);
     const removeThis = useRemoveThisDevice();
@@ -136,6 +152,34 @@ export default function SettingsScreen() {
                                 testID="settings-icon-badge"
                             />
                         </RNView>
+                        {pushToken ? (
+                            <>
+                                <RNView style={styles.toggleText}>
+                                    <Text style={styles.toggleLabel}>{t('settings.pushTokenLabel')}</Text>
+                                    <Text style={styles.toggleHint} selectable numberOfLines={1} ellipsizeMode="middle">
+                                        {pushToken}
+                                    </Text>
+                                </RNView>
+                                <Text style={styles.sectionDescription}>{t('settings.pushKeyHint')}</Text>
+                                <Pressable
+                                    style={styles.logsButton}
+                                    onPress={replacePushKey}
+                                    disabled={pushKeyState === 'busy'}
+                                    accessibilityRole="button"
+                                    testID="settings-replace-push-key"
+                                >
+                                    <Ionicons name="key-outline" size={18} color={p.textPrimary} />
+                                    <Text style={styles.logsButtonText}>{t('settings.pushKeyReplace')}</Text>
+                                    {pushKeyState === 'busy' ? <ActivityIndicator size="small" color={p.textMuted} /> : null}
+                                </Pressable>
+                                {pushKeyState === 'done' ? (
+                                    <Text style={styles.toggleHint}>{t('settings.pushKeyReplaced')}</Text>
+                                ) : null}
+                                {pushKeyState === 'failed' ? (
+                                    <Text style={styles.toggleHint}>{t('settings.pushKeyFailed')}</Text>
+                                ) : null}
+                            </>
+                        ) : null}
                     </>
                 )}
 

@@ -103,6 +103,10 @@ const envConfig = {
 const config = envConfig[STAGE as keyof typeof envConfig];
 
 function getCommitHash(): string {
+    // In GitHub Actions, the commit the workflow runs for. The release job
+    // adds a local commit (the Rust libraries) before building, so HEAD there
+    // is a commit that never reaches GitHub.
+    if (process.env.GITHUB_SHA) return process.env.GITHUB_SHA;
     if (process.env.EAS_BUILD_GIT_COMMIT_HASH) return process.env.EAS_BUILD_GIT_COMMIT_HASH;
     try {
         return execSync('git rev-parse HEAD', { encoding: 'utf-8' }).trim();

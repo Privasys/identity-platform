@@ -17,6 +17,8 @@
  */
 
 import Ionicons from '@expo/vector-icons/Ionicons';
+import * as Clipboard from 'expo-clipboard';
+import * as Device from 'expo-device';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View as RNView } from 'react-native';
@@ -152,6 +154,12 @@ export default function DevicesScreen() {
     };
 
     const pushToken = getPushToken();
+    const [copied, setCopied] = useState(false);
+    const copyToken = async (token: string) => {
+        await Clipboard.setStringAsync(token);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1500);
+    };
 
     // The same as Settings' Remove this device, offline fallback included.
     const removeThis = useRemoveThisDevice();
@@ -166,13 +174,44 @@ export default function DevicesScreen() {
                         <Ionicons name={deviceIcon(device.name, isThis)} size={22} color={p.textSecondary} />
                         <RNView style={styles.cardText}>
                             <Text style={styles.name}>{device.name}</Text>
-                            <Text style={styles.meta}>{isThis ? t('devices.thisPhone') : added(device)}</Text>
-                            {/* This phone's push token, whole and selectable: Expo requires
-                                the wallet's access token to send, so a copied token sends nothing. */}
-                            {isThis && pushToken ? (
-                                <Text style={[styles.meta, styles.token]} selectable>
-                                    {t('settings.pushTokenLabel')}: {pushToken}
-                                </Text>
+                            <Text style={styles.meta}>{isThis ? `${t('devices.thisPhone')} · ${added(device)}` : added(device)}</Text>
+                            {/* What this phone knows of itself. The push token can be copied:
+                                Expo requires the wallet's access token to send, so a copied
+                                token sends nothing. */}
+                            {isThis ? (
+                                <RNView style={styles.attrs}>
+                                    {Device.modelName ? (
+                                        <RNView style={styles.attrRow}>
+                                            <Text style={styles.attrLabel}>{t('devices.model')}</Text>
+                                            <Text style={styles.attrValue}>{Device.modelName}</Text>
+                                        </RNView>
+                                    ) : null}
+                                    {Device.osVersion ? (
+                                        <RNView style={styles.attrRow}>
+                                            <Text style={styles.attrLabel}>{t('devices.system')}</Text>
+                                            <Text style={styles.attrValue}>
+                                                {Platform.OS === 'ios' ? 'iOS' : Platform.OS === 'android' ? 'Android' : Platform.OS} {Device.osVersion}
+                                            </Text>
+                                        </RNView>
+                                    ) : null}
+                                    {pushToken ? (
+                                        <RNView style={styles.attrRow}>
+                                            <Text style={styles.attrLabel}>{t('devices.pushToken')}</Text>
+                                            <Text style={styles.attrValue} numberOfLines={1} ellipsizeMode="middle" selectable>
+                                                {pushToken}
+                                            </Text>
+                                            <Pressable
+                                                onPress={() => void copyToken(pushToken)}
+                                                hitSlop={10}
+                                                accessibilityRole="button"
+                                                accessibilityLabel={t('common.copy')}
+                                                testID="devices-copy-push-token"
+                                            >
+                                                <Ionicons name={copied ? 'checkmark' : 'copy-outline'} size={16} color={p.action} />
+                                            </Pressable>
+                                        </RNView>
+                                    ) : null}
+                                </RNView>
                             ) : null}
                         </RNView>
                         {isThis ? (
@@ -292,7 +331,10 @@ const makeStyles = (p: Palette) =>
         cardText: { flex: 1 },
         name: { fontSize: 15, fontWeight: '600', color: p.textPrimary, marginBottom: 2 },
         meta: { fontSize: 12.5, color: p.textSecondary },
-        token: { marginTop: 4 },
+        attrs: { marginTop: 8, gap: 4 },
+        attrRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+        attrLabel: { fontSize: 12.5, color: p.textMuted, width: 84 },
+        attrValue: { flex: 1, fontSize: 12.5, color: p.textPrimary },
         busy: { alignItems: 'flex-end', gap: 4 },
         remove: { color: p.danger, fontSize: 14, fontWeight: '600' },
         rename: { color: p.action, fontSize: 14, fontWeight: '600' },

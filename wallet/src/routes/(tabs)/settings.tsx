@@ -63,11 +63,13 @@ export default function SettingsScreen() {
                 <LanguagePicker />
 
                 <Text style={styles.sectionTitle}>{t('settings.security')}</Text>
+                <Text style={styles.sectionDescription}>{t('settings.securityDescription')}</Text>
                 {row('lock-closed-outline', t('settings.securityRow'), '/security-settings', undefined, 'settings-security')}
 
                 {phones > 0 ? (
                     <>
                         <Text style={styles.sectionTitle}>{t('devices.settingsTitle')}</Text>
+                        <Text style={styles.sectionDescription}>{t('devices.settingsDescription')}</Text>
                         {row(deviceIcon('', true), t('devices.settingsRow', { count: phones }), '/devices', undefined, 'settings-devices')}
                     </>
                 ) : null}
@@ -75,10 +77,12 @@ export default function SettingsScreen() {
                 {/* How connecting works is the only way back into the
                     first-connection explainer once it has been seen or skipped. */}
                 <Text style={styles.sectionTitle}>{t('settings.help')}</Text>
+                <Text style={styles.sectionDescription}>{t('settings.helpDescription')}</Text>
                 {row('shield-checkmark-outline', t('firstConnect.settingsRow'), '/how-it-works')}
                 {row('document-text-outline', t('settings.logsView'), '/logs')}
 
                 <Text style={styles.sectionTitle}>{t('settings.aboutTitle')}</Text>
+                <Text style={styles.sectionDescription}>{t('settings.aboutDescription')}</Text>
                 {row('information-circle-outline', t('settings.aboutVersion'), '/about', Constants.expoConfig?.extra?.CODE_VERSION, 'settings-about')}
 
                 {/* This device and your account, last, after a divider: the actions that

@@ -7,6 +7,8 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"io"
@@ -101,11 +103,20 @@ type enrolTicket struct {
 }
 
 type pairingSlot struct {
-	receiverKey string // the new phone's X25519 key, base64url
+	// version 1: receiverKey is the new phone's X25519 key, and the filling
+	// phone sends its own (senderKey). Version 2: receiverKey is the new
+	// phone's X-Wing key, the sealed blob carries the encapsulation, and only
+	// the holder of the read token (the slot's creator) reads it.
+	version     int
+	receiverKey string // base64url
 	senderKey   string
 	blob        string
+	readToken   [32]byte // SHA-256 of the token; version 2 only
 	expiresAt   time.Time
 }
+
+// xwingPublicKeyLen is an X-Wing public key's size (ML-KEM-768 + X25519).
+const xwingPublicKeyLen = 1216
 
 type deviceState struct {
 	mu         sync.Mutex
@@ -401,38 +412,86 @@ func (h *Handler) HandleRevokeIdentityDevice(w http.ResponseWriter, r *http.Requ
 // --- pairing ---
 
 // HandleOpenPairing opens a slot for a new phone.
-// POST /devices/pair  {"public_key": "<base64url X25519>"}  → {"slot": "...", "expires_in": 600}
+//
+//	POST /devices/pair  {"public_key": "<base64url X25519>"}  → {"slot", "expires_in"}
+//	POST /devices/pair  {"version": 2, "public_key": "<base64url X-Wing>"}  → {"slot", "expires_in", "read_token"}
+//
+// A version 2 slot is read only with its read token, which goes to the slot's
+// creator alone: someone who saw the QR code knows the slot but can't read
+// the sealed blob, so can't search for an encapsulation giving the same
+// pairing code.
 func (h *Handler) HandleOpenPairing(w http.ResponseWriter, r *http.Request) {
 	var req struct {
+		Version   int    `json:"version"`
 		PublicKey string `json:"public_key"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req); err != nil {
 		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
 		return
 	}
-	if k, err := decodeB64URL(req.PublicKey); err != nil || len(k) != 32 {
+	version := req.Version
+	if version == 0 {
+		version = 1
+	}
+	k, err := decodeB64URL(req.PublicKey)
+	switch {
+	case version == 1 && (err != nil || len(k) != 32):
 		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "public_key must be a base64url X25519 key"})
+		return
+	case version == 2 && (err != nil || len(k) != xwingPublicKeyLen):
+		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "public_key must be a base64url X-Wing key"})
+		return
+	case version != 1 && version != 2:
+		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "unknown pairing version"})
 		return
 	}
 	if !h.allow(w, r, "pair-ip", clientIP(r), pairingsPerIP) {
 		return
 	}
 	slot := randomID()
+	s := &pairingSlot{version: version, receiverKey: req.PublicKey, expiresAt: time.Now().Add(pairingTTL)}
+	out := map[string]any{"slot": slot, "expires_in": int(pairingTTL.Seconds())}
+	if version == 2 {
+		token := randomID()
+		s.readToken = sha256.Sum256([]byte(token))
+		out["read_token"] = token
+	}
 	h.devices.mu.Lock()
 	h.devices.sweep(time.Now())
-	h.devices.pairings[slot] = &pairingSlot{receiverKey: req.PublicKey, expiresAt: time.Now().Add(pairingTTL)}
+	h.devices.pairings[slot] = s
 	h.devices.mu.Unlock()
-	writeJSONStatus(w, http.StatusOK, map[string]any{"slot": slot, "expires_in": int(pairingTTL.Seconds())})
+	writeJSONStatus(w, http.StatusOK, out)
 }
 
-// HandleFillPairing puts the sealed transfer into a slot, once.
-// PUT /devices/pair/{slot}  {"sender_public_key": "...", "blob": "..."}
+// HandlePairingKey gives the phone that scanned a version 2 QR code the new
+// phone's X-Wing key; that phone checks it against the SHA-256 in the code.
+// GET /devices/pair/{slot}/key  → 200 {"public_key"} | 404
+func (h *Handler) HandlePairingKey(w http.ResponseWriter, r *http.Request) {
+	h.devices.mu.Lock()
+	defer h.devices.mu.Unlock()
+	s, ok := h.devices.pairings[r.PathValue("slot")]
+	if !ok || s.version != 2 || time.Now().After(s.expiresAt) {
+		writeJSONStatus(w, http.StatusNotFound, map[string]string{"error": "pairing expired"})
+		return
+	}
+	writeJSONStatus(w, http.StatusOK, map[string]string{"public_key": s.receiverKey})
+}
+
+// HandleFillPairing puts the sealed transfer into a slot, once: the first
+// write wins and nothing overwrites it.
+//
+//	PUT /devices/pair/{slot}  {"sender_public_key": "...", "blob": "..."}  (version 1)
+//	PUT /devices/pair/{slot}  {"version": 2, "blob": "<enc || ct>"}  (version 2)
+//
+// The version must be the slot's: a version 2 slot is never filled with a
+// version 1 transfer, so the sender can't choose a downgrade.
 // (requires a wallet session or bearer: only a signed-in phone sends)
 func (h *Handler) HandleFillPairing(w http.ResponseWriter, r *http.Request) {
 	if h.authenticateBearer(w, r) == "" {
 		return
 	}
 	var req struct {
+		Version         int    `json:"version"`
 		SenderPublicKey string `json:"sender_public_key"`
 		Blob            string `json:"blob"`
 	}
@@ -440,8 +499,27 @@ func (h *Handler) HandleFillPairing(w http.ResponseWriter, r *http.Request) {
 		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
 		return
 	}
-	if k, err := decodeB64URL(req.SenderPublicKey); err != nil || len(k) != 32 || req.Blob == "" || len(req.Blob) > maxPairingBlob || !backupBlobShape.MatchString(req.Blob) {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "sender_public_key and a base64url blob are required"})
+	version := req.Version
+	if version == 0 {
+		version = 1
+	}
+	if req.Blob == "" || len(req.Blob) > maxPairingBlob || !backupBlobShape.MatchString(req.Blob) {
+		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "a base64url blob is required"})
+		return
+	}
+	switch version {
+	case 1:
+		if k, err := decodeB64URL(req.SenderPublicKey); err != nil || len(k) != 32 {
+			writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "sender_public_key is required"})
+			return
+		}
+	case 2:
+		if req.SenderPublicKey != "" {
+			writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "a version 2 transfer carries no sender key"})
+			return
+		}
+	default:
+		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "unknown pairing version"})
 		return
 	}
 	h.devices.mu.Lock()
@@ -449,6 +527,10 @@ func (h *Handler) HandleFillPairing(w http.ResponseWriter, r *http.Request) {
 	s, ok := h.devices.pairings[r.PathValue("slot")]
 	if !ok || time.Now().After(s.expiresAt) {
 		writeJSONStatus(w, http.StatusNotFound, map[string]string{"error": "pairing expired"})
+		return
+	}
+	if s.version != version {
+		writeJSONStatus(w, http.StatusConflict, map[string]string{"error": "this pairing needs another wallet version"})
 		return
 	}
 	if s.blob != "" {
@@ -461,11 +543,17 @@ func (h *Handler) HandleFillPairing(w http.ResponseWriter, r *http.Request) {
 
 // HandleReadPairing gives the new phone the transfer and closes the slot.
 // GET /devices/pair/{slot}  → 200 {"sender_public_key", "blob"} | 202 (waiting) | 404
+// A version 2 slot answers only with its read token (header X-Pairing-Token),
+// and as if it did not exist otherwise.
 func (h *Handler) HandleReadPairing(w http.ResponseWriter, r *http.Request) {
 	slot := r.PathValue("slot")
 	h.devices.mu.Lock()
 	defer h.devices.mu.Unlock()
 	s, ok := h.devices.pairings[slot]
+	if ok && s.version == 2 {
+		got := sha256.Sum256([]byte(r.Header.Get("X-Pairing-Token")))
+		ok = subtle.ConstantTimeCompare(got[:], s.readToken[:]) == 1
+	}
 	if !ok || time.Now().After(s.expiresAt) {
 		writeJSONStatus(w, http.StatusNotFound, map[string]string{"error": "pairing expired"})
 		return
@@ -475,6 +563,10 @@ func (h *Handler) HandleReadPairing(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	delete(h.devices.pairings, slot)
+	if s.version == 2 {
+		writeJSONStatus(w, http.StatusOK, map[string]any{"version": 2, "blob": s.blob})
+		return
+	}
 	writeJSONStatus(w, http.StatusOK, map[string]string{"sender_public_key": s.senderKey, "blob": s.blob})
 }
 

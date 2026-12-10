@@ -29,6 +29,7 @@ func devicesTestHandler(t *testing.T) (*Handler, *store.DB, *http.ServeMux) {
 	mux.HandleFunc("POST /devices/pair", h.HandleOpenPairing)
 	mux.HandleFunc("PUT /devices/pair/{slot}", h.HandleFillPairing)
 	mux.HandleFunc("GET /devices/pair/{slot}", h.HandleReadPairing)
+	mux.HandleFunc("GET /devices/pair/{slot}/key", h.HandlePairingKey)
 	mux.HandleFunc("POST /devices/relay", h.HandlePostRelay)
 	mux.HandleFunc("GET /devices/relay", h.HandleGetRelay)
 	mux.HandleFunc("POST /recovery/identity/enrol", h.HandleEnrolIdentity)

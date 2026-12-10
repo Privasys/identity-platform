@@ -767,6 +767,7 @@ func main() {
 	mux.HandleFunc("POST /devices/pair", recoveryHandler.HandleOpenPairing)
 	mux.HandleFunc("PUT /devices/pair/{slot}", recoveryHandler.HandleFillPairing)
 	mux.HandleFunc("GET /devices/pair/{slot}", recoveryHandler.HandleReadPairing)
+	mux.HandleFunc("GET /devices/pair/{slot}/key", recoveryHandler.HandlePairingKey)
 	mux.HandleFunc("POST /devices/relay", recoveryHandler.HandlePostRelay)
 	mux.HandleFunc("GET /devices/relay", recoveryHandler.HandleGetRelay)
 	mux.HandleFunc("POST /recovery/identity/enrol", recoveryHandler.HandleEnrolIdentity)

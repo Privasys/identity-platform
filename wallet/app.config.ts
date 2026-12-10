@@ -286,6 +286,12 @@ export default (context: ConfigContext): ExpoConfig => {
                 'expo-build-properties',
                 {
                     android: {
+                        // Android 10 at least: from Android 10 the platform
+                        // speaks TLS 1.3, which privasys.id and the platform's
+                        // other fronts require. React Native's default (24,
+                        // Android 7) left phones on Android 7 to 9 unable to
+                        // reach privasys.id (decided 2026-12-10).
+                        minSdkVersion: 29,
                         compileSdkVersion: 36,
                         targetSdkVersion: 36,
                         buildToolsVersion: '36.1.0',

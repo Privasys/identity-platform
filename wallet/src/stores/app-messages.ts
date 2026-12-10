@@ -191,14 +191,67 @@ const loadList = oneLoadAtATime(async (interactive) => {
             set({ loadFailed: true });
             return;
         }
-        set({ messages: await readListed(await res.json(), Math.floor(Date.now() / 1000)), loadFailed: false });
+        await loadSettled();
+        const listed = await readListed(await res.json(), Math.floor(Date.now() / 1000));
+        set({ messages: listed.filter((m) => !isSettled(m.id)), loadFailed: false });
     } catch (e) {
         console.warn('[APP-MESSAGE] could not list waiting messages', e);
         set({ loadFailed: true });
     }
 });
 
+// Messages the holder answered or dismissed on this phone, for as long as
+// privasys.id could have listed them (72 hours): a push replayed within that
+// time, carrying the same message id, does not show one again. Kept on the
+// phone across restarts.
+const SETTLED_KEY = 'app-messages-settled/v1';
+const SETTLED_FOR_MS = 72 * 60 * 60 * 1000;
+const settled = new Map<string, number>();
+let settledLoaded: Promise<void> | null = null;
+
+function storage(): typeof import('@/utils/storage') | null {
+    try {
+        // Loaded here: this store is imported where react-native is not.
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        return require('@/utils/storage') as typeof import('@/utils/storage');
+    } catch {
+        return null;
+    }
+}
+
+/** Read the settled ids kept on the phone, once. */
+export function loadSettled(): Promise<void> {
+    settledLoaded ??= (async () => {
+        try {
+            const raw = await storage()?.getItemAsync(SETTLED_KEY);
+            const now = Date.now();
+            for (const [id, until] of Object.entries(raw ? (JSON.parse(raw) as Record<string, number>) : {})) {
+                if (until > now && !settled.has(id)) settled.set(id, until);
+            }
+        } catch {
+            /* none kept */
+        }
+    })();
+    return settledLoaded;
+}
+
+function settle(id: string): void {
+    const now = Date.now();
+    settled.set(id, now + SETTLED_FOR_MS);
+    for (const [k, until] of settled) if (until <= now) settled.delete(k);
+    void storage()
+        ?.setItemAsync(SETTLED_KEY, JSON.stringify(Object.fromEntries(settled)))
+        .catch(() => undefined);
+}
+
+/** Whether the holder already answered or dismissed this message here. */
+export function isSettled(id: string): boolean {
+    const until = settled.get(id);
+    return until !== undefined && until > Date.now();
+}
+
 export async function dismissAppMessage(id: string): Promise<void> {
+    settle(id);
     try {
         await callWithPlatformToken(
             (token) =>
@@ -225,6 +278,7 @@ export const useAppMessagesStore = create<AppMessagesState>((set, get) => ({
     },
 
     dismiss: async (id) => {
+        settle(id);
         set({ messages: get().messages.filter((m) => m.id !== id) });
         await dismissAppMessage(id);
     },
@@ -244,9 +298,16 @@ export const useAppMessagesStore = create<AppMessagesState>((set, get) => ({
         await get().dismiss(message.id);
     },
 
-    remember: (message) => set({ messages: [message, ...get().messages.filter((m) => m.id !== message.id)] }),
+    remember: (message) => {
+        // A replayed push of a message already answered or dismissed here.
+        if (isSettled(message.id)) return;
+        set({ messages: [message, ...get().messages.filter((m) => m.id !== message.id)] });
+    },
 
-    forget: (id) => set({ messages: get().messages.filter((m) => m.id !== id) }),
+    forget: (id) => {
+        settle(id);
+        set({ messages: get().messages.filter((m) => m.id !== id) });
+    },
 
     clearAll: () => set({ messages: [], loadFailed: false }),
 }));

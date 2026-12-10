@@ -25,7 +25,7 @@ import { answerBindChallenge, carriesBindChallenge } from './push-bind';
 import { getNotifications, opensAtOnce } from './push-notifications';
 import { sweepTray } from './push-tray';
 import { vaultBatchRouteName } from './vault-approval-batch';
-import { dismissAppMessage, readMessage, useAppMessagesStore } from '../stores/app-messages';
+import { dismissAppMessage, isSettled, loadSettled, readMessage, useAppMessagesStore } from '../stores/app-messages';
 import { useAppLockStore } from '../stores/app-lock';
 import { useDriveNotificationsStore } from '../stores/drive-notifications';
 import { useGuardianRequestsStore } from '../stores/guardian-requests';
@@ -162,6 +162,12 @@ function openAppMessage(pathname: '/approval' | '/app-form', what: string): Hand
     return async (data, router) => {
         const id = text(data.message_id);
         if (!id) {
+            router.navigate('/access');
+            return;
+        }
+        // Already answered or dismissed on this phone: a replayed push.
+        await loadSettled();
+        if (isSettled(id)) {
             router.navigate('/access');
             return;
         }

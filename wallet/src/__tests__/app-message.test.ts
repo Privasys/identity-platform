@@ -65,3 +65,18 @@ describe('readListed', () => {
         expect(out[1].link).toBeUndefined();
     });
 });
+
+describe('a message answered or dismissed here', () => {
+    it('is not shown again by a replayed push within its 72 hours', async () => {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { useAppMessagesStore, isSettled } = require('@/stores/app-messages') as typeof import('@/stores/app-messages');
+        const store = useAppMessagesStore.getState();
+        const m = { id: 'settled-1', type: 'app-message', kind: 'request', presented: [], createdAt: 1 } as never;
+        store.remember(m);
+        expect(useAppMessagesStore.getState().messages.some((x) => x.id === 'settled-1')).toBe(true);
+        store.forget('settled-1');
+        expect(isSettled('settled-1')).toBe(true);
+        useAppMessagesStore.getState().remember(m);
+        expect(useAppMessagesStore.getState().messages.some((x) => x.id === 'settled-1')).toBe(false);
+    });
+});

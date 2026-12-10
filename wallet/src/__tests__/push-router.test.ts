@@ -42,7 +42,7 @@ jest.mock('../services/push-bind', () => ({
 }));
 jest.mock('../services/push-tray', () => ({ sweepTray: jest.fn() }));
 jest.mock('../services/vault-approval-batch', () => ({ vaultBatchRouteName: (id: string) => `/vault-approvals/${id}` }));
-jest.mock('../stores/app-messages', () => ({ dismissAppMessage: jest.fn(), readMessage: jest.fn(), useAppMessagesStore: { getState: () => ({}) } }));
+jest.mock('../stores/app-messages', () => ({ dismissAppMessage: jest.fn(), isSettled: () => false, loadSettled: async () => undefined, readMessage: jest.fn(), useAppMessagesStore: { getState: () => ({}) } }));
 const mockLock = { waitForPush: jest.fn(), endPushWait: jest.fn() };
 jest.mock('../stores/app-lock', () => ({ useAppLockStore: { getState: () => mockLock } }));
 jest.mock('../stores/drive-notifications', () => ({ useDriveNotificationsStore: { getState: () => ({ decisions: [] }) } }));

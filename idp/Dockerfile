@@ -1,6 +1,6 @@
-# 1.25 to match go.mod, which the cgo-free test driver (modernc.org/libc)
-# requires. CI already takes its version from go.mod; only this was pinned.
-FROM golang:1.25-alpine AS builder
+# 1.26 to match go.mod: crypto/hpke (X-Wing) needs it, and the cgo-free test
+# driver (modernc.org/libc) needs go.mod's version. CI takes its version from go.mod; only this is pinned.
+FROM golang:1.26-alpine AS builder
 
 RUN apk add --no-cache gcc musl-dev
 

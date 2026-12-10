@@ -9,7 +9,8 @@
 //
 //   cp ../ios/XWingKeyStore.swift Sources/KeyStoreGlue/
 //   (the ra-tls-clients iOS release unpacked in ../ios/lib)
-//   xcodebuild test -scheme KeyStoreGlue -destination 'platform=iOS Simulator,id=<id>'
+//   xcodebuild -list   (the scheme's name differs between Xcode versions)
+//   xcodebuild test -scheme <scheme> -destination 'platform=iOS Simulator,id=<id>'
 
 import PackageDescription
 
@@ -18,7 +19,7 @@ let lib = Context.packageDirectory + "/../ios/lib"
 let package = Package(
     name: "KeyStoreDeviceTest",
     platforms: [.iOS(.v16)],
-    // The product gives xcodebuild its scheme (KeyStoreGlue), which runs the tests.
+    // The product gives xcodebuild a scheme that runs the tests.
     products: [.library(name: "KeyStoreGlue", targets: ["KeyStoreGlue"])],
     targets: [
         // The library's C header, linked against its simulator build.

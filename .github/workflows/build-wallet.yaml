@@ -408,7 +408,16 @@ jobs:
             udid=$(xcrun simctl create keystore-test "$dt" "$rt")
           fi
           echo "Simulator: $udid"
-          xcodebuild test -scheme KeyStoreGlue -destination "id=$udid" \
+          # The scheme Xcode makes for the package: its name differs between
+          # Xcode versions (the product, the package, or "<package>-Package").
+          schemes=$(xcodebuild -list 2>/dev/null | sed -n '/Schemes:/,$p' | tail -n +2 | sed 's/^ *//' | sed '/^$/d')
+          echo "Schemes: $(echo "$schemes" | tr '\n' ' ')"
+          scheme=""
+          for want in KeyStoreDeviceTest-Package KeyStoreDeviceTest KeyStoreGlue; do
+            if echo "$schemes" | grep -qx "$want"; then scheme="$want"; break; fi
+          done
+          test -n "$scheme" || { echo "::error::no scheme for the key store package"; exit 1; }
+          xcodebuild test -scheme "$scheme" -destination "id=$udid" \
             -derivedDataPath "$RUNNER_TEMP/keystore-dd" 2>&1 | tee "$RUNNER_TEMP/keystore-test.log" | grep -E "Test (Case|Suite)|error:|Executed" || true
           # Six tests, none failed: a test target xcodebuild skipped would pass with none run.
           grep -qE 'Executed 6 tests, with 0 failures' "$RUNNER_TEMP/keystore-test.log"

@@ -7,9 +7,9 @@ import Foundation
 ///
 /// React Native's own WebSocket on iOS runs on SecureTransport, which has no
 /// TLS 1.3, and the platform's fronts accept TLS 1.3 only. URLSession speaks
-/// TLS 1.3 (with the hybrid post-quantum key exchange from iOS 26). The
-/// default session and its standard certificate checks are used: no pinning,
-/// as before. Only wss:// is opened. Text frames only, which is all the relay
+/// TLS 1.3 (with the hybrid post-quantum key exchange from iOS 26). An
+/// ephemeral session with the system's standard certificate checks: no
+/// pinning, as before. Only wss:// is opened. Text frames only, which is all the relay
 /// sends.
 final class WebSockets: NSObject, URLSessionWebSocketDelegate {
     static let shared = WebSockets()
@@ -17,7 +17,13 @@ final class WebSockets: NSObject, URLSessionWebSocketDelegate {
     /// Where events go: ["id": Int, "type": "open" | "message" | "error" | "close", "data": String?].
     var emit: (([String: Any]) -> Void)?
 
-    private lazy var session: URLSession = URLSession(configuration: .default, delegate: self, delegateQueue: nil)
+    /// Ephemeral: no cookie jar, cache or credential store keeps anything
+    /// (the session token travels in the URL's query). TLS 1.3 at least.
+    private lazy var session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.tlsMinimumSupportedProtocolVersion = .TLSv13
+        return URLSession(configuration: config, delegate: self, delegateQueue: nil)
+    }()
     private let lock = NSLock()
     private var nextId = 0
     private var tasks: [Int: URLSessionWebSocketTask] = [:]

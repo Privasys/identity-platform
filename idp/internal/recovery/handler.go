@@ -44,6 +44,9 @@ type Handler struct {
 	// tombstoneKey keys the credential tombstones a removed phone's
 	// passkeys are recorded under (store.AddTombstones).
 	tombstoneKey []byte
+	// refusePlaintextPhrase refuses a recovery that sends the phrase itself
+	// rather than its hash (see HandleBeginRecovery).
+	refusePlaintextPhrase bool
 }
 
 // SetTombstoneKey wires the key credential tombstones are kept under, the
@@ -53,6 +56,10 @@ func (h *Handler) SetTombstoneKey(key []byte) { h.tombstoneKey = key }
 // SetSealedSessionRevoker wires the sessions store's revoke-all, run when a
 // phone is removed from an account and when a recovery completes.
 func (h *Handler) SetSealedSessionRevoker(f func(userID string)) { h.revokeSealedSessions = f }
+
+// SetRefusePlaintextPhrase refuses a recovery that sends the phrase rather than
+// its hash. Set once the wallet that sends the hash is the enforced minimum.
+func (h *Handler) SetRefusePlaintextPhrase(refuse bool) { h.refusePlaintextPhrase = refuse }
 
 // NewHandler creates a recovery handler.
 func NewHandler(db *store.DB, mailer *Mailer, issuer *tokens.Issuer) *Handler {
@@ -187,16 +194,25 @@ func (h *Handler) HandleDeleteRecoveryCodes(w http.ResponseWriter, r *http.Reque
 
 // --- Recovery flow endpoints ---
 
-// HandleBeginRecovery starts the recovery process using a BIP39 recovery phrase.
-// The phrase carries 256 bits of entropy; attempts are also limited per address.
-// POST /recovery/begin  { "recovery_phrase": "word1 word2 ..." }
-// (Legacy field "recovery_code" still accepted for backward compatibility.)
+// HandleBeginRecovery starts the recovery process with a BIP39 recovery phrase,
+// proven by its hash. The phrase carries 256 bits of entropy; attempts are
+// also limited per address.
+//
+//	POST /recovery/begin  { "phrase_hash": "<hex sha256 of the normalised phrase>" }
+//
+// The wallet sends the hash privasys.id already stores, never the phrase: the
+// phrase's entropy derives the key of the holder's backup, so whoever sees the
+// phrase can open it. Older wallets still send the phrase itself
+// ("recovery_phrase", or the legacy "recovery_code") until the wallet that sends
+// the hash is the enforced minimum; then SetRefusePlaintextPhrase(true) refuses
+// them. Nothing from this request is ever logged.
 func (h *Handler) HandleBeginRecovery(w http.ResponseWriter, r *http.Request) {
 	var req struct {
+		PhraseHash     string `json:"phrase_hash"`
 		RecoveryPhrase string `json:"recovery_phrase"`
 		RecoveryCode   string `json:"recovery_code"` // legacy alias
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req); err != nil {
 		http.Error(w, `{"error":"invalid request"}`, http.StatusBadRequest)
 		return
 	}
@@ -204,8 +220,9 @@ func (h *Handler) HandleBeginRecovery(w http.ResponseWriter, r *http.Request) {
 	if phrase == "" {
 		phrase = req.RecoveryCode
 	}
-	if phrase == "" {
-		http.Error(w, `{"error":"recovery_phrase is required"}`, http.StatusBadRequest)
+	codeHash, refusal, msg := beginCredential(req.PhraseHash, phrase, h.refusePlaintextPhrase)
+	if refusal != 0 {
+		http.Error(w, msg, refusal)
 		return
 	}
 	if !h.allow(w, r, "phrase-ip", clientIP(r), phraseAttemptsPerIP) {
@@ -213,7 +230,6 @@ func (h *Handler) HandleBeginRecovery(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// --- Find user by recovery phrase ---
-	codeHash := HashPhrase(phrase)
 	userID, err := h.db.FindUserByRecoveryCode(codeHash)
 	if err != nil {
 		http.Error(w, `{"error":"invalid recovery phrase"}`, http.StatusBadRequest)
@@ -893,4 +909,30 @@ func (h *Handler) sendGuardianPush(guardianID, pushToken string) {
 	}
 
 	log.Printf("[recovery] push notification accepted for guardian %s", guardianID)
+}
+
+// phraseHashForm is the hash the wallet sends: hex SHA-256, lower case.
+var phraseHashForm = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// beginCredential turns what a recovery sent into the hash recovery_codes is
+// looked up by, or an HTTP status and body for a request to refuse. The hash
+// and the phrase are exclusive: a request carrying both is refused, so it can
+// never be unclear which one was checked.
+func beginCredential(phraseHash, phrase string, refusePlaintext bool) (string, int, string) {
+	switch {
+	case phraseHash != "" && phrase != "":
+		return "", http.StatusBadRequest, `{"error":"send phrase_hash only"}`
+	case phraseHash != "":
+		if !phraseHashForm.MatchString(phraseHash) {
+			return "", http.StatusBadRequest, `{"error":"phrase_hash must be 64 lower-case hex characters"}`
+		}
+		return phraseHash, 0, ""
+	case phrase != "":
+		if refusePlaintext {
+			return "", http.StatusBadRequest, `{"error":"update the wallet: the recovery phrase is no longer sent"}`
+		}
+		return HashPhrase(phrase), 0, ""
+	default:
+		return "", http.StatusBadRequest, `{"error":"phrase_hash is required"}`
+	}
 }

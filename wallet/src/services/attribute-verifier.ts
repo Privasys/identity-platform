@@ -44,7 +44,6 @@ const PLATFORM_API_BASE =
 const APP_NAME = process.env.EXPO_PUBLIC_ATTRIBUTE_VERIFIER_APP ?? 'privasys-attribute-verifier';
 /** The attested image digest (org.privasys, 1.3.6.1.4.1.65230.4.2). */
 const IMAGE_OID = '1.3.6.1.4.1.65230.4.2';
-const ATTESTATION_SERVER = 'https://as.privasys.org';
 /** The device's hardware key: the one the WIA names. */
 const DEVICE_KEY_ID = 'privasys-wallet-default';
 
@@ -223,7 +222,6 @@ async function channel(): Promise<Resolved> {
     const outcome = await attestEnclave(origin(v), {
         tee: inspected.tee_type ?? 'tdx',
         mode: useSettingsStore.getState().verificationMode,
-        attestationServer: ATTESTATION_SERVER,
         attestationServerToken: await getAttestationServerToken(),
     });
     if (outcome.status !== 'verified') {

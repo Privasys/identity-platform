@@ -146,8 +146,6 @@ export interface AttestOptions {
     mode: VerificationMode;
     /** Bearer token for the attestation service (per-session, short-lived). */
     attestationServerToken?: string;
-    /** Override the attestation service endpoint. Defaults to {@link AS_ENDPOINT}. */
-    attestationServer?: string;
 }
 
 /**
@@ -190,7 +188,9 @@ export async function attestEnclave(
         // Challenge mode binds the evidence to this connection (the native layer
         // draws the fresh context); deterministic accepts the cached quote.
         attestation: opts.mode,
-        attestation_server: opts.attestationServer ?? AS_ENDPOINT,
+        // Always Privasys's attestation service: no caller can replace it.
+        // Servers a caller adds will come with the native SDK's server list.
+        attestation_server: AS_ENDPOINT,
         attestation_server_token: opts.attestationServerToken,
     };
 

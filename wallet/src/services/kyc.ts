@@ -91,7 +91,6 @@ const FALLBACK_VERIFIER_IMAGE_DIGEST =
     process.env.EXPO_PUBLIC_KYC_VERIFIER_DIGEST ??
     '9b9f81708ceb56d162ef50968b92f432c99df66f65b92f8f04ab8266a364fe2e';
 
-const ATTESTATION_SERVER = 'https://as.privasys.org';
 const VERIFIER_DISPLAY = 'Privasys identity verifier';
 
 /** Resolved verifier coordinates (origin + the image digest to pin), fetched
@@ -303,7 +302,6 @@ export async function attestVerifier(
     const outcome = await attestEnclave(v.origin, {
         tee: inspected.tee_type ?? 'tdx',
         mode,
-        attestationServer: ATTESTATION_SERVER,
         attestationServerToken: asToken
     });
     if (outcome.status !== 'verified' || !outcome.result) {

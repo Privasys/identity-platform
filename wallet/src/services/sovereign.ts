@@ -52,7 +52,7 @@ import * as Crypto from 'expo-crypto';
 import * as SecureStore from '@/utils/storage';
 import { bytesToBase64url, base64urlToBytes } from '@/utils/encoding';
 import { generateMnemonic, mnemonicToEntropy, normaliseMnemonic, phraseHashHex } from '@/services/bip39';
-import { regenerateRecoveryPhrase, registerPhraseHash } from '@/services/recovery-api';
+import { registerPhraseHash } from '@/services/recovery-api';
 import { getSovereignBackup, putSovereignBackup } from '@/services/sovereign-api';
 import { holderIdOnPhone } from '@/services/holder-store';
 
@@ -270,9 +270,8 @@ async function finishStep(commit: () => Promise<void>): Promise<string | undefin
 /**
  * Mint a recovery phrase CLIENT-SIDE, register only its hash with the
  * IdP, and store the sovereign backup wrapped under it — the plaintext
- * phrase never leaves the device. Throws if the hash registration fails
- * (an IdP that predates client-side generation; the caller falls back
- * to the legacy server-minted phrase). A backup failure AFTER the hash
+ * phrase never leaves the device. Throws if the hash registration fails.
+ * A backup failure AFTER the hash
  * registered does NOT throw: the phrase is live server-side at that
  * point and must still be shown to the user, so the error is returned
  * for the caller to surface. A `step` runs before the hash is registered,
@@ -317,24 +316,21 @@ export async function mintPhraseOnly(walletSessionToken: string): Promise<string
 }
 
 /**
- * The one phrase ceremony every screen shares: mint client-side and
- * register only the hash; against an IdP that predates client-side
- * generation, fall back to a server-minted phrase (the one the
- * registration just returned when given, else a regeneration) — and in
- * every branch store the sovereign backup under whichever phrase the
- * user will be shown. Returns the phrase plus a backup error to surface
- * (never thrown once a phrase is live server-side: it must be shown).
+ * The one phrase ceremony every screen shares: mint the phrase on this phone,
+ * register only its hash, and store the sovereign backup under it. Returns the
+ * phrase plus a backup error to surface (never thrown once the hash is
+ * registered: the phrase is live and must be shown).
  *
- * A `step` (services/holder) runs with the new phrase. On the client-side
- * path it runs before anything is registered, and an error from it stops the
- * ceremony with nothing changed. A server-minted phrase is live before the
- * wallet sees it, so there the step runs again for that phrase, after, and
- * its error is returned as `stepError` for the caller to surface; what it
- * prepared for the client-side phrase that was never registered is dropped.
+ * There is no fallback to a phrase made by privasys.id: whoever sees a phrase
+ * can derive the key of the backup wrapped under it, so a phrase privasys.id
+ * made is one it could open. If the hash cannot be registered the ceremony
+ * fails and the screen offers to try again.
+ *
+ * A `step` (services/holder) runs with the new phrase before anything is
+ * registered, and an error from it stops the ceremony with nothing changed.
  */
 export async function establishPhraseWithBackup(
     sessionToken: string,
-    serverMintedPhrase: string | null,
     pairwiseSeedHex: string | null,
     step?: PhraseStep
 ): Promise<PhraseCeremony> {
@@ -342,20 +338,7 @@ export async function establishPhraseWithBackup(
         return await mintPhraseWithBackup(sessionToken, pairwiseSeedHex, step);
     } catch (e) {
         if (e instanceof PhraseStepFailed) throw e.reason;
-        let phrase = serverMintedPhrase;
-        if (!phrase) {
-            const res = await regenerateRecoveryPhrase(sessionToken);
-            phrase = res.phrase;
-        }
-        const live = phrase;
-        const stepError = step ? await finishStep(async () => (await step(live))()) : undefined;
-        const errors = stepError ? { stepError } : {};
-        try {
-            await backupSovereignSecrets(phrase, pairwiseSeedHex, sessionToken);
-            return { phrase, ...errors };
-        } catch (be: any) {
-            return { phrase, backupError: be?.message ?? String(be), ...errors };
-        }
+        throw e;
     }
 }
 

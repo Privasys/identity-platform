@@ -562,7 +562,7 @@ export default function RecoverAccountScreen() {
             if (sessionToken) {
                 try {
                     if (restored) {
-                        const r = await establishPhraseWithBackup(sessionToken, result.recoveryPhrase ?? null, seedHex);
+                        const r = await establishPhraseWithBackup(sessionToken, seedHex);
                         nextPhrase = r.phrase;
                         backupError = r.backupError;
                         // Pinning is the default: a holder without a record starts it here.
@@ -572,7 +572,7 @@ export default function RecoverAccountScreen() {
                     }
                 } catch (e: any) {
                     console.warn('[recover-account] replacement phrase failed:', e?.message);
-                    nextPhrase = result.recoveryPhrase ?? null;
+                    nextPhrase = null;
                 }
             }
             if (backupError) console.warn('[recover-account] backup under the new phrase failed:', backupError);

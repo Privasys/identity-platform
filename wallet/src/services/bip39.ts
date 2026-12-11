@@ -100,3 +100,13 @@ export async function generateMnemonic(): Promise<string[]> {
 export function phraseHashHex(words: string[]): string {
     return bytesToHex(sha256(new TextEncoder().encode(words.join(' '))));
 }
+
+/**
+ * The hash of a phrase as the holder typed it, normalised exactly as the IdP's
+ * NormalizePhrase does (lower case, split on whitespace, single spaces).
+ * Recovery sends this instead of the phrase. Pinned by a vector shared with
+ * the IdP's tests, untidy input included.
+ */
+export function phraseHashOf(typed: string): string {
+    return phraseHashHex(normaliseMnemonic(typed));
+}

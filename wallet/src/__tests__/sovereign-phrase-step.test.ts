@@ -19,18 +19,12 @@ jest.mock('expo-crypto', () => ({
     getRandomBytes: (n: number) => Uint8Array.from({ length: n }, () => Math.floor(Math.random() * 256)),
     getRandomBytesAsync: async (n: number) => Uint8Array.from({ length: n }, () => Math.floor(Math.random() * 256)),
 }));
-/** A valid 24-word phrase, as an older privasys.id would mint one. */
-const mockServerPhrase = `${'abandon '.repeat(23)}art`;
 const mockEvents: string[] = [];
 const mockIdp = { legacy: false, backups: [] as string[] };
 jest.mock('@/services/recovery-api', () => ({
     registerPhraseHash: jest.fn(async () => {
         if (mockIdp.legacy) throw new Error('404');
         mockEvents.push('register');
-    }),
-    regenerateRecoveryPhrase: jest.fn(async () => {
-        mockEvents.push('server-phrase');
-        return { phrase: mockServerPhrase };
     }),
 }));
 jest.mock('@/services/sovereign-api', () => ({
@@ -60,13 +54,13 @@ const step = (log: string[] = mockEvents) => async (phrase: string) => {
 };
 
 it('runs exactly as before without a step', async () => {
-    const r = await establishPhraseWithBackup('s', null, null);
+    const r = await establishPhraseWithBackup('s', null);
     expect(Object.keys(r)).toEqual(['phrase']);
     expect(mockEvents).toEqual(['register', 'backup']);
 });
 
 it('prepares before the phrase is registered and finishes before the backup', async () => {
-    const r = await establishPhraseWithBackup('s', null, null, step());
+    const r = await establishPhraseWithBackup('s', null, step());
     expect(r.stepError).toBeUndefined();
     expect(mockEvents).toEqual(['step 24', 'register', 'finish', 'backup']);
 });
@@ -74,7 +68,7 @@ it('prepares before the phrase is registered and finishes before the backup', as
 it('changes nothing when the step throws', async () => {
     const cancelled = Object.assign(new Error('cancelled'), { code: 'ERR_APPROVAL_CANCELLED' });
     await expect(
-        establishPhraseWithBackup('s', null, null, async () => {
+        establishPhraseWithBackup('s', null, async () => {
             throw cancelled;
         }),
     ).rejects.toBe(cancelled);
@@ -82,19 +76,20 @@ it('changes nothing when the step throws', async () => {
 });
 
 it('still shows a live phrase whose step could not finish', async () => {
-    const r = await establishPhraseWithBackup('s', null, null, async () => async () => {
+    const r = await establishPhraseWithBackup('s', null, async () => async () => {
         throw new Error('not kept');
     });
     expect(r.stepError).toBe('not kept');
     expect(mockEvents).toEqual(['register', 'backup']);
 });
 
-it('runs the step again after a server-minted phrase, which is live already', async () => {
+it('never falls back to a phrase made by privasys.id', async () => {
+    // The hash cannot be registered: the ceremony fails, and nothing asks
+    // privasys.id to make a phrase, which it could use to open the backup.
     mockIdp.legacy = true;
-    const r = await establishPhraseWithBackup('s', null, null, step());
-    expect(r.phrase).toBe(mockServerPhrase);
-    // What was prepared for the phrase that was never registered is dropped.
-    expect(mockEvents).toEqual(['step 24', 'server-phrase', 'step 24', 'finish', 'backup']);
+    await expect(establishPhraseWithBackup('s', null, step())).rejects.toThrow('404');
+    expect(mockEvents).toEqual(['step 24']);
+    expect(mockIdp.backups).toEqual([]);
 });
 
 describe('the backup', () => {
@@ -110,7 +105,7 @@ describe('the backup', () => {
 
     it('carries the holder_id this phone holds', async () => {
         mockStorage.set('privasys.holder.id', 'cd'.repeat(32));
-        const r = await establishPhraseWithBackup('s', null, 'ff'.repeat(32));
+        const r = await establishPhraseWithBackup('s', 'ff'.repeat(32));
         expect(unwrapSovereignBackup(r.phrase, mockIdp.backups[0])?.holderId).toBe('cd'.repeat(32));
     });
 });

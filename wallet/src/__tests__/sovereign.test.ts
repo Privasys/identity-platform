@@ -42,6 +42,7 @@ import {
     generateMnemonic,
     normaliseMnemonic,
     phraseHashHex,
+    phraseHashOf,
 } from '@/services/bip39';
 import {
     deriveW,
@@ -114,6 +115,15 @@ describe('bip39', () => {
         expect(phraseHashHex(words)).toBe(
             '0b07c3c70386fced9d5953dddd210300099eff25a37c98290c5b4f57aab778d8'
         );
+    });
+
+    it('normalises a typed phrase exactly as the IdP does', () => {
+        // Mirrored in the IdP's begin_hash_test.go (TestHashPhraseUntidyVector):
+        // capitals, tabs, newlines and repeated spaces hash as the tidy phrase.
+        const typed =
+            '  Abandon\tABILITY able  about\nabove absent absorb abstract absurd abuse access accident ' +
+            'account accuse achieve acid acoustic acquire across act action actor actress Actual \n';
+        expect(phraseHashOf(typed)).toBe('0b07c3c70386fced9d5953dddd210300099eff25a37c98290c5b4f57aab778d8');
     });
 });
 

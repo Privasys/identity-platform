@@ -13,6 +13,8 @@
  *   is sufficient on its own).
  */
 
+import { phraseHashOf } from '@/services/bip39';
+
 const IDP_BASE = process.env['EXPO_PUBLIC_IDP_URL'] || 'https://privasys.id';
 
 async function idpFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -68,12 +70,6 @@ function authHeaders(accessToken: string): HeadersInit {
  */
 export const RECOVERY_STATE_KEY = 'privasys.recovery-state';
 
-export interface RecoveryPhraseResult {
-    /** Space-separated 24-word BIP39 phrase. Returned ONCE. */
-    phrase: string;
-    message?: string;
-}
-
 export interface RecoveryPhraseStatus {
     has_phrase: boolean;
     /** Back-compat fields from legacy /recovery/codes API. */
@@ -88,19 +84,6 @@ export interface RecoveryPhraseStatus {
 export async function getRecoveryPhraseStatus(userId: string): Promise<RecoveryPhraseStatus> {
     return idpFetch(`/recovery/phrase/status?user_id=${encodeURIComponent(userId)}`, {
         method: 'GET',
-    });
-}
-
-/**
- * Authenticated — LEGACY server-side phrase generation (the server mints
- * the phrase and returns the plaintext once). Kept only as the fallback
- * for IdPs that predate client-side generation; new code mints locally
- * (services/bip39 generateMnemonic) and calls registerPhraseHash.
- */
-export async function regenerateRecoveryPhrase(walletSessionToken: string): Promise<RecoveryPhraseResult> {
-    return idpFetch('/recovery/phrase/regenerate', {
-        method: 'POST',
-        headers: walletHeaders(walletSessionToken),
     });
 }
 
@@ -293,13 +276,17 @@ export interface RecoveryBeginResult {
 }
 
 /**
- * Begin a recovery request using a 24-word BIP39 phrase.
- * Phrase is the only credential needed — no device attestation, no rate limit.
+ * Begin a recovery request with the 24-word BIP39 phrase the holder entered.
+ *
+ * Only the phrase's hash is sent, the one privasys.id already stores: the
+ * phrase itself never leaves the phone, because whoever sees it can derive
+ * the key of the holder's backup. privasys.id looks the account up by the
+ * hash and limits attempts per address.
  */
 export async function beginRecovery(recoveryPhrase: string): Promise<RecoveryBeginResult> {
     return idpFetch('/recovery/begin', {
         method: 'POST',
-        body: JSON.stringify({ recovery_phrase: recoveryPhrase }),
+        body: JSON.stringify({ phrase_hash: phraseHashOf(recoveryPhrase) }),
     });
 }
 

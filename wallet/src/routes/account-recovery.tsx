@@ -31,7 +31,6 @@ import { QrCode } from '@/components/QrCode';
 import { Text, usePalette, type Palette } from '@/components/Themed';
 import {
     getRecoveryPhraseStatus,
-    regenerateRecoveryPhrase,
     deleteRecoveryPhrase,
     listGuardians,
     inviteGuardianByEmail,
@@ -206,12 +205,12 @@ export default function AccountRecoveryScreen() {
             const result = await ensurePrivasysSession();
             // First registration: the wallet mints the phrase itself and
             // registers only its hash, so the plaintext never reaches the
-            // server. An IdP that predates that still returns one of its own,
-            // kept only as the fallback. Either way the sovereign backup is
-            // stored under whichever phrase the user is shown.
+            // server, and stores the sovereign backup under it. A phrase the
+            // IdP made is never used: the IdP could open a backup wrapped
+            // under it.
             if (result.registered || result.recoveryPhrase) {
                 setRecoveryPhraseSaved(false);
-                const r = await establishPhraseWithBackup(result.sessionToken, result.recoveryPhrase ?? null, profile?.pairwiseSeed ?? null);
+                const r = await establishPhraseWithBackup(result.sessionToken, profile?.pairwiseSeed ?? null);
                 // Pinning is the default: the holder record starts here when it can.
                 void startPinningIfOff(result.sessionToken, t('devices.pinTitle'));
                 setNewPhrase(r.phrase);
@@ -255,7 +254,7 @@ export default function AccountRecoveryScreen() {
                             // lands). Shared ceremony: establishPhraseWithBackup.
                             // The holder record is not touched: its root comes from the
                             // data root, which the backup carries whatever the phrase.
-                            const r = await establishPhraseWithBackup(sess.sessionToken, null, profile?.pairwiseSeed ?? null);
+                            const r = await establishPhraseWithBackup(sess.sessionToken, profile?.pairwiseSeed ?? null);
                             // A brand-new phrase is shown but not yet written
                             // down — un-confirm until the user taps "I've saved".
                             setRecoveryPhraseSaved(false);

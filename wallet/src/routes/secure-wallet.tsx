@@ -87,7 +87,7 @@ export default function SecureWalletScreen() {
                 setCreating(false);
                 return;
             }
-            const r = await establishPhraseWithBackup(sess.sessionToken, sess.recoveryPhrase ?? null, profile?.pairwiseSeed ?? null);
+            const r = await establishPhraseWithBackup(sess.sessionToken, profile?.pairwiseSeed ?? null);
             // Pinning is the default: the holder record starts here when it can.
             void startPinningIfOff(sess.sessionToken, t('devices.pinTitle'));
             useAuthStore.getState().setRecoveryPhraseSaved(false);

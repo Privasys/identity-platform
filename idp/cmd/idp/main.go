@@ -64,6 +64,18 @@ import (
 	"github.com/Privasys/idp/internal/wia"
 )
 
+// registerExportRoleRoutes adds the export role's routes. Kept apart so a test
+// registers them on a mux: patterns that overlap make ServeMux panic at start.
+func registerExportRoleRoutes(mux *http.ServeMux, routes *exportrole.Handlers, card *fido2.RoleGrants) {
+	mux.HandleFunc("GET /app-roles/{app}/exporters", routes.List)
+	mux.HandleFunc("POST /app-roles/{app}/exporters", routes.Start)
+	mux.HandleFunc("DELETE /app-roles/{app}/exporters/{user}", routes.Remove)
+	mux.HandleFunc("GET /app-roles/{app}/grants/{id}", routes.Status)
+	mux.HandleFunc("GET /wallet/role-grants/pending", card.HandlePending)
+	mux.HandleFunc("POST /wallet/role-grants/{id}/begin", card.HandleBegin)
+	mux.HandleFunc("POST /wallet/role-grants/{id}/answer", card.HandleAnswer)
+}
+
 // platformPerson accepts a person's own platform sign-in only: an access token
 // for a platform audience whose session is live. A service account's token has
 // no session, and a wallet session names no platform, so both are refused.
@@ -771,13 +783,7 @@ func main() {
 	admin.OnExportRoleRemoved = exportRoles.OperatorRemoved
 	roleGrants := fido2Handler.NewRoleGrants(db, exportRoles, recoveryHandler.AuthenticateBearer)
 	exportRoleRoutes := &exportrole.Handlers{S: exportRoles, Person: platformPerson(issuer, sessionsStore), Started: roleGrants.Notify}
-	mux.HandleFunc("GET /app-roles/{app}/exporters", exportRoleRoutes.List)
-	mux.HandleFunc("POST /app-roles/{app}/exporters", exportRoleRoutes.Start)
-	mux.HandleFunc("DELETE /app-roles/{app}/exporters/{user}", exportRoleRoutes.Remove)
-	mux.HandleFunc("GET /app-roles/grants/{id}", exportRoleRoutes.Status)
-	mux.HandleFunc("GET /wallet/role-grants/pending", roleGrants.HandlePending)
-	mux.HandleFunc("POST /wallet/role-grants/{id}/begin", roleGrants.HandleBegin)
-	mux.HandleFunc("POST /wallet/role-grants/{id}/answer", roleGrants.HandleAnswer)
+	registerExportRoleRoutes(mux, exportRoleRoutes, roleGrants)
 	// The holder removing an app: its relationship row, the sessions of the
 	// client that stands for it, its spend consent and its open asks all go,
 	// and with them the app's only way back to the person (internal/apps).

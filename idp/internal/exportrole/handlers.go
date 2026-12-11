@@ -92,15 +92,15 @@ func (h *Handlers) Start(w http.ResponseWriter, r *http.Request) {
 		"next": "approve it in your Privasys Wallet"})
 }
 
-// Status serves GET /app-roles/grants/{id}, to the grant's granter only.
+// Status serves GET /app-roles/{app}/grants/{id}, to the grant's granter only.
 func (h *Handlers) Status(w http.ResponseWriter, r *http.Request) {
 	user, _, ok := h.Person(w, r)
 	if !ok {
 		return
 	}
 	g, err := h.S.Get(r.PathValue("id"), user)
-	if err != nil {
-		writeErr(w, err)
+	if err != nil || g.AppID != r.PathValue("app") {
+		writeErr(w, ErrNotFound)
 		return
 	}
 	writeJSON(w, http.StatusOK, g)

@@ -4,12 +4,15 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/Privasys/idp/internal/exportrole"
+	"github.com/Privasys/idp/internal/fido2"
 	"github.com/Privasys/idp/internal/sessions"
 	"github.com/Privasys/idp/internal/store"
 	"github.com/Privasys/idp/internal/tokens"
@@ -81,6 +84,27 @@ func TestTheExportRoleRoutesTakeOnlyAPersonsLiveSignIn(t *testing.T) {
 	} {
 		if _, _, code := try(auth); code != http.StatusUnauthorized {
 			t.Errorf("%s: %d", name, code)
+		}
+	}
+}
+
+// Every route registers on one mux with the rest of the server's patterns
+// near them: overlapping patterns panic at start (idp-v0.3.148 did).
+func TestTheExportRoleRoutesRegisterWithTheRest(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /wallet/app-messages", func(http.ResponseWriter, *http.Request) {})
+	mux.HandleFunc("POST /wallet/approvals/{id}/begin", func(http.ResponseWriter, *http.Request) {})
+	mux.HandleFunc("POST /wallet/approvals/{id}/answer", func(http.ResponseWriter, *http.Request) {})
+	registerExportRoleRoutes(mux, &exportrole.Handlers{}, &fido2.RoleGrants{})
+	for _, p := range []string{
+		"GET /app-roles/0123/exporters", "POST /app-roles/0123/exporters", "DELETE /app-roles/0123/exporters/u",
+		"GET /app-roles/0123/grants/g", "GET /app-roles/grants/exporters",
+		"GET /wallet/role-grants/pending", "POST /wallet/role-grants/g/begin", "POST /wallet/role-grants/g/answer",
+	} {
+		var method, path string
+		fmt.Sscanf(p, "%s %s", &method, &path)
+		if _, pattern := mux.Handler(httptest.NewRequest(method, path, nil)); pattern == "" {
+			t.Errorf("%s: no route", p)
 		}
 	}
 }

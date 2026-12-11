@@ -667,8 +667,11 @@ func main() {
 	recoveryHandler.SetWalletSessionEnder(fido2Handler.WalletSessionEnder())
 	recoveryHandler.SetSessionCredential(fido2Handler.SessionCredential)
 	// Set once the wallet that sends only the phrase hash is the enforced
-	// minimum on both platforms: a recovery that sends the phrase is refused.
-	recoveryHandler.SetRefusePlaintextPhrase(os.Getenv("IDP_RECOVERY_REFUSE_PLAINTEXT_PHRASE") == "true")
+	// minimum on both platforms: a recovery that sends the phrase is refused,
+	// and a registration is never given a phrase this server made.
+	noPlaintextPhrase := os.Getenv("IDP_RECOVERY_REFUSE_PLAINTEXT_PHRASE") == "true"
+	recoveryHandler.SetRefusePlaintextPhrase(noPlaintextPhrase)
+	fido2Handler.SetNoServerPhrase(noPlaintextPhrase)
 	recoveryHandler.SetSealedSessionRevoker(func(userID string) {
 		n, err := sessionsStore.RevokeAllForUser(userID)
 		if err != nil {

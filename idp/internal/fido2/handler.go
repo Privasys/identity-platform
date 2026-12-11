@@ -94,7 +94,10 @@ type Handler struct {
 	// having none: a new account, or the end of a recovery (which removes
 	// every passkey first). A pending account deletion is cancelled there.
 	onFirstCredential func(userID string)
-	vaultResults      *vaultResultStore
+	// noServerPhrase stops this server making a recovery phrase at
+	// registration (see SetNoServerPhrase).
+	noServerPhrase bool
+	vaultResults   *vaultResultStore
 	vaultPending      *vaultPendingStore
 	vaultBatches      *vaultBatchStore
 	attrPending       *attrPendingStore
@@ -263,6 +266,20 @@ func (h *Handler) WalletSessionEnder() func([]string) {
 // SetOnFirstCredential sets the hook run when a user_id gets its first
 // passkey (a new account, or the end of a recovery).
 func (h *Handler) SetOnFirstCredential(f func(userID string)) { h.onFirstCredential = f }
+
+// SetNoServerPhrase stops this server making a recovery phrase at
+// registration for a client that does not make its own (clientPhrase): a
+// phrase this server makes is one it could open the holder's backup with. Set
+// with the recovery handler's plaintext refusal, once the wallet that makes its
+// own phrase and sends only its hash is the enforced minimum.
+func (h *Handler) SetNoServerPhrase(no bool) { h.noServerPhrase = no }
+
+// mintsPhraseAtRegistration says whether a registration is given a recovery
+// phrase this server makes: only an account's first passkey, only for a client
+// that does not make its own, and never once SetNoServerPhrase is set.
+func mintsPhraseAtRegistration(priorCredentials int, countErr error, clientPhrase, noServerPhrase bool) bool {
+	return priorCredentials == 0 && countErr == nil && !clientPhrase && !noServerPhrase
+}
 
 // FreshSession returns the account behind a wallet session opened by a
 // passkey ceremony less than maxAge ago (user verification is required at
@@ -743,7 +760,7 @@ func (h *Handler) CompleteRegistration(
 				h.onFirstCredential(userID)
 			}
 		}
-		if priorCredentials == 0 && credCountErr == nil && !entry.clientPhrase {
+		if mintsPhraseAtRegistration(priorCredentials, credCountErr, entry.clientPhrase, h.noServerPhrase) {
 			if phrase, err := recovery.GenerateRecoveryPhrase(); err == nil {
 				if err := h.db.StoreRecoveryCodes(userID, []string{recovery.HashPhrase(phrase)}); err == nil {
 					recoveryPhrase = phrase

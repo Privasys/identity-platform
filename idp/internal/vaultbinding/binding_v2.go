@@ -535,8 +535,9 @@ const (
 //
 // It AUTHENTICATES NOTHING. It does not verify the quote's signature chain, and
 // anyone can build an identity that passes. An identity is trustworthy only as
-// GetVaultIdentity obtains it, or once its quote is verified (as the wallet
-// does, against the published vault releases).
+// GetVaultIdentity obtains it, or once its quote is verified through the
+// attestation service. Nothing does that for the vault identity yet: neither
+// privasys.id nor the wallet verifies this quote's chain today.
 func (id VaultIdentity) CheckConsistent() error {
 	pub, err := hex.DecodeString(id.MemberPublicKey)
 	if err != nil {

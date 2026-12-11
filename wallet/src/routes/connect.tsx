@@ -8,11 +8,9 @@
  * 3. FIDO2 registration or authentication
  * 4. Relay session token to browser via broker
  *
- * Entry points pass `source` to control UX:
- * - `source='qr'`   — user scanned a QR code; skip "Sign in?" confirmation,
- *                      go straight to biometric → FIDO2.
- * - `source='push'`  — push notification tap; show "Sign in?" confirmation
- *                      first so the user can reject unexpected requests.
+ * Entry points pass `source`: `qr` when the holder scanned the code, `push`
+ * when they opened a notification. Which screen a request shows before its
+ * ceremony is decided in one place, signInGate (services/connect-flow.ts).
  */
 
 import { useCameraPermissions } from 'expo-camera';
@@ -47,7 +45,7 @@ import { AttributeAcquisitionStep } from '@/components/connect/AttributeAcquisit
 import { PresenceSelfieStep } from '@/components/connect/PresenceSelfieStep';
 import { RefusedStep } from '@/components/connect/RefusedStep';
 import { RequestFacts } from '@/components/connect/RequestFacts';
-import { SignInConsentStep } from '@/components/connect/SignInConsentStep';
+import { SignInStep } from '@/components/connect/SignInStep';
 import { FirstConnectExplainer } from '@/components/FirstConnectExplainer';
 import { Text, View, usePalette, type Palette } from '@/components/Themed';
 import { useExpoPushToken } from '@/hooks/useExpoPushToken';
@@ -59,7 +57,6 @@ import { recordDeclaredDependencies } from '@/services/dependency-consent';
 import { fetchStoreListing, type StoreListing } from '@/services/store-listing';
 import {
     completeAttributeApproval,
-    mergeStepUpConsent,
     resolveStepUpCredential,
 } from '@/services/attribute-approval-api';
 import {
@@ -77,7 +74,6 @@ import * as fido2 from '@/services/fido2';
 import { attributeLabel, profileName } from '@/services/attributes';
 import {
     buildConsentPlan,
-    consentKeyFor,
     defaultConsentSelection,
     getMissingAttributes,
     getRequiredMissing,
@@ -87,15 +83,15 @@ import {
 } from '@/services/sign-in-attributes';
 import { resolveRequestedAttributes } from '@/services/sign-in-disclosure';
 import {
-    asksFirst,
     flow,
     flowReducer,
     INITIAL_FLOW,
     type AcquisitionResume,
     type Continuation,
     type PlainStep,
-    signInOrRegister,
+    signInGate,
 } from '@/services/connect-flow';
+import { answerSignInScreen, commitSignInConsent, rememberedConsent } from '@/services/sign-in-consent';
 import { signsSilently } from '../../modules/native-keys/src/signing-window';
 import { readSignInPayload, type QRPayload, type SealedExtraApp } from '@/services/sign-in-payload';
 import { RequestRefused, resolveSignIn } from '@/services/sign-in-request';
@@ -106,10 +102,8 @@ import {
     type NewCredential,
     type SignInFinish,
 } from '@/services/sign-in-finish';
-import { snapshotDisclosed } from '@/services/consent';
 import { whenUnlocked } from '@/stores/app-lock';
 import { useAuthStore } from '@/stores/auth';
-import { useConsentStore } from '@/stores/consent';
 import { useProfileStore } from '@/stores/profile';
 import { notify } from '@/stores/notice';
 import { useSettingsStore } from '@/stores/settings';
@@ -179,7 +173,7 @@ function ConnectFlow() {
     const pushToken = useExpoPushToken();
 
     // Stores
-    const { getCredentialForRp, checkUnlocked, setUnlocked } = useAuthStore();
+    const { getCredentialForRp, setUnlocked } = useAuthStore();
     const { addOrUpdate: addTrustedApp } = useTrustedAppsStore();
     const { gracePeriodSec } = useSettingsStore();
     const verificationMode = useSettingsStore((s) => s.verificationMode);
@@ -244,14 +238,16 @@ function ConnectFlow() {
             setSpendOn(false);
         }
     }, [qr]);
+    /** The set gating this sign-in's disclosures, once the gate has decided it. */
     const approvedAttrsRef = useRef<Set<string> | null>(null);
     /**
-     * Set once the approval screen's own checklist has been committed. The
-     * approval screen carries the disclosure decision, so asking again on
-     * a separate consent screen would put the same question twice and let the
-     * SECOND answer be the one that counted.
+     * The set the app approval screen committed, once the holder has approved
+     * it there. That screen decided the request in full, so the gate lets the
+     * ceremony run without a second screen (signInGate's `decided`).
      */
-    const consentSettledRef = useRef(false);
+    const decidedRef = useRef<Set<string> | null>(null);
+    /** The remembered decision the sign-in screen opened with, if any. */
+    const rememberedRef = useRef<Set<string> | null>(null);
     /** Public store listing for the app being approved, when it published one. */
     const [listing, setListing] = useState<StoreListing | null>(null);
     // For the ceremony, whose callbacks may be older than the answer.
@@ -319,10 +315,6 @@ function ConnectFlow() {
             // A code scanned with the phone's camera opens a locked wallet:
             // nothing is signed behind the lock.
             await whenUnlocked();
-            // Read when it is needed: attesting takes a while, and the window
-            // may have opened or closed meanwhile.
-            const askFirst = () =>
-                asksFirst({ fromPush: isFromPush, inGrace: checkUnlocked(), silent: signsSilently() });
             attestStep.reset();
             // Attribute step-up (push): consent on the DELTA plus one bound
             // signature. The ceremony host is the IdP (no enclave to attest)
@@ -331,10 +323,6 @@ function ConnectFlow() {
             // below applies.
             if (payload.mode === 'attribute-step-up') {
                 attestStep.markNonEnclave();
-                if (askFirst()) {
-                    setStep('confirm');
-                    return;
-                }
                 await startStepUp(payload);
                 return;
             }
@@ -366,16 +354,11 @@ function ConnectFlow() {
                 attestStep.markNonEnclave();
                 const credential = getCredentialForRp(payload.rpId);
                 if (credential) setIsTrusted(true);
-                await signInOrRegister({
-                    credential,
-                    askFirst: askFirst(),
-                    ask: () => setStep('confirm'),
-                    authenticate: (c) =>
-                        ensureConsentThen(payload, null, () =>
-                            doAuthenticate(payload, NOT_ATTESTED, c.keyAlias, c.credentialId, c.serverRpId),
-                        ),
-                    register: () => ensureConsentThen(payload, null, () => doRegister(payload, NOT_ATTESTED)),
-                });
+                await gateThen(payload, null, () =>
+                    credential
+                        ? doAuthenticate(payload, NOT_ATTESTED, credential.keyAlias, credential.credentialId, credential.serverRpId)
+                        : doRegister(payload, NOT_ATTESTED),
+                );
             };
 
             // RA-TLS v2 asks the caller to state whether it expects an attested
@@ -424,24 +407,12 @@ function ConnectFlow() {
                     // for a voucher that never arrives, and a change that moves
                     // only the RTMRs keeps cachedMatch true.
                     if (payload.mode === 'voucher-only') {
-                        if (askFirst()) {
-                            setStep('confirm');
-                            return;
-                        }
-                        await doVoucherOnly(payload, attested.result);
+                        await gateThen(payload, attested.result, () => doVoucherOnly(payload, attested.result));
                         return;
                     }
                     const credential = getCredentialForRp(payload.rpId);
                     if (credential) {
-                        if (askFirst()) {
-                            // Show "Sign in?" first
-                            setStep('confirm');
-                            return;
-                        }
-                        // QR-initiated or within grace period: FIDO2 handles the
-                        // biometric, but consent still gates any disclosure. The
-                        // gate is silent when a remembered decision covers the set.
-                        await ensureConsentThen(payload, attested.result, () =>
+                        await gateThen(payload, attested.result, () =>
                             doAuthenticate(payload, attested, credential.keyAlias, credential.credentialId, credential.serverRpId),
                         );
                         return;
@@ -476,21 +447,9 @@ function ConnectFlow() {
                 fail(`Attestation verification failed: ${e.message}`);
             }
         },
-        [attestStep.attest, attestStep.reset, attestStep.markNonEnclave, getCredentialForRp, checkUnlocked, gracePeriodSec, trustedAppCount, seenFirstConnect]
+        [attestStep.attest, attestStep.reset, attestStep.markNonEnclave, getCredentialForRp, gracePeriodSec, trustedAppCount, seenFirstConnect]
     );
 
-    /**
-     * Consent gate for the sign-in flow. Before any register/authenticate
-     * continuation runs (and so before any attribute leaves the wallet), the
-     * user must have approved the shareable set for THIS relying party:
-     *  - nothing shareable → proceed, with an empty approved set;
-     *  - a remembered ("always share") decision that already covers every
-     *    requested attribute → proceed silently with the remembered set;
-     *  - otherwise show the consent screen. Essential attributes are locked
-     *    on; optional gov-assurance ones default OFF (explicit opt-in),
-     *    optional profile ones default ON, and prior per-attribute decisions
-     *    are preserved. A request that grows the attribute set re-prompts.
-     */
     /** Interpose the fresh-presence ceremony when the approved set includes
      *  holder_present: a selfie is required EVERY time (that is the point —
      *  a remembered consent never skips the live check), so route through the
@@ -527,61 +486,46 @@ function ConnectFlow() {
         [],
     );
 
-    // Reads the profile store, and takes the attestation the sign-in runs
-    // against as an argument, rather than closing over either, so it is a
-    // STABLE callback safe to call from startFlow's fast paths (memoised on
-    // their own deps, and running before React commits the attestation).
-    const ensureConsentThen = useCallback(
+    /**
+     * The gate every ceremony runs behind: authenticate, register, the
+     * voucher-only extension and the step-up approval, on every path. It is
+     * the only route to them (see the source test in sign-in-gate.test.ts).
+     *
+     * signInGate decides; this applies it. Proceeding sets the set that gates
+     * the disclosures and runs the presence selfie when it is approved (a
+     * remembered decision never skips the live check). Otherwise the sign-in
+     * screen opens, and the ceremony waits there for the holder's approval:
+     * Deny, back, or leaving the screen never runs it and records nothing.
+     *
+     * Reads the stores, and takes the attestation the sign-in runs against as
+     * an argument, rather than closing over either, so it is a STABLE callback
+     * safe to call from startFlow (running before React commits the
+     * attestation).
+     */
+    const gateThen = useCallback(
         async (payload: QRPayload, att: AttestationResult | null, cont: () => Promise<void>) => {
-            const currentProfile = useProfileStore.getState().profile;
-            const plan = buildConsentPlan(payload, currentProfile);
-            if (plan.length === 0) {
-                approvedAttrsRef.current = new Set();
-                await cont();
+            // A voucher-only extension discloses nothing: no data on its screen.
+            const plan = payload.mode === 'voucher-only'
+                ? []
+                : buildConsentPlan(payload, useProfileStore.getState().profile);
+            const outcome = signInGate({
+                fromPush: isFromPush,
+                silent: signsSilently,
+                agent: !!payload.requestedBy,
+                decided: decidedRef.current,
+                planSize: plan.length,
+                remembered: () => rememberedConsent(payload, att, plan),
+            });
+            if (outcome.kind === 'proceed') {
+                approvedAttrsRef.current = outcome.approved;
+                await runWithPresence(outcome.approved, cont);
                 return;
             }
-            // The approval screen already put this exact checklist in front of
-            // the user and they committed it with Approve.
-            if (consentSettledRef.current) {
-                await runWithPresence(approvedAttrsRef.current ?? new Set(), cont);
-                return;
-            }
-            const key = consentKeyFor(payload);
-            const meas = att?.mrtd ?? att?.mrenclave ?? '';
-            const codeHash = att?.workload_code_hash ?? '';
-            const consent = useConsentStore.getState();
-            const standing = consent.getStandingConsent(key, meas, codeHash);
-            const latest = consent.getRecordsForApp(key)[0];
-            const decided = new Set(latest?.requestedAttributes ?? []);
-            // Skip the screen only when a remembered decision already covers
-            // every requested attribute for this exact enclave measurement.
-            //
-            // `plan.length > 0` is load-bearing, not defensive. An EMPTY plan
-            // satisfies `every()` vacuously, so a request the wallet could not
-            // put on the screen — a government key whose value it cannot resolve
-            // — would silently reuse the previous decision and share the OLD
-            // attributes without asking. That is the worst possible reading of
-            // "nothing to show": the holder is never consulted, and a relying
-            // party asking for something new receives something else instead.
-            // An empty plan means the wallet has nothing to offer, which is
-            // exactly when a remembered decision must NOT stand in.
-            if (
-                standing &&
-                latest?.persistent &&
-                plan.length > 0 &&
-                plan.every((i) => decided.has(i.key))
-            ) {
-                approvedAttrsRef.current = new Set(standing.attributes);
-                console.log(`[CONNECT] consent: remembered decision for ${key} covers ${plan.map((i) => i.key).join(',')}`);
-                // A remembered decision can skip the consent SCREEN, never the
-                // live presence check.
-                await runWithPresence(approvedAttrsRef.current, cont);
-                return;
-            }
+            rememberedRef.current = rememberedConsent(payload, att, plan);
             setConsentItems(plan);
             setConsentSelected(defaultConsentSelection(plan, payload, att));
             setConsentRemember(true);
-            dispatch(flow.askConsent(cont));
+            dispatch(flow.askSignIn(cont));
         },
         [],
     );
@@ -631,83 +575,23 @@ function ConnectFlow() {
     }, [step, qr?.appHost, qr?.rpId]);
 
     /**
-     * Write one disclosure decision to the consent ledger and adopt it as the
-     * set gating this ceremony.
-     *
-     * Shared by the approval screen (which now carries the checklist) and the
-     * standalone consent screen, so there is exactly one place that decides
-     * what a decision means: the record, the standing grant, and
-     * `approvedAttrsRef` can never disagree.
+     * The holder approved the sign-in screen: record what it decided (see
+     * answerSignInScreen), then run the waiting ceremony with that set gating
+     * every disclosure. The only place the sign-in screen records anything.
      */
-    const commitConsent = useCallback((items: SignInConsentItem[], selected: Set<string>, remember: boolean) => {
+    const handleSignInApprove = useCallback(async (next: Continuation) => {
         if (!qr) return;
-        const key = consentKeyFor(qr);
-        const att = attested.result;
-        const meas = att?.mrtd ?? att?.mrenclave ?? '';
-        const codeHash = att?.workload_code_hash ?? '';
-        const teeType =
-            att?.tee_type === 'sgx' || att?.tee_type === 'tdx' ||
-            att?.tee_type === 'sev-snp' || att?.tee_type === 'nvidia-gpu'
-                ? att.tee_type
-                : ('none' as const);
-        const approved = items.filter((i) => i.essential || selected.has(i.key)).map((i) => i.key);
-        const denied = items.filter((i) => !i.essential && !selected.has(i.key)).map((i) => i.key);
-        const now = Math.floor(Date.now() / 1000);
-        const consent = useConsentStore.getState();
-        // A step-up consent covers only the DELTA the screen showed, but the
-        // stored grant is the whole set: writing the delta alone would
-        // silently revoke everything approved before. Merge with the prior
-        // decision (standing consent, else the latest record) for the
-        // standing write, the decided-set record, and the set that gates
-        // this ceremony's disclosures.
-        const isStepUp = qr.mode === 'attribute-step-up';
-        const priorLatest = isStepUp ? consent.getRecordsForApp(key)[0] : undefined;
-        const priorApproved = isStepUp
-            ? (consent.getStandingConsent(key, meas, codeHash)?.attributes ??
-                priorLatest?.approvedAttributes ?? [])
-            : [];
-        const approvedSet = isStepUp ? mergeStepUpConsent(priorApproved, approved) : approved;
-        consent.addRecord({
-            id: `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
-            rpId: key,
-            origin: qr.rpId,
-            appName: qr.appName,
-            requestedAttributes: isStepUp
-                ? mergeStepUpConsent(priorLatest?.requestedAttributes, items.map((i) => i.key))
-                : items.map((i) => i.key),
-            approvedAttributes: approvedSet,
-            // What is going out, captured now: the profile is the source for
-            // both, and it can change before the holder ever reads this back.
-            disclosed: snapshotDisclosed(approvedSet),
-            deniedAttributes: denied,
-            decision: denied.length === 0 ? 'approved' : approved.length === 0 ? 'denied' : 'partial',
-            persistent: remember,
-            teeType,
-            enclaveMeasurement: meas,
-            codeHash,
-            consentedAt: now,
-            expiresAt: 0,
+        const approved = answerSignInScreen({
+            payload: qr,
+            att: attested.result,
+            items: consentItems,
+            selected: consentSelected,
+            remember: consentRemember,
+            remembered: rememberedRef.current,
         });
-        if (remember) {
-            consent.setStandingConsent({
-                rpId: key,
-                attributes: isStepUp ? mergeStepUpConsent(priorApproved, approved) : approved,
-                enclaveMeasurement: meas,
-                codeHash,
-                grantedAt: now,
-            });
-        }
-        approvedAttrsRef.current = isStepUp
-            ? new Set(mergeStepUpConsent(priorApproved, approved))
-            : new Set(approved);
-    }, [qr, attested]);
-
-    /** User confirmed the standalone consent screen: commit, then run the
-     *  step's continuation with the approved set gating every disclosure. */
-    const handleConsentApprove = useCallback(async (next: Continuation) => {
-        commitConsent(consentItems, consentSelected, consentRemember);
-        await runWithPresence(approvedAttrsRef.current ?? new Set(), next);
-    }, [commitConsent, consentItems, consentSelected, consentRemember, runWithPresence]);
+        approvedAttrsRef.current = approved;
+        await runWithPresence(approved, next);
+    }, [qr, attested, consentItems, consentSelected, consentRemember, runWithPresence]);
 
     const toggleConsentAttr = useCallback((key: string) => {
         setConsentSelected((prev) => {
@@ -752,7 +636,7 @@ function ConnectFlow() {
             return;
         }
         // No enclave on this path: the ceremony host is the IdP.
-        await ensureConsentThen(deltaView, null, () => doStepUpApprove(payload));
+        await gateThen(deltaView, null, () => doStepUpApprove(payload));
     };
 
     /** Sign the request-bound approval and post it with the attribute values
@@ -801,40 +685,6 @@ function ConnectFlow() {
         }
     };
 
-    const handleConfirm = useCallback(async () => {
-        if (!qr) return;
-        // Voucher-only approvals never run the plain authenticate — they
-        // have their own ceremony (doVoucherOnly: FIDO2 → enclave bootstrap
-        // → EncAuth voucher upload; it routes its own errors to the error
-        // step). No consent gate: extending a live session discloses
-        // nothing new.
-        if (qr.mode === 'voucher-only') {
-            await doVoucherOnly(qr, attested.result);
-            return;
-        }
-        // Attribute step-up runs its own consent (delta-scoped) + approval.
-        if (qr.mode === 'attribute-step-up') {
-            await startStepUp(qr);
-            return;
-        }
-        try {
-            // Consent first — the disclosure step is gated by what it approves.
-            await signInOrRegister({
-                credential: getCredentialForRp(qr.rpId),
-                askFirst: false,
-                ask: () => undefined,
-                authenticate: (c) =>
-                    ensureConsentThen(qr, attested.result, () =>
-                        doAuthenticate(qr, attested, c.keyAlias, c.credentialId, c.serverRpId),
-                    ),
-                register: () => ensureConsentThen(qr, attested.result, () => doRegister(qr, attested)),
-            });
-        } catch (e: any) {
-            console.error('[CONNECT] confirm FAILED:', e?.message, e);
-            fail(`Sign-in failed: ${e?.message ?? e}`);
-        }
-    }, [qr, attested, ensureConsentThen]);
-
     const handleApprove = useCallback(async () => {
         // Never die silently: an async onPress that rejects (or an early
         // return) is invisible in RN — the tap just "does nothing". Log the
@@ -848,24 +698,25 @@ function ConnectFlow() {
         }
         console.log(`[CONNECT] approve pressed (mode=${qr.mode ?? 'standard'}, changed=${attestationChanged})`);
         try {
+            // The approval screen decided the request in full, so the gate
+            // lets the ceremony run without a second screen. It carried the
+            // checklist, so Approve commits the disclosure decision as well as
+            // the trust decision, recorded as persistent, which the screen
+            // states in as many words. With no checklist nothing is shared.
+            // The passkey still asks for Face ID when it signs.
+            decidedRef.current =
+                attributesGated && consentItems.length > 0
+                    ? commitSignInConsent(qr, attestation, consentItems, consentSelected, true)
+                    : new Set();
+
             // Voucher-only: extend the live session to this enclave (one biometric,
             // no sign-in). Handled separately — no WebAuthn registration/relay.
             if (qr.mode === 'voucher-only') {
-                await doVoucherOnly(qr, attestation);
+                await gateThen(qr, attestation, () => doVoucherOnly(qr, attestation));
                 return;
             }
 
-            // The approval screen carried the checklist, so Approve commits the
-            // disclosure decision as well as the trust decision. Recorded as
-            // persistent, which the screen states in as many words rather than
-            // deciding quietly on the holder's behalf.
-            if (attributesGated && consentItems.length > 0) {
-                commitConsent(consentItems, consentSelected, true);
-                consentSettledRef.current = true;
-            }
-
-            // Consent first — the disclosure step is gated by what it approves.
-            await ensureConsentThen(qr, attestation, async () => {
+            await gateThen(qr, attestation, async () => {
                 const ceremony = async () => {
                     // If attestation changed AND the RP *is* the enclave app
                     // (enclave-as-RP: the credential lives in the enclave's sealed
@@ -920,17 +771,15 @@ function ConnectFlow() {
         // consentItems/consentSelected are load-bearing deps, not decoration.
         // The checklist is seeded by an effect AFTER the step becomes
         // 'attestation', which is later than qr/attestation last changed, so
-        // without them this callback closed over the EMPTY initial array. The
-        // commit was then skipped, consentSettledRef stayed false, and the
-        // standalone consent screen ran after Approve: the exact double-ask
-        // this design removes. Observed on 1.3.83.
+        // without them this callback closed over the EMPTY initial array and
+        // the commit was skipped (observed on 1.3.83). Today that would share
+        // nothing the holder ticked.
     }, [
         qr,
         attested,
         attestationChanged,
-        ensureConsentThen,
+        gateThen,
         attributesGated,
-        commitConsent,
         consentItems,
         consentSelected,
     ]);
@@ -1540,47 +1389,6 @@ function ConnectFlow() {
                     </View>
                 )}
 
-                {step === 'confirm' && qr && (
-                    <View style={styles.confirmContainer}>
-                        <View style={styles.confirmContent}>
-                            <View style={styles.confirmIcon}>
-                                <Text style={styles.confirmIconText}>{(qr.appName || appName(qr.appHost ?? qr.rpId)).charAt(0).toUpperCase()}</Text>
-                            </View>
-                            <Text style={[styles.title, styles.confirmTitle]}>{t('connect.signInRequest')}</Text>
-                            {/* What privasys.id says of the request, or else the
-                                host it connects to: never what it calls itself. */}
-                            {qr.facts ? (
-                                <RequestFacts qr={qr} />
-                            ) : (
-                                <Text style={styles.confirmAppName}>{qr.appHost ?? qr.rpId}</Text>
-                            )}
-                            {/* The enclave the sealed session is bound to, which
-                                is not the identity provider. */}
-                            {qr.facts && qr.appHost && (
-                                <View style={styles.confirmEndpointRow}>
-                                    <Ionicons name="lock-closed" size={12} color={p.infoText} />
-                                    <Text style={styles.confirmEndpoint}>{qr.appHost}</Text>
-                                </View>
-                            )}
-                            {qr.requestedBy && (
-                                <View style={styles.confirmAgentBanner}>
-                                    <Text style={styles.confirmAgentText}>
-                                        {t('connect.requestedByAgent', { agent: qr.requestedBy })}
-                                    </Text>
-                                </View>
-                            )}
-                        </View>
-                        <View style={styles.confirmActions}>
-                            <Pressable style={styles.confirmDenyButton} onPress={handleReject}>
-                                <Text style={styles.confirmDenyButtonText}>{t('connect.deny')}</Text>
-                            </Pressable>
-                            <Pressable style={styles.confirmApproveButton} onPress={handleConfirm}>
-                                <Text style={styles.confirmApproveButtonText}>{t('attestation.approve')}</Text>
-                            </Pressable>
-                        </View>
-                    </View>
-                )}
-
                 {step === 'explainer' && qr && (
                     <FirstConnectExplainer
                         // The IdP-supplied name, never appName(rpId): that is a
@@ -1670,8 +1478,8 @@ function ConnectFlow() {
                     />
                 )}
 
-                {flowState.step === 'consent' && qr && (
-                    <SignInConsentStep
+                {flowState.step === 'sign-in' && qr && (
+                    <SignInStep
                         qr={qr}
                         items={consentItems}
                         selected={consentSelected}
@@ -1679,7 +1487,7 @@ function ConnectFlow() {
                         remember={consentRemember}
                         onRememberChange={setConsentRemember}
                         onDeny={handleReject}
-                        onApprove={() => handleConsentApprove(flowState.next)}
+                        onApprove={() => handleSignInApprove(flowState.next)}
                     />
                 )}
 
@@ -2180,109 +1988,4 @@ const makeStyles = (p: Palette) => StyleSheet.create({
         paddingHorizontal: 24
     },
     cancelButtonText: { fontSize: 16, color: p.textMuted },
-    confirmContainer: {
-        flex: 1,
-        justifyContent: 'space-between',
-        paddingTop: 80,
-        paddingBottom: 48,
-        paddingHorizontal: 24,
-    },
-    confirmContent: {
-        alignItems: 'center',
-    },
-    confirmIcon: {
-        width: 72,
-        height: 72,
-        borderRadius: 20,
-        backgroundColor: p.action,
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginBottom: 24
-    },
-    confirmIconText: {
-        fontSize: 32,
-        fontWeight: '700',
-        color: '#FFFFFF'
-    },
-    confirmAppName: {
-        fontSize: 20,
-        fontWeight: '600',
-        color: p.textPrimary,
-        textAlign: 'center',
-        marginBottom: 4,
-    },
-    confirmTitle: { marginBottom: 16 },
-    confirmEndpointRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        backgroundColor: p.infoBg,
-        borderRadius: 8,
-        paddingHorizontal: 10,
-        paddingVertical: 6,
-        marginBottom: 12
-    },
-    confirmEndpoint: {
-        fontSize: 13,
-        fontFamily: 'Inter',
-        color: p.infoText,
-        flexShrink: 1
-    },
-    confirmAgentBanner: {
-        marginTop: 16,
-        marginHorizontal: 12,
-        paddingVertical: 10,
-        paddingHorizontal: 14,
-        borderRadius: 10,
-        backgroundColor: p.warnBg,
-        borderWidth: 1,
-        borderColor: p.warnBorder
-    },
-    confirmAgentText: {
-        fontSize: 13,
-        fontFamily: 'Inter',
-        color: p.warnText,
-        textAlign: 'center'
-    },
-    confirmActions: {
-        flexDirection: 'row',
-        gap: 12,
-    },
-    confirmDenyButton: {
-        flex: 1,
-        backgroundColor: p.cardAlt,
-        borderRadius: 14,
-        paddingVertical: 16,
-        alignItems: 'center',
-    },
-    confirmDenyButtonText: {
-        color: p.textSecondary,
-        fontSize: 17,
-        fontWeight: '600',
-    },
-    confirmApproveButton: {
-        flex: 1,
-        backgroundColor: p.approve,
-        borderRadius: 14,
-        paddingVertical: 16,
-        alignItems: 'center',
-    },
-    confirmApproveButtonText: {
-        color: p.onGreen,
-        fontSize: 17,
-        fontWeight: '600',
-    },
-    confirmButton: {
-        backgroundColor: p.approve,
-        borderRadius: 14,
-        paddingVertical: 16,
-        paddingHorizontal: 48,
-        minWidth: 200,
-        alignItems: 'center'
-    },
-    confirmButtonText: {
-        color: p.onGreen,
-        fontSize: 18,
-        fontWeight: '600'
-    }
 });

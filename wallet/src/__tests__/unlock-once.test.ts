@@ -4,10 +4,9 @@
 /**
  * One Face ID for a sign-in that opens the wallet: the sign-in waits for the
  * unlock, whose Face ID then covers its signature. Since that signature shows
- * nothing, the wallet must know to ask "Sign in?" itself.
+ * nothing, the wallet must show its sign-in screen itself (signInGate).
  */
 
-import { asksFirst, signInOrRegister } from '@/services/connect-flow';
 import { useAppLockStore, whenUnlocked } from '@/stores/app-lock';
 import * as NativeKeys from '../../modules/native-keys/src/index';
 import { signsSilently } from '../../modules/native-keys/src/signing-window';
@@ -84,40 +83,4 @@ it('a refused Face ID or signature opens nothing', async () => {
     mockSign.mockRejectedValueOnce(new Error('cancelled'));
     await expect(NativeKeys.sign('k', 'd')).rejects.toThrow('cancelled');
     expect(signsSilently()).toBe(false);
-});
-
-it.each([
-    // fromPush, inGrace, silent, asks
-    [true, true, true, true],
-    [true, true, false, false],
-    [true, false, true, true],
-    [true, false, false, true],
-    [false, true, true, true],
-    [false, false, true, true],
-    [false, true, false, false],
-    [false, false, false, false],
-])('when to ask "Sign in?" (push %s, grace %s, silent %s)', (fromPush, inGrace, silent, asks) => {
-    expect(asksFirst({ fromPush, inGrace, silent })).toBe(asks);
-});
-
-describe('signInOrRegister', () => {
-    const flow = () => ({ ask: jest.fn(), authenticate: jest.fn(async () => undefined), register: jest.fn(async () => undefined) });
-
-    it.each([['a first sign-in', undefined], ['a known one', 'passkey']])('asks before %s, and signs nothing', async (_n, credential) => {
-        const f = flow();
-        await signInOrRegister({ credential, askFirst: true, ...f });
-        expect(f.ask).toHaveBeenCalledTimes(1);
-        expect(f.authenticate).not.toHaveBeenCalled();
-        expect(f.register).not.toHaveBeenCalled();
-    });
-
-    it('on the yes, registers when there is no passkey and signs in when there is', async () => {
-        const first = flow();
-        await signInOrRegister({ credential: undefined, askFirst: false, ...first });
-        expect(first.register).toHaveBeenCalledTimes(1);
-        const known = flow();
-        await signInOrRegister({ credential: 'passkey', askFirst: false, ...known });
-        expect(known.authenticate).toHaveBeenCalledWith('passkey');
-        expect(known.register).not.toHaveBeenCalled();
-    });
 });

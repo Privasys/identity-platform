@@ -18,20 +18,20 @@ describe('the connect flow steps', () => {
     });
 
     it('moves to a plain step and carries nothing over', () => {
-        const state = reduce(flow.askConsent(async () => undefined), flow.go('authenticating'));
+        const state = reduce(flow.askSignIn(async () => undefined), flow.go('authenticating'));
         expect(state).toEqual({ step: 'authenticating' });
     });
 
-    it('carries the consent and selfie continuations on their steps', async () => {
+    it('carries the sign-in and selfie continuations on their steps', async () => {
         const ran: string[] = [];
-        const consent = reduce(flow.askConsent(async () => void ran.push('consent')));
-        expect(consent.step).toBe('consent');
-        if (consent.step === 'consent') await consent.next();
+        const signIn = reduce(flow.askSignIn(async () => void ran.push('sign-in')));
+        expect(signIn.step).toBe('sign-in');
+        if (signIn.step === 'sign-in') await signIn.next();
 
-        const selfie = flowReducer(consent, flow.askSelfie(async () => void ran.push('selfie')));
+        const selfie = flowReducer(signIn, flow.askSelfie(async () => void ran.push('selfie')));
         expect(selfie.step).toBe('selfie');
         if (selfie.step === 'selfie') await selfie.next();
-        expect(ran).toEqual(['consent', 'selfie']);
+        expect(ran).toEqual(['sign-in', 'selfie']);
     });
 
     it('carries what the acquisition step resumes', () => {
@@ -51,7 +51,7 @@ describe('the connect flow steps', () => {
     it('never stores a thenable state', () => {
         // A state with a `then` member would be mistaken for a promise wherever
         // it is awaited.
-        const state = reduce(flow.askConsent(async () => undefined));
+        const state = reduce(flow.askSignIn(async () => undefined));
         expect('then' in state).toBe(false);
     });
 });

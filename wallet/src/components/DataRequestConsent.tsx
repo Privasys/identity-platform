@@ -126,6 +126,12 @@ export function DataRequestConsent({
     const sectionHeading = sectionTitle ?? t('consent.requestedData');
     const denyText = denyLabel ?? t('connect.deny');
     const approveText = approveLabel ?? t('connect.share');
+    /**
+     * The sign-in screen passes no items when the app asks for no data: the
+     * ask, the list and "Always share" are then left out, and what remains is
+     * the header (where the request came from) and the buttons.
+     */
+    const hasData = items.length > 0;
     /** Rows whose value the holder has tapped to see in full. */
     const [shownInFull, setShownInFull] = useState<Set<string>>(new Set());
 
@@ -149,7 +155,9 @@ export function DataRequestConsent({
             >
                 {/* The ask. A 56pt circle plus a name plus an origin said what
                     one line of type says, and cost 150 vertical pixels. */}
-                {title ? (
+                {title && !hasData ? (
+                    <RNView style={styles.askSpacer} />
+                ) : title ? (
                     <Text style={styles.ask}>
                         <Trans
                             i18nKey="consent.asks"
@@ -176,89 +184,93 @@ export function DataRequestConsent({
                     </RNView>
                 ) : null}
 
-                <Text style={styles.sectionTitle}>{sectionHeading}</Text>
-                {sectionDescription ? (
+                {hasData ? (
+                    <Text style={styles.sectionTitle}>{sectionHeading}</Text>
+                ) : null}
+                {hasData && sectionDescription ? (
                     <Text style={styles.sectionDescription}>{sectionDescription}</Text>
                 ) : null}
 
-                <RNView style={styles.list}>
-                    {items.map((item, i) => {
-                        const on = !item.toggle || item.toggle.value;
-                        const locked = item.toggle?.disabled === true;
-                        const full = shownInFull.has(item.key);
-                        const chip = item.gov
-                            ? t('consent.fromYourId')
-                            : item.required
-                                ? t('attestation.requiredMark')
-                                : item.toggle
-                                    ? t('consent.optional')
-                                    : undefined;
-                        const second = item.value ?? item.note;
-                        return (
-                            <RNView
-                                key={item.key}
-                                style={[styles.row, i === items.length - 1 && styles.rowLast]}
-                            >
-                                <RNView style={styles.rowTop}>
-                                    {item.toggle ? (
-                                        <Pressable
-                                            onPress={locked ? undefined : item.toggle.onChange}
-                                            disabled={locked}
-                                            hitSlop={8}
-                                            accessibilityRole="checkbox"
-                                            accessibilityState={{ checked: on, disabled: locked }}
-                                            accessibilityLabel={item.label}
+                {hasData ? (
+                    <RNView style={styles.list}>
+                        {items.map((item, i) => {
+                            const on = !item.toggle || item.toggle.value;
+                            const locked = item.toggle?.disabled === true;
+                            const full = shownInFull.has(item.key);
+                            const chip = item.gov
+                                ? t('consent.fromYourId')
+                                : item.required
+                                    ? t('attestation.requiredMark')
+                                    : item.toggle
+                                        ? t('consent.optional')
+                                        : undefined;
+                            const second = item.value ?? item.note;
+                            return (
+                                <RNView
+                                    key={item.key}
+                                    style={[styles.row, i === items.length - 1 && styles.rowLast]}
+                                >
+                                    <RNView style={styles.rowTop}>
+                                        {item.toggle ? (
+                                            <Pressable
+                                                onPress={locked ? undefined : item.toggle.onChange}
+                                                disabled={locked}
+                                                hitSlop={8}
+                                                accessibilityRole="checkbox"
+                                                accessibilityState={{ checked: on, disabled: locked }}
+                                                accessibilityLabel={item.label}
+                                            >
+                                                <Ionicons
+                                                    name={locked ? 'checkmark-circle' : on ? 'checkbox' : 'square-outline'}
+                                                    size={18}
+                                                    color={locked ? p.approve : on ? p.action : p.textMuted}
+                                                />
+                                            </Pressable>
+                                        ) : item.icon ? (
+                                            <Ionicons name={item.icon} size={18} color={p.textSecondary} />
+                                        ) : null}
+                                        <Text style={[styles.rowLabel, !on && styles.rowOff]} numberOfLines={1}>
+                                            {item.label}
+                                        </Text>
+                                        {chip ? (
+                                            <Text style={[styles.chip, item.gov && styles.chipGov]}>{chip}</Text>
+                                        ) : null}
+                                    </RNView>
+                                    {second ? (
+                                        <Text
+                                            style={[
+                                                styles.rowValue,
+                                                !item.value && styles.rowValueNote,
+                                                item.missing && styles.rowValueMissing,
+                                                // Struck through rather than removed:
+                                                // the app asked and the holder
+                                                // declined, and both facts belong on
+                                                // screen.
+                                                !on && styles.rowOffValue,
+                                            ]}
+                                            numberOfLines={full ? undefined : 2}
+                                            onPress={
+                                                item.value
+                                                    ? () => setShownInFull((s) => {
+                                                        const n = new Set(s);
+                                                        if (n.has(item.key)) n.delete(item.key);
+                                                        else n.add(item.key);
+                                                        return n;
+                                                    })
+                                                    : undefined
+                                            }
+                                            suppressHighlighting
                                         >
-                                            <Ionicons
-                                                name={locked ? 'checkmark-circle' : on ? 'checkbox' : 'square-outline'}
-                                                size={18}
-                                                color={locked ? p.approve : on ? p.action : p.textMuted}
-                                            />
-                                        </Pressable>
-                                    ) : item.icon ? (
-                                        <Ionicons name={item.icon} size={18} color={p.textSecondary} />
-                                    ) : null}
-                                    <Text style={[styles.rowLabel, !on && styles.rowOff]} numberOfLines={1}>
-                                        {item.label}
-                                    </Text>
-                                    {chip ? (
-                                        <Text style={[styles.chip, item.gov && styles.chipGov]}>{chip}</Text>
+                                            {second}
+                                        </Text>
                                     ) : null}
                                 </RNView>
-                                {second ? (
-                                    <Text
-                                        style={[
-                                            styles.rowValue,
-                                            !item.value && styles.rowValueNote,
-                                            item.missing && styles.rowValueMissing,
-                                            // Struck through rather than removed:
-                                            // the app asked and the holder
-                                            // declined, and both facts belong on
-                                            // screen.
-                                            !on && styles.rowOffValue,
-                                        ]}
-                                        numberOfLines={full ? undefined : 2}
-                                        onPress={
-                                            item.value
-                                                ? () => setShownInFull((s) => {
-                                                    const n = new Set(s);
-                                                    if (n.has(item.key)) n.delete(item.key);
-                                                    else n.add(item.key);
-                                                    return n;
-                                                })
-                                                : undefined
-                                        }
-                                        suppressHighlighting
-                                    >
-                                        {second}
-                                    </Text>
-                                ) : null}
-                            </RNView>
-                        );
-                    })}
-                </RNView>
+                            );
+                        })}
+                    </RNView>
+                ) : null}
 
-                {persistent ? (
+                {hasData && persistent ? (
                     <RNView style={styles.persistentRow}>
                         <RNView style={styles.persistentInfo}>
                             <Text style={styles.persistentLabel}>{t('consent.alwaysShare')}</Text>
@@ -319,6 +331,7 @@ const makeStyles = (p: Palette) => ({ ...taskStyles(p), ...StyleSheet.create({
 
     ask: { fontSize: 17, lineHeight: 26, color: p.textSecondary, marginTop: 16, marginBottom: 22 },
     askApp: { fontWeight: '700', color: p.textPrimary },
+    askSpacer: { height: 16 },
 
     // Legacy identity block, kept for callers that render without a header.
     appCard: { alignItems: 'center', backgroundColor: p.card, borderRadius: 16, padding: 24, marginBottom: 12 },

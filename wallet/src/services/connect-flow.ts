@@ -4,7 +4,7 @@
 /**
  * The steps of the connect flow, and what each waiting step resumes.
  *
- * A step that waits on the holder (the consent screen, the presence selfie,
+ * A step that waits on the holder (the sign-in screen, the presence selfie,
  * the attribute acquisition) carries the continuation it resumes, so the
  * screen on display and what its answer does next can never disagree. Every
  * continuation runs at most once (see once), so a second tap on the same
@@ -60,31 +60,65 @@ export type AcquisitionResume =
     | { kind: 'relay'; pending: PendingRelay };
 
 /**
- * Whether to ask "Sign in?" before a sign-in: when the signature has no prompt
- * of its own, and for a notification outside the grace period.
+ * Whether the sign-in screen is shown, for a request from an app the holder
+ * already uses. It is skipped only when all four hold:
+ *
+ * - the holder started the sign-in by scanning the code, so the request is
+ *   theirs: a notification is not, and always gets a tap;
+ * - the passkey asks for Face ID itself, so the holder is still asked: a
+ *   signature that shows nothing would sign without them;
+ * - no agent made the request: the screen is where the holder sees that
+ *   approving lets the agent act as them;
+ * - there is nothing to decide: no data asked, or a remembered decision
+ *   covers all of it.
+ *
+ * The one place this is decided (see signInGate).
  */
-export function asksFirst(o: { fromPush: boolean; inGrace: boolean; silent: boolean }): boolean {
-    return o.silent || (o.fromPush && !o.inGrace);
+export function showsSignInScreen(o: {
+    fromPush: boolean;
+    silent: boolean;
+    agent: boolean;
+    dataDecided: boolean;
+}): boolean {
+    return o.fromPush || o.silent || o.agent || !o.dataDecided;
 }
 
 /**
- * A sign-in with no enclave to approve: the holder's passkey when there is one,
- * a new one otherwise. Either may be signed without a prompt, so with
- * `askFirst` it asks "Sign in?" and does nothing more; the holder's yes runs it
- * again without.
+ * What happens before a sign-in's ceremony runs: it proceeds with the set that
+ * gates its disclosures, or the sign-in screen is shown and the ceremony waits
+ * for the holder's approval there.
+ *
+ * Every ceremony (authenticate, register, the voucher-only extension, the
+ * step-up approval) runs behind this gate, and nowhere else. Proceeding never
+ * skips Face ID: the passkey still asks for it when it signs.
  */
-export async function signInOrRegister<C>(o: {
-    credential: C | undefined;
-    askFirst: boolean;
-    ask: () => void;
-    authenticate: (credential: C) => Promise<void>;
-    register: () => Promise<void>;
-}): Promise<void> {
-    if (o.askFirst) {
-        o.ask();
-        return;
-    }
-    await (o.credential ? o.authenticate(o.credential) : o.register());
+export type GateOutcome = { kind: 'proceed'; approved: Set<string> } | { kind: 'screen' };
+
+export function signInGate(o: {
+    fromPush: boolean;
+    /** Read when the gate runs: the signing window may have opened or closed meanwhile. */
+    silent: () => boolean;
+    agent: boolean;
+    /**
+     * The set the app approval screen committed for this request, when the
+     * holder has just approved it there. That screen decided the request in
+     * full, so no second screen follows it.
+     */
+    decided: ReadonlySet<string> | null;
+    /** How many attributes the sign-in screen would list. */
+    planSize: number;
+    /** The remembered decision covering the whole plan, or null. */
+    remembered: () => ReadonlySet<string> | null;
+}): GateOutcome {
+    if (o.decided) return { kind: 'proceed', approved: new Set(o.decided) };
+    const remembered = o.planSize === 0 ? new Set<string>() : o.remembered();
+    const screen = showsSignInScreen({
+        fromPush: o.fromPush,
+        silent: o.silent(),
+        agent: o.agent,
+        dataDecided: remembered !== null,
+    });
+    return screen || !remembered ? { kind: 'screen' } : { kind: 'proceed', approved: new Set(remembered) };
 }
 
 /** The steps that carry nothing but their name. */
@@ -92,7 +126,6 @@ export type PlainStep =
     /** Asking privasys.id what the request is. */
     | 'loading'
     | 'verifying'
-    | 'confirm'
     /** One-time "how connecting works" cards, ahead of the FIRST approval. */
     | 'explainer'
     | 'attestation'
@@ -104,8 +137,8 @@ export type PlainStep =
 
 export type FlowState =
     | { step: PlainStep }
-    /** The standalone consent screen; `next` runs once the holder shares. */
-    | { step: 'consent'; next: Continuation }
+    /** The sign-in screen; `next` runs once the holder approves. */
+    | { step: 'sign-in'; next: Continuation }
     /** The presence selfie; `next` runs once it is taken or skipped. */
     | { step: 'selfie'; next: Continuation }
     /** What the app asked for and the holder does not have yet. */
@@ -120,7 +153,7 @@ export type FlowStep = FlowState['step'];
 
 export type FlowAction =
     | { type: 'go'; step: PlainStep }
-    | { type: 'ask-consent'; next: Continuation }
+    | { type: 'ask-sign-in'; next: Continuation }
     | { type: 'ask-selfie'; next: Continuation }
     | { type: 'acquire'; missing: string[]; resume: AcquisitionResume }
     | { type: 'presence-failed'; retryable: boolean }
@@ -146,8 +179,8 @@ export function flowReducer(_state: FlowState, action: FlowAction): FlowState {
     switch (action.type) {
         case 'go':
             return { step: action.step };
-        case 'ask-consent':
-            return { step: 'consent', next: action.next };
+        case 'ask-sign-in':
+            return { step: 'sign-in', next: action.next };
         case 'ask-selfie':
             return { step: 'selfie', next: action.next };
         case 'acquire':
@@ -164,7 +197,7 @@ export function flowReducer(_state: FlowState, action: FlowAction): FlowState {
 /** Action creators. Each continuation is made one-shot as it is stored. */
 export const flow = {
     go: (step: PlainStep): FlowAction => ({ type: 'go', step }),
-    askConsent: (next: Continuation): FlowAction => ({ type: 'ask-consent', next: once(next) }),
+    askSignIn: (next: Continuation): FlowAction => ({ type: 'ask-sign-in', next: once(next) }),
     askSelfie: (next: Continuation): FlowAction => ({ type: 'ask-selfie', next: once(next) }),
     acquireThenSignIn: (missing: string[], run: Continuation): FlowAction => ({
         type: 'acquire',

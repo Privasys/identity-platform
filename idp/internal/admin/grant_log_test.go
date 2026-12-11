@@ -21,6 +21,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 
 	"github.com/Privasys/idp/internal/clients"
+	"github.com/Privasys/idp/internal/grantrecord"
 	"github.com/Privasys/idp/internal/oidc"
 	"github.com/Privasys/idp/internal/store"
 	"github.com/Privasys/idp/internal/tokens"
@@ -54,6 +55,14 @@ func TestServiceAccountGrantsAreLogged(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	recPath := filepath.Join(t.TempDir(), "grant-record.jsonl")
+	grants, err := grantrecord.Open(recPath, 1<<20, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oidc.SetGrantRecord(grants)
+	defer oidc.SetGrantRecord(nil)
+
 	var out bytes.Buffer
 	log.SetOutput(&out)
 	defer log.SetOutput(os.Stderr)
@@ -85,5 +94,34 @@ func TestServiceAccountGrantsAreLogged(t *testing.T) {
 	out.Reset()
 	if code := ask("nobody", "privasys-platform"); code != http.StatusBadRequest || !strings.Contains(out.String(), `unknown account "nobody" from 198.51.100.7`) {
 		t.Errorf("an unknown account: %d %s", code, out.String())
+	}
+
+	// The same three are in the record beside the database.
+	grants.Close()
+	raw, err := os.ReadFile(recPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []grantrecord.Entry
+	for _, l := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		var e grantrecord.Entry
+		if err := json.Unmarshal([]byte(l), &e); err != nil {
+			t.Fatal(err, l)
+		}
+		got = append(got, e)
+	}
+	if len(got) != 3 {
+		t.Fatalf("%d entries: %s", len(got), raw)
+	}
+	issued := got[0]
+	if issued.Outcome != "issued" || issued.Account != id || issued.KeyID != kid || issued.Audience != "privasys-platform" ||
+		len(issued.Roles) != 1 || issued.Roles[0] != "privasys-platform:manager" || issued.Seconds != 900 || issued.Address != "198.51.100.7" {
+		t.Errorf("issued: %+v", issued)
+	}
+	if got[1].Outcome != "refused_audience" || got[1].Audience != "other" || got[2].Outcome != "unknown_account" || got[2].Account != "nobody" {
+		t.Errorf("refused: %+v %+v", got[1], got[2])
+	}
+	if strings.Contains(string(raw), "access_token") || strings.Contains(string(raw), "eyJ") {
+		t.Error("a token is in the record")
 	}
 }

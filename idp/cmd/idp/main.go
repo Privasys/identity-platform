@@ -49,6 +49,7 @@ import (
 	"github.com/Privasys/idp/internal/federation"
 	"github.com/Privasys/idp/internal/fido2"
 	"github.com/Privasys/idp/internal/framekey"
+	"github.com/Privasys/idp/internal/grantrecord"
 	"github.com/Privasys/idp/internal/notifymute"
 	"github.com/Privasys/idp/internal/oidc"
 	"github.com/Privasys/idp/internal/push"
@@ -899,6 +900,13 @@ func main() {
 	if err != nil {
 		log.Fatalf("admin record: %v", err)
 	}
+	// Every token a service account is given or refused is recorded beside
+	// the database too: 64 MiB a file, eight files set aside.
+	grants, err := grantrecord.Open(filepath.Join(filepath.Dir(cfg.DBPath), "grant-record.jsonl"), 64<<20, 8)
+	if err != nil {
+		log.Fatalf("grant record: %v", err)
+	}
+	oidc.SetGrantRecord(grants)
 	// CORS middleware.
 	handler := corsMiddleware(fido2Handler.GuardSignInSessions(record.Wrap(mux)))
 

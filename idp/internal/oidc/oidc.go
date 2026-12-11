@@ -25,6 +25,7 @@ import (
 	"github.com/Privasys/idp/internal/attributes"
 	"github.com/Privasys/idp/internal/caller"
 	"github.com/Privasys/idp/internal/clients"
+	"github.com/Privasys/idp/internal/grantrecord"
 	"github.com/Privasys/idp/internal/serviceaccount"
 	"github.com/Privasys/idp/internal/sessions"
 	"github.com/Privasys/idp/internal/store"
@@ -687,6 +688,27 @@ var enforceClientOrigins bool
 // SetClientOriginEnforcement sets whether a sign-in from a page its client has
 // not registered is refused, rather than only logged.
 func SetClientOriginEnforcement(on bool) { enforceClientOrigins = on }
+
+// grantRecord keeps every token a service account is given or refused. Set
+// once at start, before the server answers.
+var grantRecord *grantrecord.Record
+
+// SetGrantRecord names the record service-account grants are written to.
+func SetGrantRecord(rec *grantrecord.Record) { grantRecord = rec }
+
+func recordGrant(e grantrecord.Entry) {
+	if grantRecord != nil {
+		grantRecord.Write(e)
+	}
+}
+
+// capped is what a caller chose, cut to n bytes for the record.
+func capped(s string, n int) string {
+	if len(s) > n {
+		return s[:n]
+	}
+	return s
+}
 
 // signInOrigin names the page running a sign-in with no redirect. A browser
 // states it in Origin when the page calls here itself. A call from the frame
@@ -1737,17 +1759,20 @@ func handleJWTBearerGrant(w http.ResponseWriter, r *http.Request,
 	account, err := db.ServiceAccountByID(accountID)
 	if err != nil {
 		log.Printf("jwt-bearer: unknown account %.40q from %s", accountID, caller.Address(r))
+		recordGrant(grantrecord.Entry{Outcome: "unknown_account", Account: capped(accountID, 40), KeyID: capped(from.KeyID, 40), Address: caller.Address(r)})
 		errorResponse(w, http.StatusBadRequest, "invalid_grant", "Unknown service account")
 		return
 	}
 	publicKey, ok := account.KeyFor(from.KeyID, time.Now())
 	if !ok {
 		log.Printf("jwt-bearer: refused key %.40q of %s from %s", from.KeyID, accountID, caller.Address(r))
+		recordGrant(grantrecord.Entry{Outcome: "refused_key", Account: accountID, KeyID: capped(from.KeyID, 40), Address: caller.Address(r)})
 		errorResponse(w, http.StatusBadRequest, "invalid_grant", "This key is not accepted")
 		return
 	}
 	if err := serviceaccount.Verify(assertion, publicKey, issuer.IssuerURL()); err != nil {
 		log.Printf("jwt-bearer: verification failed for %s from %s: %v", accountID, caller.Address(r), err)
+		recordGrant(grantrecord.Entry{Outcome: "unverified", Account: accountID, KeyID: from.KeyID, Address: caller.Address(r)})
 		errorResponse(w, http.StatusBadRequest, "invalid_grant", "JWT assertion verification failed")
 		return
 	}
@@ -1757,6 +1782,7 @@ func handleJWTBearerGrant(w http.ResponseWriter, r *http.Request,
 	audience := audienceFromScope(scope, "privasys-platform")
 	if !slices.Contains(account.Audiences, audience) {
 		log.Printf("jwt-bearer: refused audience %.80q for %s from %s", audience, accountID, caller.Address(r))
+		recordGrant(grantrecord.Entry{Outcome: "refused_audience", Account: accountID, KeyID: from.KeyID, Audience: capped(audience, 80), Address: caller.Address(r)})
 		errorResponse(w, http.StatusBadRequest, "invalid_target", "This account has no tokens for that audience")
 		return
 	}
@@ -1785,6 +1811,7 @@ func handleJWTBearerGrant(w http.ResponseWriter, r *http.Request,
 	// key, for what, with which roles, until when, and from where.
 	log.Printf("jwt-bearer: issued to %s key %s aud %q roles %q for %ds from %s",
 		accountID, from.KeyID, audience, roles, ttlSeconds, caller.Address(r))
+	recordGrant(grantrecord.Entry{Outcome: "issued", Account: accountID, KeyID: from.KeyID, Audience: audience, Roles: roles, Seconds: ttlSeconds, Address: caller.Address(r)})
 
 	resp := map[string]interface{}{
 		"access_token": accessToken,

@@ -337,9 +337,20 @@ async function mint(audience: string, clientId?: string): Promise<string> {
  * device has no platform credential.
  */
 async function platformSessionToken(): Promise<string> {
+    return (await platformSession()).sessionToken;
+}
+
+/**
+ * The same session as platformSessionToken, with the account it is for: the
+ * platform identity's privasys.id user id (the sub the platform knows), or
+ * the main account's when the device has no platform credential. Costs one
+ * Face ID.
+ */
+export async function platformSession(): Promise<{ sessionToken: string; userId: string | undefined }> {
     const cred = useAuthStore.getState().getCredentialForRp('privasys.id');
     if (!cred) {
-        return (await ensurePrivasysSession()).sessionToken;
+        const s = await ensurePrivasysSession();
+        return { sessionToken: s.sessionToken, userId: s.userId };
     }
     const result = await fido2Authenticate(
         'privasys.id',
@@ -351,7 +362,7 @@ async function platformSessionToken(): Promise<string> {
     if (!result.sessionToken) {
         throw new Error('No sessionToken from platform authenticate');
     }
-    return result.sessionToken;
+    return { sessionToken: result.sessionToken, userId: result.userId };
 }
 
 /**

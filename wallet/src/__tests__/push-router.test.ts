@@ -80,6 +80,15 @@ describe('a screen', () => {
         expect(router.push).toHaveBeenCalledWith({ pathname: '/vault-approvals', params: { vault_op: 'op', source: 'push' } });
     });
 
+    it('opens the access approvals for a role grant, with that grant, and nothing without one', async () => {
+        await dispatchPush({ type: 'role-grant' }, route, true);
+        expect(router.push).not.toHaveBeenCalled();
+        await dispatchPush({ type: 'role-grant', grant: 'g1' }, route, false);
+        expect(router.push).toHaveBeenCalledWith({ pathname: '/role-grants', params: { grant: 'g1' } });
+        // It needs the account's Face ID to list anything: the lock is not held.
+        expect(opensExempt({ type: 'role-grant', grant: 'g1' })).toBe(false);
+    });
+
     it('waits for the tap otherwise', async () => {
         await dispatchPush({ type: 'share-request' }, route, false);
         expect(router.push).not.toHaveBeenCalled();

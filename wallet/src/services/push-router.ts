@@ -255,6 +255,16 @@ function openVaultBatch(data: Data, router: Router): void {
     }
 }
 
+/**
+ * A role grant waiting on this holder's card. The screen lists every grant
+ * waiting, so it is opened once, with this one highlighted.
+ */
+function openRoleGrant(data: Data, router: Router): void {
+    const grant = String(data.grant ?? '');
+    if (!grant || isRouteActive('/role-grants')) return;
+    router.push({ pathname: '/role-grants', params: { grant } });
+}
+
 function openVaultApproval(data: Data, router: Router): void {
     const vaultOp = String(data.vault_op ?? '');
     // Remember the capability so the Home banner and the screen list it even
@@ -310,6 +320,7 @@ const OPENS = new Map<string, Handler>([
     ['attribute-approval', openAttributeApproval],
     ['vault-approval', openVaultApproval],
     ['vault-approval-batch', openVaultBatch],
+    ['role-grant', openRoleGrant],
     ['capability-request', openCapabilityRequest],
     ['recovery-request', openRecoveryRequest],
     ['share-request', openDriveShare],

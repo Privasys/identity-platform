@@ -1,0 +1,137 @@
+// Copyright (c) Privasys. All rights reserved.
+// SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * The role-grant card signs only what it shows: the display digest and the
+ * challenge are rebuilt on the phone and checked against privasys.id's, with
+ * a vector printed by privasys.id's own roleGrantDisplay and roleGrantBinding
+ * (idp/internal/fido2/role_grant.go).
+ */
+
+jest.mock('@/services/fido2', () => ({ signBoundApproval: jest.fn() }));
+jest.mock('@/utils/storage', () => ({
+    getItemAsync: jest.fn(async () => null),
+    setItemAsync: jest.fn(async () => undefined),
+    deleteItemAsync: jest.fn(async () => undefined),
+}));
+
+import { readFileSync } from 'fs';
+import { join } from 'path';
+
+import {
+    bindingChallenge,
+    checkBegin,
+    displayDigest,
+    exporterRole,
+    refusalKey,
+    RoleGrantMismatch,
+    RoleGrantRefused,
+    ROLE_GRANT_TEXT,
+    showable,
+    type RoleGrantBegin,
+    type RoleGrantItem,
+} from '@/services/role-grant';
+
+/** privasys.id's vector: grant-1 for app-123, approve, expiring at 1800000300. */
+const SERVER_DISPLAY = 'b554696a33c921218af67d70e53f0767afb0e6c504cb83df93ef0589a4b62ab2';
+const SERVER_CHALLENGE = 'XBpjP7ixwUCaZuHige1Bp2tR8PeIGlGey2DUP_4FngI';
+
+const item: RoleGrantItem = {
+    id: 'grant-1',
+    user_id: 'granter-sub',
+    app_id: 'app-123',
+    app_name: 'Example app',
+    grantee: '1a2b3c4d5e6f',
+    grantee_name: 'Alice Example',
+    grantee_short: '1a2b3c4d',
+    granter: 'granter-sub',
+    role: 'export',
+    text: ROLE_GRANT_TEXT,
+    expires_at: 1800000300,
+};
+
+function begin(extra: Partial<RoleGrantBegin> = {}): RoleGrantBegin {
+    return {
+        options: { publicKey: { challenge: SERVER_CHALLENGE, allowCredentials: [{ type: 'public-key', id: 'cred' }] } },
+        grant: 'grant-1',
+        user_id: 'granter-sub',
+        audience: 'privasys-platform',
+        app_id: 'app-123',
+        app_name: 'Example app',
+        role: 'privasys-platform:app:app-123:exporter',
+        grantee: '1a2b3c4d5e6f',
+        grantee_name: 'Alice Example',
+        grantee_short: '1a2b3c4d',
+        granter: 'granter-sub',
+        text: ROLE_GRANT_TEXT,
+        display_digest: SERVER_DISPLAY,
+        decision: 'approve',
+        expires_at: 1800000300,
+        ...extra,
+    };
+}
+
+describe('the binding', () => {
+    it('rebuilds privasys.id’s display digest and challenge', () => {
+        expect(displayDigest('Example app', 'Alice Example', '1a2b3c4d', ROLE_GRANT_TEXT)).toBe(SERVER_DISPLAY);
+        expect(bindingChallenge(begin(), SERVER_DISPLAY)).toBe(SERVER_CHALLENGE);
+        expect(exporterRole('privasys-platform', 'app-123')).toBe('privasys-platform:app:app-123:exporter');
+    });
+
+    it('accepts a begin that matches the card, and returns the challenge to sign', () => {
+        expect(checkBegin(item, begin(), 'approve')).toBe(SERVER_CHALLENGE);
+        // privasys.id sends the challenge unpadded; padding is not a difference.
+        expect(checkBegin(item, begin({ options: { publicKey: { challenge: `${SERVER_CHALLENGE}=` } } }), 'approve'))
+            .toBe(SERVER_CHALLENGE);
+    });
+
+    it.each<[string, Partial<RoleGrantBegin>]>([
+        ['another grant', { grant: 'grant-2' }],
+        ['another account', { user_id: 'someone' }],
+        ['another app', { app_id: 'app-999' }],
+        ['another app name', { app_name: 'Other app' }],
+        ['another grantee', { grantee: '9f8e7d6c5b4a' }],
+        ['another grantee name', { grantee_name: 'Alice Exarnple' }],
+        ['another short id', { grantee_short: '9f8e7d6c' }],
+        ['another granter', { granter: 'someone' }],
+        ['another sentence', { text: 'can do anything' }],
+        ['the other decision', { decision: 'decline' }],
+        ['another role', { role: 'privasys-platform:app:app-123:owner' }],
+        ['a later expiry than the card', { expires_at: 1800000301 }],
+        ['a display digest it did not show', { display_digest: '00'.repeat(32) }],
+        ['a challenge other than the binding', { options: { publicKey: { challenge: 'AAAA' } } }],
+    ])('refuses to sign %s', (_n, change) => {
+        expect(() => checkBegin(item, begin(change), 'approve')).toThrow(RoleGrantMismatch);
+    });
+
+    it('refuses a decline begin for an approve, and the other way round', () => {
+        expect(() => checkBegin(item, begin(), 'decline')).toThrow(RoleGrantMismatch);
+    });
+});
+
+describe('what the card shows', () => {
+    it('shows only the export role, with the fixed sentence and a real short id', () => {
+        expect(showable(item)).toBe(true);
+        expect(showable({ ...item, role: 'owner' })).toBe(false);
+        expect(showable({ ...item, text: 'can do anything' })).toBe(false);
+        expect(showable({ ...item, grantee_short: '' })).toBe(false);
+        expect(showable({ ...item, grantee_short: '9f8e7d6c' })).toBe(false);
+        expect(showable({ ...item, grantee_short: '1a2b' })).toBe(false);
+    });
+
+    it('puts the short account id beside the name, in the code that draws the card', () => {
+        const src = readFileSync(join(__dirname, '../components/RoleGrantCard.tsx'), 'utf8');
+        expect(src).toMatch(/\$\{item\.grantee_name\} · \$\{item\.grantee_short\}/);
+        expect(src).toMatch(/\{personLine\(item\)\}/);
+    });
+
+    it('says what each refusal means', () => {
+        expect(refusalKey(new RoleGrantMismatch('x'))).toBe('roleGrants.mismatch');
+        expect(refusalKey(new RoleGrantRefused('answered', ''))).toBe('roleGrants.refusedAnswered');
+        expect(refusalKey(new RoleGrantRefused('expired', ''))).toBe('roleGrants.refusedExpired');
+        expect(refusalKey(new RoleGrantRefused('authority_lost', ''))).toBe('roleGrants.refusedAuthorityLost');
+        expect(refusalKey(new RoleGrantRefused('not_on_team', ''))).toBe('roleGrants.refusedNotOnTeam');
+        expect(refusalKey(new RoleGrantRefused('not_found', ''))).toBe('roleGrants.refusedNotFound');
+        expect(refusalKey(new Error('network'))).toBe('roleGrants.failed');
+    });
+});

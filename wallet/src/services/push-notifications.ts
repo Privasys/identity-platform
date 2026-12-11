@@ -23,6 +23,7 @@ const OPENS_AT_ONCE = new Set<string>([
     'voucher-request',
     'vault-approval',
     'vault-approval-batch',
+    'role-grant',
     'attribute-approval',
     'capability-request',
     'recovery-request',

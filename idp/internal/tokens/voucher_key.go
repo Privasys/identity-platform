@@ -81,14 +81,14 @@ func (iss *Issuer) SignVoucher(msg []byte) ([]byte, error) {
 }
 
 // SignVoucherV2 countersigns a voucher of version 2 (ES256, the raw 64-byte
-// R||S) and names the key it used. Its verifiers choose the key by that id,
-// never by its place in the key set, so the voucher key signs it whenever one
-// is configured, whatever the order of the set.
+// R||S) with the voucher key and names it. Its verifiers choose the key by that
+// id, never by its place in the key set. Without a voucher key there is no
+// version 2: the token key never takes this second purpose.
 func (iss *Issuer) SignVoucherV2(msg []byte) (sig []byte, kid string, err error) {
-	key := iss.privateKey
-	if iss.voucherKey != nil {
-		key = iss.voucherKey
+	if iss.voucherKey == nil {
+		return nil, "", ErrNoVoucherKey
 	}
+	key := iss.voucherKey
 	sig, err = signRaw(key, msg)
 	if err != nil {
 		return nil, "", err

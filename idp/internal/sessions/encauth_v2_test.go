@@ -8,8 +8,11 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/base64"
+	"encoding/pem"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -21,15 +24,16 @@ import (
 )
 
 type v2Rig struct {
-	t      *testing.T
-	s      *Store
-	iss    *tokens.Issuer
-	hw     *ecdsa.PrivateKey
-	hwPub  []byte
-	sid    string
-	encEC  []byte
-	encPQ  []byte
-	stored int
+	t     *testing.T
+	s     *Store
+	iss   *tokens.Issuer
+	hw    *ecdsa.PrivateKey
+	hwPub []byte
+	sid   string
+	encEC []byte
+	encPQ []byte
+	// voucherKey is the file of privasys.id's voucher key.
+	voucherKey string
 }
 
 func newV2Rig(t *testing.T) *v2Rig {
@@ -42,6 +46,10 @@ func newV2Rig(t *testing.T) *v2Rig {
 	t.Cleanup(func() { db.Close() })
 	iss, err := tokens.NewIssuer(filepath.Join(dir, "k.pem"), "https://privasys.id")
 	if err != nil {
+		t.Fatal(err)
+	}
+	voucherKey := filepath.Join(dir, "voucher.pem")
+	if _, err := iss.UseVoucherKey(voucherKey, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec("INSERT INTO users (user_id) VALUES ('acct-1')"); err != nil {
@@ -62,7 +70,7 @@ func newV2Rig(t *testing.T) *v2Rig {
 	}
 	pq := make([]byte, mldsa65PublicKeyLen)
 	_, _ = rand.Read(pq)
-	return &v2Rig{t: t, s: s, iss: iss, hw: hw, hwPub: hwPub, sid: sess.SID, encEC: sec1Pub(), encPQ: pq}
+	return &v2Rig{t: t, s: s, iss: iss, hw: hw, hwPub: hwPub, sid: sess.SID, encEC: sec1Pub(), encPQ: pq, voucherKey: voucherKey}
 }
 
 // voucher is a valid payload; change edits it before it is encoded.
@@ -123,8 +131,27 @@ func TestAVoucherV2IsCountersignedOverItsHolderSignatures(t *testing.T) {
 	// privasys.id's signature covers label || 0 || payload || holders, and
 	// holders is over the raw holder signatures: another holder signature,
 	// even a valid one, does not verify under it.
-	pub := r.iss.PublicKey()
-	sec1 := elliptic.Marshal(elliptic.P256(), pub.X, pub.Y)
+	data, err := os.ReadFile(r.voucherKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, _ := pem.Decode(data)
+	priv, err := x509.ParseECPrivateKey(block.Bytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vk := &priv.PublicKey
+	sec1 := elliptic.Marshal(elliptic.P256(), vk.X, vk.Y)
+	if r.iss.PublicKey().Equal(vk) {
+		t.Fatal("precondition: the voucher key is the token key")
+	}
+	// Signed by the voucher key, never the token key.
+	tk := r.iss.PublicKey()
+	idpSig0, _ := base64.RawURLEncoding.DecodeString(env.IdPSigs[0].Sig)
+	raw0, _ := base64.RawURLEncoding.DecodeString(sigs[0].Sig)
+	if VerifyES256Raw(elliptic.Marshal(elliptic.P256(), tk.X, tk.Y), idpSig0, labelled(VoucherV2IdPLabel, payload, holdersDigest([]string{AlgES256P256}, [][]byte{raw0}))) == nil {
+		t.Fatal("countersigned with the token key")
+	}
 	idpSig, _ := base64.RawURLEncoding.DecodeString(env.IdPSigs[0].Sig)
 	raw, _ := base64.RawURLEncoding.DecodeString(sigs[0].Sig)
 	if err := VerifyES256Raw(sec1, idpSig, labelled(VoucherV2IdPLabel, payload, holdersDigest([]string{AlgES256P256}, [][]byte{raw}))); err != nil {
@@ -251,14 +278,28 @@ func TestAVoucherV2MustBeCanonical(t *testing.T) {
 	}
 }
 
+// Without a voucher key privasys.id makes no voucher v2: the token key never
+// countersigns one.
+func TestNoVoucherV2WithoutTheVoucherKey(t *testing.T) {
+	r := newV2Rig(t)
+	iss, err := tokens.NewIssuer(filepath.Join(t.TempDir(), "k.pem"), "https://privasys.id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.iss = iss
+	payload := r.voucher(nil)
+	if _, err := r.put(payload, r.holderSig(payload)); !errors.Is(err, tokens.ErrNoVoucherKey) {
+		t.Fatalf("without a voucher key: %v", err)
+	}
+	if _, err := r.s.GetEncAuthV2(r.sid, "app.example"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("stored anyway: %v", err)
+	}
+}
+
 // The frame's X-Wing key is bound by its hash in the statement as a P-256 key
 // is; an enclave of wire v3 checks the hash against the 1,216 bytes it got.
 func TestTheStatementBindsAnXWingKey(t *testing.T) {
 	r := newV2Rig(t)
-	dir := t.TempDir()
-	if _, err := r.iss.UseVoucherKey(filepath.Join(dir, "voucher.pem"), false); err != nil {
-		t.Fatal(err)
-	}
 	sdkPub := make([]byte, XWingPublicKeyLen)
 	_, _ = rand.Read(sdkPub)
 	payload := r.voucher(nil)

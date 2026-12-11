@@ -1736,17 +1736,18 @@ func handleJWTBearerGrant(w http.ResponseWriter, r *http.Request,
 	accountID := from.AccountID
 	account, err := db.ServiceAccountByID(accountID)
 	if err != nil {
+		log.Printf("jwt-bearer: unknown account %.40q from %s", accountID, caller.Address(r))
 		errorResponse(w, http.StatusBadRequest, "invalid_grant", "Unknown service account")
 		return
 	}
 	publicKey, ok := account.KeyFor(from.KeyID, time.Now())
 	if !ok {
-		log.Printf("jwt-bearer: refused key %.40q of %s", from.KeyID, accountID)
+		log.Printf("jwt-bearer: refused key %.40q of %s from %s", from.KeyID, accountID, caller.Address(r))
 		errorResponse(w, http.StatusBadRequest, "invalid_grant", "This key is not accepted")
 		return
 	}
 	if err := serviceaccount.Verify(assertion, publicKey, issuer.IssuerURL()); err != nil {
-		log.Printf("jwt-bearer: verification failed for %s: %v", accountID, err)
+		log.Printf("jwt-bearer: verification failed for %s from %s: %v", accountID, caller.Address(r), err)
 		errorResponse(w, http.StatusBadRequest, "invalid_grant", "JWT assertion verification failed")
 		return
 	}
@@ -1755,7 +1756,7 @@ func handleJWTBearerGrant(w http.ResponseWriter, r *http.Request,
 	// Default to "privasys-platform" if no explicit audience scope is provided.
 	audience := audienceFromScope(scope, "privasys-platform")
 	if !slices.Contains(account.Audiences, audience) {
-		log.Printf("jwt-bearer: refused audience %.80q for %s", audience, accountID)
+		log.Printf("jwt-bearer: refused audience %.80q for %s from %s", audience, accountID, caller.Address(r))
 		errorResponse(w, http.StatusBadRequest, "invalid_target", "This account has no tokens for that audience")
 		return
 	}
@@ -1780,6 +1781,10 @@ func handleJWTBearerGrant(w http.ResponseWriter, r *http.Request,
 		errorResponse(w, http.StatusInternalServerError, "server_error", "Token issuance failed")
 		return
 	}
+	// Every token a service account gets is on the record: who, with which
+	// key, for what, with which roles, until when, and from where.
+	log.Printf("jwt-bearer: issued to %s key %s aud %q roles %q for %ds from %s",
+		accountID, from.KeyID, audience, roles, ttlSeconds, caller.Address(r))
 
 	resp := map[string]interface{}{
 		"access_token": accessToken,

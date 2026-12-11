@@ -110,3 +110,15 @@ func TestBeginLogsNothingFromTheRequest(t *testing.T) {
 		}
 	}
 }
+
+// TestHashPhraseUntidyVector pins NormalizePhrase against the wallet's
+// phraseHashOf (wallet sovereign.test.ts, "normalises a typed phrase exactly
+// as the IdP does"): the same untidy input hashes as the tidy phrase.
+func TestHashPhraseUntidyVector(t *testing.T) {
+	typed := "  Abandon\tABILITY able  about\nabove absent absorb abstract absurd abuse access accident " +
+		"account accuse achieve acid acoustic acquire across act action actor actress Actual \n"
+	const pinned = "0b07c3c70386fced9d5953dddd210300099eff25a37c98290c5b4f57aab778d8"
+	if got := HashPhrase(typed); got != pinned {
+		t.Fatalf("HashPhrase of the untidy vector: %s, want %s", got, pinned)
+	}
+}

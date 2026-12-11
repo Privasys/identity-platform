@@ -33,11 +33,11 @@ import (
 )
 
 const (
-	// longLivedAudience is the token audience that is issued long-lived.
-	// Tokens for it authorise nothing but attestation-server quote
-	// verification (POST /verify), so a long lifetime is low-risk — the
-	// vault constellation holds one as a static bearer instead of
-	// refreshing every 15 minutes. Powerful audiences stay short-lived.
+	// longLivedAudience is the one token audience that may be issued
+	// long-lived. Tokens for it authorise nothing but attestation-server
+	// quote verification (POST /verify). Only an account an operator marked
+	// long-lived (a static verifier bearer) gets a long one; every other
+	// account, including one that hands tokens on, gets 15 minutes.
 	longLivedAudience = "attestation-server"
 	// longLivedTokenTTLSeconds is ~5 years.
 	longLivedTokenTTLSeconds = 5 * 365 * 24 * 3600
@@ -1765,14 +1765,11 @@ func handleJWTBearerGrant(w http.ResponseWriter, r *http.Request,
 	allRoles, _ := db.GetRoles(accountID)
 	roles := filterRolesByAudience(allRoles, audience)
 
-	// Tokens for the attestation-server audience authorise nothing but
-	// quote verification (POST /verify), so they may be long-lived — the
-	// vault constellation holds one as a static AS bearer instead of
-	// refreshing every 15 minutes. Gating on audience (not the service
-	// account) means the same SA still gets short-lived tokens for every
-	// powerful audience; only this harmless one is long.
+	// An attestation-server token is long-lived only for an account an
+	// operator marked so: a static verifier bearer. An account that hands
+	// its tokens on gets 15 minutes, like every other audience.
 	ttlSeconds := 900
-	if audience == longLivedAudience {
+	if audience == longLivedAudience && account.LongLived {
 		ttlSeconds = longLivedTokenTTLSeconds
 	}
 

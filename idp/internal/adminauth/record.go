@@ -48,7 +48,7 @@ type Entry struct {
 // opaque ids. A field that is not here is kept by name only: secrets,
 // credentials, the content of notifications.
 var recorded = []string{
-	"user_id", "role", "display_name", "public_key", "audiences", "end_old_now", "with_manager_role",
+	"user_id", "role", "display_name", "public_key", "audiences", "long_lived", "end_old_now", "with_manager_role",
 	"client_id", "client_name", "redirect_uris", "required_attributes", "attributes",
 	"origins", "relays", "app_ids", "providers", "enabled", "jwks_uri", "url",
 	"mode", "sector", "platform", "subject", "billable", "billable_rp", "billing_account_id", "account_id", "rp_id",

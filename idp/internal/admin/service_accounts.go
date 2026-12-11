@@ -80,7 +80,7 @@ func HandleListServiceAccounts(db *store.DB, adminToken string) http.HandlerFunc
 			}
 			e := map[string]any{
 				"account_id": a.ID, "display_name": a.Name, "key_id": a.KeyID,
-				"audiences": a.Audiences, "roles": append([]string{}, roles...), "created_at": a.CreatedAt.Unix(),
+				"audiences": a.Audiences, "long_lived": a.LongLived, "roles": append([]string{}, roles...), "created_at": a.CreatedAt.Unix(),
 			}
 			if a.PrevKeyID != "" && time.Now().Before(a.PrevUntil) {
 				e["previous_key_id"], e["previous_key_until"] = a.PrevKeyID, a.PrevUntil.Unix()
@@ -208,6 +208,32 @@ func HandleSetServiceAccountAudiences(db *store.DB, adminToken string) http.Hand
 		}
 		log.Printf("admin: service account %s may ask for %v", id, audiences)
 		writeJSON(w, http.StatusOK, map[string]any{"audiences": audiences})
+	}
+}
+
+// HandleSetServiceAccountLongLived handles
+// POST /admin/service-accounts/{id}/long-lived {"long_lived": true|false}.
+// A marked account's attestation-server tokens last years instead of minutes:
+// only for a static verifier bearer, never for an account that hands tokens on.
+func HandleSetServiceAccountLongLived(db *store.DB, adminToken string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !checkAdmin(w, r, adminToken) {
+			return
+		}
+		var req struct {
+			LongLived *bool `json:"long_lived"`
+		}
+		if err := decodeStrict(r, &req); err != nil || req.LongLived == nil {
+			writeError(w, http.StatusBadRequest, "long_lived is required")
+			return
+		}
+		id := r.PathValue("id")
+		if err := db.SetServiceAccountLongLived(id, *req.LongLived); err != nil {
+			serviceAccountError(w, err)
+			return
+		}
+		log.Printf("admin: service account %s long-lived %v", id, *req.LongLived)
+		writeJSON(w, http.StatusOK, map[string]any{"long_lived": *req.LongLived})
 	}
 }
 

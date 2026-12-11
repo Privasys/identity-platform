@@ -641,6 +641,7 @@ func main() {
 	mux.HandleFunc("POST /admin/service-accounts", admin.HandleCreateServiceAccount(db, cfg.AdminToken))
 	mux.HandleFunc("POST /admin/service-accounts/{id}/key", admin.HandleSetServiceAccountKey(db, cfg.AdminToken))
 	mux.HandleFunc("POST /admin/service-accounts/{id}/audiences", admin.HandleSetServiceAccountAudiences(db, cfg.AdminToken))
+	mux.HandleFunc("POST /admin/service-accounts/{id}/long-lived", admin.HandleSetServiceAccountLongLived(db, cfg.AdminToken))
 	mux.HandleFunc("DELETE /admin/service-accounts/{id}", admin.HandleDeleteServiceAccount(db, cfg.AdminToken))
 
 	// Admin: end every sign-in in a page made before a moment.

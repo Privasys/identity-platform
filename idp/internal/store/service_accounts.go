@@ -24,6 +24,10 @@ type ServiceAccount struct {
 	PrevUntil     time.Time
 	// Audiences is what the account may ask a token for.
 	Audiences []string
+	// LongLived marks the one kind of account whose attestation-server tokens
+	// are long-lived: a static verifier bearer. Every other account's tokens
+	// last as long as any other access token. Only an operator sets it.
+	LongLived bool
 	CreatedAt time.Time
 }
 
@@ -47,6 +51,18 @@ var (
 )
 
 func migrateServiceAccounts(db *sql.DB) error {
+	if err := migrateServiceAccountAudiences(db); err != nil {
+		return err
+	}
+	if hasColumn(db, "service_accounts", "long_lived") {
+		return nil
+	}
+	// No account is long-lived until an operator marks it.
+	_, err := db.Exec(`ALTER TABLE service_accounts ADD COLUMN long_lived INTEGER NOT NULL DEFAULT 0`)
+	return err
+}
+
+func migrateServiceAccountAudiences(db *sql.DB) error {
 	if hasColumn(db, "service_accounts", "audiences") {
 		return nil
 	}
@@ -76,7 +92,7 @@ type queryer interface {
 }
 
 func serviceAccounts(q queryer) ([]*ServiceAccount, error) {
-	rows, err := q.Query(`SELECT account_id, display_name, key_id, public_key, prev_key_id, prev_public_key, prev_until, audiences, created_at
+	rows, err := q.Query(`SELECT account_id, display_name, key_id, public_key, prev_key_id, prev_public_key, prev_until, audiences, long_lived, created_at
 		FROM service_accounts ORDER BY created_at, account_id`)
 	if err != nil {
 		return nil, err
@@ -87,7 +103,7 @@ func serviceAccounts(q queryer) ([]*ServiceAccount, error) {
 		var a ServiceAccount
 		var until int64
 		var audiences string
-		if err := rows.Scan(&a.ID, &a.Name, &a.KeyID, &a.PublicKey, &a.PrevKeyID, &a.PrevPublicKey, &until, &audiences, &a.CreatedAt); err != nil {
+		if err := rows.Scan(&a.ID, &a.Name, &a.KeyID, &a.PublicKey, &a.PrevKeyID, &a.PrevPublicKey, &until, &audiences, &a.LongLived, &a.CreatedAt); err != nil {
 			return nil, err
 		}
 		a.PrevUntil = time.Unix(until, 0).UTC()
@@ -195,6 +211,19 @@ func (db *DB) SetServiceAccountAudiences(id string, audiences []string) error {
 		return err
 	}
 	res, err := db.Exec(`UPDATE service_accounts SET audiences = ? WHERE account_id = ?`, string(list), id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrServiceAccountUnknown
+	}
+	return nil
+}
+
+// SetServiceAccountLongLived marks an account's attestation-server tokens
+// long-lived, or ends that.
+func (db *DB) SetServiceAccountLongLived(id string, longLived bool) error {
+	res, err := db.Exec(`UPDATE service_accounts SET long_lived = ? WHERE account_id = ?`, longLived, id)
 	if err != nil {
 		return err
 	}

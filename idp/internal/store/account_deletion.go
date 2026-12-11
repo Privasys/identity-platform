@@ -216,6 +216,7 @@ var deleteUserStatements = []string{
 	`DELETE FROM holder_records WHERE user_id = ?1`,
 	`DELETE FROM identity_recovery_keys WHERE user_id = ?1`,
 	`DELETE FROM session_encauth WHERE sid IN (SELECT sid FROM sessions WHERE user_id = ?1)`,
+	`DELETE FROM session_encauth_v2 WHERE sid IN (SELECT sid FROM sessions WHERE user_id = ?1)`,
 	`DELETE FROM session_frame_keys WHERE sid IN (SELECT sid FROM sessions WHERE user_id = ?1)`,
 	// The tokens of these sessions can outlive the account (an API key lives a
 	// year). Each row is replaced by its random session id, ended, with nothing

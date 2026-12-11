@@ -199,6 +199,8 @@ type useOpts struct {
 	noProof                  bool
 	claims                   map[string]any
 	sdkPub                   []byte
+	// v is the voucher version asked for; 0 sends none.
+	v int
 }
 
 func (b *browser) use(o useOpts) (int, map[string]any) {
@@ -216,7 +218,11 @@ func (b *browser) use(o useOpts) (int, map[string]any) {
 		o.sdkPub, _ = k.PublicKey.Bytes()
 	}
 	path := "/sessions/" + o.sid + "/encauth/use"
-	body, _ := json.Marshal(map[string]string{"host": o.host, "sdk_pub": b64(o.sdkPub)})
+	req := map[string]any{"host": o.host, "sdk_pub": b64(o.sdkPub)}
+	if o.v != 0 {
+		req["v"] = o.v
+	}
+	body, _ := json.Marshal(req)
 	for try := 0; ; try++ {
 		r := httptest.NewRequest("POST", testIssuer+path, strings.NewReader(string(body)))
 		r.Header.Set("Authorization", "Bearer "+o.bearer)
@@ -280,6 +286,57 @@ func TestTheFrameUsesAVoucherWithAStatementForItsSDKKey(t *testing.T) {
 		// The statement is stored nowhere and is no bearer.
 		if _, err := e.iss.VerifyPlatformAccessToken(out["bind"].(string)); err == nil {
 			t.Fatal("the statement is a bearer")
+		}
+	}
+}
+
+// A frame of wire v3 asks for the voucher v2 with its X-Wing key, and the
+// statement binds that key's hash. Each version takes only its own key.
+func TestTheFrameUsesAVoucherV2WithItsXWingKey(t *testing.T) {
+	e := newIDP(t, "tie", "")
+	b := e.browser()
+	b.mustToken(b.code(true), true)
+	b.voucher()
+	xwing := make([]byte, idpsessions.XWingPublicKeyLen)
+	_, _ = rand.Read(xwing)
+
+	// No voucher v2 yet: none is made up from the version 1 one.
+	if code, out := b.use(useOpts{v: 2, sdkPub: xwing}); code != http.StatusNotFound {
+		t.Fatalf("no voucher v2: %d %v", code, out)
+	}
+	payload := []byte("the voucher v2 of " + b.sid)
+	env, _ := json.Marshal(idpsessions.EnvelopeV2{V: 2, Payload: b64(payload),
+		HolderSigs: []idpsessions.VoucherSig{{Alg: "ES256-P256", Kid: "k", Sig: "aa"}},
+		IdPSigs:    []idpsessions.VoucherSig{{Alg: "ES256-P256", Kid: "i", Sig: "bb"}}})
+	if _, err := e.db.Exec(`INSERT INTO session_encauth_v2 (sid, workload_digest, host, blob) VALUES (?, ?, 'app.example', ?)`, b.sid, make([]byte, 32), env); err != nil {
+		t.Fatal(err)
+	}
+	code, out := b.use(useOpts{v: 2, sdkPub: xwing})
+	if code != http.StatusOK || out["v"] != float64(2) || out["payload"] != b64(payload) || out["idp_sigs"] == nil {
+		t.Fatalf("voucher v2: %d %v", code, out)
+	}
+	claims := jwt.MapClaims{}
+	if _, _, err := jwt.NewParser().ParseUnverified(out["bind"].(string), claims); err != nil {
+		t.Fatal(err)
+	}
+	if claims["vch"] != hash(payload) || claims["spk"] != hash(xwing) {
+		t.Fatalf("the statement says %v", claims)
+	}
+	// The version 1 voucher is still the one without v.
+	if code, out := b.use(useOpts{}); code != http.StatusOK || out["v"] != float64(1) {
+		t.Fatalf("version 1 beside it: %d %v", code, out)
+	}
+
+	p256, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	p256Pub, _ := p256.PublicKey.Bytes()
+	for name, o := range map[string]useOpts{
+		"a P-256 key for v2":   {v: 2, sdkPub: p256Pub},
+		"a short X-Wing key":   {v: 2, sdkPub: xwing[:1215]},
+		"an X-Wing key for v1": {v: 1, sdkPub: xwing},
+		"version 3":            {v: 3, sdkPub: xwing},
+	} {
+		if code, out := b.use(o); code != http.StatusBadRequest {
+			t.Errorf("%s: %d %v", name, code, out)
 		}
 	}
 }

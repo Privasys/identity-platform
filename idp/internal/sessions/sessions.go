@@ -179,6 +179,23 @@ func New(db *store.DB) (*Store, error) {
 	`); err != nil {
 		return nil, fmt.Errorf("create session_encauth table: %w", err)
 	}
+	// Vouchers of version 2 (wire v3), one per (sid, workload digest), beside
+	// the version 1 ones: a browser without the algorithms of v3 keeps using
+	// its version 1 voucher for the same enclave.
+	if _, err := db.Exec(`
+		CREATE TABLE IF NOT EXISTS session_encauth_v2 (
+			sid             TEXT NOT NULL,
+			workload_digest BLOB NOT NULL,
+			host            TEXT NOT NULL DEFAULT '',
+			blob            BLOB NOT NULL,
+			created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY (sid, workload_digest)
+		);
+		CREATE INDEX IF NOT EXISTS idx_session_encauth_v2_host
+			ON session_encauth_v2(sid, host);
+	`); err != nil {
+		return nil, fmt.Errorf("create session_encauth_v2 table: %w", err)
+	}
 	// Migration: add the `host` selection hint to an existing table (the wallet
 	// sends it at issuance; the browser SDK can't compute the workload digest,
 	// so it selects vouchers by host — the enclave still re-verifies the

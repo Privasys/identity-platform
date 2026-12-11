@@ -149,8 +149,11 @@ func (s *Store) HandleUseEncAuth(issuer *tokens.Issuer, frames *framekey.Verifie
 		var req struct {
 			Host   string `json:"host"`
 			SDKPub string `json:"sdk_pub"`
+			// V is the voucher version wanted: 1 (absent) for wire v2 with a
+			// P-256 key, 2 for wire v3 with an X-Wing key.
+			V uint8 `json:"v"`
 		}
-		body, err := io.ReadAll(io.LimitReader(r.Body, 4*1024))
+		body, err := io.ReadAll(io.LimitReader(r.Body, 8*1024))
 		if err != nil || json.Unmarshal(body, &req) != nil || req.Host == "" {
 			httpErr(w, http.StatusBadRequest, "host and sdk_pub required")
 			return
@@ -160,8 +163,19 @@ func (s *Store) HandleUseEncAuth(issuer *tokens.Issuer, frames *framekey.Verifie
 			httpErr(w, http.StatusBadRequest, "invalid sdk_pub")
 			return
 		}
-		if _, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), sdkPub); err != nil {
-			httpErr(w, http.StatusBadRequest, "invalid sdk_pub")
+		switch req.V {
+		case 0, 1:
+			if _, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), sdkPub); err != nil {
+				httpErr(w, http.StatusBadRequest, "invalid sdk_pub")
+				return
+			}
+		case 2:
+			if len(sdkPub) != XWingPublicKeyLen {
+				httpErr(w, http.StatusBadRequest, "invalid sdk_pub")
+				return
+			}
+		default:
+			httpErr(w, http.StatusBadRequest, "unknown voucher version")
 			return
 		}
 
@@ -195,6 +209,29 @@ func (s *Store) HandleUseEncAuth(issuer *tokens.Issuer, frames *framekey.Verifie
 			return
 		}
 
+		if req.V == 2 {
+			env, err := s.GetEncAuthV2(sess.SID, req.Host)
+			if err != nil {
+				httpErr(w, http.StatusNotFound, "encauth not found")
+				return
+			}
+			payload, err := base64.RawURLEncoding.DecodeString(env.Payload)
+			if err != nil {
+				httpErr(w, http.StatusInternalServerError, "stored voucher is malformed")
+				return
+			}
+			bind, err := issuer.IssueEncAuthBind(sess.SID, payload, sdkPub)
+			if err != nil {
+				log.Printf("sessions/encauth: statement for client %s: %v", sess.ClientID, err)
+				httpErr(w, http.StatusServiceUnavailable, "voucher use is not available")
+				return
+			}
+			used := *env
+			used.Bind = bind
+			w.Header().Set("Cache-Control", "no-store")
+			writeJSON(w, http.StatusOK, used)
+			return
+		}
 		env, err := s.GetEncAuth(sess.SID, nil, req.Host)
 		if err != nil {
 			httpErr(w, http.StatusNotFound, "encauth not found")

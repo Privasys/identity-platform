@@ -80,8 +80,26 @@ func (iss *Issuer) SignVoucher(msg []byte) ([]byte, error) {
 	return signRaw(iss.privateKey, msg)
 }
 
+// SignVoucherV2 countersigns a voucher of version 2 (ES256, the raw 64-byte
+// R||S) and names the key it used. Its verifiers choose the key by that id,
+// never by its place in the key set, so the voucher key signs it whenever one
+// is configured, whatever the order of the set.
+func (iss *Issuer) SignVoucherV2(msg []byte) (sig []byte, kid string, err error) {
+	key := iss.privateKey
+	if iss.voucherKey != nil {
+		key = iss.voucherKey
+	}
+	sig, err = signRaw(key, msg)
+	if err != nil {
+		return nil, "", err
+	}
+	return sig, keyIDOf(&key.PublicKey), nil
+}
+
 // IssueEncAuthBind states that the voucher with this payload may be used on
-// session sid with the SDK key sdkPub (SEC1 uncompressed), for a few minutes.
+// session sid with the SDK key sdkPub, for a few minutes. sdkPub is the raw
+// public key the frame sends: P-256 SEC1 uncompressed for wire v2, X-Wing for
+// wire v3; the statement holds only its hash.
 func (iss *Issuer) IssueEncAuthBind(sid string, voucherPayload, sdkPub []byte) (string, error) {
 	if iss.voucherKey == nil {
 		return "", ErrNoVoucherKey

@@ -221,53 +221,7 @@ func (s *Store) PutEncAuth(userID, appID string, payloadBytes, hwSig []byte, hos
 	if len(p.WorkloadDigest) != 32 || len(p.EncMeas) != 32 || len(p.QuoteHash) != 32 {
 		return nil, errors.New("hash fields must be 32 bytes")
 	}
-	now := uint64(time.Now().Unix())
-	if p.NotAfter <= now {
-		return nil, errors.New("encauth already expired")
-	}
-	if p.NotAfter-p.NotBefore > 100*24*3600 {
-		return nil, errors.New("encauth window exceeds 100 days")
-	}
-
-	// Bind the voucher to a real session row owned by this user.
-	sess, err := s.Get(p.SID)
-	if err != nil {
-		return nil, fmt.Errorf("sid lookup: %w", err)
-	}
-	if sess.UserID != userID {
-		return nil, errors.New("sid does not belong to authenticated user")
-	}
-	// The voucher's subject is what the enclave asserts as X-Privasys-Sub,
-	// so it must be the subject THIS session's client sees: the account id
-	// in the shared sector, the client's own per-person subject otherwise.
-	// Anything else would hand an app an identifier other apps share. The
-	// wallet signed what the allocate step told it; this is the same
-	// answer, computed again.
-	// A tool client's voucher is for one app, in the subject that app knows
-	// the person by: the app is the one this voucher's enclave attested as.
-	want, _, tool, err := s.voucherSubject(userID, sess.ClientID, appID, issuer)
-	if err != nil {
-		return nil, err
-	}
-	if p.Sub != want {
-		return nil, errors.New("encauth sub is not the subject this session's client sees")
-	}
-	if want != userID && !tool {
-		ok, err := s.appStandsFor(sess.ClientID, appID)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			return nil, ErrAppNotOfClient
-		}
-	}
-	if sess.RevokedAt != nil {
-		return nil, ErrRevoked
-	}
-	// The voucher is signed by the passkey of the identity it speaks for,
-	// one of this identity's own at privasys.id: a key the IdP has never
-	// seen for it proves nothing about the holder.
-	if err := s.isPasskeyOf(userID, p.HwPub); err != nil {
+	if err := s.checkVoucherHolder(userID, appID, p.SID, p.Sub, p.NotBefore, p.NotAfter, p.HwPub, issuer); err != nil {
 		return nil, err
 	}
 
@@ -309,6 +263,60 @@ func (s *Store) PutEncAuth(userID, appID string, payloadBytes, hwSig []byte, hos
 		return nil, fmt.Errorf("store encauth: %w", err)
 	}
 	return env, nil
+}
+
+// checkVoucherHolder is what every version of the voucher must satisfy about
+// who holds it: its dates, a live session of this account, the subject that
+// session's client sees, an app that client stands for, and a holder key that
+// is one of this identity's own passkeys.
+func (s *Store) checkVoucherHolder(userID, appID, sid, sub string, notBefore, notAfter uint64, hwPub []byte, issuer *tokens.Issuer) error {
+	now := uint64(time.Now().Unix())
+	if notAfter <= now {
+		return errors.New("encauth already expired")
+	}
+	if notAfter < notBefore || notAfter-notBefore > 100*24*3600 {
+		return errors.New("encauth window exceeds 100 days")
+	}
+
+	// Bind the voucher to a real session row owned by this user.
+	sess, err := s.Get(sid)
+	if err != nil {
+		return fmt.Errorf("sid lookup: %w", err)
+	}
+	if sess.UserID != userID {
+		return errors.New("sid does not belong to authenticated user")
+	}
+	// The voucher's subject is what the enclave asserts as X-Privasys-Sub,
+	// so it must be the subject THIS session's client sees: the account id
+	// in the shared sector, the client's own per-person subject otherwise.
+	// Anything else would hand an app an identifier other apps share. The
+	// wallet signed what the allocate step told it; this is the same
+	// answer, computed again.
+	// A tool client's voucher is for one app, in the subject that app knows
+	// the person by: the app is the one this voucher's enclave attested as.
+	want, _, tool, err := s.voucherSubject(userID, sess.ClientID, appID, issuer)
+	if err != nil {
+		return err
+	}
+	if sub != want {
+		return errors.New("encauth sub is not the subject this session's client sees")
+	}
+	if want != userID && !tool {
+		ok, err := s.appStandsFor(sess.ClientID, appID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return ErrAppNotOfClient
+		}
+	}
+	if sess.RevokedAt != nil {
+		return ErrRevoked
+	}
+	// The voucher is signed by the passkey of the identity it speaks for,
+	// one of this identity's own at privasys.id: a key the IdP has never
+	// seen for it proves nothing about the holder.
+	return s.isPasskeyOf(userID, hwPub)
 }
 
 // workloadDigestFromEnvelope extracts the voucher's workload digest
@@ -409,18 +417,13 @@ func (s *Store) HandlePutEncAuth(issuer *tokens.Issuer) http.HandlerFunc {
 			httpErr(w, http.StatusBadRequest, "sid required")
 			return
 		}
-		body, err := io.ReadAll(io.LimitReader(r.Body, 8*1024))
+		body, err := io.ReadAll(io.LimitReader(r.Body, voucherBodyLimit))
 		if err != nil {
 			httpErr(w, http.StatusBadRequest, "read body: "+err.Error())
 			return
 		}
-		var req struct {
-			Payload string `json:"payload"`
-			HwSig   string `json:"hw_sig"`
-			Host    string `json:"host"`
-			// AppID is the attested app (OID 4.1) the wallet verified.
-			AppID string `json:"app_id"`
-		}
+		// AppID is the attested app (OID 4.1) the wallet verified.
+		var req putVoucherRequest
 		if err := json.Unmarshal(body, &req); err != nil {
 			httpErr(w, http.StatusBadRequest, "invalid json")
 			return
@@ -428,6 +431,10 @@ func (s *Store) HandlePutEncAuth(issuer *tokens.Issuer) http.HandlerFunc {
 		payload, err := base64.RawURLEncoding.DecodeString(req.Payload)
 		if err != nil {
 			httpErr(w, http.StatusBadRequest, "invalid payload b64")
+			return
+		}
+		if req.V == 2 {
+			s.putVoucherV2(w, r, userID, sid, payload, &req, issuer)
 			return
 		}
 		hwSig, err := base64.RawURLEncoding.DecodeString(req.HwSig)
@@ -550,7 +557,7 @@ func (s *Store) HandlePostEncAuth(issuer *tokens.Issuer) http.HandlerFunc {
 			httpUnauth(w, err.Error())
 			return
 		}
-		body, err := io.ReadAll(io.LimitReader(r.Body, 8*1024))
+		body, err := io.ReadAll(io.LimitReader(r.Body, voucherBodyLimit))
 		if err != nil {
 			httpErr(w, http.StatusBadRequest, "read body: "+err.Error())
 			return
@@ -563,6 +570,12 @@ func (s *Store) HandlePostEncAuth(issuer *tokens.Issuer) http.HandlerFunc {
 			Host     string `json:"host"`
 			// AppID is the attested app (OID 4.1) the wallet verified.
 			AppID string `json:"app_id"`
+			// V2 is a voucher v2 made in the same approval, for an enclave
+			// that offers wire v3. It is stored beside the version 1 one.
+			V2 *struct {
+				Payload    string       `json:"payload"`
+				HolderSigs []VoucherSig `json:"holder_sigs"`
+			} `json:"v2"`
 		}
 		if err := json.Unmarshal(body, &req); err != nil {
 			httpErr(w, http.StatusBadRequest, "invalid json")
@@ -625,6 +638,28 @@ func (s *Store) HandlePostEncAuth(issuer *tokens.Issuer) http.HandlerFunc {
 				return
 			}
 			out["envelope"] = env
+		}
+		if req.V2 != nil {
+			payload, perr := base64.RawURLEncoding.DecodeString(req.V2.Payload)
+			if perr != nil {
+				httpErr(w, http.StatusBadRequest, "invalid v2 payload b64")
+				return
+			}
+			if psid, perr := voucherV2SID(payload); perr != nil || psid != sess.SID {
+				httpErr(w, http.StatusBadRequest, "v2 payload sid does not match session row")
+				return
+			}
+			env2, perr := s.PutEncAuthV2(userID, req.AppID, payload, req.V2.HolderSigs, req.Host, issuer)
+			if perr != nil {
+				log.Printf("sessions/encauth: voucher v2 refused for client %s on %s: %v", req.ClientID, req.Host, perr)
+				if errors.Is(perr, ErrRevoked) {
+					httpErr(w, http.StatusGone, perr.Error())
+					return
+				}
+				httpErr(w, http.StatusBadRequest, perr.Error())
+				return
+			}
+			out["envelope_v2"] = env2
 		}
 		writeJSON(w, http.StatusOK, out)
 	}

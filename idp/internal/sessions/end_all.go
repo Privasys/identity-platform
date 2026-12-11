@@ -98,12 +98,15 @@ func (s *Store) EndSignInsBefore(before time.Time, keep []string, apply bool) (*
 		if err := tx.QueryRow(`SELECT COUNT(*) FROM session_encauth WHERE sid = ?`, l.sid).Scan(&n); err != nil {
 			return nil, err
 		}
+		// One approval makes a version 1 voucher and, for a wire v3 enclave,
+		// a version 2 one beside it: only version 1 is counted.
 		rep.Approvals += n
 		if _, err := tx.Exec(`UPDATE sessions SET revoked_at = ?, encauth_blob = NULL WHERE sid = ?`, now, l.sid); err != nil {
 			return nil, err
 		}
 		for _, q := range []string{
 			`DELETE FROM session_encauth WHERE sid = ?`,
+			`DELETE FROM session_encauth_v2 WHERE sid = ?`,
 			`DELETE FROM session_frame_keys WHERE sid = ?`,
 		} {
 			if _, err := tx.Exec(q, l.sid); err != nil {

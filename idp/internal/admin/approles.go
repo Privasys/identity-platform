@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"regexp"
+	"strings"
 
 	"github.com/Privasys/idp/internal/adminauth"
 	"github.com/Privasys/idp/internal/store"
@@ -43,8 +44,13 @@ const AppRoleAdminRole = "privasys-platform:idp-app-roles"
 // approver roles under the vault audience. The mandatory ":app:<hex>:" core
 // plus the fixed tier suffix means the caller can never manage a bare
 // platform role (privasys-platform:admin etc.) through this endpoint.
+//
+// key-owner names the single owner of the app's key (apps.owner_sub), not
+// its co-owners: it is who may grant the app's export role
+// (internal/exportrole). It has one holder per app, so a grant moves it. The
+// export role itself (:exporter) is never managed here.
 var appRoleRegex = regexp.MustCompile(
-	`^[a-z0-9][a-z0-9-]*:app:[0-9a-f]{32}:(owner|admin|approver|support-admin|support-member|support-viewer)$`)
+	`^[a-z0-9][a-z0-9-]*:app:[0-9a-f]{32}:(owner|admin|approver|key-owner|support-admin|support-member|support-viewer)$`)
 
 // HandleGrantAppRole handles POST /admin/app-roles — grant an app-scoped role.
 //
@@ -58,6 +64,14 @@ func HandleGrantAppRole(db *store.DB, issuer *tokens.Issuer, adminToken string) 
 		userID, role, ok := readAppRoleBody(w, r)
 		if !ok {
 			return
+		}
+		if strings.HasSuffix(role, ":key-owner") {
+			// One key owner per app: whoever held it before loses it.
+			if _, err := db.Exec(`DELETE FROM roles WHERE role = ? AND user_id != ?`, role, userID); err != nil {
+				log.Printf("admin/app-roles: key owner move failed: %v", err)
+				writeError(w, http.StatusInternalServerError, "failed to grant role")
+				return
+			}
 		}
 		if err := db.GrantRole(userID, role, caller); err != nil {
 			log.Printf("admin/app-roles: grant failed: %v", err)

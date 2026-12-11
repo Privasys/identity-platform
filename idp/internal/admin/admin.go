@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"strings"
 
 	"github.com/Privasys/idp/internal/adminauth"
 	"github.com/Privasys/idp/internal/store"
@@ -52,6 +53,12 @@ func HandleGrantRole(db *store.DB, adminToken string) http.HandlerFunc {
 		}
 		if req.UserID == "" || req.Role == "" {
 			writeError(w, http.StatusBadRequest, "user_id and role are required")
+			return
+		}
+		// An app's export role is granted only by its key's owner or a holder,
+		// with their own Wallet card (internal/exportrole), never by this token.
+		if isExportRole(req.Role) {
+			writeError(w, http.StatusForbidden, "an export role is granted by the app key's owner in their wallet, not here")
 			return
 		}
 
@@ -98,6 +105,11 @@ func HandleRevokeRole(db *store.DB, adminToken string) http.HandlerFunc {
 
 		outcome := revokeOutcome(held)
 		adminauth.Outcome(r.Context(), outcome)
+		// An operator may still take an export role away in an emergency: the
+		// removal goes in the app's grant chain, and the owner is told.
+		if held && isExportRole(req.Role) && OnExportRoleRemoved != nil {
+			OnExportRoleRemoved(req.UserID, req.Role)
+		}
 		if held {
 			log.Printf("admin: revoked role %q from user %s", req.Role, req.UserID)
 		} else {
@@ -105,6 +117,17 @@ func HandleRevokeRole(db *store.DB, adminToken string) http.HandlerFunc {
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "outcome": outcome})
 	}
+}
+
+// OnExportRoleRemoved records an operator's removal of an export role
+// (exportrole.Store.OperatorRemoved), set at start.
+var OnExportRoleRemoved func(userID, role string)
+
+// isExportRole: <audience>:app:<app id>:exporter, whatever the case or
+// spacing a caller tries.
+func isExportRole(role string) bool {
+	r := strings.ToLower(strings.TrimSpace(role))
+	return strings.HasSuffix(r, ":exporter") || strings.Contains(r, ":exporter:")
 }
 
 // HandleListRoles handles GET /admin/roles?user_id=... — list roles for a user.

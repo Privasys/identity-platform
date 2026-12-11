@@ -45,6 +45,7 @@ import (
 	"github.com/Privasys/idp/internal/capasks"
 	"github.com/Privasys/idp/internal/clients"
 	"github.com/Privasys/idp/internal/config"
+	"github.com/Privasys/idp/internal/exportrole"
 	"github.com/Privasys/idp/internal/federation"
 	"github.com/Privasys/idp/internal/fido2"
 	"github.com/Privasys/idp/internal/framekey"
@@ -62,6 +63,36 @@ import (
 	"github.com/Privasys/idp/internal/voucher"
 	"github.com/Privasys/idp/internal/wia"
 )
+
+// platformPerson accepts a person's own platform sign-in only: an access token
+// for a platform audience whose session is live. A service account's token has
+// no session, and a wallet session names no platform, so both are refused.
+func platformPerson(issuer *tokens.Issuer, sess *sessions.Store) exportrole.Person {
+	return func(w http.ResponseWriter, r *http.Request) (string, string, bool) {
+		refuse := func(msg string) (string, string, bool) {
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"error":"` + msg + `"}`))
+			return "", "", false
+		}
+		auth := r.Header.Get("Authorization")
+		if !strings.HasPrefix(auth, "Bearer ") || strings.HasPrefix(auth, "Bearer wallet:") {
+			return refuse("sign in to the platform")
+		}
+		claims, err := issuer.VerifyAccessTokenFor(auth[7:], tokens.IsPlatformAudience)
+		if err != nil {
+			return refuse("sign in to the platform")
+		}
+		sub, _ := claims["sub"].(string)
+		aud, _ := claims["aud"].(string)
+		sid, _ := claims["sid"].(string)
+		if owner, live := sess.ActiveAccount(sid); sub == "" || aud == "" || sid == "" || !live || owner != sub {
+			return refuse("a person's own sign-in is required")
+		}
+		return sub, aud, true
+	}
+}
 
 func main() {
 	cfg := config.Load()
@@ -716,6 +747,37 @@ func main() {
 	approvals := fido2Handler.NewApprovals(appMessages, issuer, recoveryHandler.AuthenticateBearer)
 	mux.HandleFunc("POST /wallet/approvals/{id}/begin", approvals.HandleBegin)
 	mux.HandleFunc("POST /wallet/approvals/{id}/answer", approvals.HandleAnswer)
+	// An app's export role: who besides the key's owner may export its storage
+	// key (internal/exportrole). Started by a person from the portal or the CLI
+	// with their own platform sign-in, completed by their own Wallet card, and
+	// told to the platform's control plane, which emails the owner.
+	exportOutbox, err := exportrole.NewOutbox(db, map[string]exportrole.Target{
+		tokens.PlatformAudience:           {URL: cfg.MgmtURL},
+		tokens.PlatformAudience + "-test": {URL: cfg.MgmtDevURL},
+	}, func(audience string) (string, error) {
+		// Five minutes, one role, a subject that is no account: good for the
+		// events route of that audience's control plane and nothing else.
+		return issuer.IssueAccessTokenWithTTL(exportrole.EventsSub, audience, "",
+			[]string{exportrole.EventsRole(audience)}, nil, 5*time.Minute)
+	}, nil)
+	if err != nil {
+		log.Fatalf("export role outbox: %v", err)
+	}
+	exportRoles, err := exportrole.New(db, exportOutbox)
+	if err != nil {
+		log.Fatalf("export roles: %v", err)
+	}
+	go exportOutbox.Run(context.Background(), 30*time.Second, exportRoles.Sweep)
+	admin.OnExportRoleRemoved = exportRoles.OperatorRemoved
+	roleGrants := fido2Handler.NewRoleGrants(db, exportRoles, recoveryHandler.AuthenticateBearer)
+	exportRoleRoutes := &exportrole.Handlers{S: exportRoles, Person: platformPerson(issuer, sessionsStore), Started: roleGrants.Notify}
+	mux.HandleFunc("GET /app-roles/{app}/exporters", exportRoleRoutes.List)
+	mux.HandleFunc("POST /app-roles/{app}/exporters", exportRoleRoutes.Start)
+	mux.HandleFunc("DELETE /app-roles/{app}/exporters/{user}", exportRoleRoutes.Remove)
+	mux.HandleFunc("GET /app-roles/grants/{id}", exportRoleRoutes.Status)
+	mux.HandleFunc("GET /wallet/role-grants/pending", roleGrants.HandlePending)
+	mux.HandleFunc("POST /wallet/role-grants/{id}/begin", roleGrants.HandleBegin)
+	mux.HandleFunc("POST /wallet/role-grants/{id}/answer", roleGrants.HandleAnswer)
 	// The holder removing an app: its relationship row, the sessions of the
 	// client that stands for it, its spend consent and its open asks all go,
 	// and with them the app's only way back to the person (internal/apps).

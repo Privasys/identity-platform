@@ -21,6 +21,9 @@ func TestAppRoleRegex(t *testing.T) {
 		"privasys-platform:app:" + id + ":support-member": true,
 		"privasys-platform:app:" + id + ":support-viewer": true,
 		"privasys-platform:app:" + id + ":support-owner":  false,
+		// The key owner is synced here; the export role never is.
+		"privasys-platform:app:" + id + ":key-owner": true,
+		"privasys-platform:app:" + id + ":exporter":  false,
 		// Wrong tier.
 		"privasys-platform:app:" + id + ":viewer": false,
 		// Bare platform roles must never be manageable here.

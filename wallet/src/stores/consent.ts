@@ -142,6 +142,48 @@ export interface ConsentState {
     hydrate: () => Promise<void>;
 }
 
+
+/** How long a consent record or receipt stays in the history, in seconds: 90 days. */
+export const HISTORY_MAX_AGE_SEC = 90 * 24 * 60 * 60;
+/** The most records the history keeps, and separately the most receipts. */
+export const HISTORY_MAX_ENTRIES = 100;
+
+/**
+ * The history, pruned: entries older than 90 days go, then the oldest beyond
+ * 100. Each record also holds a copy of what was shared, which should not be
+ * kept for ever, and the whole history is one stored item rewritten on every
+ * change.
+ *
+ * Each app's LATEST record is always kept, whatever its age: the sign-in
+ * reads it (the newest record for the app, the first in the list) to know
+ * what the holder decided and whether "Always share" stands. Standing
+ * consents are kept apart and never pruned here.
+ */
+export function pruneHistory<T extends { records: ConsentRecord[]; receipts: ComputationReceipt[] }>(
+    h: T,
+    nowSec: number = Math.floor(Date.now() / 1000),
+): Pick<T, 'records' | 'receipts'> {
+    const cutoff = nowSec - HISTORY_MAX_AGE_SEC;
+    const seen = new Set<string>();
+    const latest = new Set<ConsentRecord>();
+    for (const r of h.records) {
+        if (!seen.has(r.rpId)) {
+            seen.add(r.rpId);
+            latest.add(r);
+        }
+    }
+    // Newest first, as stored. Older entries beyond the cap go first; an
+    // app's latest record never counts against what is dropped.
+    let room = Math.max(0, HISTORY_MAX_ENTRIES - latest.size);
+    const records = h.records.filter((r) => {
+        if (latest.has(r)) return true;
+        if (r.consentedAt < cutoff || room === 0) return false;
+        room--;
+        return true;
+    });
+    const receipts = h.receipts.filter((r) => r.receivedAt >= cutoff).slice(0, HISTORY_MAX_ENTRIES);
+    return { records, receipts };
+}
 const STORE_KEY = 'v1-consent';
 
 export const useConsentStore = create<ConsentState>((set, get) => ({
@@ -150,7 +192,7 @@ export const useConsentStore = create<ConsentState>((set, get) => ({
     receipts: [],
 
     addRecord: (record) => {
-        set((s) => ({ records: [record, ...s.records] }));
+        set((s) => pruneHistory({ records: [record, ...s.records], receipts: s.receipts }));
         persist(get());
     },
 
@@ -198,7 +240,7 @@ export const useConsentStore = create<ConsentState>((set, get) => ({
     },
 
     addReceipt: (receipt) => {
-        set((s) => ({ receipts: [receipt, ...s.receipts] }));
+        set((s) => pruneHistory({ records: s.records, receipts: [receipt, ...s.receipts] }));
         persist(get());
     },
 
@@ -216,11 +258,15 @@ export const useConsentStore = create<ConsentState>((set, get) => ({
         if (!raw) return;
         try {
             const data = JSON.parse(raw);
-            set({
-                records: data.records ?? [],
-                standingConsents: data.standingConsents ?? [],
-                receipts: data.receipts ?? []
-            });
+            const records: ConsentRecord[] = data.records ?? [];
+            const receipts: ComputationReceipt[] = data.receipts ?? [];
+            // Pruned as it loads, so a history grown before pruning existed
+            // shrinks at the first start, and is written back only then.
+            const pruned = pruneHistory({ records, receipts });
+            set({ ...pruned, standingConsents: data.standingConsents ?? [] });
+            if (pruned.records.length !== records.length || pruned.receipts.length !== receipts.length) {
+                persist(get());
+            }
         } catch {
             // Corrupted data — start fresh
         }

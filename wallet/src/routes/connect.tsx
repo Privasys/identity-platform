@@ -89,6 +89,7 @@ import {
     type AcquisitionResume,
     type Continuation,
     type PlainStep,
+    decisionSlot,
     signInGate,
 } from '@/services/connect-flow';
 import { answerSignInScreen, commitSignInConsent, rememberedConsent } from '@/services/sign-in-consent';
@@ -243,9 +244,10 @@ function ConnectFlow() {
     /**
      * The set the app approval screen committed, once the holder has approved
      * it there. That screen decided the request in full, so the gate lets the
-     * ceremony run without a second screen (signInGate's `decided`).
+     * ceremony run without a second screen (signInGate's `decided`). Used
+     * once, and cleared whenever the flow starts (see decisionSlot).
      */
-    const decidedRef = useRef<Set<string> | null>(null);
+    const decided = useRef(decisionSlot()).current;
     /** The remembered decision the sign-in screen opened with, if any. */
     const rememberedRef = useRef<Set<string> | null>(null);
     /** Public store listing for the app being approved, when it published one. */
@@ -312,6 +314,11 @@ function ConnectFlow() {
     const startFlow = useCallback(
         async (payload: QRPayload) => {
             setStep('verifying');
+            // Nothing decided for an earlier request, or an earlier try of this
+            // one, carries over: each starts with nothing approved.
+            decided.clear();
+            rememberedRef.current = null;
+            approvedAttrsRef.current = null;
             // A code scanned with the phone's camera opens a locked wallet:
             // nothing is signed behind the lock.
             await whenUnlocked();
@@ -512,7 +519,7 @@ function ConnectFlow() {
                 fromPush: isFromPush,
                 silent: signsSilently,
                 agent: !!payload.requestedBy,
-                decided: decidedRef.current,
+                decided: decided.take(),
                 planSize: plan.length,
                 remembered: () => rememberedConsent(payload, att, plan),
             });
@@ -703,11 +710,13 @@ function ConnectFlow() {
             // checklist, so Approve commits the disclosure decision as well as
             // the trust decision, recorded as persistent, which the screen
             // states in as many words. With no checklist nothing is shared.
-            // The passkey still asks for Face ID when it signs.
-            decidedRef.current =
+            // The passkey still asks for Face ID when it signs. Taken by the
+            // very next gate, the one just below (see decisionSlot).
+            decided.set(
                 attributesGated && consentItems.length > 0
                     ? commitSignInConsent(qr, attestation, consentItems, consentSelected, true)
-                    : new Set();
+                    : new Set(),
+            );
 
             // Voucher-only: extend the live session to this enclave (one biometric,
             // no sign-in). Handled separately — no WebAuthn registration/relay.

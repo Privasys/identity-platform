@@ -29,7 +29,7 @@ jest.mock('expo-crypto', () => ({}));
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
-import { flow, flowReducer, INITIAL_FLOW, showsSignInScreen, signInGate } from '@/services/connect-flow';
+import { decisionSlot, flow, flowReducer, INITIAL_FLOW, showsSignInScreen, signInGate } from '@/services/connect-flow';
 import type { SignInConsentItem } from '@/services/sign-in-attributes';
 import { answerSignInScreen, commitSignInConsent, rememberedConsent } from '@/services/sign-in-consent';
 import type { QRPayload } from '@/services/sign-in-payload';
@@ -117,6 +117,25 @@ describe('the gate', () => {
     });
 });
 
+
+describe('the app approval screen decision', () => {
+    const gate = (decided: ReadonlySet<string> | null, fromPush: boolean) =>
+        signInGate({ fromPush, silent: () => false, agent: false, decided, planSize: 2, remembered: () => null });
+
+    it('stands in for the screen once: request A signs, request B from a push shows the screen', () => {
+        const slot = decisionSlot();
+        slot.set(new Set(['name']));
+        expect(gate(slot.take(), false)).toEqual({ kind: 'proceed', approved: new Set(['name']) });
+        expect(gate(slot.take(), true)).toEqual({ kind: 'screen' });
+    });
+
+    it('is cleared when the flow starts again', () => {
+        const slot = decisionSlot();
+        slot.set(new Set());
+        slot.clear();
+        expect(gate(slot.take(), true)).toEqual({ kind: 'screen' });
+    });
+});
 describe('a remembered decision', () => {
     it('stands in only when it is persistent and covers the whole plan, never for an empty one', () => {
         const p = payload('remembered-client');
@@ -248,6 +267,17 @@ describe('the connect route', () => {
     it('has no other way to the ceremony: no "Sign in?" step, no bypass helpers', () => {
         expect(src).not.toMatch(/'confirm'/);
         expect(src).not.toMatch(/\basksFirst\b|\bsignInOrRegister\b|\bensureConsentThen\b|\bhandleConfirm\b/);
+    });
+
+    it('carries no decision from one request to the next', () => {
+        const start = bodyOf('startFlow');
+        expect(start).toMatch(/\bdecided\.clear\(\);/);
+        expect(start).toMatch(/\brememberedRef\.current = null;/);
+        expect(start).toMatch(/\bapprovedAttrsRef\.current = null;/);
+        // The gate takes the decision, so it is used once.
+        expect(bodyOf('gateThen')).toMatch(/decided: decided\.take\(\),/);
+        expect([...src.matchAll(/\bdecided\.set\(/g)]).toHaveLength(1);
+        expect(bodyOf('handleApprove')).toMatch(/\bdecided\.set\(/);
     });
 
     it('records the sign-in screen decision only on approval, and Deny only leaves', () => {

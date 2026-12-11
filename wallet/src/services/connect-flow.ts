@@ -92,6 +92,34 @@ export function showsSignInScreen(o: {
  * step-up approval) runs behind this gate, and nowhere else. Proceeding never
  * skips Face ID: the passkey still asks for it when it signs.
  */
+/**
+ * Where the app approval screen leaves its decision for the gate: the set it
+ * committed. Used once. The gate takes it, so it can stand in for the screen
+ * only for the ceremony that approval started, and a flow that starts again
+ * (Try again, another request) clears it first. A decision left behind would
+ * let a later request sign with no screen at all.
+ */
+export function decisionSlot(): {
+    set: (approved: ReadonlySet<string>) => void;
+    take: () => ReadonlySet<string> | null;
+    clear: () => void;
+} {
+    let held: ReadonlySet<string> | null = null;
+    return {
+        set: (approved) => {
+            held = new Set(approved);
+        },
+        take: () => {
+            const d = held;
+            held = null;
+            return d;
+        },
+        clear: () => {
+            held = null;
+        },
+    };
+}
+
 export type GateOutcome = { kind: 'proceed'; approved: Set<string> } | { kind: 'screen' };
 
 export function signInGate(o: {

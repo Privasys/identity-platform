@@ -123,7 +123,10 @@ func TestTheCardIsTheGrantersVerifiedDecisionOnThatGrantOnly(t *testing.T) {
 		t.Fatalf("begin shows: %v", begin)
 	}
 	// The challenge commits to what the card shows.
-	display := roleGrantDisplay("Example app", "Alice Example")
+	if begin["grantee_short"] != "alice" {
+		t.Fatalf("short id: %v", begin["grantee_short"])
+	}
+	display := roleGrantDisplay("Example app", "Alice Example", "alice")
 	if begin["display_digest"] != fmt.Sprintf("%x", display) {
 		t.Fatal("display digest")
 	}
@@ -186,7 +189,7 @@ func TestADeclineIsSignedAndRecorded(t *testing.T) {
 
 func TestTheRoleGrantBindingCommitsToEveryField(t *testing.T) {
 	base := &exportrole.Grant{ID: "g1", Audience: rgAud, AppID: rgApp, Grantee: "alice", Granter: "holder"}
-	d := roleGrantDisplay("App", "Alice")
+	d := roleGrantDisplay("App", "Alice", "1a2b3c4d")
 	ref := roleGrantBinding(base, d, "approve", 100)
 	variants := []func() [32]byte{
 		func() [32]byte { c := *base; c.ID = "g2"; return roleGrantBinding(&c, d, "approve", 100) },
@@ -202,8 +205,15 @@ func TestTheRoleGrantBindingCommitsToEveryField(t *testing.T) {
 		},
 		func() [32]byte { c := *base; c.Grantee = "bob"; return roleGrantBinding(&c, d, "approve", 100) },
 		func() [32]byte { c := *base; c.Granter = "alice"; return roleGrantBinding(&c, d, "approve", 100) },
-		func() [32]byte { return roleGrantBinding(base, roleGrantDisplay("App", "Bob"), "approve", 100) },
-		func() [32]byte { return roleGrantBinding(base, roleGrantDisplay("Other", "Alice"), "approve", 100) },
+		func() [32]byte {
+			return roleGrantBinding(base, roleGrantDisplay("App", "Bob", "1a2b3c4d"), "approve", 100)
+		},
+		func() [32]byte {
+			return roleGrantBinding(base, roleGrantDisplay("Other", "Alice", "1a2b3c4d"), "approve", 100)
+		},
+		func() [32]byte {
+			return roleGrantBinding(base, roleGrantDisplay("App", "Alice", "9f8e7d6c"), "approve", 100)
+		},
 		func() [32]byte { return roleGrantBinding(base, d, "decline", 100) },
 		func() [32]byte { return roleGrantBinding(base, d, "approve", 101) },
 	}

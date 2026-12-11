@@ -45,8 +45,8 @@ const roleGrantDomain = "privasys-role-grant/v1"
 
 // roleGrantDisplay is what the card shows; its digest is in the challenge,
 // so what the holder read is what they signed.
-func roleGrantDisplay(appName, grantee string) [32]byte {
-	return sha256.Sum256([]byte(roleGrantDomain + "/display\n" + appName + "\n" + grantee + "\n" + roleGrantText))
+func roleGrantDisplay(appName, grantee, granteeShort string) [32]byte {
+	return sha256.Sum256([]byte(roleGrantDomain + "/display\n" + appName + "\n" + grantee + "\n" + granteeShort + "\n" + roleGrantText))
 }
 
 // roleGrantText is the card's sentence for the export role.
@@ -113,16 +113,17 @@ func (g *RoleGrants) HandlePending(w http.ResponseWriter, r *http.Request) {
 	out := []map[string]any{}
 	for _, x := range list {
 		out = append(out, map[string]any{
-			"id":           x.ID,
-			"user_id":      userID, // the identity whose passkey answers
-			"app_id":       x.AppID,
-			"app_name":     x.AppName,
-			"grantee":      x.Grantee, // account ids, as in the challenge
-			"grantee_name": exportrole.DisplayName(g.db, x.Grantee),
-			"granter":      x.Granter,
-			"role":         "export",
-			"text":         roleGrantText,
-			"expires_at":   x.ExpiresAt,
+			"id":            x.ID,
+			"user_id":       userID, // the identity whose passkey answers
+			"app_id":        x.AppID,
+			"app_name":      x.AppName,
+			"grantee":       x.Grantee, // account ids, as in the challenge
+			"grantee_name":  exportrole.DisplayName(g.db, x.Grantee),
+			"grantee_short": exportrole.ShortID(x.Grantee),
+			"granter":       x.Granter,
+			"role":          "export",
+			"text":          roleGrantText,
+			"expires_at":    x.ExpiresAt,
 		})
 	}
 	writeJSON(w, map[string]any{"grants": out})
@@ -156,7 +157,8 @@ func (g *RoleGrants) HandleBegin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	granteeName := exportrole.DisplayName(g.db, grant.Grantee)
-	display := roleGrantDisplay(grant.AppName, granteeName)
+	granteeShort := exportrole.ShortID(grant.Grantee)
+	display := roleGrantDisplay(grant.AppName, granteeName, granteeShort)
 	creds, err := g.h.loadCredentials(userID)
 	if err != nil || len(creds) == 0 {
 		errorJSON(w, http.StatusConflict, "no passkey for this identity")
@@ -196,6 +198,7 @@ func (g *RoleGrants) HandleBegin(w http.ResponseWriter, r *http.Request) {
 		"role":           exportrole.Role(grant.Audience, grant.AppID, exportrole.ExporterTier),
 		"grantee":        grant.Grantee,
 		"grantee_name":   granteeName,
+		"grantee_short":  granteeShort,
 		"granter":        grant.Granter,
 		"text":           roleGrantText,
 		"display_digest": fmt.Sprintf("%x", display),

@@ -177,6 +177,10 @@ func (s *Store) isHolder(q interface {
 
 // onTeam: the person holds some role of this app (a team tier, the approver,
 // the key owner), so a grant never reaches someone outside the app.
+//
+// The LIKE pattern is built from the audience and the app id. It is safe only
+// because checkShape runs first on every path that reaches here and neither
+// shape admits % or _: keep those checks in front of it.
 func (s *Store) onTeam(q interface {
 	QueryRow(string, ...any) *sql.Row
 }, audience, appID, userID string) bool {
@@ -504,6 +508,15 @@ func contains(list []string, v string) bool {
 		}
 	}
 	return false
+}
+
+// ShortID is the start of an account id, shown beside the name a person gave
+// themselves so that a chosen name cannot pass for a colleague's.
+func ShortID(userID string) string {
+	if len(userID) > 8 {
+		return userID[:8]
+	}
+	return userID
 }
 
 // DisplayName is how the card names a person: the name they gave privasys.id,

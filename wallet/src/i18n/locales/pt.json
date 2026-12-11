@@ -1444,6 +1444,28 @@
     "batchWhatChangesBody": "Cada chave é libertada para a nova medição indicada, para que a sua app a possa ler após a alteração. Cada política entra em vigor como indicado.",
     "batchNameUnconfirmed": "Nome não confirmado"
   },
+  "roleGrants": {
+    "title": "Aprovações de acesso",
+    "subtitle": "Aprove um acesso que começou a dar a alguém a partir do portal ou da CLI. Cada resposta é assinada com a sua chave de acesso.",
+    "cardTitle": "Permitir a exportação da chave",
+    "person": "Pessoa",
+    "sentence": "Pode exportar a chave de armazenamento desta aplicação, de cada vez com a sua própria chave de acesso.",
+    "explain": "Verifique o nome e o identificador da conta. Aprove apenas se foi o próprio a iniciar isto.",
+    "decline": "Recusar",
+    "biometricPrompt": "Assine a sua resposta",
+    "emptyTitle": "Nada para aprovar",
+    "emptyBody": "Os pedidos aparecem aqui durante cinco minutos depois de dar acesso a alguém a partir do portal ou da CLI.",
+    "openFailed": "Não foi possível abrir a sua conta.",
+    "granted": "{{person}} pode agora exportar a chave de armazenamento de {{app}}.",
+    "declined": "Recusado. Nada foi concedido.",
+    "mismatch": "Não foi possível verificar este pedido, por isso nada foi assinado.",
+    "refusedAnswered": "Este pedido já foi respondido.",
+    "refusedExpired": "Este pedido expirou. Inicie-o novamente a partir do portal ou da CLI.",
+    "refusedAuthorityLost": "Já não tem o direito de conceder este acesso.",
+    "refusedNotOnTeam": "Esta pessoa já não faz parte da equipa da aplicação.",
+    "refusedNotFound": "Este pedido já não existe.",
+    "failed": "Não foi possível enviar a resposta. Tente novamente."
+  },
   "update": {
     "requiredTitle": "Atualização necessária",
     "recommendedTitle": "Atualização disponível",

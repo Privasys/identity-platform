@@ -1444,6 +1444,28 @@
     "batchWhatChangesBody": "Cada clave se libera para la nueva medición indicada, para que su app pueda leerla tras el cambio. Cada política entra en vigor tal como se muestra.",
     "batchNameUnconfirmed": "Nombre no confirmado"
   },
+  "roleGrants": {
+    "title": "Aprobaciones de acceso",
+    "subtitle": "Aprueba un acceso que empezaste a dar a alguien desde el portal o la CLI. Cada respuesta se firma con tu clave de acceso.",
+    "cardTitle": "Permitir la exportación de la clave",
+    "person": "Persona",
+    "sentence": "Puede exportar la clave de almacenamiento de esta aplicación, cada vez con su propia clave de acceso.",
+    "explain": "Comprueba el nombre y el identificador de la cuenta. Aprueba solo si lo iniciaste tú.",
+    "decline": "Rechazar",
+    "biometricPrompt": "Firma tu respuesta",
+    "emptyTitle": "Nada que aprobar",
+    "emptyBody": "Las solicitudes aparecen aquí durante cinco minutos después de que des acceso a alguien desde el portal o la CLI.",
+    "openFailed": "No se ha podido abrir tu cuenta.",
+    "granted": "{{person}} ya puede exportar la clave de almacenamiento de {{app}}.",
+    "declined": "Rechazado. No se ha concedido nada.",
+    "mismatch": "No se ha podido comprobar esta solicitud, así que no se ha firmado nada.",
+    "refusedAnswered": "Esta solicitud ya se ha respondido.",
+    "refusedExpired": "Esta solicitud ha caducado. Iníciala de nuevo desde el portal o la CLI.",
+    "refusedAuthorityLost": "Ya no tienes derecho a conceder este acceso.",
+    "refusedNotOnTeam": "Esta persona ya no forma parte del equipo de la aplicación.",
+    "refusedNotFound": "Esta solicitud ya no existe.",
+    "failed": "No se ha podido enviar la respuesta. Inténtalo de nuevo."
+  },
   "update": {
     "requiredTitle": "Actualización necesaria",
     "recommendedTitle": "Actualización disponible",

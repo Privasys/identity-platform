@@ -1444,6 +1444,28 @@
     "batchWhatChangesBody": "Ogni chiave viene rilasciata alla nuova misurazione indicata, così la sua app può leggerla dopo la modifica. Ogni policy entra in vigore come indicato.",
     "batchNameUnconfirmed": "Nome non confermato"
   },
+  "roleGrants": {
+    "title": "Approvazioni di accesso",
+    "subtitle": "Approva un accesso che hai iniziato a dare a qualcuno dal portale o dalla CLI. Ogni risposta è firmata con la tua passkey.",
+    "cardTitle": "Consenti l'esportazione della chiave",
+    "person": "Persona",
+    "sentence": "Può esportare la chiave di archiviazione di questa app, ogni volta con la propria passkey.",
+    "explain": "Controlla il nome e l'ID dell'account. Approva solo se l'hai avviato tu.",
+    "decline": "Rifiuta",
+    "biometricPrompt": "Firma la tua risposta",
+    "emptyTitle": "Niente da approvare",
+    "emptyBody": "Le richieste compaiono qui per cinque minuti dopo che hai dato accesso a qualcuno dal portale o dalla CLI.",
+    "openFailed": "Impossibile aprire il tuo account.",
+    "granted": "{{person}} ora può esportare la chiave di archiviazione di {{app}}.",
+    "declined": "Rifiutato. Non è stato concesso nulla.",
+    "mismatch": "Impossibile verificare questa richiesta, quindi non è stato firmato nulla.",
+    "refusedAnswered": "A questa richiesta è già stata data risposta.",
+    "refusedExpired": "Questa richiesta è scaduta. Avviala di nuovo dal portale o dalla CLI.",
+    "refusedAuthorityLost": "Non hai più il diritto di concedere questo accesso.",
+    "refusedNotOnTeam": "Questa persona non fa più parte del team dell'app.",
+    "refusedNotFound": "Questa richiesta non esiste più.",
+    "failed": "Impossibile inviare la risposta. Riprova."
+  },
   "update": {
     "requiredTitle": "Aggiornamento necessario",
     "recommendedTitle": "Aggiornamento disponibile",

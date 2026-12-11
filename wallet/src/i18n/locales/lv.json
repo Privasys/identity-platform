@@ -1455,6 +1455,28 @@
     "batchWhatChangesBody": "Katra atslēga tiek atbrīvota parādītajam jaunajam mērījumam, lai tās lietotne to varētu nolasīt pēc izmaiņām. Katra politika stājas spēkā, kā parādīts.",
     "batchNameUnconfirmed": "Nosaukums nav apstiprināts"
   },
+  "roleGrants": {
+    "title": "Piekļuves apstiprinājumi",
+    "subtitle": "Apstipriniet piekļuvi, ko sākāt piešķirt kādam no portāla vai CLI. Katra atbilde tiek parakstīta ar jūsu piekļuves atslēgu.",
+    "cardTitle": "Atļaut atslēgas eksportu",
+    "person": "Persona",
+    "sentence": "Var eksportēt šīs lietotnes glabāšanas atslēgu, katru reizi ar savu piekļuves atslēgu.",
+    "explain": "Pārbaudiet vārdu un konta ID. Apstipriniet tikai tad, ja to sākāt pats.",
+    "decline": "Noraidīt",
+    "biometricPrompt": "Parakstiet savu atbildi",
+    "emptyTitle": "Nav ko apstiprināt",
+    "emptyBody": "Pieprasījumi šeit ir redzami piecas minūtes pēc tam, kad esat piešķīris kādam piekļuvi no portāla vai CLI.",
+    "openFailed": "Jūsu kontu neizdevās atvērt.",
+    "granted": "{{person}} tagad var eksportēt lietotnes {{app}} glabāšanas atslēgu.",
+    "declined": "Noraidīts. Nekas netika piešķirts.",
+    "mismatch": "Šo pieprasījumu neizdevās pārbaudīt, tāpēc nekas netika parakstīts.",
+    "refusedAnswered": "Uz šo pieprasījumu jau ir atbildēts.",
+    "refusedExpired": "Šī pieprasījuma derīgums ir beidzies. Sāciet to vēlreiz no portāla vai CLI.",
+    "refusedAuthorityLost": "Jums vairs nav tiesību piešķirt šo piekļuvi.",
+    "refusedNotOnTeam": "Šī persona vairs nav lietotnes komandā.",
+    "refusedNotFound": "Šis pieprasījums vairs nepastāv.",
+    "failed": "Atbildi neizdevās nosūtīt. Mēģiniet vēlreiz."
+  },
   "update": {
     "requiredTitle": "Nepieciešams atjauninājums",
     "recommendedTitle": "Pieejams atjauninājums",

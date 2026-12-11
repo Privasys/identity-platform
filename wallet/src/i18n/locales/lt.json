@@ -1456,6 +1456,28 @@
     "batchWhatChangesBody": "Kiekvienas raktas atleidžiamas parodytam naujam matavimui, kad jo programėlė galėtų jį skaityti po pakeitimo. Kiekviena politika įsigalioja, kaip parodyta.",
     "batchNameUnconfirmed": "Pavadinimas nepatvirtintas"
   },
+  "roleGrants": {
+    "title": "Prieigos patvirtinimai",
+    "subtitle": "Patvirtinkite prieigą, kurią pradėjote suteikti kam nors iš portalo arba CLI. Kiekvienas atsakymas pasirašomas jūsų prieigos raktu.",
+    "cardTitle": "Leisti eksportuoti raktą",
+    "person": "Asmuo",
+    "sentence": "Gali eksportuoti šios programos saugojimo raktą, kiekvieną kartą savo prieigos raktu.",
+    "explain": "Patikrinkite vardą ir paskyros ID. Tvirtinkite tik jei tai pradėjote patys.",
+    "decline": "Atmesti",
+    "biometricPrompt": "Pasirašykite atsakymą",
+    "emptyTitle": "Nėra ką tvirtinti",
+    "emptyBody": "Užklausos čia rodomos penkias minutes po to, kai suteikiate kam nors prieigą iš portalo arba CLI.",
+    "openFailed": "Nepavyko atidaryti jūsų paskyros.",
+    "granted": "{{person}} dabar gali eksportuoti programos {{app}} saugojimo raktą.",
+    "declined": "Atmesta. Nieko nesuteikta.",
+    "mismatch": "Šios užklausos nepavyko patikrinti, todėl nieko nepasirašyta.",
+    "refusedAnswered": "Į šią užklausą jau atsakyta.",
+    "refusedExpired": "Šios užklausos galiojimas baigėsi. Pradėkite ją iš naujo portale arba CLI.",
+    "refusedAuthorityLost": "Nebeturite teisės suteikti šios prieigos.",
+    "refusedNotOnTeam": "Šis asmuo nebėra programos komandoje.",
+    "refusedNotFound": "Šios užklausos nebėra.",
+    "failed": "Atsakymo išsiųsti nepavyko. Bandykite dar kartą."
+  },
   "update": {
     "requiredTitle": "Būtinas naujinimas",
     "recommendedTitle": "Yra naujinimas",

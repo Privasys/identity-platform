@@ -1418,6 +1418,28 @@
     "batchWhatChangesBody": "Minden kulcs a megjelenített új mérés számára válik elérhetővé, hogy az alkalmazása a változás után olvashassa. Minden szabályzat a megjelenített módon lép életbe.",
     "batchNameUnconfirmed": "A név nincs megerősítve"
   },
+  "roleGrants": {
+    "title": "Hozzáférés-jóváhagyások",
+    "subtitle": "Hagyja jóvá a hozzáférést, amelyet a portálról vagy a CLI-ből kezdett el megadni valakinek. Minden válasz az Ön hozzáférési kulcsával van aláírva.",
+    "cardTitle": "Kulcsexportálás engedélyezése",
+    "person": "Személy",
+    "sentence": "Exportálhatja az alkalmazás tárolókulcsát, minden alkalommal a saját hozzáférési kulcsával.",
+    "explain": "Ellenőrizze a nevet és a fiókazonosítót. Csak akkor hagyja jóvá, ha Ön indította.",
+    "decline": "Elutasítás",
+    "biometricPrompt": "Írja alá a válaszát",
+    "emptyTitle": "Nincs mit jóváhagyni",
+    "emptyBody": "A kérések öt percig jelennek meg itt, miután a portálról vagy a CLI-ből hozzáférést adott valakinek.",
+    "openFailed": "A fiókját nem sikerült megnyitni.",
+    "granted": "{{person}} mostantól exportálhatja a(z) {{app}} tárolókulcsát.",
+    "declined": "Elutasítva. Semmi sem lett megadva.",
+    "mismatch": "Ezt a kérést nem sikerült ellenőrizni, ezért semmi sem lett aláírva.",
+    "refusedAnswered": "Erre a kérésre már válaszoltak.",
+    "refusedExpired": "Ez a kérés lejárt. Indítsa el újra a portálról vagy a CLI-ből.",
+    "refusedAuthorityLost": "Már nincs joga megadni ezt a hozzáférést.",
+    "refusedNotOnTeam": "Ez a személy már nem tagja az alkalmazás csapatának.",
+    "refusedNotFound": "Ez a kérés már nem létezik.",
+    "failed": "A választ nem sikerült elküldeni. Próbálja újra."
+  },
   "update": {
     "requiredTitle": "Frissítés szükséges",
     "recommendedTitle": "Elérhető frissítés",

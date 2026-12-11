@@ -1444,6 +1444,28 @@
     "batchWhatChangesBody": "Chaque clé est libérée pour la nouvelle mesure indiquée, afin que son app puisse la lire après le changement. Chaque politique prend effet comme indiqué.",
     "batchNameUnconfirmed": "Nom non confirmé"
   },
+  "roleGrants": {
+    "title": "Approbations d'accès",
+    "subtitle": "Approuvez un accès que vous avez commencé à donner à quelqu'un depuis le portail ou la CLI. Chaque réponse est signée avec votre clé d'accès.",
+    "cardTitle": "Autoriser l'export de la clé",
+    "person": "Personne",
+    "sentence": "Peut exporter la clé de stockage de cette application, à chaque fois avec sa propre clé d'accès.",
+    "explain": "Vérifiez le nom et l'identifiant du compte. N'approuvez que si vous l'avez lancé vous-même.",
+    "decline": "Refuser",
+    "biometricPrompt": "Signez votre réponse",
+    "emptyTitle": "Rien à approuver",
+    "emptyBody": "Les demandes apparaissent ici pendant cinq minutes après que vous avez donné un accès à quelqu'un depuis le portail ou la CLI.",
+    "openFailed": "Votre compte n'a pas pu être ouvert.",
+    "granted": "{{person}} peut désormais exporter la clé de stockage de {{app}}.",
+    "declined": "Refusé. Rien n'a été accordé.",
+    "mismatch": "Cette demande n'a pas pu être vérifiée, donc rien n'a été signé.",
+    "refusedAnswered": "Cette demande a déjà reçu une réponse.",
+    "refusedExpired": "Cette demande a expiré. Relancez-la depuis le portail ou la CLI.",
+    "refusedAuthorityLost": "Vous n'avez plus le droit d'accorder cet accès.",
+    "refusedNotOnTeam": "Cette personne ne fait plus partie de l'équipe de l'application.",
+    "refusedNotFound": "Cette demande n'existe plus.",
+    "failed": "La réponse n'a pas pu être envoyée. Réessayez."
+  },
   "update": {
     "requiredTitle": "Mise à jour requise",
     "recommendedTitle": "Mise à jour disponible",

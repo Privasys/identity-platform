@@ -1429,6 +1429,28 @@
     "batchWhatChangesBody": "Iga võti vabastatakse näidatud uuele mõõtmisele, et selle rakendus saaks seda pärast muudatust lugeda. Iga poliitika jõustub nii, nagu näidatud.",
     "batchNameUnconfirmed": "Nimi pole kinnitatud"
   },
+  "roleGrants": {
+    "title": "Juurdepääsu kinnitused",
+    "subtitle": "Kinnitage juurdepääs, mida hakkasite kellelegi portaalist või CLI-st andma. Iga vastus allkirjastatakse teie pääsuvõtmega.",
+    "cardTitle": "Luba võtme eksport",
+    "person": "Isik",
+    "sentence": "Võib eksportida selle rakenduse salvestusvõtit, iga kord oma pääsuvõtmega.",
+    "explain": "Kontrollige nime ja konto ID-d. Kinnitage ainult siis, kui alustasite seda ise.",
+    "decline": "Keeldu",
+    "biometricPrompt": "Allkirjastage oma vastus",
+    "emptyTitle": "Pole midagi kinnitada",
+    "emptyBody": "Taotlused ilmuvad siia viieks minutiks pärast seda, kui annate kellelegi juurdepääsu portaalist või CLI-st.",
+    "openFailed": "Teie kontot ei õnnestunud avada.",
+    "granted": "{{person}} saab nüüd eksportida rakenduse {{app}} salvestusvõtit.",
+    "declined": "Keeldutud. Midagi ei antud.",
+    "mismatch": "Seda taotlust ei õnnestunud kontrollida, seega ei allkirjastatud midagi.",
+    "refusedAnswered": "Sellele taotlusele on juba vastatud.",
+    "refusedExpired": "See taotlus on aegunud. Alustage seda uuesti portaalist või CLI-st.",
+    "refusedAuthorityLost": "Teil ei ole enam õigust seda juurdepääsu anda.",
+    "refusedNotOnTeam": "See isik ei kuulu enam rakenduse meeskonda.",
+    "refusedNotFound": "Seda taotlust enam ei ole.",
+    "failed": "Vastust ei õnnestunud saata. Proovige uuesti."
+  },
   "update": {
     "requiredTitle": "Vajalik on uuendus",
     "recommendedTitle": "Uuendus on saadaval",

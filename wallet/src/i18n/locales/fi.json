@@ -1418,6 +1418,28 @@
     "batchWhatChangesBody": "Jokainen avain vapautetaan näytetylle uudelle mittaukselle, jotta sen sovellus voi lukea sen muutoksen jälkeen. Jokainen käytäntö tulee voimaan näytetyllä tavalla.",
     "batchNameUnconfirmed": "Nimeä ei ole vahvistettu"
   },
+  "roleGrants": {
+    "title": "Käyttöoikeuksien hyväksynnät",
+    "subtitle": "Hyväksy käyttöoikeus, jonka aloit antaa jollekulle portaalista tai CLI:stä. Jokainen vastaus allekirjoitetaan pääsyavaimellasi.",
+    "cardTitle": "Salli avaimen vienti",
+    "person": "Henkilö",
+    "sentence": "Voi viedä tämän sovelluksen tallennusavaimen, joka kerta omalla pääsyavaimellaan.",
+    "explain": "Tarkista nimi ja tilin tunniste. Hyväksy vain, jos aloitit tämän itse.",
+    "decline": "Hylkää",
+    "biometricPrompt": "Allekirjoita vastauksesi",
+    "emptyTitle": "Ei hyväksyttävää",
+    "emptyBody": "Pyynnöt näkyvät täällä viiden minuutin ajan sen jälkeen, kun annat jollekulle käyttöoikeuden portaalista tai CLI:stä.",
+    "openFailed": "Tiliäsi ei voitu avata.",
+    "granted": "{{person}} voi nyt viedä sovelluksen {{app}} tallennusavaimen.",
+    "declined": "Hylätty. Mitään ei myönnetty.",
+    "mismatch": "Tätä pyyntöä ei voitu tarkistaa, joten mitään ei allekirjoitettu.",
+    "refusedAnswered": "Tähän pyyntöön on jo vastattu.",
+    "refusedExpired": "Tämä pyyntö on vanhentunut. Aloita se uudelleen portaalista tai CLI:stä.",
+    "refusedAuthorityLost": "Sinulla ei ole enää oikeutta myöntää tätä käyttöoikeutta.",
+    "refusedNotOnTeam": "Tämä henkilö ei ole enää sovelluksen tiimissä.",
+    "refusedNotFound": "Tätä pyyntöä ei ole enää olemassa.",
+    "failed": "Vastausta ei voitu lähettää. Yritä uudelleen."
+  },
   "update": {
     "requiredTitle": "Päivitys vaaditaan",
     "recommendedTitle": "Päivitys saatavilla",

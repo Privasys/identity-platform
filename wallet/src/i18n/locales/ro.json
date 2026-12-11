@@ -1455,6 +1455,28 @@
     "batchWhatChangesBody": "Fiecare cheie este eliberată pentru noua măsurătoare afișată, astfel încât aplicația ei să o poată citi după schimbare. Fiecare politică intră în vigoare așa cum este afișat.",
     "batchNameUnconfirmed": "Nume neconfirmat"
   },
+  "roleGrants": {
+    "title": "Aprobări de acces",
+    "subtitle": "Aprobă un acces pe care ai început să-l dai cuiva din portal sau din CLI. Fiecare răspuns este semnat cu cheia ta de acces.",
+    "cardTitle": "Permite exportul cheii",
+    "person": "Persoană",
+    "sentence": "Poate exporta cheia de stocare a acestei aplicații, de fiecare dată cu propria cheie de acces.",
+    "explain": "Verifică numele și ID-ul contului. Aprobă doar dacă ai început tu acest lucru.",
+    "decline": "Refuză",
+    "biometricPrompt": "Semnează-ți răspunsul",
+    "emptyTitle": "Nimic de aprobat",
+    "emptyBody": "Cererile apar aici timp de cinci minute după ce dai cuiva acces din portal sau din CLI.",
+    "openFailed": "Contul tău nu a putut fi deschis.",
+    "granted": "{{person}} poate exporta acum cheia de stocare a {{app}}.",
+    "declined": "Refuzat. Nu s-a acordat nimic.",
+    "mismatch": "Această cerere nu a putut fi verificată, așa că nu s-a semnat nimic.",
+    "refusedAnswered": "S-a răspuns deja la această cerere.",
+    "refusedExpired": "Această cerere a expirat. Pornește-o din nou din portal sau din CLI.",
+    "refusedAuthorityLost": "Nu mai ai dreptul să acorzi acest acces.",
+    "refusedNotOnTeam": "Această persoană nu mai face parte din echipa aplicației.",
+    "refusedNotFound": "Această cerere nu mai există.",
+    "failed": "Răspunsul nu a putut fi trimis. Încearcă din nou."
+  },
   "update": {
     "requiredTitle": "Actualizare necesară",
     "recommendedTitle": "Actualizare disponibilă",

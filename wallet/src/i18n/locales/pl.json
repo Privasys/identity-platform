@@ -1470,6 +1470,28 @@
     "batchWhatChangesBody": "Każdy klucz zostaje udostępniony dla pokazanego nowego pomiaru, aby jego aplikacja mogła go odczytać po zmianie. Każda zasada wchodzi w życie tak, jak pokazano.",
     "batchNameUnconfirmed": "Nazwa niepotwierdzona"
   },
+  "roleGrants": {
+    "title": "Zatwierdzenia dostępu",
+    "subtitle": "Zatwierdź dostęp, który zaczęto przyznawać komuś z portalu lub CLI. Każda odpowiedź jest podpisywana Twoim kluczem dostępu.",
+    "cardTitle": "Zezwól na eksport klucza",
+    "person": "Osoba",
+    "sentence": "Może eksportować klucz przechowywania tej aplikacji, za każdym razem własnym kluczem dostępu.",
+    "explain": "Sprawdź imię i nazwisko oraz identyfikator konta. Zatwierdź tylko wtedy, gdy rozpoczęto to samodzielnie.",
+    "decline": "Odrzuć",
+    "biometricPrompt": "Podpisz swoją odpowiedź",
+    "emptyTitle": "Nic do zatwierdzenia",
+    "emptyBody": "Prośby pojawiają się tutaj na pięć minut po przyznaniu komuś dostępu z portalu lub CLI.",
+    "openFailed": "Nie udało się otworzyć Twojego konta.",
+    "granted": "{{person}} może teraz eksportować klucz przechowywania aplikacji {{app}}.",
+    "declined": "Odrzucono. Niczego nie przyznano.",
+    "mismatch": "Nie udało się sprawdzić tej prośby, więc niczego nie podpisano.",
+    "refusedAnswered": "Na tę prośbę już odpowiedziano.",
+    "refusedExpired": "Ta prośba wygasła. Rozpocznij ją ponownie z portalu lub CLI.",
+    "refusedAuthorityLost": "Nie masz już prawa przyznać tego dostępu.",
+    "refusedNotOnTeam": "Ta osoba nie należy już do zespołu aplikacji.",
+    "refusedNotFound": "Ta prośba już nie istnieje.",
+    "failed": "Nie udało się wysłać odpowiedzi. Spróbuj ponownie."
+  },
   "update": {
     "requiredTitle": "Wymagana aktualizacja",
     "recommendedTitle": "Dostępna aktualizacja",

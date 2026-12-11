@@ -1418,6 +1418,28 @@
     "batchWhatChangesBody": "Varje nyckel släpps till den visade nya mätningen, så att dess app kan läsa den efter ändringen. Varje policy träder i kraft som visas.",
     "batchNameUnconfirmed": "Namnet är inte bekräftat"
   },
+  "roleGrants": {
+    "title": "Åtkomstgodkännanden",
+    "subtitle": "Godkänn åtkomst som du började ge någon från portalen eller CLI. Varje svar signeras med din passkey.",
+    "cardTitle": "Tillåt export av nyckel",
+    "person": "Person",
+    "sentence": "Kan exportera appens lagringsnyckel, varje gång med sin egen passkey.",
+    "explain": "Kontrollera namnet och konto-id:t. Godkänn bara om du själv har startat detta.",
+    "decline": "Avböj",
+    "biometricPrompt": "Signera ditt svar",
+    "emptyTitle": "Inget att godkänna",
+    "emptyBody": "Förfrågningar visas här i fem minuter efter att du gett någon åtkomst från portalen eller CLI.",
+    "openFailed": "Ditt konto kunde inte öppnas.",
+    "granted": "{{person}} kan nu exportera lagringsnyckeln för {{app}}.",
+    "declined": "Avböjt. Inget beviljades.",
+    "mismatch": "Den här förfrågan kunde inte kontrolleras, så inget signerades.",
+    "refusedAnswered": "Den här förfrågan har redan besvarats.",
+    "refusedExpired": "Den här förfrågan har gått ut. Starta den igen från portalen eller CLI.",
+    "refusedAuthorityLost": "Du har inte längre rätt att ge den här åtkomsten.",
+    "refusedNotOnTeam": "Den här personen är inte längre med i appens team.",
+    "refusedNotFound": "Den här förfrågan finns inte längre.",
+    "failed": "Svaret kunde inte skickas. Försök igen."
+  },
   "update": {
     "requiredTitle": "Uppdatering krävs",
     "recommendedTitle": "Uppdatering tillgänglig",

@@ -1481,6 +1481,28 @@
     "batchWhatChangesBody": "Vsak ključ se sprosti za prikazano novo meritev, da ga lahko njegova aplikacija po spremembi bere. Vsak pravilnik začne veljati, kot je prikazano.",
     "batchNameUnconfirmed": "Ime ni potrjeno"
   },
+  "roleGrants": {
+    "title": "Odobritve dostopa",
+    "subtitle": "Odobrite dostop, ki ste ga nekomu začeli dodeljevati s portala ali iz CLI. Vsak odgovor je podpisan z vašim geslom za dostop.",
+    "cardTitle": "Dovoli izvoz ključa",
+    "person": "Oseba",
+    "sentence": "Lahko izvozi ključ za shranjevanje te aplikacije, vsakič z lastnim geslom za dostop.",
+    "explain": "Preverite ime in ID računa. Odobrite samo, če ste to začeli sami.",
+    "decline": "Zavrni",
+    "biometricPrompt": "Podpišite svoj odgovor",
+    "emptyTitle": "Ničesar ni treba odobriti",
+    "emptyBody": "Zahteve so tukaj prikazane pet minut po tem, ko nekomu dodelite dostop s portala ali iz CLI.",
+    "openFailed": "Vašega računa ni bilo mogoče odpreti.",
+    "granted": "{{person}} lahko zdaj izvozi ključ za shranjevanje aplikacije {{app}}.",
+    "declined": "Zavrnjeno. Nič ni bilo dodeljeno.",
+    "mismatch": "Te zahteve ni bilo mogoče preveriti, zato ni bilo nič podpisano.",
+    "refusedAnswered": "Na to zahtevo je že bilo odgovorjeno.",
+    "refusedExpired": "Ta zahteva je potekla. Začnite jo znova s portala ali iz CLI.",
+    "refusedAuthorityLost": "Nimate več pravice dodeliti tega dostopa.",
+    "refusedNotOnTeam": "Ta oseba ni več v ekipi aplikacije.",
+    "refusedNotFound": "Ta zahteva ne obstaja več.",
+    "failed": "Odgovora ni bilo mogoče poslati. Poskusite znova."
+  },
   "update": {
     "requiredTitle": "Potrebna je posodobitev",
     "recommendedTitle": "Na voljo je posodobitev",

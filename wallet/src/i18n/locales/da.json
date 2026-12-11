@@ -1418,6 +1418,28 @@
     "batchWhatChangesBody": "Hver nøgle frigives til den viste nye måling, så dens app kan læse den efter ændringen. Hver politik træder i kraft som vist.",
     "batchNameUnconfirmed": "Navnet er ikke bekræftet"
   },
+  "roleGrants": {
+    "title": "Adgangsgodkendelser",
+    "subtitle": "Godkend adgang, som du er begyndt at give nogen fra portalen eller CLI. Hvert svar signeres med din adgangsnøgle.",
+    "cardTitle": "Tillad eksport af nøgle",
+    "person": "Person",
+    "sentence": "Kan eksportere denne apps lagernøgle, hver gang med sin egen adgangsnøgle.",
+    "explain": "Kontrollér navnet og konto-id'et. Godkend kun, hvis du selv har startet dette.",
+    "decline": "Afvis",
+    "biometricPrompt": "Signer dit svar",
+    "emptyTitle": "Intet at godkende",
+    "emptyBody": "Anmodninger vises her i fem minutter, efter at du har givet nogen adgang fra portalen eller CLI.",
+    "openFailed": "Din konto kunne ikke åbnes.",
+    "granted": "{{person}} kan nu eksportere lagernøglen til {{app}}.",
+    "declined": "Afvist. Intet blev givet.",
+    "mismatch": "Denne anmodning kunne ikke kontrolleres, så intet blev signeret.",
+    "refusedAnswered": "Denne anmodning er allerede besvaret.",
+    "refusedExpired": "Denne anmodning er udløbet. Start den igen fra portalen eller CLI.",
+    "refusedAuthorityLost": "Du har ikke længere ret til at give denne adgang.",
+    "refusedNotOnTeam": "Denne person er ikke længere på appens team.",
+    "refusedNotFound": "Denne anmodning findes ikke længere.",
+    "failed": "Svaret kunne ikke sendes. Prøv igen."
+  },
   "update": {
     "requiredTitle": "Opdatering påkrævet",
     "recommendedTitle": "Opdatering tilgængelig",

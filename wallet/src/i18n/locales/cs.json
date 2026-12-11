@@ -1445,6 +1445,28 @@
     "batchWhatChangesBody": "Každý klíč se uvolní pro zobrazené nové měření, aby jej jeho aplikace mohla po změně číst. Každá zásada začne platit, jak je uvedeno.",
     "batchNameUnconfirmed": "Název není potvrzen"
   },
+  "roleGrants": {
+    "title": "Schválení přístupu",
+    "subtitle": "Schvalte přístup, který jste někomu začali udělovat z portálu nebo z CLI. Každá odpověď je podepsána vaším přístupovým klíčem.",
+    "cardTitle": "Povolit export klíče",
+    "person": "Osoba",
+    "sentence": "Může exportovat úložný klíč této aplikace, pokaždé svým vlastním přístupovým klíčem.",
+    "explain": "Zkontrolujte jméno a ID účtu. Schvalte jen tehdy, pokud jste to sami zahájili.",
+    "decline": "Odmítnout",
+    "biometricPrompt": "Podepište svou odpověď",
+    "emptyTitle": "Nic ke schválení",
+    "emptyBody": "Žádosti se zde zobrazí na pět minut poté, co někomu udělíte přístup z portálu nebo z CLI.",
+    "openFailed": "Váš účet se nepodařilo otevřít.",
+    "granted": "{{person}} nyní může exportovat úložný klíč aplikace {{app}}.",
+    "declined": "Odmítnuto. Nic nebylo uděleno.",
+    "mismatch": "Tuto žádost nebylo možné ověřit, proto nebylo nic podepsáno.",
+    "refusedAnswered": "Na tuto žádost již bylo odpovězeno.",
+    "refusedExpired": "Platnost této žádosti vypršela. Zahajte ji znovu z portálu nebo z CLI.",
+    "refusedAuthorityLost": "Již nemáte právo tento přístup udělit.",
+    "refusedNotOnTeam": "Tato osoba již není v týmu aplikace.",
+    "refusedNotFound": "Tato žádost již neexistuje.",
+    "failed": "Odpověď se nepodařilo odeslat. Zkuste to znovu."
+  },
   "update": {
     "requiredTitle": "Vyžadována aktualizace",
     "recommendedTitle": "Dostupná aktualizace",

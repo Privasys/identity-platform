@@ -1533,6 +1533,28 @@
     "batchWhatChangesBody": "Mae pob allwedd yn cael ei rhyddhau i'r mesuriad newydd a ddangosir, fel y gall ei ap ei darllen ar ôl y newid. Mae pob polisi yn dod i rym fel y dangosir.",
     "batchNameUnconfirmed": "Enw heb ei gadarnhau"
   },
+  "roleGrants": {
+    "title": "Cymeradwyaethau mynediad",
+    "subtitle": "Cymeradwywch fynediad y dechreuoch ei roi i rywun o'r porth neu'r llinell orchymyn. Mae pob ateb wedi'i lofnodi â'ch allwedd mynediad.",
+    "cardTitle": "Caniatáu allforio allwedd",
+    "person": "Person",
+    "sentence": "Yn gallu allforio allwedd storio'r ap hwn, bob tro gyda'u hallwedd mynediad eu hunain.",
+    "explain": "Gwiriwch yr enw a dynodydd y cyfrif. Cymeradwywch dim ond os dechreuoch chi hyn eich hun.",
+    "decline": "Gwrthod",
+    "biometricPrompt": "Llofnodwch eich ateb",
+    "emptyTitle": "Dim i'w gymeradwyo",
+    "emptyBody": "Mae ceisiadau'n ymddangos yma am bum munud ar ôl i chi roi mynediad i rywun o'r porth neu'r llinell orchymyn.",
+    "openFailed": "Nid oedd modd agor eich cyfrif.",
+    "granted": "Gall {{person}} nawr allforio allwedd storio {{app}}.",
+    "declined": "Gwrthodwyd. Ni roddwyd dim.",
+    "mismatch": "Nid oedd modd gwirio'r cais hwn, felly ni lofnodwyd dim.",
+    "refusedAnswered": "Mae'r cais hwn eisoes wedi'i ateb.",
+    "refusedExpired": "Mae'r cais hwn wedi dod i ben. Dechreuwch ef eto o'r porth neu'r llinell orchymyn.",
+    "refusedAuthorityLost": "Nid oes gennych yr hawl i roi'r mynediad hwn mwyach.",
+    "refusedNotOnTeam": "Nid yw'r person hwn ar dîm yr ap mwyach.",
+    "refusedNotFound": "Nid yw'r cais hwn yn bodoli mwyach.",
+    "failed": "Nid oedd modd anfon yr ateb. Rhowch gynnig arall arni."
+  },
   "update": {
     "requiredTitle": "Rhaid diweddaru",
     "recommendedTitle": "Diweddariad ar gael",

@@ -1507,6 +1507,28 @@
     "batchWhatChangesBody": "Scaoiltear gach eochair chuig an tomhas nua a thaispeántar, ionas gur féidir lena aip í a léamh tar éis an athraithe. Tagann gach beartas i bhfeidhm mar a thaispeántar.",
     "batchNameUnconfirmed": "Ainm gan deimhniú"
   },
+  "roleGrants": {
+    "title": "Ceaduithe rochtana",
+    "subtitle": "Ceadaigh rochtain a thosaigh tú á tabhairt do dhuine ón tairseach nó ón líne ordaithe. Síneofar gach freagra le d'eochair rochtana.",
+    "cardTitle": "Ceadaigh easpórtáil eochrach",
+    "person": "Duine",
+    "sentence": "Is féidir leo eochair stórála na haipe seo a easpórtáil, gach uair lena n-eochair rochtana féin.",
+    "explain": "Seiceáil an t-ainm agus aitheantas an chuntais. Ná ceadaigh ach más tusa a thosaigh é seo.",
+    "decline": "Diúltaigh",
+    "biometricPrompt": "Sínigh do fhreagra",
+    "emptyTitle": "Níl aon rud le ceadú",
+    "emptyBody": "Taispeántar iarratais anseo ar feadh cúig nóiméad tar éis duit rochtain a thabhairt do dhuine ón tairseach nó ón líne ordaithe.",
+    "openFailed": "Níorbh fhéidir do chuntas a oscailt.",
+    "granted": "Is féidir le {{person}} eochair stórála {{app}} a easpórtáil anois.",
+    "declined": "Diúltaithe. Níor tugadh aon rud.",
+    "mismatch": "Níorbh fhéidir an t-iarratas seo a sheiceáil, mar sin níor síníodh aon rud.",
+    "refusedAnswered": "Tugadh freagra ar an iarratas seo cheana.",
+    "refusedExpired": "Tá an t-iarratas seo imithe in éag. Tosaigh arís é ón tairseach nó ón líne ordaithe.",
+    "refusedAuthorityLost": "Níl an ceart agat a thuilleadh an rochtain seo a thabhairt.",
+    "refusedNotOnTeam": "Níl an duine seo ar fhoireann na haipe a thuilleadh.",
+    "refusedNotFound": "Níl an t-iarratas seo ann a thuilleadh.",
+    "failed": "Níorbh fhéidir an freagra a sheoladh. Bain triail eile as."
+  },
   "update": {
     "requiredTitle": "Nuashonrú riachtanach",
     "recommendedTitle": "Nuashonrú ar fáil",

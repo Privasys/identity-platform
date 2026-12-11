@@ -1418,6 +1418,28 @@
     "batchWhatChangesBody": "Jeder Schlüssel wird für die angezeigte neue Messung freigegeben, damit seine App ihn nach der Änderung lesen kann. Jede Richtlinie tritt wie angezeigt in Kraft.",
     "batchNameUnconfirmed": "Name nicht bestätigt"
   },
+  "roleGrants": {
+    "title": "Zugriffsfreigaben",
+    "subtitle": "Geben Sie einen Zugriff frei, den Sie jemandem über das Portal oder die CLI erteilen wollten. Jede Antwort wird mit Ihrem Passkey signiert.",
+    "cardTitle": "Schlüsselexport erlauben",
+    "person": "Person",
+    "sentence": "Kann den Speicherschlüssel dieser App exportieren, jedes Mal mit dem eigenen Passkey.",
+    "explain": "Prüfen Sie den Namen und die Konto-ID. Geben Sie nur frei, wenn Sie dies selbst gestartet haben.",
+    "decline": "Ablehnen",
+    "biometricPrompt": "Antwort signieren",
+    "emptyTitle": "Nichts freizugeben",
+    "emptyBody": "Anfragen erscheinen hier fünf Minuten lang, nachdem Sie jemandem über das Portal oder die CLI Zugriff erteilt haben.",
+    "openFailed": "Ihr Konto konnte nicht geöffnet werden.",
+    "granted": "{{person}} kann jetzt den Speicherschlüssel von {{app}} exportieren.",
+    "declined": "Abgelehnt. Es wurde nichts erteilt.",
+    "mismatch": "Diese Anfrage konnte nicht geprüft werden, daher wurde nichts signiert.",
+    "refusedAnswered": "Diese Anfrage wurde bereits beantwortet.",
+    "refusedExpired": "Diese Anfrage ist abgelaufen. Starten Sie sie erneut über das Portal oder die CLI.",
+    "refusedAuthorityLost": "Sie haben nicht mehr das Recht, diesen Zugriff zu erteilen.",
+    "refusedNotOnTeam": "Diese Person gehört nicht mehr zum Team der App.",
+    "refusedNotFound": "Diese Anfrage existiert nicht mehr.",
+    "failed": "Die Antwort konnte nicht gesendet werden. Versuchen Sie es erneut."
+  },
   "update": {
     "requiredTitle": "Update erforderlich",
     "recommendedTitle": "Update verfügbar",

@@ -1418,6 +1418,28 @@
     "batchWhatChangesBody": "Elke sleutel wordt vrijgegeven voor de getoonde nieuwe meting, zodat de app hem na de wijziging kan lezen. Elk beleid gaat in zoals getoond.",
     "batchNameUnconfirmed": "Naam niet bevestigd"
   },
+  "roleGrants": {
+    "title": "Toegangsgoedkeuringen",
+    "subtitle": "Keur toegang goed die je iemand vanuit het portaal of de CLI begon te geven. Elk antwoord wordt ondertekend met je passkey.",
+    "cardTitle": "Export van sleutel toestaan",
+    "person": "Persoon",
+    "sentence": "Kan de opslagsleutel van deze app exporteren, telkens met de eigen passkey.",
+    "explain": "Controleer de naam en de account-ID. Keur alleen goed als je dit zelf hebt gestart.",
+    "decline": "Weigeren",
+    "biometricPrompt": "Onderteken je antwoord",
+    "emptyTitle": "Niets om goed te keuren",
+    "emptyBody": "Verzoeken verschijnen hier vijf minuten nadat je iemand toegang hebt gegeven vanuit het portaal of de CLI.",
+    "openFailed": "Je account kon niet worden geopend.",
+    "granted": "{{person}} kan nu de opslagsleutel van {{app}} exporteren.",
+    "declined": "Geweigerd. Er is niets toegekend.",
+    "mismatch": "Dit verzoek kon niet worden gecontroleerd, dus er is niets ondertekend.",
+    "refusedAnswered": "Dit verzoek is al beantwoord.",
+    "refusedExpired": "Dit verzoek is verlopen. Start het opnieuw vanuit het portaal of de CLI.",
+    "refusedAuthorityLost": "Je hebt niet langer het recht om deze toegang te geven.",
+    "refusedNotOnTeam": "Deze persoon zit niet meer in het team van de app.",
+    "refusedNotFound": "Dit verzoek bestaat niet meer.",
+    "failed": "Het antwoord kon niet worden verzonden. Probeer het opnieuw."
+  },
   "update": {
     "requiredTitle": "Update vereist",
     "recommendedTitle": "Update beschikbaar",

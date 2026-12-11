@@ -1507,6 +1507,28 @@
     "batchWhatChangesBody": "Kull ċavetta tinħareġ għall-kejl il-ġdid muri, biex l-app tagħha tkun tista' taqraha wara l-bidla. Kull politika tidħol fis-seħħ kif muri.",
     "batchNameUnconfirmed": "L-isem mhux ikkonfermat"
   },
+  "roleGrants": {
+    "title": "Approvazzjonijiet tal-aċċess",
+    "subtitle": "Approva aċċess li bdejt tagħti lil xi ħadd mill-portal jew mil-linja tal-kmand. Kull tweġiba tiġi ffirmata bil-passkey tiegħek.",
+    "cardTitle": "Ippermetti l-esportazzjoni taċ-ċavetta",
+    "person": "Persuna",
+    "sentence": "Tista' tesporta ċ-ċavetta tal-ħażna ta' din l-app, kull darba bil-passkey tagħha stess.",
+    "explain": "Iċċekkja l-isem u l-ID tal-kont. Approva biss jekk bdejt dan int stess.",
+    "decline": "Irrifjuta",
+    "biometricPrompt": "Iffirma t-tweġiba tiegħek",
+    "emptyTitle": "M'hemm xejn x'tapprova",
+    "emptyBody": "It-talbiet jidhru hawn għal ħames minuti wara li tagħti aċċess lil xi ħadd mill-portal jew mil-linja tal-kmand.",
+    "openFailed": "Il-kont tiegħek ma setax jinfetaħ.",
+    "granted": "{{person}} issa tista' tesporta ċ-ċavetta tal-ħażna ta' {{app}}.",
+    "declined": "Irrifjutat. Ma ngħata xejn.",
+    "mismatch": "Din it-talba ma setgħetx tiġi ċċekkjata, għalhekk ma ġie ffirmat xejn.",
+    "refusedAnswered": "Din it-talba diġà ngħatat tweġiba.",
+    "refusedExpired": "Din it-talba skadiet. Erġa' ibdieha mill-portal jew mil-linja tal-kmand.",
+    "refusedAuthorityLost": "M'għadx għandek id-dritt li tagħti dan l-aċċess.",
+    "refusedNotOnTeam": "Din il-persuna m'għadhiex fit-tim tal-app.",
+    "refusedNotFound": "Din it-talba m'għadhiex teżisti.",
+    "failed": "It-tweġiba ma setgħetx tintbagħat. Erġa' pprova."
+  },
   "update": {
     "requiredTitle": "Aġġornament meħtieġ",
     "recommendedTitle": "Aġġornament disponibbli",

@@ -113,14 +113,16 @@ func (g *RoleGrants) HandlePending(w http.ResponseWriter, r *http.Request) {
 	out := []map[string]any{}
 	for _, x := range list {
 		out = append(out, map[string]any{
-			"id":         x.ID,
-			"user_id":    userID, // the identity whose passkey answers
-			"app_id":     x.AppID,
-			"app_name":   x.AppName,
-			"grantee":    exportrole.DisplayName(g.db, x.Grantee),
-			"role":       "export",
-			"text":       roleGrantText,
-			"expires_at": x.ExpiresAt,
+			"id":           x.ID,
+			"user_id":      userID, // the identity whose passkey answers
+			"app_id":       x.AppID,
+			"app_name":     x.AppName,
+			"grantee":      x.Grantee, // account ids, as in the challenge
+			"grantee_name": exportrole.DisplayName(g.db, x.Grantee),
+			"granter":      x.Granter,
+			"role":         "export",
+			"text":         roleGrantText,
+			"expires_at":   x.ExpiresAt,
 		})
 	}
 	writeJSON(w, map[string]any{"grants": out})

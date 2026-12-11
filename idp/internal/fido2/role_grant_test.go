@@ -98,7 +98,7 @@ func TestTheCardIsTheGrantersVerifiedDecisionOnThatGrantOnly(t *testing.T) {
 
 	// The pending list names the identity, the app and the grantee by name.
 	rec := httpGet(g.grants.HandlePending, "holder")
-	if want := `"grantee":"Alice Example"`; !contains(rec, want) || !contains(rec, `"user_id":"holder"`) || !contains(rec, gr.ID) {
+	if want := `"grantee_name":"Alice Example"`; !contains(rec, want) || !contains(rec, `"grantee":"alice"`) || !contains(rec, `"user_id":"holder"`) || !contains(rec, gr.ID) {
 		t.Fatalf("pending: %s", rec)
 	}
 	if rec := httpGet(g.grants.HandlePending, "alice"); contains(rec, gr.ID) {

@@ -30,8 +30,13 @@ import (
 // plane never holds the global admin credential and cannot touch
 // privasys-platform:* platform roles.
 
-// AppRoleAdminRole authorizes a caller to grant/revoke app-scoped roles.
+// AppRoleAdminRole authorizes a caller to grant/revoke app-scoped roles of
+// the production platform. Every platform has its own: AppRoleAdminRoleFor.
 const AppRoleAdminRole = "privasys-platform:idp-app-roles"
+
+// AppRoleAdminRoleFor is the role a platform's control plane holds to manage
+// that platform's app roles: <audience>:idp-app-roles.
+func AppRoleAdminRoleFor(audience string) string { return audience + ":idp-app-roles" }
 
 // appRoleRegex pins the exact role shape this endpoint may manage:
 // <audience>:app:<app-id-hex>:<tier>, where <tier> is a team tier (owner,
@@ -57,12 +62,12 @@ var appRoleRegex = regexp.MustCompile(
 //	Request: {"user_id": "...", "role": "privasys-platform:app:<uuid>:admin"}
 func HandleGrantAppRole(db *store.DB, issuer *tokens.Issuer, adminToken string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		caller, ok := checkAppRoleCaller(w, r, issuer, adminToken)
+		caller, audience, ok := checkAppRoleCaller(w, r, issuer, adminToken)
 		if !ok {
 			return
 		}
 		userID, role, ok := readAppRoleBody(w, r)
-		if !ok {
+		if !ok || !roleInAudience(w, role, audience) {
 			return
 		}
 		if strings.HasSuffix(role, ":key-owner") {
@@ -86,12 +91,12 @@ func HandleGrantAppRole(db *store.DB, issuer *tokens.Issuer, adminToken string) 
 // HandleRevokeAppRole handles DELETE /admin/app-roles — revoke an app-scoped role.
 func HandleRevokeAppRole(db *store.DB, issuer *tokens.Issuer, adminToken string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		caller, ok := checkAppRoleCaller(w, r, issuer, adminToken)
+		caller, audience, ok := checkAppRoleCaller(w, r, issuer, adminToken)
 		if !ok {
 			return
 		}
 		userID, role, ok := readAppRoleBody(w, r)
-		if !ok {
+		if !ok || !roleInAudience(w, role, audience) {
 			return
 		}
 		held, err := db.RevokeRole(userID, role)
@@ -143,36 +148,54 @@ func readAppRoleBody(w http.ResponseWriter, r *http.Request) (userID, role strin
 	return req.UserID, req.Role, true
 }
 
+// roleInAudience refuses a role outside the caller's platform. audience is
+// empty for the admin token, which may manage any app role.
+func roleInAudience(w http.ResponseWriter, role, audience string) bool {
+	if audience == "" || strings.HasPrefix(role, audience+":app:") {
+		return true
+	}
+	writeError(w, http.StatusForbidden, "a control plane manages only its own platform's app roles")
+	return false
+}
+
 // checkAppRoleCaller authorizes the request: either the static admin token
-// (operator break-glass), or an IdP-issued access token carrying
-// AppRoleAdminRole (the management-service service account). Returns the
-// caller identity for the grant audit column.
-func checkAppRoleCaller(w http.ResponseWriter, r *http.Request, issuer *tokens.Issuer, adminToken string) (string, bool) {
+// (operator break-glass), or an IdP-issued access token for a platform
+// audience carrying that audience's idp-app-roles role (the platform's control
+// plane service account). It returns the caller for the audit column, and the
+// audience the caller may manage roles of: the token's own, never one named
+// in the request; empty for the admin token.
+func checkAppRoleCaller(w http.ResponseWriter, r *http.Request, issuer *tokens.Issuer, adminToken string) (string, string, bool) {
 	auth := r.Header.Get("Authorization")
 	if len(auth) < 8 || auth[:7] != "Bearer " {
 		writeError(w, http.StatusUnauthorized, "bearer token required")
-		return "", false
+		return "", "", false
 	}
 	raw := auth[7:]
 
 	if adminauth.Allowed(r, adminToken) {
-		return "admin", true
+		return "admin", "", true
 	}
 
 	claims, err := issuer.VerifyPlatformAccessToken(raw)
 	if err != nil {
 		writeError(w, http.StatusUnauthorized, "invalid token")
-		return "", false
+		return "", "", false
 	}
 	sub, _ := claims["sub"].(string)
+	aud, _ := claims["aud"].(string)
+	if aud == "" {
+		writeError(w, http.StatusUnauthorized, "invalid token")
+		return "", "", false
+	}
+	want := AppRoleAdminRoleFor(aud)
 	if roles, ok := claims["roles"].([]interface{}); ok {
 		for _, v := range roles {
-			if s, ok := v.(string); ok && s == AppRoleAdminRole {
+			if s, ok := v.(string); ok && s == want {
 				adminauth.By(r.Context(), "service account "+sub)
-				return sub, true
+				return sub, aud, true
 			}
 		}
 	}
-	writeError(w, http.StatusForbidden, AppRoleAdminRole+" role required")
-	return "", false
+	writeError(w, http.StatusForbidden, want+" role required")
+	return "", "", false
 }

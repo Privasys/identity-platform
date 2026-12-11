@@ -18,6 +18,11 @@ import (
 const exportApp = "0123456789abcdef0123456789abcdef"
 
 func exportRig(t *testing.T) (*store.DB, http.Handler) {
+	db, h, _ := exportRigWithIssuer(t)
+	return db, h
+}
+
+func exportRigWithIssuer(t *testing.T) (*store.DB, http.Handler, *tokens.Issuer) {
 	t.Helper()
 	dir := t.TempDir()
 	db, err := store.Open(filepath.Join(dir, "idp.db"))
@@ -43,7 +48,8 @@ func exportRig(t *testing.T) (*store.DB, http.Handler) {
 	mux.HandleFunc("POST /admin/roles", HandleGrantRole(db, testAdminToken))
 	mux.HandleFunc("DELETE /admin/roles", HandleRevokeRole(db, testAdminToken))
 	mux.HandleFunc("POST /admin/app-roles", HandleGrantAppRole(db, issuer, testAdminToken))
-	return db, rec.Wrap(mux)
+	mux.HandleFunc("DELETE /admin/app-roles", HandleRevokeAppRole(db, issuer, testAdminToken))
+	return db, rec.Wrap(mux), issuer
 }
 
 func send(h http.Handler, method, path, body string) int {
@@ -121,5 +127,63 @@ func TestTheKeyOwnerHasOneHolderPerApp(t *testing.T) {
 	}
 	if holds(db, "acct-1", role) || !holds(db, "acct-2", role) || !holds(db, "acct-2", other) {
 		t.Fatal("the key owner did not move, or another app's moved too")
+	}
+}
+
+// A control plane signs in with its own service account and manages only its
+// own platform's app roles; the platform comes from its token, never from the
+// request. The admin token still manages any.
+func TestAControlPlaneManagesOnlyItsOwnPlatformsAppRoles(t *testing.T) {
+	db, h, issuer := exportRigWithIssuer(t)
+	tokens.SetPlatformAudiences([]string{"privasys-platform-test"})
+	t.Cleanup(func() { tokens.SetPlatformAudiences(nil) })
+	sa := func(aud string, roles ...string) string {
+		tok, err := issuer.IssueAccessTokenWithSID("svc", aud, "", roles, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tok
+	}
+	call := func(tok, method, role string) int {
+		r := httptest.NewRequest(method, "/admin/app-roles", strings.NewReader(`{"user_id":"acct-1","role":"`+role+`"}`))
+		r.Header.Set("Authorization", "Bearer "+tok)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	prodRole := "privasys-platform:app:" + exportApp + ":owner"
+	testRole := "privasys-platform-test:app:" + exportApp + ":owner"
+	testSA := sa("privasys-platform-test", "privasys-platform-test:idp-app-roles")
+	prodSA := sa("privasys-platform", "privasys-platform:idp-app-roles")
+
+	if code := call(testSA, "POST", testRole); code != http.StatusOK || !holds(db, "acct-1", testRole) {
+		t.Fatalf("test grants a test role: %d", code)
+	}
+	if code := call(testSA, "POST", prodRole); code != http.StatusForbidden || holds(db, "acct-1", prodRole) {
+		t.Fatalf("test grants a production role: %d", code)
+	}
+	if code := call(prodSA, "POST", prodRole); code != http.StatusOK || !holds(db, "acct-1", prodRole) {
+		t.Fatalf("production grants its role: %d", code)
+	}
+	if code := call(testSA, "DELETE", prodRole); code != http.StatusForbidden || !holds(db, "acct-1", prodRole) {
+		t.Fatalf("test removes a production role: %d", code)
+	}
+	if code := call(prodSA, "DELETE", testRole); code != http.StatusForbidden || !holds(db, "acct-1", testRole) {
+		t.Fatalf("production removes a test role: %d", code)
+	}
+	// Another platform's role name on the token does not count.
+	if code := call(sa("privasys-platform-test", "privasys-platform:idp-app-roles"), "POST", testRole); code != http.StatusForbidden {
+		t.Fatalf("a test token with the production role name: %d", code)
+	}
+	if code := call(sa("privasys-platform-test"), "POST", testRole); code != http.StatusForbidden {
+		t.Fatalf("no role: %d", code)
+	}
+	// The export role stays out of reach for both.
+	if code := call(testSA, "POST", "privasys-platform-test:app:"+exportApp+":exporter"); code != http.StatusBadRequest {
+		t.Fatalf("exporter: %d", code)
+	}
+	// The admin token manages either.
+	if code := send(h, "DELETE", "/admin/app-roles", `{"user_id":"acct-1","role":"`+testRole+`"}`); code != http.StatusOK || holds(db, "acct-1", testRole) {
+		t.Fatalf("admin token: %d", code)
 	}
 }

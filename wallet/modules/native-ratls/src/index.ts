@@ -3,7 +3,7 @@
 
 import { Platform } from 'react-native';
 import { requireNativeModule } from 'expo-modules-core';
-import type { AttestationResult, AttestationError, VerificationPolicy, PostResult, VerifyErrorKind } from './NativeRaTls.types.js';
+import type { AttestationResult, AttestationError, KeyExchange, VerificationPolicy, PostResult, VerifyErrorKind } from './NativeRaTls.types.js';
 
 const NativeRaTls = Platform.OS !== 'web' ? requireNativeModule('NativeRaTls') : null;
 
@@ -61,10 +61,26 @@ export function cryptoRestore(): number {
 export interface RequestOptions {
     attestation?: 'challenge' | 'deterministic' | 'none';
     trust?: 'auto' | 'fleet' | 'public';
+    /** Set by this module, never by a caller (enclaveKeyExchange). */
+    key_exchange?: KeyExchange;
     /** The only app this request may go to: the workload app id (OID 4.1) the
      *  certificate of this very connection must carry. Otherwise nothing is
      *  sent and it fails as `app_mismatch`. Library v0.16.3 and later. */
     app_id?: string;
+}
+
+/**
+ * Every connection to an enclave requires the hybrid post-quantum key
+ * exchange: all of Privasys's enclaves offer it, and the library always has
+ * it, so a connection without it is refused (`classical_key_exchange`) and
+ * never retried without it. Only a host reached as an ordinary public-TLS
+ * site (`trust: 'public'`, the identity provider) is left to the library's
+ * default, which prefers it. Applied here, below every caller, so no caller
+ * can leave it out.
+ */
+function enclaveKeyExchange(options?: RequestOptions): RequestOptions {
+    if (options?.trust === 'public') return { ...options, key_exchange: 'prefer' };
+    return { ...options, key_exchange: 'require_hybrid' };
 }
 
 export class RaTlsError extends Error {
@@ -145,7 +161,7 @@ export async function verify(
     caCertPath?: string
 ): Promise<AttestationResult> {
     if (!NativeRaTls) throw new Error('NativeRaTls is not available on web');
-    const policyJson = JSON.stringify(policy);
+    const policyJson = JSON.stringify({ ...policy, key_exchange: 'require_hybrid' } satisfies VerificationPolicy);
     const json: string = await NativeRaTls.verify(host, port, caCertPath ?? null, policyJson);
     const result: AttestationResult | AttestationError = JSON.parse(json);
     if ('error' in result) throw new RaTlsError(result);
@@ -180,7 +196,11 @@ export async function post(
         headers && Object.keys(headers).length > 0 ? JSON.stringify(headers) : null;
     let json: string;
     try {
-        json = await NativeRaTls.post(host, port, path, body, headersJson, caCertPath ?? null);
+        // ratls_post is ratls_request_with("POST") with no options: the same
+        // call, with the key exchange this module requires.
+        json = await NativeRaTls.requestWith(
+            'POST', host, port, path, body, headersJson, caCertPath ?? null, JSON.stringify(enclaveKeyExchange())
+        );
     } catch (e: any) {
         console.error(`[RA-TLS] post NATIVE THREW: ${e.message}`, e);
         throw e;
@@ -230,13 +250,9 @@ export async function request(
     if (!NativeRaTls) throw new Error('NativeRaTls is not available on web');
     const headersJson =
         headers && Object.keys(headers).length > 0 ? JSON.stringify(headers) : null;
-    const json: string = options
-        ? await NativeRaTls.requestWith(
-            method, host, port, path, body, headersJson, caCertPath ?? null, JSON.stringify(options)
-        )
-        : await NativeRaTls.request(
-            method, host, port, path, body, headersJson, caCertPath ?? null
-        );
+    const json: string = await NativeRaTls.requestWith(
+        method, host, port, path, body, headersJson, caCertPath ?? null, JSON.stringify(enclaveKeyExchange(options))
+    );
     const result: PostResult | AttestationError = JSON.parse(json);
     if ('error' in result) throw new RaTlsError(result);
     return result;
@@ -262,7 +278,7 @@ export async function requestBytes(
     const headersJson =
         headers && Object.keys(headers).length > 0 ? JSON.stringify(headers) : null;
     const r: { status?: number; body?: Uint8Array; error?: string } = await NativeRaTls.requestBytes(
-        method, host, port, path, body, headersJson, caCertPath ?? null, options ? JSON.stringify(options) : null
+        method, host, port, path, body, headersJson, caCertPath ?? null, JSON.stringify(enclaveKeyExchange(options))
     );
     if (r.error) {
         let parsed: AttestationError;
@@ -335,5 +351,5 @@ export function makeRaTlsFetch(opts: {
     return adapter as unknown as typeof fetch;
 }
 
-export type { AttestationResult, AttestationError, GpuVerdict, VerificationPolicy, PostResult, VerifyErrorKind } from './NativeRaTls.types.js';
+export type { AttestationResult, AttestationError, GpuVerdict, KeyExchange, VerificationPolicy, PostResult, VerifyErrorKind } from './NativeRaTls.types.js';
 

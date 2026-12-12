@@ -167,9 +167,9 @@ env:
   # messages. v1.1.0: every attestation server must confirm; Privasys's
   # server is built in and gets the device token, and a device without one is
   # refused (device_unattested). The assets are pinned by digest, not by tag.
-  RATLS_VERSION: v1.1.0
-  RATLS_IOS_SHA256: 6bbbc4dfe04f0ba8f570a52be4377484ed698481e539b35fb5d2416425a54207
-  RATLS_ANDROID_SHA256: f2fd64a97a0fa70d52e09d3b8b31671e4b09fd6cc86c34cb1398ed774e0904b6
+  RATLS_VERSION: v1.2.0
+  RATLS_IOS_SHA256: 32405ac7e4fd0654d0c9f0b1219ab38ce2abf4cb6c1fe7fe81d3cc9b64f74043
+  RATLS_ANDROID_SHA256: 7a05d244a91d145cae9b844d2a109070ddc1ee0ad0f69f5800947c238c2cd98f
 
 jobs:
   # ─── Type-check & lint (runs on all PRs) ──────────────────────────

@@ -133,6 +133,9 @@ function statusForKind(kind: VerifyErrorKind | undefined): AttestationStatus {
         case 'quote_invalid':
         case 'as_rejected':
             return 'invalid';
+        // An enclave that did not offer the hybrid post-quantum key exchange
+        // the wallet requires: refused, never retried without it.
+        case 'classical_key_exchange':
         case 'connection':
         case 'config':
         default:

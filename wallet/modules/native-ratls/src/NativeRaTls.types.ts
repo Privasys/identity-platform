@@ -3,6 +3,8 @@
 
 export interface AttestationResult {
     valid: boolean;
+    /** The TLS group the connection used, e.g. "X25519MLKEM768" (1.2.0 and later). */
+    key_exchange_group?: string;
     tee_type?: 'sgx' | 'tdx' | 'sev-snp' | 'nvidia-gpu';
     mrenclave?: string;
     mrsigner?: string;
@@ -74,7 +76,16 @@ export interface VerificationPolicy {
     attestation?: 'deterministic' | 'challenge' | 'none';
     attestation_server?: string;
     attestation_server_token?: string;
+    /**
+     * `require_hybrid` offers the hybrid post-quantum group (X25519MLKEM768)
+     * alone: a server without it fails as `classical_key_exchange`. `prefer`
+     * (the library's default) offers it first. Library v1.2.0 and later.
+     */
+    key_exchange?: KeyExchange;
 }
+
+/** How the TLS key exchange is chosen (ra-tls-clients 1.2.0 and later). */
+export type KeyExchange = 'prefer' | 'require_hybrid';
 
 /**
  * Failure category returned by the native RA-TLS layer, so callers can pick the
@@ -97,7 +108,10 @@ export type VerifyErrorKind =
      *  server was asked (ra-tls-clients 1.1.0 and later). */
     | 'device_unattested'
     /** The host is not the app the request was for (RequestOptions.app_id). */
-    | 'app_mismatch';
+    | 'app_mismatch'
+    /** The server did not offer the hybrid post-quantum key exchange that
+     *  was required. Terminal: never retried without it (1.2.0 and later). */
+    | 'classical_key_exchange';
 
 export interface AttestationError {
     error: string;
@@ -112,4 +126,6 @@ export interface AttestationError {
 export interface PostResult {
     status: number;
     body: string;
+    /** The TLS group the connection used, e.g. "X25519MLKEM768" (1.2.0 and later). */
+    key_exchange_group?: string;
 }

@@ -61,7 +61,7 @@ export function cryptoRestore(): number {
 export interface RequestOptions {
     attestation?: 'challenge' | 'deterministic' | 'none';
     trust?: 'auto' | 'fleet' | 'public';
-    /** Set by this module, never by a caller (enclaveKeyExchange). */
+    /** Set by this module, never by a caller (keyExchangeFor). */
     key_exchange?: KeyExchange;
     /** The only app this request may go to: the workload app id (OID 4.1) the
      *  certificate of this very connection must carry. Otherwise nothing is
@@ -70,16 +70,26 @@ export interface RequestOptions {
 }
 
 /**
- * Every connection to an enclave requires the hybrid post-quantum key
- * exchange: all of Privasys's enclaves offer it, and the library always has
- * it, so a connection without it is refused (`classical_key_exchange`) and
- * never retried without it. Only a host reached as an ordinary public-TLS
- * site (`trust: 'public'`, the identity provider) is left to the library's
- * default, which prefers it. Applied here, below every caller, so no caller
- * can leave it out.
+ * Hosts reached with public trust that may still fall back to a classical
+ * key exchange, matched on the exact host, never a suffix. Empty: the only
+ * host the wallet reaches with public trust is privasys.id (services/fido2,
+ * the identity provider), a Privasys host that offers the hybrid group and
+ * accepts it alone, as do as.privasys.org and the control-plane API hosts
+ * (the CLI requires it of the same hosts: cli internal/pqtls).
  */
-function enclaveKeyExchange(options?: RequestOptions): RequestOptions {
-    if (options?.trust === 'public') return { ...options, key_exchange: 'prefer' };
+const CLASSICAL_ALLOWED: readonly string[] = [];
+
+/**
+ * Every connection requires the hybrid post-quantum key exchange: all of
+ * Privasys's enclaves and hosts offer it, and the library always has it, so
+ * a connection without it is refused (`classical_key_exchange`) and never
+ * retried without it. Only a host in CLASSICAL_ALLOWED, reached with public
+ * trust, is left to prefer it. Applied here, below every caller, so no caller
+ * can leave it out or ask for less.
+ */
+function keyExchangeFor(host: string, options?: RequestOptions): RequestOptions {
+    const bare = host.trim().toLowerCase().replace(/\.$/, '');
+    if (options?.trust === 'public' && CLASSICAL_ALLOWED.includes(bare)) return { ...options, key_exchange: 'prefer' };
     return { ...options, key_exchange: 'require_hybrid' };
 }
 
@@ -199,7 +209,7 @@ export async function post(
         // ratls_post is ratls_request_with("POST") with no options: the same
         // call, with the key exchange this module requires.
         json = await NativeRaTls.requestWith(
-            'POST', host, port, path, body, headersJson, caCertPath ?? null, JSON.stringify(enclaveKeyExchange())
+            'POST', host, port, path, body, headersJson, caCertPath ?? null, JSON.stringify(keyExchangeFor(host))
         );
     } catch (e: any) {
         console.error(`[RA-TLS] post NATIVE THREW: ${e.message}`, e);
@@ -234,7 +244,8 @@ export async function post(
  *   exchange (challenge by default); `trust` selects the anchors the chain
  *   must reach (auto by default). A host that is not an enclave, such as the
  *   identity provider, is reached with `{ attestation: 'none', trust: 'public' }`:
- *   an ordinary TLS connection verified against the public PKI.
+ *   an ordinary TLS connection verified against the public PKI. The key
+ *   exchange is this module's, never the caller's (keyExchangeFor).
  * @returns Parsed response with status code and body.
  */
 export async function request(
@@ -251,7 +262,7 @@ export async function request(
     const headersJson =
         headers && Object.keys(headers).length > 0 ? JSON.stringify(headers) : null;
     const json: string = await NativeRaTls.requestWith(
-        method, host, port, path, body, headersJson, caCertPath ?? null, JSON.stringify(enclaveKeyExchange(options))
+        method, host, port, path, body, headersJson, caCertPath ?? null, JSON.stringify(keyExchangeFor(host, options))
     );
     const result: PostResult | AttestationError = JSON.parse(json);
     if ('error' in result) throw new RaTlsError(result);
@@ -278,7 +289,7 @@ export async function requestBytes(
     const headersJson =
         headers && Object.keys(headers).length > 0 ? JSON.stringify(headers) : null;
     const r: { status?: number; body?: Uint8Array; error?: string } = await NativeRaTls.requestBytes(
-        method, host, port, path, body, headersJson, caCertPath ?? null, JSON.stringify(enclaveKeyExchange(options))
+        method, host, port, path, body, headersJson, caCertPath ?? null, JSON.stringify(keyExchangeFor(host, options))
     );
     if (r.error) {
         let parsed: AttestationError;

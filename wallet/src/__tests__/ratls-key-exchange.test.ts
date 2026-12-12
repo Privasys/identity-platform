@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Every connection to an enclave requires the hybrid post-quantum key
- * exchange; only a host reached as an ordinary public-TLS site is left to
- * prefer it. Checked on what reaches the native module, below every caller.
+ * Every connection requires the hybrid post-quantum key
+ * exchange, privasys.id included; no host may fall back to a classical one
+ * today. Checked on what reaches the native module, below every caller.
  */
 
 jest.mock('expo-modules-core', () => {
@@ -52,9 +52,18 @@ describe('the key exchange of a connection', () => {
         expect(mockNative.post).not.toHaveBeenCalled();
     });
 
-    it('is left to prefer post-quantum for a host reached as an ordinary public-TLS site', async () => {
+    it('is required to be post-quantum for privasys.id, reached with public trust, as the CLI requires it', async () => {
         await request('POST', 'privasys.id', 443, '/fido2/x', '{}', undefined, undefined, { attestation: 'none', trust: 'public' });
-        expect(optionsOf(mockNative.requestWith.mock.calls[0] as unknown[])).toEqual({ attestation: 'none', trust: 'public', key_exchange: 'prefer' });
+        expect(optionsOf(mockNative.requestWith.mock.calls[0] as unknown[])).toEqual({ attestation: 'none', trust: 'public', key_exchange: 'require_hybrid' });
+    });
+
+    it('is required to be post-quantum for any other host reached with public trust: no host may fall back today', async () => {
+        for (const host of ['as.privasys.org', 'api.developer.privasys.org', 'PRIVASYS.ID.', 'example.com', 'id.privasys.id.example.com']) {
+            await request('GET', host, 443, '/', '', undefined, undefined, { attestation: 'none', trust: 'public', key_exchange: 'prefer' });
+        }
+        for (const call of mockNative.requestWith.mock.calls as unknown[][]) {
+            expect(optionsOf(call).key_exchange).toBe('require_hybrid');
+        }
     });
 
     it('surfaces a refusal as its own kind', async () => {
@@ -62,5 +71,16 @@ describe('the key exchange of a connection', () => {
         const e = await request('GET', 'app.example', 443, '/x', '').catch((x) => x);
         expect(e).toBeInstanceOf(RaTlsError);
         expect(e.kind).toBe('classical_key_exchange');
+    });
+
+    it('is refused on the connection screen with its own sentence, and no way to continue', () => {
+        // Read as source: the screen and the step it renders, without React Native.
+        const fs = jest.requireActual('fs') as typeof import('fs');
+        const path = jest.requireActual('path') as typeof import('path');
+        const step = fs.readFileSync(path.join(__dirname, '../hooks/useAttestationStep.ts'), 'utf8');
+        const view = fs.readFileSync(path.join(__dirname, '../components/AttestationView.tsx'), 'utf8');
+        expect(step).toContain("classicalKeyExchange: outcome.kind === 'classical_key_exchange'");
+        expect(view).toContain("t('attestation.classicalKeyExchange')");
+        expect(view).not.toMatch(/continueAnyway|connectAnyway/);
     });
 });

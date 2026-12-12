@@ -72,6 +72,9 @@ export interface VerificationState {
     /** `unreachable` because THIS DEVICE could not attest, so the service was
      *  never called. See the note above. */
     deviceUnattested?: boolean;
+    /** Refused because the service offered no post-quantum key exchange,
+     *  which the wallet requires of every connection. */
+    classicalKeyExchange?: boolean;
 }
 
 /**
@@ -445,9 +448,13 @@ export function AttestationView({
                                         : verification?.message
                                             ? t('attestation.unreachableWithReason', { reason: verification.message })
                                             : t('attestation.unreachable')
-                                    : verification?.message
-                                        ? `${t('attestation.failedHint')} (${verification.message})`
-                                        : t('attestation.failedHint')}
+                                    : verification?.classicalKeyExchange
+                                        ? // A refusal of its own: the service offered no
+                                          // post-quantum key exchange, which the wallet requires.
+                                          t('attestation.classicalKeyExchange')
+                                        : verification?.message
+                                          ? `${t('attestation.failedHint')} (${verification.message})`
+                                          : t('attestation.failedHint')}
                             </Text>
                         </RNView>
                     )}

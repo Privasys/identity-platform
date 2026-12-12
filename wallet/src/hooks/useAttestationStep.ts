@@ -286,6 +286,7 @@ export function useAttestationStep() {
                         challenged: outcome.challenged,
                         message: outcome.message,
                         deviceUnattested: outcome.deviceUnattested,
+                        classicalKeyExchange: outcome.kind === 'classical_key_exchange',
                     });
                     setAttestationChanged(false);
                     return { kind: 'unverified', attested: unverified };

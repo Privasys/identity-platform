@@ -1,7 +1,7 @@
 // Copyright (c) Privasys. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { ADD_DEVICE_WINDOW_MS, addDeviceStarted, endAddDevice, startAddDevice } from '@/services/add-device-intent';
+import { ADD_DEVICE_WINDOW_MS, addDeviceStarted, endAddDevice, pairingScanned, scannedPairing, startAddDevice } from '@/services/add-device-intent';
 
 describe('the holder choosing "Add a device"', () => {
     beforeEach(() => endAddDevice());
@@ -23,5 +23,20 @@ describe('the holder choosing "Add a device"', () => {
         startAddDevice();
         endAddDevice();
         expect(addDeviceStarted()).toBe(false);
+    });
+
+    it('keeps a scanned code only inside a started "Add a device", and forgets it when that ends or starts again', () => {
+        const link = { slot: 'slot', key: 'k' };
+        pairingScanned(link);
+        expect(scannedPairing()).toBeNull();
+        startAddDevice(1_000_000);
+        pairingScanned(link, 1_000_001);
+        expect(scannedPairing(1_000_002)).toBe(link);
+        expect(scannedPairing(1_000_000 + ADD_DEVICE_WINDOW_MS)).toBeNull();
+        startAddDevice(2_000_000);
+        expect(scannedPairing(2_000_001)).toBeNull();
+        pairingScanned(link, 2_000_001);
+        endAddDevice();
+        expect(scannedPairing()).toBeNull();
     });
 });

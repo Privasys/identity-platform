@@ -7,7 +7,8 @@ import { Pressable, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text, View, usePalette, type Palette } from '@/components/Themed';
-import { pairingParams, parsePairingLink } from '@/services/devices';
+import { pairingScanned } from '@/services/add-device-intent';
+import { parsePairingLink } from '@/services/devices';
 import { useTranslation } from 'react-i18next';
 
 export default function TabScanScreen() {
@@ -169,11 +170,15 @@ export default function TabScanScreen() {
             }
 
             // 2a. The code a new phone of the holder shows: send this wallet to it,
-            //     after the holder confirms on the next screen.
+            //     after the holder confirms on the next screen. Handed over in
+            //     memory, never as route parameters, which a link from outside
+            //     can set too; kept only inside a started "Add a device"
+            //     (services/add-device-intent), else the next screen refuses.
             const pair = parsePairingLink(result.data);
             if (pair) {
                 navigating.current = true;
-                router.replace({ pathname: '/device-send', params: pairingParams(pair) });
+                pairingScanned(pair);
+                router.replace('/device-send');
                 return;
             }
 

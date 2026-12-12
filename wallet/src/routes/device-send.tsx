@@ -3,9 +3,11 @@
 
 /**
  * The sending device's side of adding a device, reached by scanning the QR
- * code the new device shows (with the Camera or in the wallet), after the
- * holder chose "Add a device" in Devices on this device. Reached any other
- * way, it sends nothing and says where adding a device starts.
+ * code the new device shows with the wallet's own scanner, after the holder
+ * chose "Add a device" in Devices on this device. The code comes from the
+ * scanner in memory (services/add-device-intent), never from this route's
+ * parameters: reached any other way, a link from outside included, it sends
+ * nothing and says where adding a device starts.
  *
  * It says what it will send and how: sealed on this device for the new one
  * only, and to a device the holder is holding. The holder types the code the
@@ -17,7 +19,7 @@
  */
 
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View as RNView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -26,8 +28,8 @@ import { useTranslation } from 'react-i18next';
 import { SubPageHeader } from '@/components/SubPageHeader';
 import { Text, usePalette, type Palette } from '@/components/Themed';
 import { DeviceError, sendToNewPhone, waitForNewDevice, type SentTransfer } from '@/services/device-flows';
-import { addDeviceStarted, endAddDevice } from '@/services/add-device-intent';
-import { MAX_DEVICES, pairingFromParams } from '@/services/devices';
+import { endAddDevice, scannedPairing } from '@/services/add-device-intent';
+import { MAX_DEVICES } from '@/services/devices';
 import { isApprovalCancelled } from '@/services/holder';
 import { notify } from '@/stores/notice';
 
@@ -47,10 +49,11 @@ export default function DeviceSendScreen() {
     const styles = useMemo(() => makeStyles(p), [p]);
     const insets = useSafeAreaInsets();
     const router = useRouter();
-    const params = useLocalSearchParams<{ s?: string; k?: string; v?: string; a?: string; r?: string }>();
-    // The new device's link, with its approval and receive keys when its
-    // code carried them: checked again as the pairing link checks it.
-    const link = useMemo(() => pairingFromParams(params), [params.s, params.k, params.v, params.a, params.r]);
+    // The new device's code as the wallet's scanner read it, read once when
+    // the screen opens: none when the holder did not start "Add a device"
+    // here and scan it in the wallet, whatever opened this screen.
+    const [link] = useState(() => scannedPairing());
+    const started = link !== null;
 
     const [phase, setPhase] = useState<Phase>('ready');
     const [sent, setSent] = useState<SentTransfer | null>(null);
@@ -58,9 +61,6 @@ export default function DeviceSendScreen() {
     const [check, setCheck] = useState('');
     const [checkWrong, setCheckWrong] = useState(false);
     const watching = useRef({ aborted: false });
-    // Read once, when the screen opens: a link that arrived without the
-    // holder starting "Add a device" here is refused whatever happens next.
-    const [started] = useState(() => addDeviceStarted());
 
     const leave = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)'));
     const cancel = () => {

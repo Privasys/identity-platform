@@ -70,7 +70,7 @@ import {
     type RegistryDevice,
     type RegistryIdentity,
 } from '@/services/devices';
-import { addDeviceStarted, endAddDevice } from '@/services/add-device-intent';
+import { endAddDevice, scannedPairing } from '@/services/add-device-intent';
 import {
     adoptHolderRecord,
     ownHolderDeviceId,
@@ -178,14 +178,22 @@ export interface SentTransfer {
  * the new device to it. Returns the six digits the holder types on the new
  * device.
  *
- * Sends nothing unless the holder chose "Add a device" on this device a
- * moment ago (services/add-device-intent), and typed `typedCheck`, the code
- * the new device shows under its QR code: a link that came from anywhere
- * else, or a code that is not the one on the device in the holder's hand,
- * is refused before anything is asked or fetched.
+ * Sends nothing, before anything is asked or fetched, unless:
+ * - `link` is the code the wallet's own scanner read inside an "Add a
+ *   device" the holder started on this device a moment ago
+ *   (services/add-device-intent): a link that opened the wallet from outside
+ *   never is. This is what stops someone who is not there;
+ * - the holder typed `typedCheck`, the code the new device shows under its
+ *   QR code. That makes sure the code scanned is the one on the device in
+ *   the holder's hand (not one laid over it, or on someone else's screen);
+ *   on its own it would not stop a remote attacker, who can hand over a
+ *   code with a link.
  */
 export async function sendToNewPhone(link: PairingLink, typedCheck: string, reason = 'Add a device'): Promise<SentTransfer> {
-    if (!addDeviceStarted()) throw new DeviceError('not-started', 'add a device from Devices on this device first');
+    const scanned = scannedPairing();
+    if (!scanned || linkText(scanned) !== linkText(link)) {
+        throw new DeviceError('not-started', 'add a device from Devices on this device, and scan the new device with the wallet');
+    }
     if (!sameCode(typedCheck, pairingCheckCode(linkText(link)))) {
         throw new DeviceError('check', 'the code is not the one the new device shows');
     }

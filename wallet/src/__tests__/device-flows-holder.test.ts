@@ -151,7 +151,14 @@ import {
     type ReceivedTransfer,
 } from '@/services/device-flows';
 import { syncRegistry } from '@/services/devices';
-import { addDeviceStarted, endAddDevice, startAddDevice, ADD_DEVICE_WINDOW_MS } from '@/services/add-device-intent';
+import { addDeviceStarted, endAddDevice, pairingScanned, startAddDevice, ADD_DEVICE_WINDOW_MS } from '@/services/add-device-intent';
+import type { PairingLink } from '@/services/devices';
+
+/** The holder scanned this code with the wallet's own scanner. */
+const scan = (link: PairingLink): PairingLink => {
+    pairingScanned(link);
+    return link;
+};
 import { ensurePrivasysSession } from '@/services/privasys-id';
 import { bytesToBase64url } from '@/utils/encoding';
 import { adoptHolderRecord, pairingHolderKeys, prepareAddDevice, removeFromRecord } from '@/services/holder';
@@ -186,21 +193,32 @@ describe('adding a phone', () => {
 
     it('sends nothing for a code or link when the holder did not choose "Add a device" on this phone', async () => {
         endAddDevice();
-        await expect(sendToNewPhone({ slot: 'slot', key: 'k', holderKeys: KEYS }, CHECK)).rejects.toMatchObject({ reason: 'not-started' });
-        await expect(sendToNewPhone({ slot: 'slot', key: 'match', v: 2 }, CHECK)).rejects.toMatchObject({ reason: 'not-started' });
+        await expect(sendToNewPhone(scan({ slot: 'slot', key: 'k', holderKeys: KEYS }), CHECK)).rejects.toMatchObject({ reason: 'not-started' });
+        await expect(sendToNewPhone(scan({ slot: 'slot', key: 'match', v: 2 }), CHECK)).rejects.toMatchObject({ reason: 'not-started' });
         nothingWent();
     });
 
     it('sends nothing once the moment to add a device has passed', async () => {
         startAddDevice(Date.now() - ADD_DEVICE_WINDOW_MS - 1);
-        await expect(sendToNewPhone({ slot: 'slot', key: 'k', holderKeys: KEYS }, CHECK)).rejects.toMatchObject({ reason: 'not-started' });
+        await expect(sendToNewPhone(scan({ slot: 'slot', key: 'k', holderKeys: KEYS }), CHECK)).rejects.toMatchObject({ reason: 'not-started' });
         nothingWent();
     });
 
+    it('sends nothing for a link that opened the wallet from outside, even inside "Add a device" and with the right code', async () => {
+        // Started, but nothing scanned in the wallet: the link and its code came from elsewhere.
+        await expect(sendToNewPhone({ slot: 'slot', key: 'k', holderKeys: KEYS }, CHECK)).rejects.toMatchObject({ reason: 'not-started' });
+        await expect(sendToNewPhone({ slot: 'slot', key: 'match', v: 2 }, CHECK)).rejects.toMatchObject({ reason: 'not-started' });
+        // Scanned one code, asked to send to another.
+        scan({ slot: 'slot', key: 'scanned' });
+        await expect(sendToNewPhone({ slot: 'slot', key: 'k' }, CHECK)).rejects.toMatchObject({ reason: 'not-started' });
+        nothingWent();
+        expect(addDeviceStarted()).toBe(true);
+    });
+
     it('sends nothing when the code typed is not the one the new device shows', async () => {
-        await expect(sendToNewPhone({ slot: 'slot', key: 'k', holderKeys: KEYS }, '111 223')).rejects.toMatchObject({ reason: 'check' });
-        await expect(sendToNewPhone({ slot: 'elsewhere', key: 'k' }, CHECK)).rejects.toMatchObject({ reason: 'check' });
-        await expect(sendToNewPhone({ slot: 'slot', key: 'k' }, '')).rejects.toMatchObject({ reason: 'check' });
+        await expect(sendToNewPhone(scan({ slot: 'slot', key: 'k', holderKeys: KEYS }), '111 223')).rejects.toMatchObject({ reason: 'check' });
+        await expect(sendToNewPhone(scan({ slot: 'elsewhere', key: 'k' }), CHECK)).rejects.toMatchObject({ reason: 'check' });
+        await expect(sendToNewPhone(scan({ slot: 'slot', key: 'k' }), '')).rejects.toMatchObject({ reason: 'check' });
         nothingWent();
         // A wrong code does not end it: the holder can type it again.
         expect(addDeviceStarted()).toBe(true);
@@ -208,10 +226,10 @@ describe('adding a phone', () => {
 
     it('sends once for a confirmed code, and the next device needs "Add a device" again', async () => {
         (prepareAddDevice as jest.Mock).mockResolvedValue(null);
-        await sendToNewPhone({ slot: 'slot', key: 'k', holderKeys: KEYS }, CHECK);
+        await sendToNewPhone(scan({ slot: 'slot', key: 'k', holderKeys: KEYS }), CHECK);
         expect(mockSealed).toHaveLength(1);
         expect(addDeviceStarted()).toBe(false);
-        await expect(sendToNewPhone({ slot: 'slot', key: 'k', holderKeys: KEYS }, CHECK)).rejects.toMatchObject({ reason: 'not-started' });
+        await expect(sendToNewPhone(scan({ slot: 'slot', key: 'k', holderKeys: KEYS }), CHECK)).rejects.toMatchObject({ reason: 'not-started' });
         expect(mockSealed).toHaveLength(1);
     });
 
@@ -224,7 +242,7 @@ describe('adding a phone', () => {
 
     it('sends what it always sent when the holder has no record', async () => {
         (prepareAddDevice as jest.Mock).mockResolvedValue(null);
-        await sendToNewPhone({ slot: 'slot', key: 'k', holderKeys: KEYS }, CHECK, 'Add a device');
+        await sendToNewPhone(scan({ slot: 'slot', key: 'k', holderKeys: KEYS }), CHECK, 'Add a device');
         expect(prepareAddDevice).toHaveBeenCalledWith(KEYS, 'Add a device');
         expect(mockSealed[0]).not.toHaveProperty('holder');
     });
@@ -232,14 +250,14 @@ describe('adding a phone', () => {
     it('sends the record with the new phone added, and keeps the add once it is sent', async () => {
         const commit = jest.fn(async () => undefined);
         (prepareAddDevice as jest.Mock).mockResolvedValue({ transfer: RECORD, commit });
-        await sendToNewPhone({ slot: 'slot', key: 'k', holderKeys: KEYS }, CHECK, 'Add a device');
+        await sendToNewPhone(scan({ slot: 'slot', key: 'k', holderKeys: KEYS }), CHECK, 'Add a device');
         expect(mockSealed[0].holder).toEqual(RECORD);
         expect(commit).toHaveBeenCalledTimes(1);
     });
 
     it('sends nothing when the add cannot be signed into the record', async () => {
         (prepareAddDevice as jest.Mock).mockRejectedValueOnce(Object.assign(new Error('no keys'), { reason: 'new-phone-no-keys' }));
-        await expect(sendToNewPhone({ slot: 'slot', key: 'k' }, CHECK, 'Add a device')).rejects.toMatchObject({ reason: 'new-phone-no-keys' });
+        await expect(sendToNewPhone(scan({ slot: 'slot', key: 'k' }), CHECK, 'Add a device')).rejects.toMatchObject({ reason: 'new-phone-no-keys' });
         expect(mockSealed).toEqual([]);
         expect(mockEvents.filter((e) => e.startsWith('idp /devices/pair/'))).toEqual([]);
     });
@@ -248,7 +266,7 @@ describe('adding a phone', () => {
         const commit = jest.fn(async () => undefined);
         (prepareAddDevice as jest.Mock).mockResolvedValue({ transfer: RECORD, commit });
         mockIdp.status = 404;
-        await expect(sendToNewPhone({ slot: 'slot', key: 'k', holderKeys: KEYS }, CHECK)).rejects.toMatchObject({ reason: 'expired' });
+        await expect(sendToNewPhone(scan({ slot: 'slot', key: 'k', holderKeys: KEYS }), CHECK)).rejects.toMatchObject({ reason: 'expired' });
         expect(commit).not.toHaveBeenCalled();
     });
 
@@ -351,7 +369,7 @@ describe('adding a phone with pairing v2 (X-Wing)', () => {
 
     it("refuses a key that is not the code's before asking for anything or sealing", async () => {
         mockIdp.v2Key = PK;
-        await expect(sendToNewPhone({ slot: 'slot', key: 'other', v: 2 }, CHECK)).rejects.toMatchObject({ reason: 'not-ours' });
+        await expect(sendToNewPhone(scan({ slot: 'slot', key: 'other', v: 2 }), CHECK)).rejects.toMatchObject({ reason: 'not-ours' });
         expect(ensurePrivasysSession).not.toHaveBeenCalled();
         expect(mockSealed).toEqual([]);
         expect(mockCalls.some((c) => c.init.method === 'PUT')).toBe(false);
@@ -360,7 +378,7 @@ describe('adding a phone with pairing v2 (X-Wing)', () => {
     it('sends a v2 transfer, with no key of its own, to the slot whose key matched', async () => {
         mockIdp.v2Key = PK;
         (prepareAddDevice as jest.Mock).mockResolvedValue(null);
-        const sent = await sendToNewPhone({ slot: 'slot', key: 'match', v: 2 }, CHECK);
+        const sent = await sendToNewPhone(scan({ slot: 'slot', key: 'match', v: 2 }), CHECK);
         const put = mockCalls.find((c) => c.init.method === 'PUT')!;
         const body = JSON.parse(put.init.body);
         expect(body.version).toBe(2);

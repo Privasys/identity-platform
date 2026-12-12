@@ -246,3 +246,11 @@ func TestPushPruneRoutes(t *testing.T) {
 		t.Fatalf("/push-token/drop: %d %s", w.Code, w.Body)
 	}
 }
+
+// The wallet checks the same vector (wallet/src/__tests__/push-prune.test.ts).
+func TestPushRegistrationHandleVector(t *testing.T) {
+	const want = "ce47a5594d20c97669513121ebbeb09bf4505f17240cc23e8c8d12f6f2fb10c0"
+	if got := PushRegistrationHandle("ExponentPushToken[vector]", "user-0001-abcdefgh"); got != want {
+		t.Fatalf("handle %s, want %s", got, want)
+	}
+}

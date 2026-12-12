@@ -35,7 +35,7 @@ import { AttributeVerifierError, reverifiesProof } from '@/services/attribute-ve
 import { disclosureFor, thisDeviceBinding } from '@/services/attribute-proofs';
 import { VerifierHttpError } from '@/services/kyc-errors';
 import { loadKycRecords, retireIvr, saveKycRecord, scrubRetiredArtefacts } from '@/services/kyc';
-import { clearRetiredArtefacts, loadRetired } from '@/services/retired-artefacts';
+import { clearRetiredArtefacts, loadRetired, retireIvrRecord, retireProofJti } from '@/services/retired-artefacts';
 import { useProfileStore } from '@/stores/profile';
 
 const answer = (o: Record<string, unknown>) => JSON.stringify({ error: 'verify this again', ...o });
@@ -249,5 +249,18 @@ describe('what a verifier no longer accepts does not come back', () => {
         const read = (f: string) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
         expect(read('services/device-sync.ts').match(/await scrubRetiredArtefacts\(\)/g)).toHaveLength(1);
         expect(read('services/profile-backup.ts').match(/await scrubRetiredArtefacts\(\)/g)).toHaveLength(2);
+    });
+
+    it('keeps every retirement made at the same moment', async () => {
+        const proof = (jti: string) => `h.${Buffer.from(JSON.stringify({ jti })).toString('base64url')}.s`;
+        await Promise.all([retireProofJti(proof('p1')), retireProofJti(proof('p2')), retireIvrRecord('j1', 'i1'), retireProofJti(proof('p3'))]);
+        const r = await loadRetired();
+        expect(r.proofJtis.sort()).toEqual(['p1', 'p2', 'p3']);
+        expect(r.ivrs).toEqual(['i1']);
+    });
+
+    it('never records an empty receipt or record id', async () => {
+        await retireIvrRecord('', '');
+        expect(await loadRetired()).toEqual({ ivrJtis: [], ivrs: [], proofJtis: [] });
     });
 });

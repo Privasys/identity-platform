@@ -45,7 +45,17 @@ export async function loadRetired(): Promise<Retired> {
     }
 }
 
-async function add(change: Partial<Retired>): Promise<void> {
+/** Writes one after another: two retirements at once (two disclosures in one
+ *  sign-in) would otherwise each read the list and one would lose the other. */
+let writing: Promise<void> = Promise.resolve();
+
+function add(change: Partial<Retired>): Promise<void> {
+    const next = writing.then(() => write(change));
+    writing = next.catch(() => undefined);
+    return next;
+}
+
+async function write(change: Partial<Retired>): Promise<void> {
     const r = await loadRetired();
     const merge = (have: string[], more: string[] = []) => [...have.filter((x) => !more.includes(x)), ...more].slice(-MAX);
     await SecureStore.setItemAsync(
@@ -60,7 +70,7 @@ async function add(change: Partial<Retired>): Promise<void> {
 
 /** Remember an ID check the identity verifier no longer accepts. */
 export function retireIvrRecord(jti: string, ivr: string): Promise<void> {
-    return add({ ivrJtis: jti ? [jti] : [], ivrs: [ivr] });
+    return add({ ivrJtis: jti ? [jti] : [], ivrs: ivr ? [ivr] : [] });
 }
 
 /** The jti of a proof JWS, or '' when it cannot be read. */

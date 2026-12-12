@@ -16,6 +16,7 @@ import { ensurePrivasysSession, getPrivasysAccount } from './privasys-id';
 import { registrationProof, repeatWhenBound } from './push-bind';
 import { pushPublicKeyFor, replacePushKey } from './push-key';
 import { getNotifications } from './push-notifications';
+import { pruneOwnRegistrations } from './push-prune';
 import { getPushToken, setPushToken } from './push-token';
 
 const IDP_BASE = process.env['EXPO_PUBLIC_IDP_URL'] || 'https://privasys.id';
@@ -195,6 +196,9 @@ export async function registerForPushNotifications(ask = true): Promise<void> {
         setPushToken(token);
         // Tell the IdP our token so it can push vault approvals to this owner.
         void registerWithWalletSession(token);
+        // And drops what privasys.id still holds for identities this phone
+        // no longer has (services/push-prune), once a day.
+        void pruneOwnRegistrations();
     } catch (e: any) {
         // No token (Google Play services, the network): tried again when the
         // wallet next comes to the front, instead of never in this session.

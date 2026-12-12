@@ -32,6 +32,7 @@ import { SubPageHeader } from '@/components/SubPageHeader';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { Text, View, usePalette, type Palette } from '@/components/Themed';
+import { pruneAfterRemoval } from '@/services/push-prune';
 import { useAuthStore, type Credential } from '@/stores/auth';
 import { shortAccountId } from '@/utils/account-id';
 import { useTrustedAppsStore } from '@/stores/trusted-apps';
@@ -91,6 +92,8 @@ export default function CredentialsScreen() {
                         onPress: () => {
                             removeCredential(cred.credentialId);
                             removeTrustedApp(cred.rpId);
+                            // privasys.id stops pushing to this phone for it.
+                            if (cred.rpId === IDP_RP) pruneAfterRemoval();
                         },
                     },
                 ],
@@ -108,6 +111,8 @@ export default function CredentialsScreen() {
                     onPress: () => {
                         removeCredential(cred.credentialId);
                         removeTrustedApp(cred.rpId);
+                        // privasys.id stops pushing to this phone for it.
+                        if (cred.rpId === IDP_RP) pruneAfterRemoval();
                     },
                 },
             ],
@@ -134,6 +139,7 @@ export default function CredentialsScreen() {
                             removeCredential(cred.credentialId);
                             removeTrustedApp(cred.rpId);
                         }
+                        if (credentials.some((c) => c.rpId === IDP_RP)) pruneAfterRemoval();
                     },
                 },
             ],

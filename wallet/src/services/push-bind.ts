@@ -85,6 +85,33 @@ export async function dismissProof(pushToken: string, key: string): Promise<{ is
     };
 }
 
+/** What a request to list the registrations of this phone's token carries
+ *  (services/push-prune). */
+export async function registrationsListProof(pushToken: string): Promise<{ bind_pub: string; issued_at: number; sig: string }> {
+    const key = await bindKey();
+    const issuedAt = nowSeconds();
+    return {
+        bind_pub: key.pub,
+        issued_at: issuedAt,
+        sig: sign(key, `privasys-push-registrations/v1\n${pushToken}\n${issuedAt}`),
+    };
+}
+
+/** What a request to drop registrations of this phone's token carries. The
+ *  handles are sorted ascending without repeats, as privasys.id requires. */
+export async function registrationsDropProof(
+    pushToken: string,
+    handles: string[],
+): Promise<{ bind_pub: string; issued_at: number; sig: string }> {
+    const key = await bindKey();
+    const issuedAt = nowSeconds();
+    return {
+        bind_pub: key.pub,
+        issued_at: issuedAt,
+        sig: sign(key, `privasys-push-drop/v1\n${pushToken}\n${issuedAt}\n${handles.join(',')}`),
+    };
+}
+
 /** Registrations that came back unbound, to make again once the key is proven.
  *  One per identity, the latest. Held in memory: a session is not written down
  *  for this, and the next sign-in registers again anyway. */

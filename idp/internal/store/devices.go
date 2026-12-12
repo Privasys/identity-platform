@@ -570,3 +570,73 @@ func (db *DB) GetPushPeers(token string) []PushPeer {
 	}
 	return out
 }
+
+// ErrPushDropRefused is returned by DropPushRegistrations when the caller's
+// choice refuses the request: nothing was deleted.
+var ErrPushDropRefused = errors.New("push drop refused")
+
+// PushTokenUserIDs lists every identity registered on a push token, bound or
+// not: the rows whose pushes reach the device that receives the token's.
+func (db *DB) PushTokenUserIDs(pushToken string) ([]string, error) {
+	rows, err := db.Query("SELECT DISTINCT user_id FROM push_tokens WHERE push_token = ?", pushToken)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var u string
+		if err := rows.Scan(&u); err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
+// DropPushRegistrations deletes registrations of one push token in a single
+// transaction. choose is given the identities registered on the token and
+// returns those to delete; when it returns ok=false nothing is deleted and
+// ErrPushDropRefused is returned. Rows are deleted by token and identity
+// together, never by identity alone.
+func (db *DB) DropPushRegistrations(pushToken string, choose func(userIDs []string) (drop []string, ok bool)) (int64, error) {
+	tx, err := db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	rows, err := tx.Query("SELECT DISTINCT user_id FROM push_tokens WHERE push_token = ?", pushToken)
+	if err != nil {
+		return 0, err
+	}
+	var ids []string
+	for rows.Next() {
+		var u string
+		if err := rows.Scan(&u); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		ids = append(ids, u)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	drop, ok := choose(ids)
+	if !ok {
+		return 0, ErrPushDropRefused
+	}
+	var n int64
+	for _, u := range drop {
+		res, err := tx.Exec("DELETE FROM push_tokens WHERE push_token = ? AND user_id = ?", pushToken, u)
+		if err != nil {
+			return 0, err
+		}
+		k, _ := res.RowsAffected()
+		n += k
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return n, nil
+}

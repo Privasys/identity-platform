@@ -828,6 +828,8 @@ func main() {
 	mux.HandleFunc("GET /guardians/qr", recoveryHandler.HandleGetGuardianQR)
 	mux.HandleFunc("POST /push-token", recoveryHandler.HandleRegisterPushToken)
 	mux.HandleFunc("POST /push-token/bind", recoveryHandler.HandleBindPushToken)
+	// A phone drops the registrations of identities it no longer holds.
+	recoveryHandler.RegisterPushPruneRoutes(mux)
 	// The binding challenge rides in the pushes the holder sees.
 	push.SetBindChallenge(recoveryHandler.BindChallengeFor)
 	// A notification answered on one phone leaves the holder's other phones.

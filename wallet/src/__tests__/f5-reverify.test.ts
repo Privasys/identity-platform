@@ -31,36 +31,48 @@ jest.mock('@/services/attribute-verifier', () => {
     return { ...actual, disclose: (...a: unknown[]) => mockDisclose(...a), attest: jest.fn() };
 });
 
-import { AttributeVerifierError, isReverify } from '@/services/attribute-verifier';
+import { AttributeVerifierError, reverifiesProof } from '@/services/attribute-verifier';
 import { disclosureFor, thisDeviceBinding } from '@/services/attribute-proofs';
 import { VerifierHttpError } from '@/services/kyc-errors';
 import { loadKycRecords, retireIvr } from '@/services/kyc';
 import { useProfileStore } from '@/stores/profile';
 
-const reverifyBody = JSON.stringify({ error: 'verify this again', code: 'reverify', artefact: 'ivr' });
+const answer = (o: Record<string, unknown>) => JSON.stringify({ error: 'verify this again', ...o });
+const ivrBody = answer({ code: 'reverify', artefact: 'ivr' });
 
 describe('the identity verifier’s answer', () => {
-    it('asks for a new ID check only as 409 with code "reverify"', () => {
-        expect(new VerifierHttpError(409, reverifyBody).isReverify).toBe(true);
+    it('retires the ID receipt only as 409, code "reverify", artefact "ivr"', () => {
+        expect(new VerifierHttpError(409, ivrBody).reverifiesIvr).toBe(true);
     });
 
     it.each([
-        ['409 without a code', 409, JSON.stringify({ error: 'conflict' })],
-        ['409 whose text says reverify', 409, JSON.stringify({ error: 'reverify' })],
-        ['another status with the code', 400, reverifyBody],
-        ['422 with the code', 422, reverifyBody],
-        ['a body that is not JSON', 409, 'reverify'],
+        ['an answer naming the proof', 409, answer({ code: 'reverify', artefact: 'proof' })],
+        ['an answer naming no artefact', 409, answer({ code: 'reverify' })],
+        ['an artefact that is neither', 409, answer({ code: 'reverify', artefact: 'IVR' })],
+        ['409 without a code', 409, answer({ artefact: 'ivr' })],
+        ['409 whose text says reverify', 409, JSON.stringify({ error: 'reverify', artefact: 'ivr' })],
+        ['another status', 400, ivrBody],
+        ['422', 422, ivrBody],
+        ['a body that is not JSON', 409, 'reverify ivr'],
     ])('does not for %s', (_name, status, body) => {
-        expect(new VerifierHttpError(status as number, body as string).isReverify).toBe(false);
+        expect(new VerifierHttpError(status as number, body as string).reverifiesIvr).toBe(false);
     });
 });
 
 describe('the attribute verifier’s answer', () => {
-    it('asks for a new check only as 409 with code "reverify"', () => {
-        expect(isReverify(new AttributeVerifierError(409, 'x', { code: 'reverify', artefact: 'proof' }))).toBe(true);
-        expect(isReverify(new AttributeVerifierError(409, 'reverify', { error: 'reverify' }))).toBe(false);
-        expect(isReverify(new AttributeVerifierError(400, 'x', { code: 'reverify' }))).toBe(false);
-        expect(isReverify(new Error('reverify'))).toBe(false);
+    const err = (status: number, body: Record<string, unknown>) => new AttributeVerifierError(status, 'x', body);
+    it('drops the proof only as 409, code "reverify", artefact "proof"', () => {
+        expect(reverifiesProof(err(409, { code: 'reverify', artefact: 'proof' }))).toBe(true);
+    });
+
+    it.each([
+        ['an answer naming the ID receipt', err(409, { code: 'reverify', artefact: 'ivr' })],
+        ['an answer naming no artefact', err(409, { code: 'reverify' })],
+        ['409 whose text says reverify', err(409, { error: 'reverify', artefact: 'proof' })],
+        ['another status', err(400, { code: 'reverify', artefact: 'proof' })],
+        ['not the verifier’s error', new Error('reverify')],
+    ])('does not for %s', (_name, e) => {
+        expect(reverifiesProof(e)).toBe(false);
     });
 });
 
@@ -96,6 +108,15 @@ describe('a proof the attribute verifier no longer accepts', () => {
         expect(verificationsOf().some((v) => v.proof === OLD_PROOF)).toBe(false);
         // Only that proof: the attribute's other records stay.
         expect(verificationsOf()).toEqual([OTHER]);
+    });
+
+    it('is kept when the answer names the ID receipt, or no artefact', async () => {
+        for (const body of [{ code: 'reverify', artefact: 'ivr' }, { code: 'reverify' }]) {
+            await profileWithProof();
+            mockDisclose.mockRejectedValue(new AttributeVerifierError(409, 'verify again', body));
+            await expect(disclosureFor('email', 'holder@example.org', 'client', 'sub', 'nonce')).resolves.toBeUndefined();
+            expect(verificationsOf().some((v) => v.proof === OLD_PROOF)).toBe(true);
+        }
     });
 
     it('is kept on any other refusal', async () => {
@@ -148,6 +169,6 @@ describe('where the re-verify answer is read', () => {
         const src = fs.readFileSync(path.join(__dirname, '..', 'services/kyc.ts'), 'utf8');
         const calls = src.match(/await retireIvr\(/g) ?? [];
         expect(calls).toHaveLength(1);
-        expect(src).toMatch(/if \(failure\.isReverify && typeof sent === 'string'\) await retireIvr\(sent\);/);
+        expect(src).toMatch(/if \(failure\.reverifiesIvr && typeof sent === 'string'\) await retireIvr\(sent\);/);
     });
 });

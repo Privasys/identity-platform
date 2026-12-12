@@ -21,7 +21,7 @@
 
 import { sha256 } from '@/services/crypto';
 
-import { attest, disclose, isReverify, type AttestKind, type AttributeProof } from '@/services/attribute-verifier';
+import { attest, disclose, reverifiesProof, type AttestKind, type AttributeProof } from '@/services/attribute-verifier';
 import { useProfileStore, type ProfileAttribute, type VerificationRecord } from '@/stores/profile';
 import { isDisclosableProof } from '@/services/attribute-verified';
 import { base64urlToBytes, bytesToBase64url } from '@/utils/encoding';
@@ -162,7 +162,7 @@ export async function disclosureFor(key: string, value: string, clientId: string
         const proof = await proofForThisDevice(key, value, record);
         return await disclose(proof, clientId, sub, nonce);
     } catch (e: any) {
-        if (isReverify(e)) {
+        if (reverifiesProof(e)) {
             // The verifier no longer accepts this proof's format. Not a
             // failure for the holder: the proof goes, so the attribute shows
             // as not verified and offers its usual check again.

@@ -539,7 +539,7 @@ async function postToVerifier<T>(path: string, body: unknown, voucher?: string):
         // The verifier no longer accepts the receipt this call sent (an older
         // format). Only its own answer, on this attested call, retires it.
         const sent = (body as { ivr?: unknown } | null)?.ivr;
-        if (failure.isReverify && typeof sent === 'string') await retireIvr(sent);
+        if (failure.reverifiesIvr && typeof sent === 'string') await retireIvr(sent);
         throw failure;
     }
     return JSON.parse(res.body) as T;

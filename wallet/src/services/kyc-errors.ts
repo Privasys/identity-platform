@@ -23,14 +23,18 @@ export class VerifierHttpError extends Error {
     readonly detail: string;
     /** The verifier's stable code, when it gave one. */
     readonly code: string;
+    /** Which artefact a "reverify" answer is about: 'proof' or 'ivr', or ''. */
+    readonly artefact: string;
     constructor(status: number, body: string) {
         let detail = (body || '').slice(0, 300);
         let code = '';
+        let artefact = '';
         try {
-            const parsed = JSON.parse(body) as { error?: unknown; code?: unknown };
+            const parsed = JSON.parse(body) as { error?: unknown; code?: unknown; artefact?: unknown };
             if (typeof parsed?.error === 'string' && parsed.error) detail = parsed.error;
             // A code, never a sentence: a sentence could repeat what was sent.
             if (typeof parsed?.code === 'string' && /^[A-Za-z0-9_.-]{1,64}$/.test(parsed.code)) code = parsed.code;
+            if (parsed?.artefact === 'proof' || parsed?.artefact === 'ivr') artefact = parsed.artefact;
         } catch {
             // not JSON: keep the raw snippet
         }
@@ -39,12 +43,15 @@ export class VerifierHttpError extends Error {
         this.status = status;
         this.detail = detail;
         this.code = code;
+        this.artefact = artefact;
     }
-    /** The verifier no longer accepts the receipt this call sent (an older
+    /** The verifier no longer accepts the ID receipt this call sent (an older
      *  format): the holder checks their ID again. Read from the verifier's own
-     *  answer only, never from its text or its status alone. */
-    get isReverify(): boolean {
-        return this.status === 409 && this.code === 'reverify';
+     *  answer only: status 409, code "reverify" and artefact "ivr". Never
+     *  from its text or its status alone, and an answer naming another
+     *  artefact, or none, is an ordinary error. */
+    get reverifiesIvr(): boolean {
+        return this.status === 409 && this.code === 'reverify' && this.artefact === 'ivr';
     }
     /** True when the failure is about the captured image, so a retake is the
      *  right remedy. Anything else needs a different action or a fix. */

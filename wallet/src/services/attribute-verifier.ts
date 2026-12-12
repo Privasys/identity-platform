@@ -259,10 +259,11 @@ async function wia(): Promise<string> {
 /**
  * The verifier no longer accepts the proof this call sent (an older format):
  * the holder verifies the attribute again. Read from the verifier's own answer
- * on the attested channel, by its code only.
+ * on the attested channel: status 409, code "reverify" and artefact "proof".
+ * An answer naming another artefact, or none, is an ordinary error.
  */
-export function isReverify(e: unknown): boolean {
-    return e instanceof AttributeVerifierError && e.status === 409 && e.body?.code === 'reverify';
+export function reverifiesProof(e: unknown): boolean {
+    return e instanceof AttributeVerifierError && e.status === 409 && e.body?.code === 'reverify' && e.body?.artefact === 'proof';
 }
 
 /**

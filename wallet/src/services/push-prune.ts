@@ -36,7 +36,6 @@ import { bytesToHex } from '@/utils/encoding';
 import * as SecureStore from '@/utils/storage';
 
 import { mainAccountUserId } from './devices';
-import { registrationsDropProof, registrationsListProof } from './push-bind';
 import { getPushToken } from './push-token';
 
 const IDP_BASE = process.env['EXPO_PUBLIC_IDP_URL'] || 'https://privasys.id';
@@ -82,6 +81,24 @@ export function handlesToDrop(listed: string[], pushToken: string, held: string[
 
 let running: Promise<PruneOutcome> | null = null;
 
+/** Flows that are adding identities to this phone (a restore, an account
+ *  move): while one runs, an identity can be registered at privasys.id before
+ *  it is in the store, so no run drops anything. */
+let addingIdentities = 0;
+
+/**
+ * Run `flow` with pruning held off: a run that starts, or reaches its drop,
+ * while it is in progress is skipped and is not owed.
+ */
+export async function whileAddingIdentities<T>(flow: () => Promise<T>): Promise<T> {
+    addingIdentities++;
+    try {
+        return await flow();
+    } finally {
+        addingIdentities--;
+    }
+}
+
 /**
  * Drop this token's registrations of identities the phone does not hold. Once
  * a day unless `now` is set or a run is still owed.
@@ -104,19 +121,22 @@ export function pruneAfterRemoval(): void {
 
 async function run(now: boolean): Promise<PruneOutcome> {
     const pushToken = getPushToken();
-    if (!pushToken) return 'skipped';
+    if (!pushToken || addingIdentities > 0) return 'skipped';
     const pending = (await SecureStore.getItemAsync(PENDING_KEY).catch(() => null)) === '1';
     if (!now && !pending) {
         const last = Number((await SecureStore.getItemAsync(LAST_RUN_KEY).catch(() => null)) ?? 0);
         if (Date.now() - last < DAY_MS) return 'skipped';
     }
-    const held = heldUserIds();
-    if (held.length === 0) return 'skipped';
+    // Nothing held: nothing to ask about.
+    if (heldUserIds().length === 0) return 'skipped';
 
-    const outcome = await reconcile(pushToken, held).catch((e) => {
+    const outcome = await reconcile(pushToken).catch((e) => {
         console.warn('[push-prune] failed', e);
         return 'failed' as const;
     });
+    // An identity was being added meanwhile: try again at the next start,
+    // with nothing written.
+    if (outcome === 'busy') return 'skipped';
     if (outcome === 'failed') {
         // Owed again at the next start.
         await SecureStore.setItemAsync(PENDING_KEY, '1').catch(() => undefined);
@@ -129,7 +149,11 @@ async function run(now: boolean): Promise<PruneOutcome> {
     return outcome;
 }
 
-async function reconcile(pushToken: string, held: string[]): Promise<PruneOutcome> {
+async function reconcile(pushToken: string): Promise<PruneOutcome | 'busy'> {
+    // Loaded when a run happens: push-bind listens for the push token as soon
+    // as it is loaded, which the flows importing this module need not do.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { registrationsDropProof, registrationsListProof } = require('./push-bind') as typeof import('./push-bind');
     const listRes = await fetch(`${IDP_BASE}/push-token/registrations`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -142,6 +166,12 @@ async function reconcile(pushToken: string, held: string[]): Promise<PruneOutcom
     const listed = Array.isArray(body?.handles) ? body.handles.filter((h): h is string => typeof h === 'string' && HANDLE.test(h)) : null;
     if (!listed) return 'failed';
 
+    // What the phone holds now, after the listing: an identity signed in to
+    // while the listing was on its way is in the store before it is
+    // registered (sign-in-finish), so it is counted as held, never dropped.
+    if (addingIdentities > 0) return 'busy';
+    const held = heldUserIds();
+    if (held.length === 0) return 'skipped';
     const drop = handlesToDrop(listed, pushToken, held);
     if (drop === null) {
         console.warn('[push-prune] none of this phone’s identities is registered on its token: dropping nothing');

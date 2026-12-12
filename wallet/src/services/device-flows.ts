@@ -95,6 +95,7 @@ import { cancelIdentityMarks } from '@/services/account-deletion';
 import { collectContents, restoreContents, type BackupContents } from '@/services/profile-backup';
 import { ensureDataRoot, installDataRoot } from '@/services/sovereign';
 import { registerPushTokenWithIdp } from '@/services/push-registration';
+import { whileAddingIdentities } from '@/services/push-prune';
 import { getPushToken } from '@/services/push-token';
 import { useAuthStore } from '@/stores/auth';
 import { useProfileStore } from '@/stores/profile';
@@ -424,7 +425,16 @@ export interface InstallProgress {
  * Make this phone the holder's wallet, once they have checked the six digits.
  * Registers this phone's passkey on the main account and on every identity.
  */
-export async function installTransfer(
+export function installTransfer(
+    received: ReceivedTransfer,
+    onProgress?: (p: InstallProgress) => void,
+): Promise<InstallProgress> {
+    // Identities are registered for pushes while they are still being added:
+    // no stale-registration run drops anything meanwhile (services/push-prune).
+    return whileAddingIdentities(() => installTransferNow(received, onProgress));
+}
+
+async function installTransferNow(
     received: ReceivedTransfer,
     onProgress?: (p: InstallProgress) => void,
 ): Promise<InstallProgress> {
@@ -519,7 +529,11 @@ async function registerPush(session: string, userId: string, encPub: string): Pr
  * (keeping the other phones' passkeys), register, and register this phone's
  * push target.
  */
-export async function claimIdentity(entry: RegistryIdentity): Promise<void> {
+export function claimIdentity(entry: RegistryIdentity): Promise<void> {
+    return whileAddingIdentities(() => claimIdentityNow(entry));
+}
+
+async function claimIdentityNow(entry: RegistryIdentity): Promise<void> {
     await enrolIdentity(entry.userHandle, entry.rpId);
     const keyAlias = aliasFor(entry.rpId);
     const name = profileName(useProfileStore.getState().profile) ?? entry.rpId;
@@ -723,7 +737,14 @@ export async function removeThisPhone(reason = 'Remove this device'): Promise<vo
  * them at once instead of one at a time as the holder signs in. The registry
  * must have been restored already (restoreIdentityIndex).
  */
-export async function secureAfterRecovery(
+export function secureAfterRecovery(
+    onProgress?: (p: InstallProgress) => void,
+    onPhones?: (names: string[]) => void,
+): Promise<RevokeOutcome> {
+    return whileAddingIdentities(() => secureAfterRecoveryNow(onProgress, onPhones));
+}
+
+async function secureAfterRecoveryNow(
     onProgress?: (p: InstallProgress) => void,
     onPhones?: (names: string[]) => void,
 ): Promise<RevokeOutcome> {

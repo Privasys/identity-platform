@@ -31,7 +31,7 @@ jest.mock('../utils/storage', () => ({
 }));
 
 import { clearPushBindLocalState } from '../services/push-bind';
-import { handlesToDrop, heldUserIds, pruneOwnRegistrations, registrationHandle } from '../services/push-prune';
+import { handlesToDrop, heldUserIds, pruneOwnRegistrations, registrationHandle, whileAddingIdentities } from '../services/push-prune';
 import { setPushToken } from '../services/push-token';
 import { useAuthStore, type Credential } from '../stores/auth';
 
@@ -59,6 +59,7 @@ function cred(over: Partial<Credential>): Credential {
 let calls: { url: string; body: any }[] = [];
 let listAnswer: { status: number; body?: unknown } = { status: 200, body: { handles: [] } };
 let dropStatus = 200;
+let onList: (() => void) | null = null;
 
 beforeEach(() => {
     clearPushBindLocalState();
@@ -66,6 +67,7 @@ beforeEach(() => {
     setPushToken(TOKEN);
     calls = [];
     dropStatus = 200;
+    onList = null;
     useAuthStore.setState({
         privasysId: { userId: SLOT, sessionToken: '', sessionExpiresAt: 0, credentialId: 'c', keyAlias: 'k' },
         credentials: [
@@ -79,6 +81,7 @@ beforeEach(() => {
         const body = JSON.parse(init.body);
         calls.push({ url, body });
         if (url.endsWith('/push-token/registrations')) {
+            onList?.();
             return { ok: listAnswer.status === 200, status: listAnswer.status, json: async () => listAnswer.body };
         }
         return { ok: dropStatus === 200, status: dropStatus, json: async () => ({}) };
@@ -184,5 +187,44 @@ describe('when it runs', () => {
         calls = [];
         expect(await pruneOwnRegistrations()).toBe('dropped');
         expect(drops()).toHaveLength(1);
+    });
+});
+
+describe('a registration made at the same time', () => {
+    const LATE = 'identity-signed-in-meanwhile-01';
+    const lateHandle = sha256hex(`${TOKEN}\u0000${LATE}`);
+
+    it('is not dropped when the identity was added while the listing was on its way', async () => {
+        listAnswer = { status: 200, body: { handles: [sha256hex(`${TOKEN}\u0000${MAIN}`), lateHandle, foreignA].sort() } };
+        // The sign-in finishes between the run's start and the listing's answer.
+        onList = () => {
+            const s = useAuthStore.getState();
+            useAuthStore.setState({ credentials: [...s.credentials, cred({ userHandle: bytesToBase64url(utf8(LATE)) })] });
+        };
+        expect(await pruneOwnRegistrations(true)).toBe('dropped');
+        expect(drops()[0]!.body.handles).toEqual([foreignA]);
+    });
+
+    it('holds every run off while identities are being added, and owes nothing for it', async () => {
+        listAnswer = { status: 200, body: { handles: [sha256hex(`${TOKEN}\u0000${MAIN}`), foreignA].sort() } };
+        await whileAddingIdentities(async () => {
+            expect(await pruneOwnRegistrations(true)).toBe('skipped');
+        });
+        expect(calls).toHaveLength(0);
+        expect(mockStore.size).toBe(0);
+    });
+
+    it('drops nothing when a restore starts while the listing is on its way', async () => {
+        listAnswer = { status: 200, body: { handles: [sha256hex(`${TOKEN}\u0000${MAIN}`), foreignA].sort() } };
+        // The restore begins after the run's first check, while the listing
+        // is on its way.
+        let finishRestore!: () => void;
+        onList = () => {
+            void whileAddingIdentities(() => new Promise<void>((r) => (finishRestore = r)));
+        };
+        expect(await pruneOwnRegistrations(true)).toBe('skipped');
+        expect(drops()).toHaveLength(0);
+        expect(mockStore.size).toBe(0);
+        finishRestore();
     });
 });

@@ -21,6 +21,8 @@
 export class VerifierHttpError extends Error {
     readonly status: number;
     readonly detail: string;
+    /** The verifier's stable code, when it gave one. */
+    readonly code: string;
     constructor(status: number, body: string) {
         let detail = (body || '').slice(0, 300);
         let code = '';
@@ -36,6 +38,13 @@ export class VerifierHttpError extends Error {
         this.name = 'VerifierHttpError';
         this.status = status;
         this.detail = detail;
+        this.code = code;
+    }
+    /** The verifier no longer accepts the receipt this call sent (an older
+     *  format): the holder checks their ID again. Read from the verifier's own
+     *  answer only, never from its text or its status alone. */
+    get isReverify(): boolean {
+        return this.status === 409 && this.code === 'reverify';
     }
     /** True when the failure is about the captured image, so a retake is the
      *  right remedy. Anything else needs a different action or a fix. */

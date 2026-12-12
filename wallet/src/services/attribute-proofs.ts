@@ -21,7 +21,7 @@
 
 import { sha256 } from '@/services/crypto';
 
-import { attest, disclose, type AttestKind, type AttributeProof } from '@/services/attribute-verifier';
+import { attest, disclose, isReverify, type AttestKind, type AttributeProof } from '@/services/attribute-verifier';
 import { useProfileStore, type ProfileAttribute, type VerificationRecord } from '@/stores/profile';
 import { isDisclosableProof } from '@/services/attribute-verified';
 import { base64urlToBytes, bytesToBase64url } from '@/utils/encoding';
@@ -162,9 +162,27 @@ export async function disclosureFor(key: string, value: string, clientId: string
         const proof = await proofForThisDevice(key, value, record);
         return await disclose(proof, clientId, sub, nonce);
     } catch (e: any) {
+        if (isReverify(e)) {
+            // The verifier no longer accepts this proof's format. Not a
+            // failure for the holder: the proof goes, so the attribute shows
+            // as not verified and offers its usual check again.
+            retireProof(key, value, record.proof);
+            console.warn(`[attribute-proofs] ${key}: the verifier asks for it to be verified again; the old proof is dropped`);
+            return undefined;
+        }
         console.warn(`[attribute-proofs] ${key} not disclosed:`, e?.message ?? e);
         return undefined;
     }
+}
+
+/** Drop one proof from an attribute's verification records. */
+function retireProof(key: string, value: string, proof: string): void {
+    const store = useProfileStore.getState();
+    const attr = store.profile?.attributes.find((a) => a.key === key && a.value.toLowerCase() === value.toLowerCase());
+    if (!attr) return;
+    store.updateAttributeValue(key, attr.value, {
+        verifications: (attr.verifications ?? []).filter((v) => v.proof !== proof),
+    });
 }
 
 const SOURCE_NAMES: Record<string, string> = {

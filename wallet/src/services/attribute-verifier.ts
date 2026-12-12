@@ -257,6 +257,15 @@ async function wia(): Promise<string> {
 // ---------------------------------------------------------------- calls
 
 /**
+ * The verifier no longer accepts the proof this call sent (an older format):
+ * the holder verifies the attribute again. Read from the verifier's own answer
+ * on the attested channel, by its code only.
+ */
+export function isReverify(e: unknown): boolean {
+    return e instanceof AttributeVerifierError && e.status === 409 && e.body?.code === 'reverify';
+}
+
+/**
  * A failure worth trying again: the verifier, or the way to it, was not
  * available. A refusal (any other 4xx) is the verifier's answer and final.
  */

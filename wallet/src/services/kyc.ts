@@ -536,6 +536,10 @@ async function postToVerifier<T>(path: string, body: unknown, voucher?: string):
         // photo" traps the user in a loop that cannot succeed.
         const failure = new VerifierHttpError(res.status, res.body);
         console.warn(`[KYC] POST ${path}: ${failure.message}`);
+        // The verifier no longer accepts the receipt this call sent (an older
+        // format). Only its own answer, on this attested call, retires it.
+        const sent = (body as { ivr?: unknown } | null)?.ivr;
+        if (failure.isReverify && typeof sent === 'string') await retireIvr(sent);
         throw failure;
     }
     return JSON.parse(res.body) as T;
@@ -1051,6 +1055,27 @@ export async function loadKycRecords(): Promise<KycRecord[]> {
 export async function getLatestKycRecord(): Promise<KycRecord | null> {
     const records = await loadKycRecords();
     return records[0] ?? null;
+}
+
+/**
+ * Drop the ID check whose receipt the verifier no longer accepts. When no ID
+ * check is left, the attributes it certified lose their ID verification, so
+ * the profile shows them as not verified and offers the ID check again.
+ */
+export async function retireIvr(ivr: string): Promise<void> {
+    const records = await loadKycRecords();
+    const kept = records.filter((r) => r.ivr !== ivr);
+    if (kept.length === records.length) return;
+    await SecureStore.setItemAsync(KYC_STORE_KEY, JSON.stringify(kept));
+    console.warn('[KYC] the identity verifier asks for the ID to be checked again; the old receipt is dropped');
+    if (kept.length > 0) return;
+    const store = useProfileStore.getState();
+    for (const attr of store.profile?.attributes ?? []) {
+        if (!attr.verifications?.some((v) => v.verifier === 'privasys-kyc')) continue;
+        store.updateAttributeValue(attr.key, attr.value, {
+            verifications: attr.verifications.filter((v) => v.verifier !== 'privasys-kyc'),
+        });
+    }
 }
 
 export async function clearKycRecords(): Promise<void> {

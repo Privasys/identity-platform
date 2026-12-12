@@ -1,0 +1,153 @@
+// Copyright (c) Privasys. All rights reserved.
+// SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * A verifier's "re-verify" answer (F5): the old-format proof or ID receipt the
+ * call sent is dropped, and the holder is never shown a failure for it.
+ *
+ * Read from the verifier's own answer only: status 409 with code "reverify".
+ * Never from the text, never from the status alone, and any other refusal is
+ * an ordinary error that drops nothing.
+ */
+
+jest.mock('expo-crypto', () => ({ getRandomBytes: jest.fn((n: number) => new Uint8Array(n)) }));
+const mockStore = new Map<string, string>();
+jest.mock('@/utils/storage', () => ({
+    getItemAsync: jest.fn(async (k: string) => mockStore.get(k) ?? null),
+    setItemAsync: jest.fn(async (k: string, v: string) => void mockStore.set(k, v)),
+    deleteItemAsync: jest.fn(async (k: string) => void mockStore.delete(k)),
+}));
+jest.mock('@/services/wia', () => ({ ensureWia: jest.fn(async () => null), lastWiaError: () => null }));
+jest.mock('@/services/encauth', () => ({ derToRawEcdsa: jest.fn() }));
+jest.mock('@/services/app-attest', () => ({ getAttestationServerToken: jest.fn(async () => '') }));
+jest.mock('@/services/attestation', () => ({ attestEnclave: jest.fn(), inspectAttestation: jest.fn() }));
+jest.mock('../../modules/native-ratls/src/index', () => ({ post: jest.fn() }));
+jest.mock('../../modules/native-keys/src/index', () => ({
+    getPublicKey: jest.fn(async () => ({ publicKey: 'AQ' })),
+}));
+const mockDisclose = jest.fn();
+jest.mock('@/services/attribute-verifier', () => {
+    const actual = jest.requireActual('@/services/attribute-verifier');
+    return { ...actual, disclose: (...a: unknown[]) => mockDisclose(...a), attest: jest.fn() };
+});
+
+import { AttributeVerifierError, isReverify } from '@/services/attribute-verifier';
+import { disclosureFor, thisDeviceBinding } from '@/services/attribute-proofs';
+import { VerifierHttpError } from '@/services/kyc-errors';
+import { loadKycRecords, retireIvr } from '@/services/kyc';
+import { useProfileStore } from '@/stores/profile';
+
+const reverifyBody = JSON.stringify({ error: 'verify this again', code: 'reverify', artefact: 'ivr' });
+
+describe('the identity verifier’s answer', () => {
+    it('asks for a new ID check only as 409 with code "reverify"', () => {
+        expect(new VerifierHttpError(409, reverifyBody).isReverify).toBe(true);
+    });
+
+    it.each([
+        ['409 without a code', 409, JSON.stringify({ error: 'conflict' })],
+        ['409 whose text says reverify', 409, JSON.stringify({ error: 'reverify' })],
+        ['another status with the code', 400, reverifyBody],
+        ['422 with the code', 422, reverifyBody],
+        ['a body that is not JSON', 409, 'reverify'],
+    ])('does not for %s', (_name, status, body) => {
+        expect(new VerifierHttpError(status as number, body as string).isReverify).toBe(false);
+    });
+});
+
+describe('the attribute verifier’s answer', () => {
+    it('asks for a new check only as 409 with code "reverify"', () => {
+        expect(isReverify(new AttributeVerifierError(409, 'x', { code: 'reverify', artefact: 'proof' }))).toBe(true);
+        expect(isReverify(new AttributeVerifierError(409, 'reverify', { error: 'reverify' }))).toBe(false);
+        expect(isReverify(new AttributeVerifierError(400, 'x', { code: 'reverify' }))).toBe(false);
+        expect(isReverify(new Error('reverify'))).toBe(false);
+    });
+});
+
+const OLD_PROOF = 'aGVhZA.eyJqdGkiOiJvbGQifQ.c2ln';
+const OTHER = { verifier: 'google', method: 'oidc', assurance: 'provider', verifiedAt: 1 };
+
+async function profileWithProof() {
+    const device = await thisDeviceBinding();
+    useProfileStore.setState({
+        profile: {
+            attributes: [
+                {
+                    key: 'email',
+                    value: 'holder@example.org',
+                    verifications: [
+                        { verifier: 'google', method: 'oidc', assurance: 'provider', verifiedAt: 1, proof: OLD_PROOF, proofDevice: device, proofSalt: 's' },
+                        OTHER,
+                    ],
+                },
+            ],
+        } as any,
+    });
+}
+const verificationsOf = () => useProfileStore.getState().profile!.attributes[0]!.verifications ?? [];
+
+describe('a proof the attribute verifier no longer accepts', () => {
+    beforeEach(() => mockDisclose.mockReset());
+
+    it('is dropped, and the sign-in goes on without it rather than failing', async () => {
+        await profileWithProof();
+        mockDisclose.mockRejectedValue(new AttributeVerifierError(409, 'verify again', { code: 'reverify', artefact: 'proof' }));
+        await expect(disclosureFor('email', 'holder@example.org', 'client', 'sub', 'nonce')).resolves.toBeUndefined();
+        expect(verificationsOf().some((v) => v.proof === OLD_PROOF)).toBe(false);
+        // Only that proof: the attribute's other records stay.
+        expect(verificationsOf()).toEqual([OTHER]);
+    });
+
+    it('is kept on any other refusal', async () => {
+        await profileWithProof();
+        mockDisclose.mockRejectedValue(new AttributeVerifierError(422, 'bad tag', { error: 'bad tag' }));
+        await expect(disclosureFor('email', 'holder@example.org', 'client', 'sub', 'nonce')).resolves.toBeUndefined();
+        expect(verificationsOf().some((v) => v.proof === OLD_PROOF)).toBe(true);
+    });
+});
+
+describe('an ID receipt the identity verifier no longer accepts', () => {
+    const record = (jti: string, ivr: string) => ({ jti, ivr, fields: {}, salts: {}, verifiedAt: 1 });
+    const govAttr = {
+        key: 'birthdate_id',
+        value: '1990-01-01',
+        verifications: [{ verifier: 'privasys-kyc', method: 'kyc_enclave', assurance: 'gov', verifiedAt: 1 }, OTHER],
+    };
+
+    beforeEach(() => {
+        mockStore.clear();
+        useProfileStore.setState({ profile: { attributes: [structuredClone(govAttr)] } as any });
+    });
+
+    it('is dropped, and with no ID check left the attributes lose their ID verification', async () => {
+        mockStore.set('privasys.kyc.records', JSON.stringify([record('a', 'old-ivr')]));
+        await retireIvr('old-ivr');
+        expect(await loadKycRecords()).toEqual([]);
+        expect(useProfileStore.getState().profile!.attributes[0]!.verifications).toEqual([OTHER]);
+    });
+
+    it('keeps the attributes verified while another ID check remains', async () => {
+        mockStore.set('privasys.kyc.records', JSON.stringify([record('a', 'old-ivr'), record('b', 'new-ivr~tag')]));
+        await retireIvr('old-ivr');
+        expect((await loadKycRecords()).map((r) => r.jti)).toEqual(['b']);
+        expect(useProfileStore.getState().profile!.attributes[0]!.verifications).toHaveLength(2);
+    });
+
+    it('changes nothing for a receipt the phone does not hold', async () => {
+        mockStore.set('privasys.kyc.records', JSON.stringify([record('b', 'new-ivr~tag')]));
+        await retireIvr('unknown');
+        expect(await loadKycRecords()).toHaveLength(1);
+        expect(useProfileStore.getState().profile!.attributes[0]!.verifications).toHaveLength(2);
+    });
+});
+
+describe('where the re-verify answer is read', () => {
+    it('retires a receipt only from the verifier’s answer to a call that sent it', () => {
+        const fs = jest.requireActual('fs') as typeof import('fs');
+        const path = jest.requireActual('path') as typeof import('path');
+        const src = fs.readFileSync(path.join(__dirname, '..', 'services/kyc.ts'), 'utf8');
+        const calls = src.match(/await retireIvr\(/g) ?? [];
+        expect(calls).toHaveLength(1);
+        expect(src).toMatch(/if \(failure\.isReverify && typeof sent === 'string'\) await retireIvr\(sent\);/);
+    });
+});

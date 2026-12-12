@@ -145,6 +145,7 @@
     "unreachableWithReason": "Teenus, mis kinnitab rakenduse koodi, ei vastanud ({{reason}}). Jätkamine tähendab, et usaldate seda rakendust nagu tavalist veebisaiti.",
     "deviceUnattested": "Teie seade ei suutnud tõendada, et selles töötab ehtne Privasys Wallet, seega koodi kontrollimist ei üritatudki. Jätkamine tähendab, et usaldate seda rakendust nagu tavalist veebisaiti.",
     "failedHint": "Siin töötav kood ei vasta millelegi, mille selle avaldaja on välja andnud. Jätkake ainult siis, kui teate täpselt, miks.",
+    "classicalKeyExchange": "See teenus ei paku kvantjärgset krüpteerimist, seega rahakott ei loonud ühendust.",
     "whatChanged": "Mis muutus",
     "rowPlatformMrenclave": "Platvorm (MRENCLAVE)",
     "rowPlatformMrtd": "Platvorm (MRTD)",

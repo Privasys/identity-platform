@@ -105,6 +105,7 @@
     "unreachableWithReason": "Palvelu, joka vahvistaa sovelluksen koodin, ei vastannut ({{reason}}). Jatkaminen tarkoittaa, että luotat tähän sovellukseen kuten tavalliseen verkkosivustoon.",
     "deviceUnattested": "Laitteesi ei pystynyt todistamaan, että siinä on aito Privasys Wallet, joten koodin tarkistusta ei edes yritetty. Jatkaminen tarkoittaa, että luotat tähän sovellukseen kuten tavalliseen verkkosivustoon.",
     "failedHint": "Täällä ajettava koodi ei vastaa mitään, mitä sen julkaisija on julkaissut. Jatka vain, jos tiedät tarkalleen miksi.",
+    "classicalKeyExchange": "Tämä palvelu ei tarjoa kvanttikestävää salausta, joten lompakko ei muodostanut yhteyttä.",
     "whatChanged": "Mikä muuttui",
     "rowPlatformMrenclave": "Alusta (MRENCLAVE)",
     "rowPlatformMrtd": "Alusta (MRTD)",

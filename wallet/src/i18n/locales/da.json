@@ -105,6 +105,7 @@
     "unreachableWithReason": "Tjenesten, der bekræfter en apps kode, svarede ikke ({{reason}}). At fortsætte betyder, at du stoler på denne app, som du stoler på et almindeligt websted.",
     "deviceUnattested": "Din enhed kunne ikke bevise, at den kører en ægte Privasys Wallet, så kontrollen af koden blev aldrig forsøgt. At fortsætte betyder, at du stoler på denne app, som du stoler på et almindeligt websted.",
     "failedHint": "Koden, der kører her, svarer ikke til noget, udgiveren har udgivet. Fortsæt kun, hvis du ved præcis hvorfor.",
+    "classicalKeyExchange": "Denne tjeneste tilbyder ikke post-kvante-kryptering, så tegnebogen oprettede ikke forbindelse.",
     "whatChanged": "Hvad der er ændret",
     "rowPlatformMrenclave": "Platform (MRENCLAVE)",
     "rowPlatformMrtd": "Platform (MRTD)",

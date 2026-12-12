@@ -105,6 +105,7 @@
     "unreachableWithReason": "Služba, která potvrzuje kód aplikace, neodpověděla ({{reason}}). Pokračováním důvěřujete této aplikaci stejně jako běžné webové stránce.",
     "deviceUnattested": "Vaše zařízení nedokázalo prokázat, že v něm běží pravá aplikace Privasys Wallet, takže kontrola kódu vůbec neproběhla. Pokračováním důvěřujete této aplikaci stejně jako běžné webové stránce.",
     "failedHint": "Kód, který zde běží, neodpovídá ničemu, co vydavatel zveřejnil. Pokračujte jen tehdy, víte-li přesně proč.",
+    "classicalKeyExchange": "Tato služba nenabízí postkvantové šifrování, a proto se peněženka nepřipojila.",
     "whatChanged": "Co se změnilo",
     "rowPlatformMrenclave": "Platforma (MRENCLAVE)",
     "rowPlatformMrtd": "Platforma (MRTD)",

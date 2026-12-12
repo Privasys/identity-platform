@@ -145,6 +145,7 @@
     "unreachableWithReason": "Usluga koja potvrđuje kod aplikacije nije odgovorila ({{reason}}). Nastavak znači da ovoj aplikaciji vjerujete kao običnoj web-stranici.",
     "deviceUnattested": "Vaš uređaj nije mogao dokazati da na njemu radi izvorni Privasys Wallet, pa provjera koda uopće nije pokušana. Nastavak znači da ovoj aplikaciji vjerujete kao običnoj web-stranici.",
     "failedHint": "Kod koji se ovdje izvodi ne odgovara ničemu što je njegov izdavač objavio. Nastavite samo ako točno znate zašto.",
+    "classicalKeyExchange": "Ova usluga ne nudi postkvantnu enkripciju pa se novčanik nije povezao.",
     "whatChanged": "Što se promijenilo",
     "rowPlatformMrenclave": "Platforma (MRENCLAVE)",
     "rowPlatformMrtd": "Platforma (MRTD)",

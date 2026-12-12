@@ -105,6 +105,7 @@
     "unreachableWithReason": "Az a szolgáltatás, amely egy alkalmazás kódját megerősíti, nem válaszolt ({{reason}}). A folytatással úgy bízik ebben az alkalmazásban, ahogyan egy szokásos webhelyben.",
     "deviceUnattested": "Az eszköze nem tudta igazolni, hogy valódi Privasys Wallet fut rajta, ezért a kód ellenőrzésére kísérlet sem történt. A folytatással úgy bízik ebben az alkalmazásban, ahogyan egy szokásos webhelyben.",
     "failedHint": "Az itt futó kód nem egyezik semmivel, amit a kiadója közzétett. Csak akkor folytassa, ha pontosan tudja, miért.",
+    "classicalKeyExchange": "Ez a szolgáltatás nem kínál kvantumbiztos titkosítást, ezért a tárca nem csatlakozott.",
     "whatChanged": "Mi változott",
     "rowPlatformMrenclave": "Platform (MRENCLAVE)",
     "rowPlatformMrtd": "Platform (MRTD)",

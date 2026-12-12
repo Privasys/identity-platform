@@ -145,6 +145,7 @@
     "unreachableWithReason": "Serviciul care confirmă codul unei aplicații nu a răspuns ({{reason}}). Dacă continui, ai încredere în această aplicație așa cum ai încredere într-un site obișnuit.",
     "deviceUnattested": "Dispozitivul tău nu a putut dovedi că rulează o aplicație Privasys Wallet autentică, așa că verificarea codului nici măcar nu a fost încercată. Dacă continui, ai încredere în această aplicație așa cum ai încredere într-un site obișnuit.",
     "failedHint": "Codul care rulează aici nu corespunde cu nimic din ce a publicat editorul său. Nu continua decât dacă știi exact de ce.",
+    "classicalKeyExchange": "Acest serviciu nu oferă criptare post-cuantică, așa că portofelul nu s-a conectat.",
     "whatChanged": "Ce s-a schimbat",
     "rowPlatformMrenclave": "Platformă (MRENCLAVE)",
     "rowPlatformMrtd": "Platformă (MRTD)",

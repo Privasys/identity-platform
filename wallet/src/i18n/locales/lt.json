@@ -145,6 +145,7 @@
     "unreachableWithReason": "Paslauga, patvirtinanti programėlės kodą, neatsakė ({{reason}}). Tęsdami pasitikite šia programėle taip, kaip pasitikite įprasta svetaine.",
     "deviceUnattested": "Jūsų įrenginys negalėjo įrodyti, kad jame veikia tikra „Privasys Wallet“, todėl kodo patikra net nebuvo bandyta. Tęsdami pasitikite šia programėle taip, kaip pasitikite įprasta svetaine.",
     "failedHint": "Čia veikiantis kodas neatitinka nieko, ką paskelbė jo leidėjas. Tęskite tik tada, jei tiksliai žinote kodėl.",
+    "classicalKeyExchange": "Ši paslauga nesiūlo postkvantinio šifravimo, todėl piniginė neprisijungė.",
     "whatChanged": "Kas pasikeitė",
     "rowPlatformMrenclave": "Platforma (MRENCLAVE)",
     "rowPlatformMrtd": "Platforma (MRTD)",

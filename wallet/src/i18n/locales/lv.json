@@ -145,6 +145,7 @@
     "unreachableWithReason": "Pakalpojums, kas apstiprina lietotnes kodu, neatbildēja ({{reason}}). Turpinot jūs uzticaties šai lietotnei tāpat kā parastai tīmekļa vietnei.",
     "deviceUnattested": "Jūsu ierīce nespēja pierādīt, ka tajā darbojas īsta Privasys Wallet, tāpēc koda pārbaude vispār netika mēģināta. Turpinot jūs uzticaties šai lietotnei tāpat kā parastai tīmekļa vietnei.",
     "failedHint": "Šeit darbojošais kods neatbilst nekam, ko tā izdevējs būtu publicējis. Neturpiniet, ja vien precīzi nezināt, kāpēc.",
+    "classicalKeyExchange": "Šis pakalpojums nepiedāvā pēckvantu šifrēšanu, tāpēc maks netika savienots.",
     "whatChanged": "Kas ir mainījies",
     "rowPlatformMrenclave": "Platforma (MRENCLAVE)",
     "rowPlatformMrtd": "Platforma (MRTD)",

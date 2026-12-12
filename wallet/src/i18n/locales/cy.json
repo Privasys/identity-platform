@@ -145,6 +145,7 @@
     "unreachableWithReason": "Ni atebodd y gwasanaeth sy'n cadarnhau cod ap ({{reason}}). Mae parhau'n golygu ymddiried yn yr ap hwn fel yr ydych yn ymddiried mewn gwefan gyffredin.",
     "deviceUnattested": "Ni allai eich dyfais brofi ei bod yn rhedeg Privasys Wallet dilys, felly ni cheisiwyd gwirio'r cod o gwbl. Mae parhau'n golygu ymddiried yn yr ap hwn fel yr ydych yn ymddiried mewn gwefan gyffredin.",
     "failedHint": "Nid yw'r cod sy'n rhedeg yma'n cyfateb i unrhyw beth a ryddhawyd gan ei gyhoeddwr. Peidiwch â pharhau oni bai eich bod yn gwybod yn union pam.",
+    "classicalKeyExchange": "Nid yw'r gwasanaeth hwn yn cynnig amgryptio ôl-gwantwm, felly ni chysylltodd y waled.",
     "whatChanged": "Beth newidiodd",
     "rowPlatformMrenclave": "Platfform (MRENCLAVE)",
     "rowPlatformMrtd": "Platfform (MRTD)",

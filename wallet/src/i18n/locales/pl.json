@@ -105,6 +105,7 @@
     "unreachableWithReason": "Usługa potwierdzająca kod aplikacji nie odpowiedziała ({{reason}}). Kontynuowanie oznacza zaufanie tej aplikacji tak jak zwykłej stronie internetowej.",
     "deviceUnattested": "Twoje urządzenie nie mogło udowodnić, że działa na nim autentyczna aplikacja Privasys Wallet, więc sprawdzenie kodu w ogóle nie zostało podjęte. Kontynuowanie oznacza zaufanie tej aplikacji tak jak zwykłej stronie internetowej.",
     "failedHint": "Uruchomiony tutaj kod nie odpowiada niczemu, co opublikował jego wydawca. Nie kontynuuj, jeśli nie wiesz dokładnie dlaczego.",
+    "classicalKeyExchange": "Ta usługa nie oferuje szyfrowania postkwantowego, więc portfel się nie połączył.",
     "whatChanged": "Co się zmieniło",
     "rowPlatformMrenclave": "Platforma (MRENCLAVE)",
     "rowPlatformMrtd": "Platforma (MRTD)",

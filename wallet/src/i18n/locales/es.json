@@ -105,6 +105,7 @@
     "unreachableWithReason": "El servicio que confirma el código de una aplicación no respondió ({{reason}}). Continuar significa confiar en esta aplicación como confías en un sitio web cualquiera.",
     "deviceUnattested": "Tu dispositivo no pudo demostrar que ejecuta un Privasys Wallet auténtico, así que la comprobación del código ni siquiera se intentó. Continuar significa confiar en esta aplicación como confías en un sitio web cualquiera.",
     "failedHint": "El código que se ejecuta aquí no coincide con nada que su editor haya publicado. No continúes salvo que sepas exactamente por qué.",
+    "classicalKeyExchange": "Este servicio no ofrece cifrado poscuántico, así que la cartera no se ha conectado.",
     "whatChanged": "Qué ha cambiado",
     "rowPlatformMrenclave": "Plataforma (MRENCLAVE)",
     "rowPlatformMrtd": "Plataforma (MRTD)",

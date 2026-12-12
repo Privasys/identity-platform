@@ -54,14 +54,13 @@ import { SubPageHeader } from '@/components/SubPageHeader';
  * can render the right recovery UX:
  *  - `verified`   — trusted; normal Approve/Reject.
  *  - `unreachable`— the attestation service could not be reached (no verdict).
- *    We offer a plain "Continue anyway", since this is an availability issue.
+ *    The connection is refused: every attestation server must confirm.
  *    `deviceUnattested` narrows it further: the service was never asked,
  *    because this phone could not prove it runs a genuine wallet. Same
  *    recovery UX, different sentence, because that outcome says nothing about
  *    the app on the other end.
  *  - `invalid`    — a definite bad verdict (bad quote, or the service rejected
- *    it). We show the problem and bury the override in an "Advanced" section,
- *    like a browser's invalid-certificate "proceed anyway".
+ *    it). The connection is refused, with no override.
  *  - `error`      — could not reach/handshake the enclave; nothing to proceed to.
  */
 export interface VerificationState {
@@ -238,7 +237,6 @@ export function AttestationView({
     reviewOnly?: boolean;
 }) {
     const { t } = useTranslation();
-    const [advancedOpen, setAdvancedOpen] = useState(false);
     /**
      * Attribute rows whose value the user has tapped to see in full. Values are
      * truncated to one line by default because space here is scarce, but a
@@ -817,9 +815,8 @@ export function AttestationView({
             </ScrollView>
 
             {/* Fixed action bar. The proceed action adapts to the verification
-                status: Approve when verified, Continue anyway when the service
-                was unreachable, and — when the verdict is a definite failure —
-                an override buried behind Advanced. */}
+                status: Approve when verified; when the service was unreachable or
+                the verdict is a failure, nothing proceeds. */}
             {reviewOnly ? (
                 <RNView style={[styles.bottomActions, { paddingBottom: Math.max(insets.bottom, 20) }]}>
                     <RNView style={styles.actions}>
@@ -830,33 +827,17 @@ export function AttestationView({
                 </RNView>
             ) : (
             <RNView style={[styles.bottomActions, { paddingBottom: Math.max(insets.bottom, 20) }]}>
-                {isInvalid && (
-                    <>
-                        <Pressable style={styles.advancedToggle} onPress={() => setAdvancedOpen((o) => !o)}>
-                            <Text style={styles.advancedToggleText}>{t('attestation.advanced')}</Text>
-                            <Text style={styles.advancedToggleIcon}>{advancedOpen ? '▲' : '▼'}</Text>
-                        </Pressable>
-                        {advancedOpen && (
-                            <View style={styles.advancedBox}>
-                                <Text style={styles.advancedWarning}>{t('attestation.advancedWarning')}</Text>
-                                <Pressable style={styles.dangerButton} onPress={onApprove}>
-                                    <Text style={styles.dangerButtonText}>{t('attestation.connectAnyway')}</Text>
-                                </Pressable>
-                            </View>
-                        )}
-                    </>
-                )}
                 <RNView style={styles.actions}>
                     <Pressable style={styles.declineButton} onPress={onReject}>
                         <Text style={styles.declineButtonText}>
-                            {isInvalid ? t('common.cancel') : t('attestation.reject')}
+                            {isInvalid || isUnreachable ? t('common.cancel') : t('attestation.reject')}
                         </Text>
                     </Pressable>
-                    {isUnreachable ? (
-                        <Pressable style={[styles.affirmButton, styles.continueButton]} onPress={onApprove}>
-                            <Text style={styles.doneButtonText}>{t('attestation.continueAnyway')}</Text>
-                        </Pressable>
-                    ) : !isInvalid ? (
+                    {/* Nothing proceeds without every attestation server's
+                        confirmation: an unreachable server or a bad verdict
+                        refuses, with no override (the RA-TLS rules of
+                        2026-12-11). */}
+                    {!isInvalid && !isUnreachable ? (
                         <Pressable style={styles.affirmButton} onPress={onApprove}>
                             <Text style={styles.affirmButtonText}>
                                 {isChanged
@@ -1073,25 +1054,5 @@ const makeStyles = (p: Palette) => ({ ...taskStyles(p), ...StyleSheet.create({
     },
     // Continue when the service could not be reached: the affirm button in
     // the warning colour, with white text.
-    continueButton: { backgroundColor: p.warnText },
 
-    advancedToggle: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 6,
-        paddingVertical: 10,
-    },
-    advancedToggleText: { fontSize: 13, fontWeight: '500', color: p.textSecondary },
-    advancedToggleIcon: { fontSize: 10, color: p.textMuted },
-    advancedBox: {
-        backgroundColor: p.dangerBg,
-        borderRadius: 10,
-        padding: 14,
-        marginBottom: 12,
-        gap: 10,
-    },
-    advancedWarning: { fontSize: 12.5, lineHeight: 18, color: p.dangerText, backgroundColor: 'transparent' },
-    dangerButton: { paddingVertical: 12, borderRadius: 10, alignItems: 'center', backgroundColor: p.danger },
-    dangerButtonText: { fontSize: 14, fontWeight: '600', color: '#FFFFFF' },
 }) });

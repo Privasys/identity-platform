@@ -271,9 +271,9 @@ export function useAttestationStep() {
                         );
                     }
                     // Unreachable (service down) or invalid (bad verdict): the
-                    // attestation screen offers its recovery choices, continue
-                    // anyway or an explicit override, rather than a dead-end
-                    // error, and shows the inspected certificate.
+                    // attestation screen shows the problem and the inspected
+                    // certificate, and refuses: nothing proceeds without every
+                    // attestation server's confirmation.
                     console.warn(
                         `[CONNECT] attestation ${outcome.status} for ${target}: ${outcome.message}`
                     );
@@ -366,7 +366,7 @@ export function useAttestationStep() {
                 );
             } else {
                 // The challenge surfaced a problem (or the service was down):
-                // the recovery choices show inline.
+                // shown inline, and the connection is refused.
                 setVerification({
                     status: outcome.status,
                     mode: outcome.mode,

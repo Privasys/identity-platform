@@ -164,8 +164,12 @@ env:
   # v0.20.0: X-Wing keys held by the library behind handles, and the glue's
   # own entry for keys kept on the device (ratls_crypto_keystore). v0.21.0:
   # a static X-Wing key for the wallet's pushes, which opens only push
-  # messages.
-  RATLS_VERSION: v0.21.0
+  # messages. v1.1.0: every attestation server must confirm; Privasys's
+  # server is built in and gets the device token, and a device without one is
+  # refused (device_unattested). The assets are pinned by digest, not by tag.
+  RATLS_VERSION: v1.1.0
+  RATLS_IOS_SHA256: 6bbbc4dfe04f0ba8f570a52be4377484ed698481e539b35fb5d2416425a54207
+  RATLS_ANDROID_SHA256: f2fd64a97a0fa70d52e09d3b8b31671e4b09fd6cc86c34cb1398ed774e0904b6
 
 jobs:
   # ─── Type-check & lint (runs on all PRs) ──────────────────────────
@@ -378,6 +382,7 @@ jobs:
             --repo Privasys/ra-tls-clients \
             --pattern 'ratls-mobile-ios.tar.gz' \
             --output ratls-mobile-ios.tar.gz
+          echo "$RATLS_IOS_SHA256  ratls-mobile-ios.tar.gz" | shasum -a 256 -c -
           tar -xzf ratls-mobile-ios.tar.gz
           rm ratls-mobile-ios.tar.gz
           ls -la
@@ -531,6 +536,7 @@ jobs:
             --repo Privasys/ra-tls-clients \
             --pattern 'ratls-mobile-android.tar.gz' \
             --output ratls-mobile-android.tar.gz
+          echo "$RATLS_ANDROID_SHA256  ratls-mobile-android.tar.gz" | shasum -a 256 -c -
           tar -xzf ratls-mobile-android.tar.gz
           rm ratls-mobile-android.tar.gz
           echo "=== jniLibs contents ==="

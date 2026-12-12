@@ -26,16 +26,27 @@ describe('the attestation service', () => {
         await attestEnclave('app.apps.privasys.org', opts as unknown as Parameters<typeof attestEnclave>[1]);
         expect(AS_ENDPOINT).toBe('https://as.privasys.org');
         expect(mockVerify).toHaveBeenCalledTimes(1);
-        expect((mockVerify.mock.calls[0][2] as { attestation_server: string }).attestation_server).toBe(AS_ENDPOINT);
+        const policy = mockVerify.mock.calls[0][2] as Record<string, unknown>;
+        // The native library's built-in servers are the ones asked: the policy
+        // names none, and carries only this phone's token for them.
+        expect(policy).not.toHaveProperty('attestation_server');
+        expect(policy.attestation_server_token).toBe('tok');
     });
 
     it('cannot be named by a caller', () => {
         const dir = path.join(__dirname, '..');
         const src = fs.readFileSync(path.join(dir, 'services/attestation.ts'), 'utf8');
         expect(src).not.toMatch(/attestationServer\?:/);
-        expect(src).toMatch(/attestation_server: AS_ENDPOINT,/);
+        expect(src).not.toMatch(/attestation_server:/);
         for (const f of ['services/kyc.ts', 'services/attribute-verifier.ts']) {
             expect(fs.readFileSync(path.join(dir, f), 'utf8')).not.toMatch(/attestationServer:/);
         }
+    });
+
+    it('has no way past a refusal on the approval screen', () => {
+        // Every server must confirm: an unreachable server or a bad verdict
+        // refuses, with no "continue anyway" and no override (2026-12-11).
+        const view = fs.readFileSync(path.join(__dirname, '..', 'components/AttestationView.tsx'), 'utf8');
+        expect(view).not.toMatch(/attestation\.(continueAnyway|connectAnyway|advancedWarning)/);
     });
 });

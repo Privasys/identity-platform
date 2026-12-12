@@ -128,6 +128,7 @@ function splitOrigin(origin: string): { host: string; port: number } {
 function statusForKind(kind: VerifyErrorKind | undefined): AttestationStatus {
     switch (kind) {
         case 'as_unreachable':
+        case 'device_unattested':
             return 'unreachable';
         case 'quote_invalid':
         case 'as_rejected':
@@ -188,9 +189,9 @@ export async function attestEnclave(
         // Challenge mode binds the evidence to this connection (the native layer
         // draws the fresh context); deterministic accepts the cached quote.
         attestation: opts.mode,
-        // Always Privasys's attestation service: no caller can replace it.
-        // Servers a caller adds will come with the native SDK's server list.
-        attestation_server: AS_ENDPOINT,
+        // Privasys's attestation servers are built into the native library
+        // (ra-tls-clients 1.1.0): no caller names or replaces them, and every
+        // one must confirm. This phone's token goes to them alone.
         attestation_server_token: opts.attestationServerToken,
     };
 
@@ -228,6 +229,7 @@ export async function attestEnclave(
             mode: opts.mode,
             challenged,
             kind,
+            ...(kind === 'device_unattested' ? { deviceUnattested: true } : {}),
             message: e?.message ?? 'attestation failed',
         };
     }

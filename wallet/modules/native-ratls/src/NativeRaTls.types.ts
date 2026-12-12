@@ -93,6 +93,9 @@ export type VerifyErrorKind =
     | 'quote_invalid'
     | 'as_unreachable'
     | 'as_rejected'
+    /** This phone has no App Attest / Play Integrity token, so no attestation
+     *  server was asked (ra-tls-clients 1.1.0 and later). */
+    | 'device_unattested'
     /** The host is not the app the request was for (RequestOptions.app_id). */
     | 'app_mismatch';
 

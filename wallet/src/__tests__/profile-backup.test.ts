@@ -27,6 +27,7 @@ jest.mock('@/utils/storage', () => {
 });
 const mockRecords: any[] = [];
 jest.mock('@/services/kyc', () => ({
+    scrubRetiredArtefacts: jest.fn(async () => undefined),
     loadKycRecords: jest.fn(async () => [...mockRecords]),
     saveKycRecord: jest.fn(async (r: any) => {
         mockRecords.unshift(r);

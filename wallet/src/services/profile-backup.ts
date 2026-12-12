@@ -43,7 +43,7 @@ import * as Crypto from 'expo-crypto';
 import { File, Paths } from 'expo-file-system';
 
 import { currentDrive, ensureDrive, type DriveSession } from '@/services/drive';
-import { loadKycRecords, saveKycRecord, type KycRecord } from '@/services/kyc';
+import { loadKycRecords, saveKycRecord, scrubRetiredArtefacts, type KycRecord } from '@/services/kyc';
 import { importSyncedWebsitePasskeys, syncedWebsitePasskeys, type WebsitePasskey } from '@/services/website-passkeys';
 import { ensureDataRoot, peekDataRoot } from '@/services/sovereign';
 import { useProfileStore, type UserProfile } from '@/stores/profile';
@@ -180,6 +180,8 @@ export async function restoreContents(contents: BackupContents): Promise<{ attri
             records++;
         }
     }
+    // Nothing a verifier no longer accepts comes back from the backup.
+    await scrubRetiredArtefacts();
     return { attributes, records };
 }
 
@@ -357,6 +359,7 @@ export async function saveToDrive(text?: string, interactive = true): Promise<bo
                             body = undefined;
                         }
                     }
+                    await scrubRetiredArtefacts();
                 }
             } catch (e: any) {
                 console.warn('[profile-backup] the Drive copy could not be read first:', e?.message ?? e);

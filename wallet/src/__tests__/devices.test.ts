@@ -27,7 +27,7 @@ jest.mock('@/utils/storage', () => {
         }),
     };
 });
-jest.mock('@/services/kyc', () => ({ loadKycRecords: async () => [], saveKycRecord: async () => undefined }));
+jest.mock('@/services/kyc', () => ({ loadKycRecords: async () => [], saveKycRecord: async () => undefined, scrubRetiredArtefacts: async () => undefined }));
 jest.mock('@/services/website-passkeys', () => ({ syncedWebsitePasskeys: async () => [], importSyncedWebsitePasskeys: async () => 0 }));
 jest.mock('expo-device', () => ({ modelName: 'Test Phone' }));
 jest.mock('@/services/sovereign', () => ({

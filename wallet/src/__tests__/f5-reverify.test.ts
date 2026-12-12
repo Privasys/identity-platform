@@ -34,7 +34,8 @@ jest.mock('@/services/attribute-verifier', () => {
 import { AttributeVerifierError, reverifiesProof } from '@/services/attribute-verifier';
 import { disclosureFor, thisDeviceBinding } from '@/services/attribute-proofs';
 import { VerifierHttpError } from '@/services/kyc-errors';
-import { loadKycRecords, retireIvr } from '@/services/kyc';
+import { loadKycRecords, retireIvr, saveKycRecord, scrubRetiredArtefacts } from '@/services/kyc';
+import { clearRetiredArtefacts, loadRetired } from '@/services/retired-artefacts';
 import { useProfileStore } from '@/stores/profile';
 
 const answer = (o: Record<string, unknown>) => JSON.stringify({ error: 'verify this again', ...o });
@@ -170,5 +171,83 @@ describe('where the re-verify answer is read', () => {
         const calls = src.match(/await retireIvr\(/g) ?? [];
         expect(calls).toHaveLength(1);
         expect(src).toMatch(/if \(failure\.reverifiesIvr && typeof sent === 'string'\) await retireIvr\(sent\);/);
+    });
+});
+
+describe('what a verifier no longer accepts does not come back', () => {
+    const rec = (jti: string, ivr: string) => ({ jti, ivr, fields: {}, salts: {}, verifiedAt: 1 }) as any;
+    const kycVerification = { verifier: 'privasys-kyc', method: 'kyc_enclave', assurance: 'gov', verifiedAt: 1 };
+    const flush = () => new Promise((r) => setTimeout(r, 0));
+
+    beforeEach(() => {
+        mockStore.clear();
+        mockDisclose.mockReset();
+    });
+
+    it('an ID check record from another phone or a backup is not saved again', async () => {
+        mockStore.set('privasys.kyc.records', JSON.stringify([rec('a', 'old-ivr')]));
+        useProfileStore.setState({ profile: { attributes: [] } as any });
+        await retireIvr('old-ivr');
+        await saveKycRecord(rec('a', 'old-ivr'));
+        // The same receipt under another record id is refused too.
+        await saveKycRecord(rec('a-copy', 'old-ivr'));
+        expect(await loadKycRecords()).toEqual([]);
+        // A new ID check is saved as usual.
+        await saveKycRecord(rec('b', 'new-ivr~tag'));
+        expect((await loadKycRecords()).map((r) => r.jti)).toEqual(['b']);
+    });
+
+    it('an import that brings back ID verification with no ID check behind it is cleaned', async () => {
+        mockStore.set('privasys.kyc.records', JSON.stringify([rec('a', 'old-ivr')]));
+        useProfileStore.setState({ profile: { attributes: [{ key: 'birthdate_id', value: '1990-01-01', verifications: [kycVerification, OTHER] }] } as any });
+        await retireIvr('old-ivr');
+        // The synced profile puts the old ID verification back.
+        useProfileStore.setState({ profile: { attributes: [{ key: 'birthdate_id', value: '1990-01-01', verifications: [kycVerification, OTHER] }] } as any });
+        await scrubRetiredArtefacts();
+        expect(useProfileStore.getState().profile!.attributes[0]!.verifications).toEqual([OTHER]);
+    });
+
+    it('keeps ID verification when a current ID check is held', async () => {
+        mockStore.set('privasys.kyc.records', JSON.stringify([rec('a', 'old-ivr')]));
+        useProfileStore.setState({ profile: { attributes: [] } as any });
+        await retireIvr('old-ivr');
+        await saveKycRecord(rec('b', 'new-ivr~tag'));
+        useProfileStore.setState({ profile: { attributes: [{ key: 'birthdate_id', value: '1990-01-01', verifications: [kycVerification] }] } as any });
+        await scrubRetiredArtefacts();
+        expect(useProfileStore.getState().profile!.attributes[0]!.verifications).toEqual([kycVerification]);
+    });
+
+    it('a dropped proof that comes back with the profile is removed again, and only it', async () => {
+        await profileWithProof();
+        mockDisclose.mockRejectedValue(new AttributeVerifierError(409, 'verify again', { code: 'reverify', artefact: 'proof' }));
+        await disclosureFor('email', 'holder@example.org', 'client', 'sub', 'nonce');
+        await flush();
+        expect((await loadRetired()).proofJtis).toEqual(['old']);
+        // Device sync brings the old proof back.
+        await profileWithProof();
+        await scrubRetiredArtefacts();
+        expect(verificationsOf()).toEqual([OTHER]);
+    });
+
+    it('does nothing when nothing was retired', async () => {
+        await profileWithProof();
+        await scrubRetiredArtefacts();
+        expect(verificationsOf()).toHaveLength(2);
+    });
+
+    it('is forgotten in the wipe', async () => {
+        mockStore.set('privasys.kyc.records', JSON.stringify([rec('a', 'old-ivr')]));
+        useProfileStore.setState({ profile: { attributes: [] } as any });
+        await retireIvr('old-ivr');
+        await clearRetiredArtefacts();
+        expect(await loadRetired()).toEqual({ ivrJtis: [], ivrs: [], proofJtis: [] });
+    });
+
+    it('is cleaned at the end of every import: device sync, a backup restore, the Drive copy', () => {
+        const fs = jest.requireActual('fs') as typeof import('fs');
+        const path = jest.requireActual('path') as typeof import('path');
+        const read = (f: string) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+        expect(read('services/device-sync.ts').match(/await scrubRetiredArtefacts\(\)/g)).toHaveLength(1);
+        expect(read('services/profile-backup.ts').match(/await scrubRetiredArtefacts\(\)/g)).toHaveLength(2);
     });
 });

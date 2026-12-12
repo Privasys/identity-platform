@@ -48,6 +48,7 @@ import { clearAccountDeletionLocalState } from '@/services/account-deletion';
 import { clearPasskeyRoot } from '@/services/website-passkeys';
 import { deleteDeviceKey } from '@/services/did';
 import { clearKycRecords } from '@/services/kyc';
+import { clearRetiredArtefacts } from '@/services/retired-artefacts';
 import { clearGrantsIndexLocalState } from '@/services/grants-index';
 import { clearDeviceFlowsLocalState } from '@/services/device-flows';
 import { clearDeviceSyncLocalState } from '@/services/device-sync';
@@ -162,6 +163,8 @@ export async function wipeWallet(): Promise<void> {
         // must not carry the last identity's details to the next one.
         settle('profile backup', clearProfileBackupLocalState()),
         settle('KYC records', clearKycRecords()),
+        // Which proofs and ID receipts the verifiers no longer accept.
+        settle('retired artefacts', clearRetiredArtefacts()),
         settle('wallet instance attestation', clearWia()),
         settle('platform token', clearPlatformToken()),
         settle('recovery state', SecureStore.deleteItemAsync(RECOVERY_STATE_KEY)),

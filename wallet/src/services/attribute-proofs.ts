@@ -24,6 +24,7 @@ import { sha256 } from '@/services/crypto';
 import { attest, disclose, reverifiesProof, type AttestKind, type AttributeProof } from '@/services/attribute-verifier';
 import { useProfileStore, type ProfileAttribute, type VerificationRecord } from '@/stores/profile';
 import { isDisclosableProof } from '@/services/attribute-verified';
+import { retireProofJti } from '@/services/retired-artefacts';
 import { base64urlToBytes, bytesToBase64url } from '@/utils/encoding';
 
 import * as NativeKeys from '../../modules/native-keys/src/index';
@@ -177,6 +178,8 @@ export async function disclosureFor(key: string, value: string, clientId: string
 
 /** Drop one proof from an attribute's verification records. */
 function retireProof(key: string, value: string, proof: string): void {
+    // Remembered, so a copy from another phone or a backup is removed again.
+    void retireProofJti(proof).catch((e) => console.warn('[attribute-proofs] could not remember the dropped proof', e));
     const store = useProfileStore.getState();
     const attr = store.profile?.attributes.find((a) => a.key === key && a.value.toLowerCase() === value.toLowerCase());
     if (!attr) return;

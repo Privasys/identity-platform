@@ -361,6 +361,7 @@ export { VerifierMissingCredentialError } from './kyc-errors';
 // tested without the React Native runtime. Re-exported so callers are
 // unaffected by where it lives.
 import { VerifierHttpError, VerifierMissingCredentialError } from './kyc-errors';
+import { isRetiredIvrRecord, loadRetired, proofJtiOf, retireIvrRecord } from './retired-artefacts';
 export { VerifierHttpError, isRetryableCapture } from './kyc-errors';
 
 /** A tool's declared input fields, keyed by field name (the slice of the app
@@ -1035,6 +1036,9 @@ export async function discloseAttribute(
 // ── Sealed persistence ──────────────────────────────────────────────────────
 
 export async function saveKycRecord(record: KycRecord): Promise<void> {
+    // A copy of an ID check the identity verifier no longer accepts (another
+    // phone, a backup) is never kept again.
+    if (isRetiredIvrRecord(await loadRetired(), record)) return;
     const records = await loadKycRecords();
     const next = [record, ...records.filter((r) => r.jti !== record.jti)];
     await SecureStore.setItemAsync(KYC_STORE_KEY, JSON.stringify(next));
@@ -1066,6 +1070,7 @@ export async function retireIvr(ivr: string): Promise<void> {
     const records = await loadKycRecords();
     const kept = records.filter((r) => r.ivr !== ivr);
     if (kept.length === records.length) return;
+    for (const r of records) if (r.ivr === ivr) await retireIvrRecord(r.jti, r.ivr);
     await SecureStore.setItemAsync(KYC_STORE_KEY, JSON.stringify(kept));
     console.warn('[KYC] the identity verifier asks for the ID to be checked again; the old receipt is dropped');
     if (kept.length > 0) return;
@@ -1075,6 +1080,27 @@ export async function retireIvr(ivr: string): Promise<void> {
         store.updateAttributeValue(attr.key, attr.value, {
             verifications: attr.verifications.filter((v) => v.verifier !== 'privasys-kyc'),
         });
+    }
+}
+
+/**
+ * Remove what an import (device sync, a backup restore) brought back of the
+ * artefacts a verifier no longer accepts: proofs by jti and, when the phone
+ * has retired an ID check and holds none now, the ID verification of the
+ * attributes, which nothing on the phone backs. Run at the end of every
+ * import, after its ID check records are saved.
+ */
+export async function scrubRetiredArtefacts(): Promise<void> {
+    const retired = await loadRetired();
+    if (retired.proofJtis.length === 0 && retired.ivrs.length === 0) return;
+    const noIdCheck = retired.ivrs.length > 0 && (await loadKycRecords()).length === 0;
+    const store = useProfileStore.getState();
+    for (const attr of store.profile?.attributes ?? []) {
+        const vs = attr.verifications ?? [];
+        const kept = vs.filter(
+            (v) => !(v.proof && retired.proofJtis.includes(proofJtiOf(v.proof))) && !(noIdCheck && v.verifier === 'privasys-kyc'),
+        );
+        if (kept.length !== vs.length) store.updateAttributeValue(attr.key, attr.value, { verifications: kept });
     }
 }
 

@@ -25,7 +25,7 @@ import { hkdf, sha256, xchacha20poly1305 } from '@/services/crypto';
 import * as Crypto from 'expo-crypto';
 
 import { deviceTagFor, ensureDevice, localRegistry, mainAccountUserId, relayAddressFor, type RegistryDevice } from '@/services/devices';
-import { loadKycRecords, saveKycRecord, type KycRecord } from '@/services/kyc';
+import { loadKycRecords, saveKycRecord, scrubRetiredArtefacts, type KycRecord } from '@/services/kyc';
 import { importSyncedWebsitePasskeys, syncedWebsitePasskeys, type WebsitePasskey } from '@/services/website-passkeys';
 import { peekDataRoot } from '@/services/sovereign';
 import { useAuthStore } from '@/stores/auth';
@@ -226,6 +226,8 @@ async function applyProfile(m: Extract<RelayMessage, { kind: 'profile' }>): Prom
         if (m.at > store.profile.updatedAt) store.applySyncedProfile(m.profile);
         const held = new Set((await loadKycRecords()).map((r) => r.jti));
         for (const r of m.kycRecords ?? []) if (!held.has(r.jti)) await saveKycRecord(r);
+        // Nothing a verifier no longer accepts comes back from the other phone.
+        await scrubRetiredArtefacts();
         // Website passkeys another device backed up: this one can derive their
         // keys, so it takes their records and offers them to the system.
         await importSyncedWebsitePasskeys(m.websitePasskeys);

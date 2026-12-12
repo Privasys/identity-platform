@@ -28,6 +28,7 @@ import { deleteAfterTarget } from './vault-binding';
 import { APPROVAL_MAX_SECONDS, verifyBoundEntry } from './vault-bound-check';
 import { checkAppPolicyV2 } from './app-approval';
 import { bytesToBase64url as base64url, dashedUuid } from '@/utils/encoding';
+import { hasHiddenChars } from '@/utils/hidden-chars';
 
 const BATCH_DOMAIN = 'privasys-vault-approval-batch-v1';
 
@@ -52,12 +53,6 @@ const DIGEST_HEX = /^[0-9a-f]{64}$/;
 const BATCH_ID = /^[A-Za-z0-9_-]{43}$/;
 const APP_ID_HEX = /^[0-9a-f]{32}$/;
 
-/** Characters that change how text reads without being seen: controls, format
- *  and bidirectional marks, and line separators. */
-// oxlint-disable-next-line no-control-regex -- matching them is the point
-const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/;
-/** A lone surrogate encodes as U+FFFD, so two different strings could hash alike. */
-const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?:[^\ud800-\udbff]|^)[\udc00-\udfff]/;
 
 export type VaultBatchRefusal =
     /** The answer is not the shape the contract describes. */
@@ -153,8 +148,9 @@ function validLabel(label: unknown): label is string {
         isText(label) &&
         label === label.trim() &&
         Array.from(label).length <= MAX_LABEL_CHARS &&
-        !HIDDEN.test(label) &&
-        !LONE_SURROGATE.test(label)
+        // Also refuses a lone surrogate, which encodes as U+FFFD, so two
+        // different strings could hash alike.
+        !hasHiddenChars(label)
     );
 }
 
@@ -163,8 +159,7 @@ function validHandle(handle: unknown): handle is string {
         isText(handle) &&
         utf8(handle).length <= MAX_HANDLE_BYTES &&
         !/\s/.test(handle) &&
-        !HIDDEN.test(handle) &&
-        !LONE_SURROGATE.test(handle)
+        !hasHiddenChars(handle)
     );
 }
 

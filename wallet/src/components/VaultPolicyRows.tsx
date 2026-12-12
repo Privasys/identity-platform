@@ -24,6 +24,7 @@ import {
     type PersonOp,
     type RulesChange,
 } from '@/services/vault-policy-view';
+import { escapeHiddenChars } from '@/utils/hidden-chars';
 
 const OP_LABEL: Record<PersonOp, string> = {
     PromoteProfile: 'vaultApprovals.policyOpPromote',
@@ -106,7 +107,8 @@ export function VaultPolicyRows({
                     <Text style={styles.summaryLabel}>{t('vaultApprovals.fullRules')}</Text>
                     <ScrollView style={styles.rulesScroll} nestedScrollEnabled>
                         <Text style={styles.rulesText} selectable>
-                            {JSON.stringify(newPolicy, null, 2)}
+                            {/* Written so that what is not seen shows: the rules read as they are. */}
+                            {escapeHiddenChars(JSON.stringify(newPolicy, null, 2))}
                         </Text>
                     </ScrollView>
                 </RNView>

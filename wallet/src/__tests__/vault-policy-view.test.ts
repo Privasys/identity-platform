@@ -81,7 +81,8 @@ describe('what a key\'s rules say', () => {
         expect(f.owner).toBe('owner-at… · login.microsoftonline.com/tenant/v2.0 (client-1)');
         expect(f.approverList.map((a) => a.kind)).toEqual(['person', 'phone', 'security-key', 'other']);
         expect(f.approverList[0].label).toBe('officer-… · privasys.id (privasys-platform)');
-        expect(f.approverList[2].label).toBe('YubiKey of Ada');
+        // A security key always shows the start of its credential id next to its label.
+        expect(f.approverList[2].label).toBe('YubiKey of Ada · cred-000…');
         // A provider index that names no provider is never read as one.
         expect(f.approverList[3].label).toMatch(/^[0-9a-f]{8}$/);
         expect(policyFacts(rules()).providers).toEqual([]);
@@ -350,3 +351,67 @@ describe('the machines a key is released to', () => {
         expect(machineLimit(policyFacts(stored))).toEqual({ kind: 'only', machines: [A, B] });
     });
 });
+
+describe('names written with characters that are not seen', () => {
+    // A name that renders as "Ada" in the old rules and in the new ones.
+    const LOOKALIKES: [string, string][] = [
+        ['right-to-left override', '\u202Eada\u202C'],
+        ['isolates', '\u2066Ada\u2069'],
+        ['first strong isolate', 'A\u2068da\u2069'],
+        ['zero-width space', 'A\u200Bda'],
+        ['zero-width joiner', 'Ad\u200Da'],
+        ['byte order mark', '\uFEFFAda'],
+        ['tag characters', 'Ada\u{E0041}'],
+        ['line separator', 'Ada\u2028'],
+    ];
+
+    const withKey = (label: string, id = 'cred-attacker-000000000000') => {
+        const r = rules();
+        (r.principals.managers as any[]).splice(0, 1, { Credential: { credential_id: id, public_key: 'pk', label } });
+        return r;
+    };
+
+    it.each(LOOKALIKES)('never shows a security key label with %s, but its marked credential id', (_, label) => {
+        const a = policyFacts(withKey(label)).approverList[0];
+        expect(a.kind).toBe('security-key');
+        expect(a.label).toBe('⚠ cred-att…');
+        expect(a.label).not.toContain('Ada');
+    });
+
+    it.each(LOOKALIKES)('never shows %s in a person, a phone, a provider or a build', (_, hidden) => {
+        const r = rules({
+            providers: [{ iss: `https://idp.example/${hidden}`, aud: `aud${hidden}`, subject_claim: 'sub', roles_claim: 'roles', jwks_uri: null, binds: true }],
+        }) as any;
+        r.principals.owner = { Oidc: { issuer: `https://privasys.id`, sub: `al${hidden}ice`, required_roles: [] } };
+        r.principals.managers = [
+            { Oidc: { issuer: '', sub: '', required_roles: [`app:approver${hidden}`], provider: 0 } },
+            { Holder: { holder_id: `h${hidden}` } },
+        ];
+        r.principals.tees = [{ Tee: { name: `v1${hidden}`, measurements: [{ Mrtd: 'aa' }] } }];
+        r.principals.auditors = [{ Oidc: { issuer: `https://privasys.id/${hidden}`, sub: 'audit', required_roles: [] } }];
+        const f = policyFacts(r);
+        const shown = [f.owner!, ...f.approvers, ...f.providers, ...f.builds, ...(f.rulesChange?.callers ?? [])];
+        for (const s of shown) expect(withoutHidden(s)).toBe(s);
+        expect(f.owner!.startsWith('⚠ ')).toBe(true);
+        expect(f.approvers.every((a) => a.startsWith('⚠ '))).toBe(true);
+        expect(f.providers[0].startsWith('⚠ ')).toBe(true);
+        expect(f.builds[0].startsWith('⚠ ')).toBe(true);
+    });
+
+    it('shows a lookalike that replaces a security key as a change, never as two labels that read the same', () => {
+        const before = withKey('Ada', 'cred-manager-0000000000000');
+        for (const [, label] of LOOKALIKES) {
+            const d = policyDiff(before, withKey(label));
+            const approvers = d.changes.find((c) => c.kind === 'approvers');
+            expect(approvers).toBeDefined();
+            if (approvers?.kind !== 'approvers') throw new Error('no approvers change');
+            expect(approvers.before[0]).toBe('Ada · cred-man…');
+            expect(approvers.after[0]).toBe('⚠ cred-att…');
+        }
+    });
+
+});
+
+function withoutHidden(s: string): string {
+    return s.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '');
+}

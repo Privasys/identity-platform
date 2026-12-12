@@ -38,6 +38,7 @@ import { sha256 } from '@/services/crypto';
 
 import { canonicalPolicy } from './vault-identity';
 import { bytesToHex as hex } from '@/utils/encoding';
+import { hasHiddenChars, withoutHiddenChars } from '@/utils/hidden-chars';
 
 /** How an act on the key is gated for a person. */
 export type Gate = 'approval' | 'open' | 'none';
@@ -147,6 +148,19 @@ function shorten(s: string): string {
     return s.length > 14 ? `${s.slice(0, 8)}…` : s;
 }
 
+/** Marks a name the card replaced because the policy wrote it with characters that are not seen. */
+export const REPLACED_MARK = '⚠ ';
+
+/**
+ * A name the policy's author wrote, as the card shows it: as it is, unless it
+ * holds a character that is not seen (a bidirectional control, a zero-width
+ * character). Such a name can read exactly like another one, so it is never
+ * shown: `instead` is, marked.
+ */
+function shown(label: string, instead: string): string {
+    return hasHiddenChars(label) ? `${REPLACED_MARK}${instead}` : label;
+}
+
 /**
  * An issuer as the card names it: its host and, when it has one, its path.
  * Many providers share one host (Entra, Google, Okta's own servers), and the
@@ -205,14 +219,20 @@ function principal(p: unknown, providers: unknown[]): Approver | undefined {
             where = providerLabel(at);
         }
         if (where === undefined) return undefined;
-        return { kind: 'person', label: `${who} · ${where}` };
+        return { kind: 'person', label: shown(`${who} · ${where}`, digest(p).slice(0, 8)) };
     }
     const holder = p.Holder;
-    if (isObject(holder) && typeof holder.holder_id === 'string') return { kind: 'phone', label: shorten(holder.holder_id) };
+    if (isObject(holder) && typeof holder.holder_id === 'string') {
+        return { kind: 'phone', label: shown(shorten(holder.holder_id), digest(p).slice(0, 8)) };
+    }
     const key = p.Credential;
     if (isObject(key) && typeof key.credential_id === 'string') {
-        const label = typeof key.label === 'string' && key.label !== '' ? key.label : shorten(key.credential_id);
-        return { kind: 'security-key', label };
+        // Always with the start of its credential id: a label is the
+        // author's word only, and two keys can carry the same one.
+        const id = shown(shorten(key.credential_id), digest(key.credential_id).slice(0, 8));
+        if (typeof key.label !== 'string' || key.label === '') return { kind: 'security-key', label: id };
+        if (hasHiddenChars(key.label)) return { kind: 'security-key', label: id.startsWith(REPLACED_MARK) ? id : `${REPLACED_MARK}${id}` };
+        return { kind: 'security-key', label: `${key.label} · ${id}` };
     }
     return undefined;
 }
@@ -248,7 +268,7 @@ function build(tee: unknown): { id: string; label: string; details: string; mach
     const measured = digest(p.measurements);
     const machine = measured.slice(0, 8);
     const name = typeof p.name === 'string' && p.name !== '' ? p.name : '';
-    const label = code !== '' ? `${code} · ${machine}` : name !== '' ? `${name} ${machine}` : machine;
+    const label = shown(code !== '' ? `${code} · ${machine}` : name !== '' ? `${name} ${machine}` : machine, machine);
     // The machines are a fact of their own, so they are not in `details`.
     const listed = Array.isArray(p.allowed_platform_ids) ? p.allowed_platform_ids : [];
     const machines = [...new Set(listed.map((m) => String(m)))].sort();
@@ -385,7 +405,10 @@ export function policyFacts(policy: unknown): PolicyFacts {
         approvers,
         approverList,
         // A provider the card cannot read is still named, by its digest: it is never left out.
-        providers: providers.map((x) => providerLabel(x) ?? digest(x).slice(0, 8)),
+        providers: providers.map((x) => {
+            const label = providerLabel(x);
+            return label === undefined ? digest(x).slice(0, 8) : shown(label, digest(x).slice(0, 8));
+        }),
         rulesChange: easiestRulesChange(operations, owner, approvers, auditorLabels),
         exact: { owner: exactOf(principals.owner), approvers: managers.map(exactOf), providers: providers.map(digest) },
         builds: builds.map((b) => b.label),
@@ -417,6 +440,9 @@ export interface PolicyDiff {
 }
 
 const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+/** Labels as they read: two that differ only by characters that are not seen read the same. */
+const sameReading = (a: string[], b: string[]) => sameList(a.map(withoutHiddenChars), b.map(withoutHiddenChars));
 
 /**
  * Which machines the key is released to, across its builds:
@@ -463,13 +489,13 @@ export function policyDiff(current: unknown, next: unknown): PolicyDiff {
         if (labelsDiffer) changes.push(change);
         else unlabelled = true;
     };
-    found(a.exact.owner !== b.exact.owner, a.owner !== b.owner, { kind: 'owner', before: a.owner, after: b.owner });
-    found(!sameList(a.exact.approvers, b.exact.approvers), !sameList(a.approvers, b.approvers), {
+    found(a.exact.owner !== b.exact.owner, !sameReading([a.owner ?? ''], [b.owner ?? '']), { kind: 'owner', before: a.owner, after: b.owner });
+    found(!sameList(a.exact.approvers, b.exact.approvers), !sameReading(a.approvers, b.approvers), {
         kind: 'approvers',
         before: a.approvers,
         after: b.approvers,
     });
-    found(!sameList(a.exact.providers, b.exact.providers), !sameList(a.providers, b.providers), {
+    found(!sameList(a.exact.providers, b.exact.providers), !sameReading(a.providers, b.providers), {
         kind: 'providers',
         before: a.providers,
         after: b.providers,

@@ -1611,7 +1611,7 @@
     "securingDoneBody": "Ní féidir leo aon cheann de do chuntais a úsáid a thuilleadh.",
     "addEntry": "Úsáidim Privasys Wallet cheana ar ghléas eile",
     "addTitle": "Cuir an gléas seo leis",
-    "addLede": "Ar do ghléas eile, scan an cód seo leis an gCeamara, nó le „Scan cód QR” in Privasys Wallet.",
+    "addLede": "Ar do ghléas eile, téigh go Socruithe › Gléasanna › Cuir gléas leis, agus scan an cód seo.",
     "addWaiting": "Ag fanacht le do ghléas eile",
     "addExpired": "Tá an cód seo imithe in éag.",
     "addAgain": "Taispeáin cód nua",
@@ -1690,7 +1690,13 @@
     "phraseBody": "Ní féidir leis an ngléas seo an t-athrú seo ar cheadú eochracha do dhaingin a shíniú é féin. Is féidir le do fhrása aisghabhála é a shíniú ina áit.",
     "phraseWrong": "Ní hé sin do fhrása aisghabhála reatha. Níor athraíodh aon rud.",
     "sendReadyTitle": "Gléas curtha leis",
-    "sendReadyBody": "Tá {{name}} réidh. Faigheann sé d'fhógraí anois freisin."
+    "sendReadyBody": "Tá {{name}} réidh. Faigheann sé d'fhógraí anois freisin.",
+    "addStart": "Cuir gléas leis",
+    "addCheck": "Iarrfaidh do ghléas eile an cód seo sula seolfaidh sé aon rud:",
+    "sendNotStarted": "Níor seoladh aon rud. Tosaíonn cur gléis leis ar an ngléas seo, in Socruithe › Gléasanna › Cuir gléas leis. Ansin scan an cód a thaispeánann do ghléas nua.",
+    "sendOnlyYours": "Ná cuir leis ach gléas atá i do lámh agat. Ní sheolann Privasys naisc ná cóid riamh chun gléas a chur leis.",
+    "sendCheckLabel": "Clóscríobh an cód a thaispeánann do ghléas nua faoina chód QR",
+    "sendCheckWrong": "Ní hé sin an cód a thaispeánann do ghléas nua. Níor seoladh aon rud."
   },
   "appLock": {
     "title": "Glas Aipe",

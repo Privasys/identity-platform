@@ -1522,7 +1522,7 @@
     "securingDoneBody": "Ne eivät voi enää käyttää yhtään tiliäsi.",
     "addEntry": "Käytän jo Privasys Walletia toisessa laitteessa",
     "addTitle": "Lisää tämä laite",
-    "addLede": "Skannaa tämä koodi toisella laitteellasi Kameralla tai Privasys Walletin toiminnolla ”Skannaa QR-koodi”.",
+    "addLede": "Avaa toisella laitteellasi Asetukset › Laitteet › Lisää laite ja skannaa tämä koodi.",
     "addWaiting": "Odotetaan toista laitettasi",
     "addExpired": "Tämä koodi on vanhentunut.",
     "addAgain": "Näytä uusi koodi",
@@ -1598,7 +1598,13 @@
     "phraseBody": "Tämä laite ei voi itse allekirjoittaa tätä muutosta holviavaintesi hyväksyntään. Palautuslauseesi voi allekirjoittaa sen sen sijaan.",
     "phraseWrong": "Tämä ei ole nykyinen palautuslauseesi. Mitään ei muutettu.",
     "sendReadyTitle": "Laite lisätty",
-    "sendReadyBody": "{{name}} on valmis. Se saa nyt myös ilmoituksesi."
+    "sendReadyBody": "{{name}} on valmis. Se saa nyt myös ilmoituksesi.",
+    "addStart": "Lisää laite",
+    "addCheck": "Toinen laitteesi kysyy tätä koodia ennen kuin se lähettää mitään:",
+    "sendNotStarted": "Mitään ei lähetetty. Laitteen lisääminen aloitetaan tällä laitteella kohdassa Asetukset › Laitteet › Lisää laite. Skannaa sitten koodi, jonka uusi laitteesi näyttää.",
+    "sendOnlyYours": "Lisää vain laite, joka on kädessäsi. Privasys ei koskaan lähetä linkkejä tai koodeja laitteen lisäämiseksi.",
+    "sendCheckLabel": "Kirjoita koodi, jonka uusi laitteesi näyttää QR-koodinsa alla",
+    "sendCheckWrong": "Tämä ei ole koodi, jonka uusi laitteesi näyttää. Mitään ei lähetetty."
   },
   "appLock": {
     "title": "Sovelluslukitus",

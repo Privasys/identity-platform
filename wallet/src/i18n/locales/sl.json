@@ -1585,7 +1585,7 @@
     "securingDoneBody": "Ne morejo več uporabljati nobenega vašega računa.",
     "addEntry": "Privasys Wallet že uporabljam v drugi napravi",
     "addTitle": "Dodaj to napravo",
-    "addLede": "V drugi napravi skenirajte to kodo s Kamero ali z »Skeniraj kodo QR« v Privasys Wallet.",
+    "addLede": "V drugi napravi odprite Nastavitve › Naprave › Dodaj napravo in skenirajte to kodo.",
     "addWaiting": "Čakanje na vašo drugo napravo",
     "addExpired": "Ta koda je potekla.",
     "addAgain": "Prikaži novo kodo",
@@ -1663,7 +1663,13 @@
     "phraseBody": "Ta naprava te spremembe pri odobravanju ključev vašega trezorja ne more podpisati sama. Namesto nje jo lahko podpiše vaše obnovitveno geslo.",
     "phraseWrong": "To ni vaše trenutno obnovitveno geslo. Nič ni bilo spremenjeno.",
     "sendReadyTitle": "Naprava dodana",
-    "sendReadyBody": "Naprava {{name}} je pripravljena. Zdaj tudi ona prejema vaša obvestila."
+    "sendReadyBody": "Naprava {{name}} je pripravljena. Zdaj tudi ona prejema vaša obvestila.",
+    "addStart": "Dodaj napravo",
+    "addCheck": "Vaša druga naprava bo to kodo zahtevala, preden karkoli pošlje:",
+    "sendNotStarted": "Nič ni bilo poslano. Dodajanje naprave se začne v tej napravi, v Nastavitve › Naprave › Dodaj napravo. Nato skenirajte kodo, ki jo prikazuje vaša nova naprava.",
+    "sendOnlyYours": "Dodajte samo napravo, ki jo držite v roki. Privasys nikoli ne pošilja povezav ali kod za dodajanje naprave.",
+    "sendCheckLabel": "Vnesite kodo, ki jo vaša nova naprava prikazuje pod svojo kodo QR",
+    "sendCheckWrong": "To ni koda, ki jo prikazuje vaša nova naprava. Nič ni bilo poslano."
   },
   "appLock": {
     "title": "Zaklep aplikacije",

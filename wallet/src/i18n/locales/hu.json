@@ -1522,7 +1522,7 @@
     "securingDoneBody": "Már egyik fiókját sem használhatják.",
     "addEntry": "Már használom a Privasys Wallet alkalmazást egy másik eszközön",
     "addTitle": "Ezen eszköz hozzáadása",
-    "addLede": "A másik eszközén olvassa be ezt a kódot a Kamerával vagy a Privasys Wallet „QR-kód beolvasása” funkciójával.",
+    "addLede": "A másik eszközén nyissa meg ezt: Beállítások › Eszközök › Eszköz hozzáadása, és olvassa be ezt a kódot.",
     "addWaiting": "Várakozás a másik eszközére",
     "addExpired": "Ez a kód lejárt.",
     "addAgain": "Új kód megjelenítése",
@@ -1598,7 +1598,13 @@
     "phraseBody": "Ez az eszköz maga nem tudja aláírni a széfkulcsai jóváhagyásának ezt a módosítását. Helyette a helyreállítási kifejezése aláírhatja.",
     "phraseWrong": "Ez nem az aktuális helyreállítási kifejezése. Semmi sem változott.",
     "sendReadyTitle": "Eszköz hozzáadva",
-    "sendReadyBody": "{{name}} készen áll. Mostantól ez is megkapja az értesítéseit."
+    "sendReadyBody": "{{name}} készen áll. Mostantól ez is megkapja az értesítéseit.",
+    "addStart": "Eszköz hozzáadása",
+    "addCheck": "A másik eszköze elkéri ezt a kódot, mielőtt bármit elküldene:",
+    "sendNotStarted": "Semmi sem lett elküldve. Az eszköz hozzáadása ezen az eszközön kezdődik, itt: Beállítások › Eszközök › Eszköz hozzáadása. Ezután olvassa be a kódot, amelyet az új eszköze mutat.",
+    "sendOnlyYours": "Csak olyan eszközt adjon hozzá, amelyet a kezében tart. A Privasys soha nem küld linket vagy kódot eszköz hozzáadásához.",
+    "sendCheckLabel": "Írja be a kódot, amelyet az új eszköze a QR-kódja alatt mutat",
+    "sendCheckWrong": "Ez nem az a kód, amelyet az új eszköze mutat. Semmi sem lett elküldve."
   },
   "appLock": {
     "title": "Alkalmazászár",

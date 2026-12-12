@@ -1522,7 +1522,7 @@
     "securingDoneBody": "Sie können keines Ihrer Konten mehr verwenden.",
     "addEntry": "Ich nutze Privasys Wallet bereits auf einem anderen Gerät",
     "addTitle": "Dieses Gerät hinzufügen",
-    "addLede": "Scannen Sie diesen Code auf Ihrem anderen Gerät mit der Kamera oder mit „QR-Code scannen“ in Privasys Wallet.",
+    "addLede": "Öffnen Sie auf Ihrem anderen Gerät Einstellungen › Geräte › Gerät hinzufügen und scannen Sie diesen Code.",
     "addWaiting": "Warten auf Ihr anderes Gerät",
     "addExpired": "Dieser Code ist abgelaufen.",
     "addAgain": "Neuen Code anzeigen",
@@ -1598,7 +1598,13 @@
     "phraseBody": "Dieses Gerät kann diese Änderung an der Freigabe Ihrer Tresor-Schlüssel nicht selbst signieren. Stattdessen kann Ihre Wiederherstellungsphrase sie signieren.",
     "phraseWrong": "Das ist nicht Ihre aktuelle Wiederherstellungsphrase. Es wurde nichts geändert.",
     "sendReadyTitle": "Gerät hinzugefügt",
-    "sendReadyBody": "{{name}} ist bereit. Es erhält jetzt ebenfalls Ihre Benachrichtigungen."
+    "sendReadyBody": "{{name}} ist bereit. Es erhält jetzt ebenfalls Ihre Benachrichtigungen.",
+    "addStart": "Gerät hinzufügen",
+    "addCheck": "Ihr anderes Gerät fragt nach diesem Code, bevor es etwas sendet:",
+    "sendNotStarted": "Es wurde nichts gesendet. Ein Gerät fügen Sie auf diesem Gerät hinzu, unter Einstellungen › Geräte › Gerät hinzufügen. Scannen Sie dann den Code, den Ihr neues Gerät anzeigt.",
+    "sendOnlyYours": "Fügen Sie nur ein Gerät hinzu, das Sie in der Hand halten. Privasys sendet nie Links oder Codes zum Hinzufügen eines Geräts.",
+    "sendCheckLabel": "Geben Sie den Code ein, den Ihr neues Gerät unter seinem QR-Code anzeigt",
+    "sendCheckWrong": "Das ist nicht der Code, den Ihr neues Gerät anzeigt. Es wurde nichts gesendet."
   },
   "appLock": {
     "title": "App-Sperre",

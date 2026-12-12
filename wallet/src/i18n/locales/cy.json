@@ -1637,7 +1637,7 @@
     "securingDoneBody": "Ni allan nhw ddefnyddio unrhyw un o'ch cyfrifon mwyach.",
     "addEntry": "Rwy'n defnyddio Privasys Wallet ar ddyfais arall yn barod",
     "addTitle": "Ychwanegu'r ddyfais hon",
-    "addLede": "Ar eich dyfais arall, sganiwch y cod hwn gyda'r Camera, neu gyda „Sganio cod QR” yn Privasys Wallet.",
+    "addLede": "Ar eich dyfais arall, ewch i Gosodiadau › Dyfeisiau › Ychwanegu dyfais, a sganiwch y cod hwn.",
     "addWaiting": "Yn aros am eich dyfais arall",
     "addExpired": "Mae'r cod hwn wedi dod i ben.",
     "addAgain": "Dangos cod newydd",
@@ -1717,7 +1717,13 @@
     "phraseBody": "Ni all y ddyfais hon lofnodi'r newid hwn i gymeradwyo allweddi eich cell ei hun. Gall eich ymadrodd adfer ei lofnodi yn lle hynny.",
     "phraseWrong": "Nid hwn yw eich ymadrodd adfer cyfredol. Ni newidiwyd dim.",
     "sendReadyTitle": "Dyfais wedi'i hychwanegu",
-    "sendReadyBody": "Mae {{name}} yn barod. Mae bellach yn cael eich hysbysiadau hefyd."
+    "sendReadyBody": "Mae {{name}} yn barod. Mae bellach yn cael eich hysbysiadau hefyd.",
+    "addStart": "Ychwanegu dyfais",
+    "addCheck": "Bydd eich dyfais arall yn gofyn am y cod hwn cyn anfon dim:",
+    "sendNotStarted": "Ni anfonwyd dim. Mae ychwanegu dyfais yn dechrau ar y ddyfais hon, yn Gosodiadau › Dyfeisiau › Ychwanegu dyfais. Yna sganiwch y cod y mae eich dyfais newydd yn ei ddangos.",
+    "sendOnlyYours": "Peidiwch ag ychwanegu dyfais oni bai ei bod yn eich llaw. Nid yw Privasys byth yn anfon dolenni na chodau i ychwanegu dyfais.",
+    "sendCheckLabel": "Teipiwch y cod y mae eich dyfais newydd yn ei ddangos o dan ei god QR",
+    "sendCheckWrong": "Nid dyna'r cod y mae eich dyfais newydd yn ei ddangos. Ni anfonwyd dim."
   },
   "appLock": {
     "title": "Clo Ap",

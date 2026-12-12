@@ -1522,7 +1522,7 @@
     "securingDoneBody": "De kan inte längre använda något av dina konton.",
     "addEntry": "Jag använder redan Privasys Wallet på en annan enhet",
     "addTitle": "Lägg till den här enheten",
-    "addLede": "Skanna den här koden på din andra enhet med Kameran, eller med ”Skanna QR-kod” i Privasys Wallet.",
+    "addLede": "Gå till Inställningar › Enheter › Lägg till en enhet på din andra enhet och skanna den här koden.",
     "addWaiting": "Väntar på din andra enhet",
     "addExpired": "Den här koden har gått ut.",
     "addAgain": "Visa en ny kod",
@@ -1598,7 +1598,13 @@
     "phraseBody": "Den här enheten kan inte själv signera den här ändringen av godkännandet av dina valvnycklar. Din återställningsfras kan signera den i stället.",
     "phraseWrong": "Det är inte din nuvarande återställningsfras. Inget ändrades.",
     "sendReadyTitle": "Enheten har lagts till",
-    "sendReadyBody": "{{name}} är klar. Den får nu också dina aviseringar."
+    "sendReadyBody": "{{name}} är klar. Den får nu också dina aviseringar.",
+    "addStart": "Lägg till en enhet",
+    "addCheck": "Din andra enhet ber om den här koden innan den skickar något:",
+    "sendNotStarted": "Inget skickades. Att lägga till en enhet börjar på den här enheten, under Inställningar › Enheter › Lägg till en enhet. Skanna sedan koden som din nya enhet visar.",
+    "sendOnlyYours": "Lägg bara till en enhet som du håller i handen. Privasys skickar aldrig länkar eller koder för att lägga till en enhet.",
+    "sendCheckLabel": "Skriv koden som din nya enhet visar under sin QR-kod",
+    "sendCheckWrong": "Det är inte koden som din nya enhet visar. Inget skickades."
   },
   "appLock": {
     "title": "Applås",

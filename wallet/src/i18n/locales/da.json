@@ -1522,7 +1522,7 @@
     "securingDoneBody": "De kan ikke længere bruge nogen af dine konti.",
     "addEntry": "Jeg bruger allerede Privasys Wallet på en anden enhed",
     "addTitle": "Tilføj denne enhed",
-    "addLede": "Scan denne kode på din anden enhed med Kamera eller med “Scan QR-kode” i Privasys Wallet.",
+    "addLede": "Gå til Indstillinger › Enheder › Tilføj en enhed på din anden enhed, og scan denne kode.",
     "addWaiting": "Venter på din anden enhed",
     "addExpired": "Denne kode er udløbet.",
     "addAgain": "Vis en ny kode",
@@ -1598,7 +1598,13 @@
     "phraseBody": "Denne enhed kan ikke selv signere denne ændring af godkendelsen af dine hvælvingsnøgler. Din gendannelsessætning kan signere den i stedet.",
     "phraseWrong": "Det er ikke din nuværende gendannelsessætning. Intet blev ændret.",
     "sendReadyTitle": "Enheden er tilføjet",
-    "sendReadyBody": "{{name}} er klar. Den modtager nu også dine notifikationer."
+    "sendReadyBody": "{{name}} er klar. Den modtager nu også dine notifikationer.",
+    "addStart": "Tilføj en enhed",
+    "addCheck": "Din anden enhed beder om denne kode, før den sender noget:",
+    "sendNotStarted": "Intet blev sendt. Du tilføjer en enhed fra denne enhed, under Indstillinger › Enheder › Tilføj en enhed. Scan derefter koden, som din nye enhed viser.",
+    "sendOnlyYours": "Tilføj kun en enhed, du har i hånden. Privasys sender aldrig links eller koder til at tilføje en enhed.",
+    "sendCheckLabel": "Indtast koden, som din nye enhed viser under sin QR-kode",
+    "sendCheckWrong": "Det er ikke koden, som din nye enhed viser. Intet blev sendt."
   },
   "appLock": {
     "title": "Applås",

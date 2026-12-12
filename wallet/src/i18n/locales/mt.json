@@ -1611,7 +1611,7 @@
     "securingDoneBody": "Ma jistgħux jużaw aktar l-ebda kont tiegħek.",
     "addEntry": "Diġà nuża Privasys Wallet fuq apparat ieħor",
     "addTitle": "Żid dan l-apparat",
-    "addLede": "Fuq l-apparat l-ieħor tiegħek, skennja dan il-kodiċi bil-Camera, jew b'„Skennja kodiċi QR” f'Privasys Wallet.",
+    "addLede": "Fuq l-apparat l-ieħor tiegħek, mur f'Issettjar › Apparati › Żid apparat, u skennja dan il-kodiċi.",
     "addWaiting": "Qed nistennew l-apparat l-ieħor tiegħek",
     "addExpired": "Dan il-kodiċi skada.",
     "addAgain": "Uri kodiċi ġdid",
@@ -1690,7 +1690,13 @@
     "phraseBody": "Dan l-apparat ma jistax jiffirma waħdu din il-bidla fl-approvazzjoni taċ-ċwievet tas-safe tiegħek. Il-frażi tal-irkupru tiegħek tista' tiffirmaha minfloku.",
     "phraseWrong": "Din mhijiex il-frażi tal-irkupru attwali tiegħek. Ma nbidel xejn.",
     "sendReadyTitle": "Apparat miżjud",
-    "sendReadyBody": "{{name}} lest. Issa jirċievi n-notifiki tiegħek ukoll."
+    "sendReadyBody": "{{name}} lest. Issa jirċievi n-notifiki tiegħek ukoll.",
+    "addStart": "Żid apparat",
+    "addCheck": "L-apparat l-ieħor tiegħek jitolbok dan il-kodiċi qabel jibgħat xi ħaġa:",
+    "sendNotStarted": "Ma ntbagħat xejn. Iż-żieda ta' apparat tibda fuq dan l-apparat, f'Issettjar › Apparati › Żid apparat. Imbagħad skennja l-kodiċi li juri l-apparat il-ġdid tiegħek.",
+    "sendOnlyYours": "Żid biss apparat li għandek f'idejk. Privasys qatt ma jibgħat links jew kodiċijiet biex iżżid apparat.",
+    "sendCheckLabel": "Ittajpja l-kodiċi li juri l-apparat il-ġdid tiegħek taħt il-kodiċi QR tiegħu",
+    "sendCheckWrong": "Dan mhuwiex il-kodiċi li juri l-apparat il-ġdid tiegħek. Ma ntbagħat xejn."
   },
   "appLock": {
     "title": "Lokk tal-App",

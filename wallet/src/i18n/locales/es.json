@@ -1548,7 +1548,7 @@
     "securingDoneBody": "Ya no pueden usar ninguna de tus cuentas.",
     "addEntry": "Ya uso Privasys Wallet en otro dispositivo",
     "addTitle": "Añadir este dispositivo",
-    "addLede": "En tu otro dispositivo, escanea este código con la Cámara o con «Escanear código QR» en Privasys Wallet.",
+    "addLede": "En tu otro dispositivo, ve a Ajustes › Dispositivos › Añadir un dispositivo y escanea este código.",
     "addWaiting": "Esperando a tu otro dispositivo",
     "addExpired": "Este código ha caducado.",
     "addAgain": "Mostrar un código nuevo",
@@ -1625,7 +1625,13 @@
     "phraseBody": "Este dispositivo no puede firmar por sí mismo este cambio en la aprobación de tus claves de bóveda. Tu frase de recuperación puede firmarlo en su lugar.",
     "phraseWrong": "Esa no es tu frase de recuperación actual. No se ha cambiado nada.",
     "sendReadyTitle": "Dispositivo añadido",
-    "sendReadyBody": "{{name}} está listo. Ahora también recibe tus notificaciones."
+    "sendReadyBody": "{{name}} está listo. Ahora también recibe tus notificaciones.",
+    "addStart": "Añadir un dispositivo",
+    "addCheck": "Tu otro dispositivo te pide este código antes de enviar nada:",
+    "sendNotStarted": "No se ha enviado nada. Añadir un dispositivo empieza en este dispositivo, en Ajustes › Dispositivos › Añadir un dispositivo. Después escanea el código que muestra tu nuevo dispositivo.",
+    "sendOnlyYours": "Añade solo un dispositivo que tengas en la mano. Privasys nunca envía enlaces ni códigos para añadir un dispositivo.",
+    "sendCheckLabel": "Escribe el código que tu nuevo dispositivo muestra bajo su código QR",
+    "sendCheckWrong": "Ese no es el código que muestra tu nuevo dispositivo. No se ha enviado nada."
   },
   "appLock": {
     "title": "Bloqueo de la app",

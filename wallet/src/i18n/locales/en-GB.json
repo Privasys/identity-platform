@@ -1533,7 +1533,7 @@
     "securingDoneBody": "They can no longer use any of your accounts.",
     "addEntry": "I already use Privasys Wallet on another device",
     "addTitle": "Add this device",
-    "addLede": "On your other device, scan this code with the Camera, or with Scan QR code in Privasys Wallet.",
+    "addLede": "On your other device, go to Settings › Devices › Add a device, and scan this code.",
     "addWaiting": "Waiting for your other device",
     "addExpired": "This code has expired.",
     "addAgain": "Show a new code",
@@ -1609,7 +1609,13 @@
     "phraseBody": "This device cannot sign this change to your vault key approvals itself. Your recovery phrase can sign it instead.",
     "phraseWrong": "That is not your current recovery phrase. Nothing was changed.",
     "sendReadyTitle": "Device added",
-    "sendReadyBody": "{{name}} is ready. It now receives your notifications too."
+    "sendReadyBody": "{{name}} is ready. It now receives your notifications too.",
+    "addStart": "Add a device",
+    "addCheck": "Your other device asks for this code before it sends anything:",
+    "sendNotStarted": "Nothing was sent. Adding a device starts on this device, in Settings › Devices › Add a device. Then scan the code your new device shows.",
+    "sendOnlyYours": "Only add a device you are holding. Privasys never sends links or codes to add a device.",
+    "sendCheckLabel": "Type the code your new device shows under its QR code",
+    "sendCheckWrong": "That is not the code your new device shows. Nothing was sent."
   },
   "appLock": {
     "title": "App Lock",

@@ -1559,7 +1559,7 @@
     "securingDoneBody": "Tie vairs nevar izmantot nevienu jūsu kontu.",
     "addEntry": "Es jau izmantoju Privasys Wallet citā ierīcē",
     "addTitle": "Pievienot šo ierīci",
-    "addLede": "Otrā ierīcē noskenējiet šo kodu ar Kameru vai ar Privasys Wallet funkciju „Skenēt QR kodu”.",
+    "addLede": "Otrā ierīcē atveriet Iestatījumi › Ierīces › Pievienot ierīci un noskenējiet šo kodu.",
     "addWaiting": "Gaida jūsu otru ierīci",
     "addExpired": "Šī koda derīguma termiņš ir beidzies.",
     "addAgain": "Rādīt jaunu kodu",
@@ -1636,7 +1636,13 @@
     "phraseBody": "Šī ierīce pati nevar parakstīt šīs izmaiņas jūsu seifa atslēgu apstiprināšanā. Tās vietā tās var parakstīt jūsu atkopšanas frāze.",
     "phraseWrong": "Tā nav jūsu pašreizējā atkopšanas frāze. Nekas netika mainīts.",
     "sendReadyTitle": "Ierīce pievienota",
-    "sendReadyBody": "Ierīce {{name}} ir gatava. Tagad arī tā saņem jūsu paziņojumus."
+    "sendReadyBody": "Ierīce {{name}} ir gatava. Tagad arī tā saņem jūsu paziņojumus.",
+    "addStart": "Pievienot ierīci",
+    "addCheck": "Jūsu otrā ierīce prasīs šo kodu, pirms kaut ko nosūtīs:",
+    "sendNotStarted": "Nekas netika nosūtīts. Ierīces pievienošana sākas šajā ierīcē, sadaļā Iestatījumi › Ierīces › Pievienot ierīci. Pēc tam noskenējiet kodu, ko rāda jūsu jaunā ierīce.",
+    "sendOnlyYours": "Pievienojiet tikai ierīci, ko turat rokā. Privasys nekad nesūta saites vai kodus ierīces pievienošanai.",
+    "sendCheckLabel": "Ievadiet kodu, ko jūsu jaunā ierīce rāda zem sava QR koda",
+    "sendCheckWrong": "Tas nav kods, ko rāda jūsu jaunā ierīce. Nekas netika nosūtīts."
   },
   "appLock": {
     "title": "Lietotnes bloķēšana",

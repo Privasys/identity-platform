@@ -1559,7 +1559,7 @@
     "securingDoneBody": "Nu mai pot folosi niciunul dintre conturile dvs.",
     "addEntry": "Folosesc deja Privasys Wallet pe alt dispozitiv",
     "addTitle": "Adaugă acest dispozitiv",
-    "addLede": "Pe celălalt dispozitiv, scanează acest cod cu Camera sau cu „Scanează codul QR” din Privasys Wallet.",
+    "addLede": "Pe celălalt dispozitiv, mergi la Setări › Dispozitive › Adaugă un dispozitiv și scanează acest cod.",
     "addWaiting": "Se așteaptă celălalt dispozitiv",
     "addExpired": "Acest cod a expirat.",
     "addAgain": "Afișează un cod nou",
@@ -1636,7 +1636,13 @@
     "phraseBody": "Acest dispozitiv nu poate semna singur această modificare a aprobării cheilor seifului tău. Fraza ta de recuperare o poate semna în locul lui.",
     "phraseWrong": "Aceasta nu este fraza ta de recuperare actuală. Nu s-a schimbat nimic.",
     "sendReadyTitle": "Dispozitiv adăugat",
-    "sendReadyBody": "{{name}} este gata. Acum primește și el notificările tale."
+    "sendReadyBody": "{{name}} este gata. Acum primește și el notificările tale.",
+    "addStart": "Adaugă un dispozitiv",
+    "addCheck": "Celălalt dispozitiv îți cere acest cod înainte să trimită ceva:",
+    "sendNotStarted": "Nu s-a trimis nimic. Adăugarea unui dispozitiv începe pe acest dispozitiv, în Setări › Dispozitive › Adaugă un dispozitiv. Apoi scanează codul afișat de noul dispozitiv.",
+    "sendOnlyYours": "Adaugă doar un dispozitiv pe care îl ții în mână. Privasys nu trimite niciodată linkuri sau coduri pentru a adăuga un dispozitiv.",
+    "sendCheckLabel": "Tastează codul afișat de noul dispozitiv sub codul său QR",
+    "sendCheckWrong": "Acesta nu este codul afișat de noul dispozitiv. Nu s-a trimis nimic."
   },
   "appLock": {
     "title": "Blocare aplicație",

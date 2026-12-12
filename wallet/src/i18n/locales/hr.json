@@ -1559,7 +1559,7 @@
     "securingDoneBody": "Više ne mogu koristiti nijedan vaš račun.",
     "addEntry": "Već koristim Privasys Wallet na drugom uređaju",
     "addTitle": "Dodaj ovaj uređaj",
-    "addLede": "Na drugom uređaju skenirajte ovaj kod Kamerom ili opcijom „Skeniraj QR kod” u aplikaciji Privasys Wallet.",
+    "addLede": "Na drugom uređaju otvorite Postavke › Uređaji › Dodaj uređaj i skenirajte ovaj kod.",
     "addWaiting": "Čeka se vaš drugi uređaj",
     "addExpired": "Ovaj je kod istekao.",
     "addAgain": "Prikaži novi kod",
@@ -1636,7 +1636,13 @@
     "phraseBody": "Ovaj uređaj ne može sam potpisati ovu promjenu u odobravanju ključeva vašeg trezora. Umjesto njega može je potpisati vaša fraza za oporavak.",
     "phraseWrong": "To nije vaša trenutačna fraza za oporavak. Ništa nije promijenjeno.",
     "sendReadyTitle": "Uređaj je dodan",
-    "sendReadyBody": "Uređaj {{name}} je spreman. Sada i on prima vaše obavijesti."
+    "sendReadyBody": "Uređaj {{name}} je spreman. Sada i on prima vaše obavijesti.",
+    "addStart": "Dodaj uređaj",
+    "addCheck": "Vaš drugi uređaj tražit će ovaj kod prije nego što išta pošalje:",
+    "sendNotStarted": "Ništa nije poslano. Dodavanje uređaja počinje na ovom uređaju, u Postavke › Uređaji › Dodaj uređaj. Zatim skenirajte kod koji prikazuje vaš novi uređaj.",
+    "sendOnlyYours": "Dodajte samo uređaj koji držite u ruci. Privasys nikad ne šalje poveznice ni kodove za dodavanje uređaja.",
+    "sendCheckLabel": "Upišite kod koji vaš novi uređaj prikazuje ispod svog QR koda",
+    "sendCheckWrong": "To nije kod koji prikazuje vaš novi uređaj. Ništa nije poslano."
   },
   "appLock": {
     "title": "Zaključavanje",

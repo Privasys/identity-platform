@@ -1560,7 +1560,7 @@
     "securingDoneBody": "Jie nebegali naudoti nė vienos jūsų paskyros.",
     "addEntry": "Jau naudoju Privasys Wallet kitame įrenginyje",
     "addTitle": "Pridėti šį įrenginį",
-    "addLede": "Kitame įrenginyje nuskaitykite šį kodą Kamera arba Privasys Wallet funkcija „Nuskaityti QR kodą“.",
+    "addLede": "Kitame įrenginyje atidarykite Nustatymai › Įrenginiai › Pridėti įrenginį ir nuskaitykite šį kodą.",
     "addWaiting": "Laukiama kito jūsų įrenginio",
     "addExpired": "Šio kodo galiojimas baigėsi.",
     "addAgain": "Rodyti naują kodą",
@@ -1638,7 +1638,13 @@
     "phraseBody": "Šis įrenginys pats negali pasirašyti šio jūsų seifo raktų tvirtinimo pakeitimo. Vietoj jo jį gali pasirašyti jūsų atkūrimo frazė.",
     "phraseWrong": "Tai ne jūsų dabartinė atkūrimo frazė. Niekas nepakeista.",
     "sendReadyTitle": "Įrenginys pridėtas",
-    "sendReadyBody": "Įrenginys {{name}} paruoštas. Dabar jis taip pat gauna jūsų pranešimus."
+    "sendReadyBody": "Įrenginys {{name}} paruoštas. Dabar jis taip pat gauna jūsų pranešimus.",
+    "addStart": "Pridėti įrenginį",
+    "addCheck": "Kitas jūsų įrenginys paprašys šio kodo prieš ką nors išsiųsdamas:",
+    "sendNotStarted": "Nieko neišsiųsta. Įrenginio pridėjimas pradedamas šiame įrenginyje, skiltyje Nustatymai › Įrenginiai › Pridėti įrenginį. Tada nuskaitykite kodą, kurį rodo naujasis jūsų įrenginys.",
+    "sendOnlyYours": "Pridėkite tik įrenginį, kurį laikote rankoje. Privasys niekada nesiunčia nuorodų ar kodų įrenginiui pridėti.",
+    "sendCheckLabel": "Įveskite kodą, kurį naujasis jūsų įrenginys rodo po savo QR kodu",
+    "sendCheckWrong": "Tai ne tas kodas, kurį rodo naujasis jūsų įrenginys. Nieko neišsiųsta."
   },
   "appLock": {
     "title": "Programėlės užraktas",

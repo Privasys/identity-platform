@@ -1522,7 +1522,7 @@
     "securingDoneBody": "Ze kunnen geen van je accounts meer gebruiken.",
     "addEntry": "Ik gebruik Privasys Wallet al op een ander apparaat",
     "addTitle": "Dit apparaat toevoegen",
-    "addLede": "Scan deze code op je andere apparaat met de Camera, of met “QR-code scannen” in Privasys Wallet.",
+    "addLede": "Ga op je andere apparaat naar Instellingen › Apparaten › Een apparaat toevoegen en scan deze code.",
     "addWaiting": "Wachten op je andere apparaat",
     "addExpired": "Deze code is verlopen.",
     "addAgain": "Nieuwe code tonen",
@@ -1598,7 +1598,13 @@
     "phraseBody": "Dit apparaat kan deze wijziging in het goedkeuren van je kluissleutels niet zelf ondertekenen. Je herstelzin kan die in plaats daarvan ondertekenen.",
     "phraseWrong": "Dat is niet je huidige herstelzin. Er is niets gewijzigd.",
     "sendReadyTitle": "Apparaat toegevoegd",
-    "sendReadyBody": "{{name}} is klaar. Het ontvangt nu ook je meldingen."
+    "sendReadyBody": "{{name}} is klaar. Het ontvangt nu ook je meldingen.",
+    "addStart": "Een apparaat toevoegen",
+    "addCheck": "Je andere apparaat vraagt om deze code voordat het iets verstuurt:",
+    "sendNotStarted": "Er is niets verstuurd. Een apparaat toevoegen begint op dit apparaat, bij Instellingen › Apparaten › Een apparaat toevoegen. Scan daarna de code die je nieuwe apparaat toont.",
+    "sendOnlyYours": "Voeg alleen een apparaat toe dat je in je hand hebt. Privasys stuurt nooit links of codes om een apparaat toe te voegen.",
+    "sendCheckLabel": "Typ de code die je nieuwe apparaat onder de QR-code toont",
+    "sendCheckWrong": "Dat is niet de code die je nieuwe apparaat toont. Er is niets verstuurd."
   },
   "appLock": {
     "title": "App-vergrendeling",

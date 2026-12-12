@@ -1549,7 +1549,7 @@
     "securingDoneBody": "Už nemohou používat žádný z vašich účtů.",
     "addEntry": "Privasys Wallet už používám na jiném zařízení",
     "addTitle": "Přidat toto zařízení",
-    "addLede": "Na druhém zařízení naskenujte tento kód Fotoaparátem nebo pomocí „Naskenovat QR kód“ v Privasys Wallet.",
+    "addLede": "Na druhém zařízení otevřete Nastavení › Zařízení › Přidat zařízení a naskenujte tento kód.",
     "addWaiting": "Čeká se na vaše druhé zařízení",
     "addExpired": "Platnost tohoto kódu vypršela.",
     "addAgain": "Zobrazit nový kód",
@@ -1627,7 +1627,13 @@
     "phraseBody": "Toto zařízení nemůže tuto změnu ve schvalování klíčů trezoru podepsat samo. Místo něj ji může podepsat vaše obnovovací fráze.",
     "phraseWrong": "To není vaše aktuální obnovovací fráze. Nic nebylo změněno.",
     "sendReadyTitle": "Zařízení přidáno",
-    "sendReadyBody": "Zařízení {{name}} je připraveno. Nyní také dostává vaše oznámení."
+    "sendReadyBody": "Zařízení {{name}} je připraveno. Nyní také dostává vaše oznámení.",
+    "addStart": "Přidat zařízení",
+    "addCheck": "Vaše druhé zařízení si tento kód vyžádá dřív, než cokoli odešle:",
+    "sendNotStarted": "Nic nebylo odesláno. Přidání zařízení začíná na tomto zařízení, v Nastavení › Zařízení › Přidat zařízení. Poté naskenujte kód, který zobrazuje vaše nové zařízení.",
+    "sendOnlyYours": "Přidávejte jen zařízení, které držíte v ruce. Privasys nikdy neposílá odkazy ani kódy k přidání zařízení.",
+    "sendCheckLabel": "Zadejte kód, který vaše nové zařízení zobrazuje pod svým QR kódem",
+    "sendCheckWrong": "To není kód, který zobrazuje vaše nové zařízení. Nic nebylo odesláno."
   },
   "appLock": {
     "title": "Zámek aplikace",

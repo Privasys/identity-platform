@@ -1574,7 +1574,7 @@
     "securingDoneBody": "Nie mogą już używać żadnego z Twoich kont.",
     "addEntry": "Używam już Privasys Wallet na innym urządzeniu",
     "addTitle": "Dodaj to urządzenie",
-    "addLede": "Na drugim urządzeniu zeskanuj ten kod Aparatem lub opcją „Zeskanuj kod QR” w Privasys Wallet.",
+    "addLede": "Na drugim urządzeniu otwórz Ustawienia › Urządzenia › Dodaj urządzenie i zeskanuj ten kod.",
     "addWaiting": "Oczekiwanie na drugie urządzenie",
     "addExpired": "Ten kod wygasł.",
     "addAgain": "Pokaż nowy kod",
@@ -1652,7 +1652,13 @@
     "phraseBody": "To urządzenie nie może samo podpisać tej zmiany w zatwierdzaniu kluczy Twojego sejfu. Zamiast niego może ją podpisać Twoja fraza odzyskiwania.",
     "phraseWrong": "To nie jest Twoja bieżąca fraza odzyskiwania. Nic nie zostało zmienione.",
     "sendReadyTitle": "Urządzenie dodane",
-    "sendReadyBody": "Urządzenie {{name}} jest gotowe. Ono również otrzymuje teraz Twoje powiadomienia."
+    "sendReadyBody": "Urządzenie {{name}} jest gotowe. Ono również otrzymuje teraz Twoje powiadomienia.",
+    "addStart": "Dodaj urządzenie",
+    "addCheck": "Twoje drugie urządzenie poprosi o ten kod, zanim cokolwiek wyśle:",
+    "sendNotStarted": "Nic nie zostało wysłane. Dodawanie urządzenia zaczyna się na tym urządzeniu, w Ustawienia › Urządzenia › Dodaj urządzenie. Następnie zeskanuj kod wyświetlany przez nowe urządzenie.",
+    "sendOnlyYours": "Dodawaj tylko urządzenie, które trzymasz w ręce. Privasys nigdy nie wysyła linków ani kodów do dodania urządzenia.",
+    "sendCheckLabel": "Wpisz kod, który nowe urządzenie wyświetla pod swoim kodem QR",
+    "sendCheckWrong": "To nie jest kod wyświetlany przez nowe urządzenie. Nic nie zostało wysłane."
   },
   "appLock": {
     "title": "Blokada aplikacji",

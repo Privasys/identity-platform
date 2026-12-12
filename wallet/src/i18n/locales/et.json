@@ -1533,7 +1533,7 @@
     "securingDoneBody": "Need ei saa enam ühtegi teie kontot kasutada.",
     "addEntry": "Kasutan Privasys Walletit juba teises seadmes",
     "addTitle": "Lisa see seade",
-    "addLede": "Skannige see kood oma teises seadmes kaameraga või Privasys Walleti valikuga „Skanni QR-kood”.",
+    "addLede": "Avage oma teises seadmes Sätted › Seadmed › Lisa seade ja skannige see kood.",
     "addWaiting": "Teise seadme ootamine",
     "addExpired": "See kood on aegunud.",
     "addAgain": "Näita uut koodi",
@@ -1609,7 +1609,13 @@
     "phraseBody": "See seade ei saa seda muudatust teie hoidla võtmete heakskiitmises ise allkirjastada. Selle asemel saab selle allkirjastada teie taastefraas.",
     "phraseWrong": "See ei ole teie praegune taastefraas. Midagi ei muudetud.",
     "sendReadyTitle": "Seade lisatud",
-    "sendReadyBody": "{{name}} on valmis. See saab nüüd ka teie teavitusi."
+    "sendReadyBody": "{{name}} on valmis. See saab nüüd ka teie teavitusi.",
+    "addStart": "Lisa seade",
+    "addCheck": "Teie teine seade küsib seda koodi enne, kui midagi saadab:",
+    "sendNotStarted": "Midagi ei saadetud. Seadme lisamine algab selles seadmes, menüüs Sätted › Seadmed › Lisa seade. Seejärel skannige kood, mida teie uus seade näitab.",
+    "sendOnlyYours": "Lisage ainult seade, mida hoiate käes. Privasys ei saada kunagi linke ega koode seadme lisamiseks.",
+    "sendCheckLabel": "Sisestage kood, mida teie uus seade näitab oma QR-koodi all",
+    "sendCheckWrong": "See ei ole kood, mida teie uus seade näitab. Midagi ei saadetud."
   },
   "appLock": {
     "title": "Rakenduse lukk",

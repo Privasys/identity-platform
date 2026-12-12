@@ -58,6 +58,9 @@ import {
     revokeMessage,
     saveLocalRegistry,
     sealTransfer,
+    linkText,
+    pairingCheckCode,
+    sameCode,
     signWith,
     storeRegistry,
     syncRegistry,
@@ -67,6 +70,7 @@ import {
     type RegistryDevice,
     type RegistryIdentity,
 } from '@/services/devices';
+import { addDeviceStarted, endAddDevice } from '@/services/add-device-intent';
 import {
     adoptHolderRecord,
     ownHolderDeviceId,
@@ -117,7 +121,7 @@ const NEW_DEVICE_POLL_MS = 3000;
 
 export class DeviceError extends Error {
     constructor(
-        public readonly reason: 'limit' | 'expired' | 'used' | 'network' | 'not-ours' | 'no-seed',
+        public readonly reason: 'limit' | 'expired' | 'used' | 'network' | 'not-ours' | 'no-seed' | 'not-started' | 'check',
         message: string,
     ) {
         super(message);
@@ -173,8 +177,18 @@ export interface SentTransfer {
  * holder record, for this phone's approval key too, showing `reason`, to add
  * the new device to it. Returns the six digits the holder types on the new
  * device.
+ *
+ * Sends nothing unless the holder chose "Add a device" on this device a
+ * moment ago (services/add-device-intent), and typed `typedCheck`, the code
+ * the new device shows under its QR code: a link that came from anywhere
+ * else, or a code that is not the one on the device in the holder's hand,
+ * is refused before anything is asked or fetched.
  */
-export async function sendToNewPhone(link: PairingLink, reason = 'Add a device'): Promise<SentTransfer> {
+export async function sendToNewPhone(link: PairingLink, typedCheck: string, reason = 'Add a device'): Promise<SentTransfer> {
+    if (!addDeviceStarted()) throw new DeviceError('not-started', 'add a device from Devices on this device first');
+    if (!sameCode(typedCheck, pairingCheckCode(linkText(link)))) {
+        throw new DeviceError('check', 'the code is not the one the new device shows');
+    }
     const profile = useProfileStore.getState().profile;
     if (!profile?.pairwiseSeed) throw new DeviceError('no-seed', 'this wallet is not set up');
     // Version 2: the new phone's X-Wing key, from the slot, checked against
@@ -233,6 +247,7 @@ export async function sendToNewPhone(link: PairingLink, reason = 'Add a device')
     if (put.status === 409) throw new DeviceError('used', 'that code was already used');
     if (put.status !== 200) throw new DeviceError('network', put.body?.error ?? `could not send (HTTP ${put.status})`);
     // Kept only once it was sent: a send that failed added no phone.
+    endAddDevice();
     await holder?.commit();
     return { code, session: sessionToken, known: reg.devices.map((d) => d.id) };
 }

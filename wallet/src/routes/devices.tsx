@@ -28,6 +28,7 @@ import { useTranslation } from 'react-i18next';
 import { SubPageHeader } from '@/components/SubPageHeader';
 import { Text, usePalette, type Palette } from '@/components/Themed';
 import { useRemoveThisDevice } from '@/hooks/useRemoveThisDevice';
+import { startAddDevice } from '@/services/add-device-intent';
 import { revokeDevice, type InstallProgress } from '@/services/device-flows';
 import { MAX_DEVICES, deviceIcon, listDevices, renameDevice, syncRegistry, type RegistryDevice } from '@/services/devices';
 import { enrolThisPhone, HolderError, isApprovalCancelled, pinnedHolder, turnOnPinning } from '@/services/holder';
@@ -268,6 +269,19 @@ export default function DevicesScreen() {
                     </RNView>
                 ) : null}
 
+                {/* Where adding a device starts: a new device's code reaching
+                    the wallet any other way sends nothing (device-send). */}
+                <Pressable
+                    style={[styles.pinButton, styles.addDevice]}
+                    disabled={!!busy}
+                    onPress={() => {
+                        startAddDevice();
+                        router.push('/scan');
+                    }}
+                    testID="devices-add"
+                >
+                    <Text style={styles.pinButtonText}>{t('devices.addStart')}</Text>
+                </Pressable>
                 <Text style={styles.note}>{t('devices.addHint')}</Text>
                 <Text style={styles.note}>{t('devices.limitNote', { max: MAX_DEVICES })}</Text>
 
@@ -374,5 +388,6 @@ const makeStyles = (p: Palette) =>
             alignItems: 'center',
         },
         pinButtonText: { color: p.action, fontSize: 15, fontWeight: '600' },
+        addDevice: { marginTop: 20 },
         notReady: { fontSize: 12.5, lineHeight: 18, color: p.danger },
     });

@@ -47,6 +47,10 @@ import {
     openRegistry,
     openTransfer,
     pairingCode,
+    pairingCheckCode,
+    pairingFromParams,
+    pairingParams,
+    linkText,
     sameCode,
     pairingKeys,
     pairingLink,
@@ -167,6 +171,24 @@ describe('pairing', () => {
         expect(parsePairingLink(`${pairingLink(slot, pub)}&a=${'A'.repeat(87)}`)).toEqual({ slot, key: pub });
         expect(parsePairingLink(pairingLink(slot, pub, { ...holderKeys, receiveKey: 'short' }))).toEqual({ slot, key: pub });
         expect(parsePairingLink(pairingLink(slot, pub, { ...holderKeys, receiveKey: holderKeys.approvalKey }))).toEqual({ slot, key: pub });
+    });
+
+    it('gives the sending device the check code the new device shows, through the scanner and the link route alike', () => {
+        const pub = bytesToBase64url(pairingKeys().publicKey);
+        const slot = 'slot-slot-slot-slot-slot-slot-12';
+        const holderKeys = { approvalKey: 'A'.repeat(87), receiveKey: 'B'.repeat(87) };
+        for (const shown of [pairingLink(slot, pub), pairingLink(slot, pub, holderKeys), pairingLink(slot, pub, holderKeys, 2)]) {
+            const code = pairingCheckCode(shown);
+            expect(code).toMatch(/^\d{3} \d{3}$/);
+            const scanned = parsePairingLink(shown)!;
+            expect(pairingCheckCode(linkText(scanned))).toBe(code);
+            expect(pairingCheckCode(linkText(pairingFromParams(pairingParams(scanned))!))).toBe(code);
+        }
+        // Another slot, key or set of keys: another code.
+        const base = pairingCheckCode(pairingLink(slot, pub, holderKeys));
+        expect(pairingCheckCode(pairingLink('slot-slot-slot-slot-slot-slot-13', pub, holderKeys))).not.toBe(base);
+        expect(pairingCheckCode(pairingLink(slot, bytesToBase64url(pairingKeys().publicKey), holderKeys))).not.toBe(base);
+        expect(pairingCheckCode(pairingLink(slot, pub, { ...holderKeys, receiveKey: 'C'.repeat(87) }))).not.toBe(base);
     });
 });
 

@@ -3,24 +3,30 @@
 
 /**
  * The sending device's side of adding a device, reached by scanning the QR
- * code the new device shows (with the Camera or in the wallet). It says what
- * it will send and how: sealed on this device for the new one only. Continue
- * asks for the holder's biometric and sends. It then shows the six digits the
- * holder types on the new device, with nothing to press: it closes by itself
- * once the new device has finished, and Close is always there to leave sooner
- * (services/device-flows).
+ * code the new device shows (with the Camera or in the wallet), after the
+ * holder chose "Add a device" in Devices on this device. Reached any other
+ * way, it sends nothing and says where adding a device starts.
+ *
+ * It says what it will send and how: sealed on this device for the new one
+ * only, and to a device the holder is holding. The holder types the code the
+ * new device shows under its QR code: typed, not compared, as on the new
+ * device. Continue asks for the holder's biometric and sends. It then shows
+ * the six digits the holder types on the new device, with nothing to press:
+ * it closes by itself once the new device has finished, and Close is always
+ * there to leave sooner (services/device-flows).
  */
 
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View as RNView } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View as RNView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { SubPageHeader } from '@/components/SubPageHeader';
 import { Text, usePalette, type Palette } from '@/components/Themed';
 import { DeviceError, sendToNewPhone, waitForNewDevice, type SentTransfer } from '@/services/device-flows';
+import { addDeviceStarted, endAddDevice } from '@/services/add-device-intent';
 import { MAX_DEVICES, pairingFromParams } from '@/services/devices';
 import { isApprovalCancelled } from '@/services/holder';
 import { notify } from '@/stores/notice';
@@ -49,9 +55,18 @@ export default function DeviceSendScreen() {
     const [phase, setPhase] = useState<Phase>('ready');
     const [sent, setSent] = useState<SentTransfer | null>(null);
     const [problem, setProblem] = useState('');
+    const [check, setCheck] = useState('');
+    const [checkWrong, setCheckWrong] = useState(false);
     const watching = useRef({ aborted: false });
+    // Read once, when the screen opens: a link that arrived without the
+    // holder starting "Add a device" here is refused whatever happens next.
+    const [started] = useState(() => addDeviceStarted());
 
     const leave = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)'));
+    const cancel = () => {
+        endAddDevice();
+        leave();
+    };
 
     // Sent: close by itself once the new device has finished.
     useEffect(() => {
@@ -73,7 +88,7 @@ export default function DeviceSendScreen() {
         setPhase('sending');
         setProblem('');
         try {
-            setSent(await sendToNewPhone(link, t('devices.sendTitle')));
+            setSent(await sendToNewPhone(link, check, t('devices.sendTitle')));
             setPhase('sent');
         } catch (e: any) {
             // Face ID dismissed: nothing was sent; Continue is offered again.
@@ -82,8 +97,16 @@ export default function DeviceSendScreen() {
                 return;
             }
             const reason = e instanceof DeviceError ? e.reason : '';
+            if (reason === 'check') {
+                setCheckWrong(true);
+                setProblem(t('devices.sendCheckWrong'));
+                setPhase('ready');
+                return;
+            }
             setProblem(
-                reason === 'limit'
+                reason === 'not-started'
+                    ? t('devices.sendNotStarted')
+                    : reason === 'limit'
                     ? t('devices.sendLimit', { max: MAX_DEVICES })
                     : reason === 'expired'
                       ? t('devices.sendExpired')
@@ -99,7 +122,14 @@ export default function DeviceSendScreen() {
         <RNView style={styles.screen}>
             <SubPageHeader title={t('devices.sendTitle')} />
             <ScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 32 }]}>
-                {phase === 'sent' && sent ? (
+                {!started ? (
+                    <RNView testID="device-send-not-started">
+                        <Text style={styles.lede}>{t('devices.sendNotStarted')}</Text>
+                        <Pressable style={styles.plainButton} onPress={leave} testID="device-send-close">
+                            <Text style={styles.plainButtonText}>{t('common.close')}</Text>
+                        </Pressable>
+                    </RNView>
+                ) : phase === 'sent' && sent ? (
                     <RNView style={styles.center}>
                         <Text style={styles.title}>{t('devices.sendCodeTitle')}</Text>
                         <RNView style={styles.codeCard}>
@@ -133,10 +163,30 @@ export default function DeviceSendScreen() {
                             <Ionicons name="lock-closed" size={16} color={p.textSecondary} />
                             <Text style={styles.noteText}>{t('devices.sendSealed')}</Text>
                         </RNView>
+                        <RNView style={styles.note}>
+                            <Ionicons name="alert-circle" size={16} color={p.textSecondary} />
+                            <Text style={styles.noteText}>{t('devices.sendOnlyYours')}</Text>
+                        </RNView>
+                        <Text style={styles.checkLabel}>{t('devices.sendCheckLabel')}</Text>
+                        <TextInput
+                            style={[styles.codeInput, checkWrong && styles.codeInputWrong]}
+                            value={check}
+                            onChangeText={(v) => {
+                                setCheck(v.replace(/[^\d ]/g, '').slice(0, 7));
+                                setProblem('');
+                                setCheckWrong(false);
+                            }}
+                            keyboardType="number-pad"
+                            maxLength={7}
+                            placeholder="000 000"
+                            placeholderTextColor={p.textMuted}
+                            accessibilityLabel={t('devices.sendCheckLabel')}
+                            testID="device-send-check"
+                        />
                         {problem ? <Text style={styles.problem}>{problem}</Text> : null}
                         <Pressable
-                            style={[styles.primary, phase === 'sending' && styles.disabled]}
-                            disabled={phase === 'sending' || !link}
+                            style={[styles.primary, (phase === 'sending' || check.replace(/\D/g, '').length !== 6) && styles.disabled]}
+                            disabled={phase === 'sending' || !link || check.replace(/\D/g, '').length !== 6}
                             onPress={() => void send()}
                             testID="device-send-continue"
                         >
@@ -146,7 +196,7 @@ export default function DeviceSendScreen() {
                                 <Text style={styles.primaryText}>{t('devices.sendConfirm')}</Text>
                             )}
                         </Pressable>
-                        <Pressable style={styles.secondary} onPress={leave}>
+                        <Pressable style={styles.secondary} onPress={cancel}>
                             <Text style={styles.secondaryText}>{t('common.cancel')}</Text>
                         </Pressable>
                     </>
@@ -189,6 +239,25 @@ const makeStyles = (p: Palette) =>
         waiting: { marginTop: 24, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
         waitingText: { fontSize: 14, color: p.textMuted },
         problem: { marginTop: 16, fontSize: 14, lineHeight: 20, color: p.danger },
+        checkLabel: { marginTop: 24, fontSize: 15, lineHeight: 22, color: p.textPrimary, fontWeight: '600' },
+        codeInput: {
+            marginTop: 12,
+            alignSelf: 'center',
+            minWidth: 240,
+            paddingVertical: 14,
+            paddingHorizontal: 20,
+            borderRadius: 14,
+            borderWidth: 1.5,
+            borderColor: p.border,
+            backgroundColor: p.card,
+            fontSize: 34,
+            fontWeight: '700',
+            letterSpacing: 6,
+            textAlign: 'center',
+            color: p.textPrimary,
+            fontVariant: ['tabular-nums'],
+        },
+        codeInputWrong: { borderColor: p.danger },
         primary: {
             marginTop: 24,
             backgroundColor: p.action,

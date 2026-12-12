@@ -32,7 +32,7 @@ import {
     type PairingSession,
     type ReceivedTransfer,
 } from '@/services/device-flows';
-import { pairingLink, sameCode } from '@/services/devices';
+import { pairingCheckCode, pairingLink, sameCode } from '@/services/devices';
 import { useLargeScreen } from '@/hooks/useLargeScreen';
 
 type Phase = 'opening' | 'showing' | 'expired' | 'enter' | 'installing' | 'done' | 'failed';
@@ -122,6 +122,15 @@ export default function DeviceAddScreen() {
                         <RNView style={styles.qrWrap}>
                             <QrCode value={pairingLink(session.slot, session.publicKey, session.holderKeys, session.version)} size={large ? 320 : 240} />
                         </RNView>
+                        {/* Typed on the other device before it sends anything. */}
+                        <Text style={[styles.lede, styles.checkLabel]}>{t('devices.addCheck')}</Text>
+                        <Text
+                            style={styles.checkCode}
+                            accessibilityLabel={pairingCheckCode(pairingLink(session.slot, session.publicKey, session.holderKeys, session.version))}
+                            testID="device-add-check"
+                        >
+                            {pairingCheckCode(pairingLink(session.slot, session.publicKey, session.holderKeys, session.version))}
+                        </Text>
                         <RNView style={styles.waiting}>
                             <ActivityIndicator color={p.textMuted} />
                             <Text style={styles.waitingText}>{t('devices.addWaiting')}</Text>
@@ -253,6 +262,16 @@ const makeStyles = (p: Palette) =>
             fontVariant: ['tabular-nums'],
         },
         codeInputWrong: { borderColor: p.danger },
+        checkLabel: { marginTop: 20, textAlign: 'center' },
+        checkCode: {
+            marginTop: 8,
+            fontSize: 34,
+            fontWeight: '700',
+            letterSpacing: 6,
+            textAlign: 'center',
+            color: p.textPrimary,
+            fontVariant: ['tabular-nums'],
+        },
         why: {
             marginTop: 20,
             padding: 14,

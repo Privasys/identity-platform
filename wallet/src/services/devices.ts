@@ -766,6 +766,25 @@ export function parsePairingLink(text: string): PairingLink | null {
     return link;
 }
 
+const CHECK_INFO = 'privasys-device-pairing-check/v1';
+
+/**
+ * The code a new device shows under its QR code, and that the holder types on
+ * the device that sends before anything is sent: six digits of the whole
+ * link. A code or link that is not the one on the device in the holder's
+ * hand gives another code, and nothing goes.
+ */
+export function pairingCheckCode(link: string): string {
+    const d = sha256(labelled(CHECK_INFO, link));
+    const n = ((d[0] << 24) | (d[1] << 16) | (d[2] << 8) | d[3]) >>> 0;
+    return String(n % 1_000_000).padStart(6, '0').replace(/^(\d{3})(\d{3})$/, '$1 $2');
+}
+
+/** The link a parsed pairing link was read from, as the new device writes it. */
+export function linkText(link: PairingLink): string {
+    return pairingLink(link.slot, link.key, link.holderKeys ?? null, link.v ?? 1);
+}
+
 /** A pairing link's route parameters (scan → pair → device-send). */
 export function pairingParams(link: PairingLink): Record<string, string> {
     return { s: link.slot, k: link.key, ...(link.v === 2 ? { v: '2' } : {}), ...holderKeyParams(link.holderKeys) };

@@ -41,7 +41,6 @@ import type { VaultApprovalSummary } from './vault-approval-api';
 
 const DOMAIN = 'privasys-vault-frost-reshare-v1';
 const RELEASES_API = 'https://api.github.com/repos/Privasys/enclave-vaults/releases?per_page=30';
-const RELEASE_TAG = /^vault-v\d+\.\d+\.\d+$/;
 const HEX32 = /^[0-9a-f]{64}$/;
 
 /** The fields of a request's summary a key renewal is checked on. */
@@ -68,30 +67,31 @@ export interface VaultRelease {
 }
 
 /**
- * Releases known when this wallet was built, from the mrenclave.txt published
- * with each (checked 2026-11-25, v0.46.0 to v0.57.0 on 2026-12-08). Newer ones
- * are read from GitHub. v0.45.0 is the same build as v0.44.0.
+ * The oldest release the wallet trusts. Every vault build before vault-v0.62.0
+ * (Mini 5fb5be4) is retired from trust: none is a published release here,
+ * pinned, kept from an earlier launch, or read from GitHub, for production or
+ * dev builds alike.
+ */
+const MIN_RELEASE: readonly [number, number, number] = [0, 62, 0];
+
+/** Whether a release tag is one the wallet trusts: vault-vX.Y.Z, at MIN_RELEASE or later. */
+function trustedTag(tag: string): boolean {
+    const m = /^vault-v(\d+)\.(\d+)\.(\d+)$/.exec(tag);
+    if (!m) return false;
+    const v = [Number(m[1]), Number(m[2]), Number(m[3])];
+    for (let i = 0; i < 3; i++) {
+        if (v[i] !== MIN_RELEASE[i]) return v[i] > MIN_RELEASE[i];
+    }
+    return true;
+}
+
+/**
+ * Production builds known when this wallet was built, from the mrenclave.txt
+ * published with each (checked 2026-12-13). Newer ones are read from GitHub.
  */
 const PINNED: Record<string, VaultRelease> = {
-    '3bad881b7cf9623c63cb6126afc197fc36b7c75cea3707522d52461b09b9ffc2': release('vault-v0.57.0'),
-    'fb9753e68f460cbfb04eefe790f78082e68c4bbfa7634c50f641f67fc83357e9': release('vault-v0.56.0'),
-    '0c876663545ff4980601ace05e14fd5f9476a4264588fbebd5939194d7a59e50': release('vault-v0.55.0'),
-    '273f90ce8930b20e1d657b61f208a661ef781df2ca0d9d3d665d56800e237ffe': release('vault-v0.54.0'),
-    '59f60eb8d5f0d5aff9808f7a2d028d77022ff8e9ba41029ae9b8afd80a282f08': release('vault-v0.53.0'),
-    '8317eeb56a83154b36a13cf84d5796ffd2418a9d341b9254e3b8efca81cff5a5': release('vault-v0.52.0'),
-    '6313a1799cd5afc7d97b12572f1e21bca0b616cbd8bac6328b9c076a25abb5cb': release('vault-v0.51.0'),
-    '78c108297617318db7ac644c830aac321e17370f9501481acefed033abf59990': release('vault-v0.50.0'),
-    '51bce57bc6d3a50f31b747edde556cc488ace58917b6133fcccd508640526047': release('vault-v0.49.0'),
-    '9d6bf8b86a2c994661bdf96cb6a3666fc126761d028812611625fb63b39a9cc2': release('vault-v0.48.0'),
-    '0b0106717c6eec07cec34799c51cd92eb800f284fca877e079feab03a028f50e': release('vault-v0.47.0'),
-    '3d0716e9746af05d49b48f9cb21c4c3bf99d0739a7c2d7e78edb0f90a3acf546': release('vault-v0.46.0'),
-    'e23a75f11a7964b9cb073ad3c4e97e61232e5c1fe33c29e2dd9a76a40c0e8ed2': release('vault-v0.44.0'),
-    '1f038cf275208d0146535ae268d6cbffe89ed39cb2dfd7e1c719d8f678b04f26': release('vault-v0.43.0'),
-    '28b01b4b2de825bf19ed6a8622af95ecf61d3f759bf5ed0d8e6c8415acc6fa4b': release('vault-v0.42.0'),
-    '434ca8138643088ffb8af3ac575e2ec76f6fcc65fbf6ef19c8435ff4d995c554': release('vault-v0.41.0'),
-    '47c67a77fba9ac0f2092b49588abcbefb3ec4daf36637dce6f46e7d046665902': release('vault-v0.40.0'),
-    '6b516eab16067c519627e6fe26b636da861ccf5722f20ea37ef6559b8925b435': release('vault-v0.39.0'),
-    '9ee403a6e3c42a16c3e6e940fdbfd77086aae505580ca35b8aaa20893b24171f': release('vault-v0.38.0'),
+    '4f9f9b50814e650ce35a431f0c87e7823acdce7988e89e9152e132c8369b1c20': release('vault-v0.62.1'),
+    '88e23a77eca537e7e4aebabbe3467fe83035e6c712b281584e6b36604de13dde': release('vault-v0.62.0'),
 };
 
 function release(tag: string): VaultRelease {
@@ -226,7 +226,7 @@ interface GitHubRelease {
  * a release left out for it would make its build look unpublished.
  */
 async function mrenclaveOf(r: GitHubRelease, profile: Profile): Promise<string | null> {
-    if (!r.tag_name || !RELEASE_TAG.test(r.tag_name) || r.draft) return null;
+    if (!r.tag_name || !trustedTag(r.tag_name) || r.draft) return null;
     if (r.prerelease && profile !== 'dev') return null;
     const name = ASSET[profile];
     const asset = r.assets?.find((a) => a.name === name)?.browser_download_url;
@@ -272,7 +272,8 @@ async function loadConfirmed(profile: Profile): Promise<Record<string, VaultRele
         const raw = await SecureStore.getItemAsync(STORE_KEY[profile]);
         const tags = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
         for (const [m, tag] of Object.entries(tags)) {
-            if (HEX32.test(m) && typeof tag === 'string' && RELEASE_TAG.test(tag)) out[m] = releaseOf(tag, profile);
+            // A release retired from trust since it was kept is dropped.
+            if (HEX32.test(m) && typeof tag === 'string' && trustedTag(tag)) out[m] = releaseOf(tag, profile);
         }
     } catch {
         /* nothing kept, or storage unavailable */
@@ -313,7 +314,7 @@ async function publishedReleases(profile: Profile): Promise<Record<string, Vault
  * match, and a hint that is not a release tag is never sent anywhere.
  */
 async function releaseByHint(tag: string, mrenclave: string, profile: Profile): Promise<VaultRelease | null> {
-    if (!RELEASE_TAG.test(tag)) return null;
+    if (!trustedTag(tag)) return null;
     try {
         const res = await fetch(`${RELEASE_BY_TAG}${tag}`, { headers: { Accept: 'application/vnd.github+json' } });
         if (!res.ok) return null;
@@ -329,7 +330,8 @@ async function releaseByHint(tag: string, mrenclave: string, profile: Profile): 
 
 async function lookUp(profile: Profile, mrenclave: string, hint?: string): Promise<VaultRelease | null> {
     const m = mrenclave.toLowerCase();
-    if (profile === 'prod' && PINNED[m]) return PINNED[m];
+    const pinned = profile === 'prod' ? PINNED[m] : undefined;
+    if (pinned && trustedTag(`vault-${pinned.version}`)) return pinned;
     const kept = (await loadConfirmed(profile))[m];
     if (kept) return kept;
     if (hint) {

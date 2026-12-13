@@ -23,7 +23,7 @@ import { policyDigest, type VaultIdentity } from '@/services/vault-identity';
 import { forgetPublishedReleases } from '@/services/vault-reshare';
 
 const NOW = 1_800_000_000;
-const PUBLISHED = '6b516eab16067c519627e6fe26b636da861ccf5722f20ea37ef6559b8925b435'; // vault-v0.39.0
+const PUBLISHED = '4f9f9b50814e650ce35a431f0c87e7823acdce7988e89e9152e132c8369b1c20'; // vault-v0.62.1
 
 function identity(pubByte: number, mrenclave = PUBLISHED): VaultIdentity {
     const billing = 'b'.repeat(64);
@@ -173,7 +173,7 @@ describe('the vaults\' release', () => {
         const { vaultOp, summary } = approval();
         const checked = checkV2(vaultOp, summary, NOW)!;
         const got = await releaseVerdict(checked.builds);
-        expect(got).toEqual({ kind: 'ok', release: expect.objectContaining({ version: 'v0.39.0' }) });
+        expect(got).toEqual({ kind: 'ok', release: expect.objectContaining({ version: 'v0.62.1' }) });
     });
 
     it('is not, when the vaults differ or GitHub cannot say', async () => {

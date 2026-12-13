@@ -12,7 +12,7 @@ const mockApproval = jest.fn();
 jest.mock('@/services/attribute-approval-api', () => ({ fetchAttributeApproval: (a: string) => mockApproval(a) }));
 
 import type { QRPayload } from '@/services/sign-in-payload';
-import { resolveSignIn } from '@/services/sign-in-request';
+import { deviceBinding, resolveSignIn } from '@/services/sign-in-request';
 
 const RELAY = 'wss://relay.privasys.org/relay';
 const stated = (over: object = {}) => ({
@@ -64,6 +64,58 @@ describe('a device sign-in', () => {
     it('is never one because the request claims it', async () => {
         answer(200, stated());
         expect((await resolveSignIn(claims({ device: true }))).device).toBeUndefined();
+    });
+});
+
+describe('a device sign-in\'s card', () => {
+    const facts = (over: object = {}) =>
+        stated({
+            client_id: 'privasys-cli',
+            client_name: 'Privasys CLI',
+            device: true,
+            user_code: 'B33D-PGJL',
+            platform: 'privasys-platform-test',
+            started_from: { ip: '203.0.113.7' },
+            access: 'platform-account-api',
+            ...over,
+        });
+
+    it('binds what the card shows, as privasys.id\'s vector', () => {
+        expect(deviceBinding('Privasys CLI', 'B33D-PGJL', 'privasys-platform-test', '203.0.113.7', 'platform-account-api'))
+            .toBe('vYoizF3saikq--Ta4lO3X9CwfnJLvfAM22tk0l53spI');
+    });
+
+    it('is read from privasys.id\'s statement, with the service name it states', async () => {
+        answer(200, facts());
+        const r = await resolveSignIn(claims({ appName: 'Something Else' }));
+        expect(r.device).toBe(true);
+        expect(r.deviceCard).toEqual({
+            userCode: 'B33D-PGJL',
+            platform: 'privasys-platform-test',
+            startedFrom: '203.0.113.7',
+            access: 'platform-account-api',
+            binding: 'vYoizF3saikq--Ta4lO3X9CwfnJLvfAM22tk0l53spI',
+        });
+    });
+
+    it('is absent when privasys.id states no device facts yet, and the sign-in still counts as a device\'s', async () => {
+        answer(200, stated({ client_id: 'privasys-cli', client_name: 'Privasys CLI', device: true }));
+        const r = await resolveSignIn(claims());
+        expect(r.device).toBe(true);
+        expect(r.deviceCard).toBeUndefined();
+    });
+
+    it.each<[string, object, string]>([
+        ['a code that is not plain', { user_code: 'b33d pgjl' }, 'untrusted'],
+        ['a code with a newline', { user_code: 'B33D\nPGJL' }, 'untrusted'],
+        ['a platform that is not plain', { platform: 'privasys platform' }, 'untrusted'],
+        ['no address it started from', { started_from: {} }, 'untrusted'],
+        ['an address that is not one', { started_from: { ip: 'evil.example' } }, 'untrusted'],
+        ['a service name with a newline', { client_name: 'Privasys\nCLI' }, 'untrusted'],
+        ['an access this wallet does not know', { access: 'everything' }, 'update'],
+    ])('is refused for %s', async (_n, over, reason) => {
+        answer(200, facts(over));
+        await expect(resolveSignIn(claims())).rejects.toEqual(refused(reason));
     });
 });
 

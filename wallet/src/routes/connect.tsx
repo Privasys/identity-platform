@@ -1128,7 +1128,7 @@ function ConnectFlow() {
                     profileName(currentProfile),
                     handle ?? undefined,
                     sessionRelayArg,
-                    { clientPhrase: idpBrokered },
+                    { clientPhrase: idpBrokered, deviceBinding: payload.deviceCard?.binding },
                 );
             let result: Awaited<ReturnType<typeof registerOnce>>;
             try {
@@ -1216,6 +1216,8 @@ function ConnectFlow() {
                 payload.sessionId,
                 serverRpId,
                 sessionRelayArg,
+                // A device sign-in: the passkey signs over what its card showed.
+                payload.deviceCard?.binding,
             );
             // An identity made before recovery keys existed gets one at its next
             // sign-in, with the session this ceremony just opened.

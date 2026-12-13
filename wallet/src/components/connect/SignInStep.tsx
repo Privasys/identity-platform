@@ -16,6 +16,7 @@ import { StyleSheet, View as RNView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
+import { DeviceFacts } from '@/components/connect/DeviceFacts';
 import { RequestFacts } from '@/components/connect/RequestFacts';
 import { DataRequestConsent } from '@/components/DataRequestConsent';
 import { Text, usePalette } from '@/components/Themed';
@@ -72,7 +73,9 @@ export function SignInStep({
                     <>
                         {/* What privasys.id says of the request, or else the
                             host it connects to: never what it calls itself. */}
-                        {qr.facts ? (
+                        {qr.device ? (
+                            <DeviceFacts qr={qr} />
+                        ) : qr.facts ? (
                             <RequestFacts qr={qr} />
                         ) : (
                             <Text style={[styles.host, { color: p.textPrimary }]}>{qr.appHost ?? qr.rpId}</Text>

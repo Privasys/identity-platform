@@ -14,6 +14,8 @@
  * host it connects to, and no name the request gives itself.
  */
 
+import { sha256 } from '@/services/crypto';
+import { bytesToBase64url } from '@/utils/encoding';
 import { fetchAttributeApproval } from '@/services/attribute-approval-api';
 import { fetchDescriptor } from '@/services/descriptor';
 import { IDP_URL, isIdpHost } from '@/services/idp-host';
@@ -24,6 +26,49 @@ const IDP_HOST = new URL(IDP_URL).host;
 
 /** The Privasys CLI's client id: it signs in by device code. */
 const CLI_CLIENT_ID = 'privasys-cli';
+
+/** The accesses a device sign-in card knows how to say. Another is not shown. */
+const DEVICE_ACCESS = new Set(['platform-account-api']);
+
+/**
+ * A device request's card, from privasys.id's statement, with the binding the
+ * passkey signs (wire: privasys-device-signin/v1). Undefined when privasys.id
+ * states none (before the device facts). Refused when it states something the
+ * card cannot show exactly: a value that is not plain, or an access this
+ * wallet does not know (a newer one).
+ */
+function deviceCardOf(s: StatedRequest): QRPayload['deviceCard'] {
+    if (s.device !== true || s.user_code === undefined) return undefined;
+    const code = s.user_code;
+    const platform = s.platform;
+    const ip = s.started_from?.ip;
+    if (typeof code !== 'string' || !/^[A-Z0-9-]{4,24}$/.test(code)) throw new RequestRefused('untrusted', 'device code');
+    if (typeof platform !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(platform)) throw new RequestRefused('untrusted', 'platform');
+    if (typeof ip !== 'string' || !/^[0-9A-Fa-f:.]{2,45}$/.test(ip)) throw new RequestRefused('untrusted', 'started from');
+    if (typeof s.access !== 'string' || !DEVICE_ACCESS.has(s.access)) throw new RequestRefused('update', 'device access');
+    if (typeof s.client_name !== 'string' || s.client_name === '' || /[\r\n]/.test(s.client_name)) {
+        throw new RequestRefused('untrusted', 'service name');
+    }
+    return {
+        userCode: code,
+        platform,
+        startedFrom: ip,
+        access: 'platform-account-api',
+        binding: deviceBinding(s.client_name, code, platform, ip, s.access),
+    };
+}
+
+/** The device card as a payload part, read once. */
+function deviceCardPart(s: StatedRequest): Pick<QRPayload, 'deviceCard'> {
+    const card = deviceCardOf(s);
+    return card ? { deviceCard: card } : {};
+}
+
+/** The device sign-in binding (privasys-device-signin/v1), base64url without padding. */
+export function deviceBinding(service: string, code: string, platform: string, startedFrom: string, access: string): string {
+    const text = `privasys-device-signin/v1\n${service}\n${code}\n${platform}\n${startedFrom}\n${access}`;
+    return bytesToBase64url(sha256(new TextEncoder().encode(text)));
+}
 
 /** How long privasys.id has to answer. */
 const ASK_TIMEOUT_MS = 10_000;
@@ -62,6 +107,11 @@ export interface StatedRequest {
     privacy_policy_url?: string;
     device?: boolean;
     agent_name?: string;
+    /** A device request (since the device facts): what its card shows. */
+    user_code?: string;
+    platform?: string;
+    started_from?: { ip?: string };
+    access?: string;
     /** Missing when the page's sign-in frame did not say (before SDK 1.4.0). */
     sealed?: { apps: string[]; sdk_pub?: string; spend?: { cap?: number } };
 }
@@ -168,6 +218,7 @@ function asStated(s: StatedRequest, claimed: Partial<QRPayload>, relay: string):
         // privasys.id says so, or the client is the Privasys CLI, which signs
         // in by device code (servers before the device facts say nothing).
         ...(s.device === true || s.client_id === CLI_CLIENT_ID ? { device: true } : {}),
+        ...deviceCardPart(s),
         ...sealedPart(s, claimed),
     };
 }

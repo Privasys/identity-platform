@@ -267,6 +267,11 @@ export async function register(
          * one. Its plaintext then never reaches the server.
          */
         clientPhrase?: boolean;
+        /**
+         * A device sign-in's binding (privasys-device-signin/v1, base64url):
+         * the challenge the passkey signs, so it covers what the card showed.
+         */
+        deviceBinding?: string;
     }
 ): Promise<{ sessionToken: string; host: string; rpId: string; credentialId: string; userHandle: string; userName: string; serverRpId: string; userId?: string; subject?: string; recoveryPhrase?: string; sessionRelay?: SessionRelayBinding }> {
     // Mirror of authenticate(): if the QR opted into session-relay we
@@ -301,6 +306,8 @@ export async function register(
             relay.sessionId,
         );
         bindingChallengeB64 = base64urlEncode(binding);
+    } else if (opts?.deviceBinding) {
+        bindingChallengeB64 = opts.deviceBinding;
     }
 
     // 1. Begin registration — get challenge and options from server.
@@ -452,7 +459,9 @@ export async function authenticate(
     credentialId: string,
     browserSessionId: string,
     rpId?: string,
-    sessionRelay?: { sdkPub: string; appHost: string; quoteHash: string; nonce: string }
+    sessionRelay?: { sdkPub: string; appHost: string; quoteHash: string; nonce: string },
+    /** A device sign-in's binding (privasys-device-signin/v1): the challenge the passkey signs. */
+    deviceBinding?: string,
 ): Promise<{ sessionToken: string; host: string; rpId: string; userId?: string; subject?: string; sessionRelay?: SessionRelayBinding }> {
     // 0. Optional: bootstrap a browser→enclave session over the same
     //    RA-TLS connection. Wallet posts the SDK's ephemeral P-256
@@ -491,6 +500,8 @@ export async function authenticate(
             relay.sessionId,
         );
         bindingChallengeB64 = base64urlEncode(binding);
+    } else if (deviceBinding) {
+        bindingChallengeB64 = deviceBinding;
     }
 
     // 1. Begin authentication. When in the session-relay flow we hand the

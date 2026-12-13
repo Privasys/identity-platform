@@ -50,6 +50,24 @@ export interface QRPayload {
      * stands in for it or is recorded from it. Only resolveSignIn sets it.
      */
     device?: boolean;
+    /**
+     * What a device sign-in's card shows, as privasys.id states it (since the
+     * device facts), and the binding the passkey signs over exactly that:
+     * base64url(SHA-256("privasys-device-signin/v1\n" + service + "\n" + code +
+     * "\n" + platform + "\n" + startedFrom + "\n" + access)). privasys.id
+     * recomputes it and refuses another. Only resolveSignIn sets it.
+     */
+    deviceCard?: {
+        /** The code the terminal shows, e.g. "B33D-PGJL". */
+        userCode: string;
+        /** The audience the token is for, e.g. "privasys-platform-test". */
+        platform: string;
+        /** The address that started the sign-in. */
+        startedFrom: string;
+        /** What the token grants, a fixed id: "platform-account-api". */
+        access: 'platform-account-api';
+        binding: string;
+    };
     /** 'session-relay': bootstrap a sealed session and bind the JWT (sign-in).
      *  'voucher-only': extend a LIVE session to `appHost` with one biometric:
      *  attest and issue an EncAuth voucher (no WebAuthn, no relay); `sid` is the

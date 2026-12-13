@@ -104,8 +104,17 @@ export async function signWithHolderKey(id: string, data: Uint8Array): Promise<U
  * Close the holder keys' window (iOS): a pool fill's prompt never covers a
  * presentation, which always opens its own with the sign-in's Face ID.
  */
+/** How many times closing the window failed this launch (logged, never shown). */
+let windowCloseFailures = 0;
+
 export async function endHolderKeyWindow(): Promise<void> {
-    await NativeKeys.endHolderKeyWindow().catch(() => undefined);
+    try {
+        await NativeKeys.endHolderKeyWindow();
+    } catch {
+        // Behaviour stays: the window ends by its own 30 s clock. The count makes a failure visible.
+        windowCloseFailures++;
+        console.warn(`[credential-keys] the holder keys' window did not close (${windowCloseFailures} this launch)`);
+    }
 }
 
 /** Delete a holder key. Never anything that is not one. */

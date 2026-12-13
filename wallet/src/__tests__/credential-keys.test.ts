@@ -87,3 +87,16 @@ describe('a holder key', () => {
         expect(nk.deleteKey).toHaveBeenCalledWith(k.id, 'attested');
     });
 });
+
+describe('closing the holder keys\' window', () => {
+    it('logs a failure to close, by count only, and does not throw', async () => {
+        (NativeKeys as unknown as Record<string, jest.Mock>).endHolderKeyWindow = jest.fn(async () => {
+            throw new Error('native');
+        });
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const { endHolderKeyWindow } = jest.requireActual('@/services/credential-keys') as typeof import('@/services/credential-keys');
+        await expect(endHolderKeyWindow()).resolves.toBeUndefined();
+        expect(warn).toHaveBeenCalledWith(expect.stringMatching(/did not close \(1 this launch\)/));
+        warn.mockRestore();
+    });
+});

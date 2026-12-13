@@ -78,8 +78,9 @@ function begin(extra: Partial<RoleGrantBegin> = {}): RoleGrantBegin {
 }
 
 describe('display v2: the account fingerprint', () => {
-    // privasys.id's format vector: the shape and length of a fingerprint.
-    const FP = 'jzqzib5jsdywlc3incr733cxbecapddewsmgxaj5yc6iggcu5nwa';
+    // privasys.id's format vector (key privasys-test-key, scope app-team/privasys-platform/0123abcd,
+    // user fedcba98…): the same value privasys.id's own test checks.
+    const FP = 'jzqzib5jsdywlc3incr733cxbecapddewsmgxaj5yc6iggcu';
     const v2item: RoleGrantItem = { ...item, account_fp: FP };
     const v2display = displayDigestV2('Example app', 'Alice Example', FP, ROLE_GRANT_TEXT);
     const v2begin = (extra: Partial<RoleGrantBegin> = {}) => {
@@ -96,13 +97,14 @@ describe('display v2: the account fingerprint', () => {
     });
 
     it('shows the fingerprint by its short form, in place of the account id', () => {
-        expect(fpShort(FP)).toBe('jzqzib5j…ggcu5nwa');
-        expect(personLine(v2item)).toBe('Alice Example · jzqzib5j…ggcu5nwa');
+        expect(fpShort(FP)).toBe('jzqzib5j…yc6iggcu');
+        expect(personLine(v2item)).toBe('Alice Example · jzqzib5j…yc6iggcu');
     });
 
     it('shows only a fingerprint in privasys.id\'s exact form', () => {
         expect(showable(v2item)).toBe(true);
-        for (const bad of [FP.slice(1), FP + 'a', FP.toUpperCase(), FP.replace('j', '1'), FP.replace('j', '=')]) {
+        // 52 characters (the old form, whose last character held 1 bit) is malformed now.
+        for (const bad of [FP.slice(1), FP + 'a', FP + 'aaaa', FP.toUpperCase(), FP.replace('j', '1'), FP.replace('j', '=')]) {
             expect(showable({ ...item, account_fp: bad })).toBe(false);
         }
     });
@@ -118,7 +120,7 @@ describe('display v2: the account fingerprint', () => {
     });
 
     it('refuses another fingerprint, a malformed one, or a digest over another', () => {
-        const other = 'a'.repeat(52);
+        const other = 'a'.repeat(48);
         expect(() => checkBegin(v2item, v2begin({ account_fp: other }), 'approve')).toThrow(RoleGrantMismatch);
         expect(() => checkBegin(v2item, v2begin({ account_fp: FP.slice(1) }), 'approve')).toThrow(RoleGrantMismatch);
         const wrong = displayDigestV2('Example app', 'Alice Example', other, ROLE_GRANT_TEXT);

@@ -59,7 +59,8 @@ export interface RoleGrantItem {
     expires_at: number;
     /**
      * The grantee's fingerprint in this app's team (display v2): base32 of a
-     * keyed HMAC privasys.id computes, 52 characters. Unlike an account id it
+     * keyed HMAC privasys.id computes, truncated to 30 bytes: 48 characters,
+     * each carrying a full 5 bits. Unlike an account id it
      * cannot be chosen or aimed at, so the card shows it in place of the id.
      */
     account_fp?: string;
@@ -125,11 +126,11 @@ export function displayDigestV2(appName: string, granteeName: string, accountFp:
     return bytesToHex(sha256(utf8(`${ROLE_GRANT_DOMAIN}/display/v2\n${appName}\n${granteeName}\n${accountFp}\n${text}`)));
 }
 
-/** A fingerprint as privasys.id writes it: 52 lowercase base32 characters, no padding. */
-const ACCOUNT_FP = /^[a-z2-7]{52}$/;
+/** A fingerprint as privasys.id writes it: 48 lowercase base32 characters (30 bytes), no padding. */
+const ACCOUNT_FP = /^[a-z2-7]{48}$/;
 
 /** A fingerprint's short form, as privasys.id and the team lists show it. */
-export const fpShort = (fp: string): string => `${fp.slice(0, 8)}…${fp.slice(44, 52)}`;
+export const fpShort = (fp: string): string => `${fp.slice(0, 8)}…${fp.slice(40, 48)}`;
 
 /** The WebAuthn challenge for a begin, base64url: what privasys.id must have asked to be signed. */
 export function bindingChallenge(b: RoleGrantBegin, display: string): string {

@@ -72,6 +72,12 @@
     <div class="app" id="clientName">Privasys CLI</div>
     <div class="muted">wants to sign in to your Privasys account</div>
     <div class="code" id="codeEcho"></div>
+    <div class="muted">Check this matches the code in your terminal.</div>
+    <div class="warn" id="deviceFacts">
+      <div id="accessText"></div>
+      <div id="platformText"></div>
+      <div id="startedText"></div>
+    </div>
     <div class="warn hidden" id="agentWarn"></div>
     <div class="scopes" id="scopes"></div>
     <a class="btn btn-primary" id="walletBtn">Open Privasys Wallet</a>
@@ -606,7 +612,14 @@ var PrivasysQR = (function () {
 
   function renderConsent(d) {
     $("clientName").textContent = d.client_name || "An application";
-    $("codeEcho").textContent = userCode.length === 8 ? userCode.slice(0, 4) + "-" + userCode.slice(4) : userCode;
+    $("codeEcho").textContent = d.user_code || (userCode.length === 8 ? userCode.slice(0, 4) + "-" + userCode.slice(4) : userCode);
+    // What approving grants, for which platform, and where the request came
+    // from: the same facts the wallet's card shows (device_display.go).
+    $("accessText").textContent = "Approving signs that device in to the Privasys platform as you: it can use your account's API.";
+    var platforms = { "privasys-platform": "Production", "privasys-platform-test": "Test platform" };
+    $("platformText").textContent = "Platform: " + (platforms[d.platform] || d.platform || "Production");
+    var ip = d.started_from && d.started_from.ip;
+    $("startedText").textContent = ip ? "Sign-in started from " + ip : "";
     if (d.requested_by) {
       $("agentWarn").textContent = "Requested by “" + d.requested_by +
         "”. Approving lets it act as you until you revoke it in your wallet.";

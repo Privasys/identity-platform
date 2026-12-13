@@ -107,6 +107,10 @@ type Handler struct {
 	// subjectFor names the subject a client sees for an account, so the
 	// wallet can put it in the voucher the enclave asserts.
 	subjectFor func(userID, clientID string) string
+	// deviceDigestOf and deviceDigestRequired check a device sign-in's
+	// display digest (SetDeviceDigest).
+	deviceDigestOf       func(sessionID string) (string, bool)
+	deviceDigestRequired bool
 }
 
 // SetSubjectResolver wires the per-sector subject lookup.
@@ -535,6 +539,9 @@ func (h *Handler) BeginRegistration(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if !h.checkDeviceDigest(w, sessionID, bindingChallengeBytes) {
+		return
+	}
 
 	var req struct {
 		UserName   string `json:"userName"`
@@ -887,6 +894,9 @@ func (h *Handler) BeginAuthentication(w http.ResponseWriter, r *http.Request) {
 			errorJSON(w, http.StatusBadRequest, "invalid binding_challenge")
 			return
 		}
+	}
+	if !h.checkDeviceDigest(w, sessionID, bindingChallengeBytes) {
+		return
 	}
 
 	var req struct {
@@ -1297,4 +1307,38 @@ func (h *Handler) DeviceTagOf() oidc.DeviceTagOf {
 		}
 		return tag
 	}
+}
+
+// SetDeviceDigest wires the display digest of device sign-ins
+// (oidc/device_display.go): of returns the binding challenge a device
+// sign-in's ceremony must use; required refuses a ceremony that sends none.
+func (h *Handler) SetDeviceDigest(of func(sessionID string) (string, bool), required bool) {
+	h.deviceDigestOf, h.deviceDigestRequired = of, required
+}
+
+// checkDeviceDigest refuses a passkey ceremony for a device sign-in whose
+// challenge does not commit to what the wallet showed: the code, the
+// platform, where the request started and what it grants. A wallet that
+// sends no binding challenge passes until the digest is required.
+func (h *Handler) checkDeviceDigest(w http.ResponseWriter, sessionID string, binding []byte) bool {
+	if sessionID == "" || h.deviceDigestOf == nil {
+		return true
+	}
+	want, device := h.deviceDigestOf(sessionID)
+	if !device {
+		return true
+	}
+	if binding == nil {
+		if h.deviceDigestRequired {
+			errorJSON(w, http.StatusBadRequest, "this sign-in needs a wallet that shows the device code; update the wallet")
+			return false
+		}
+		return true
+	}
+	wantBytes, err := decodeRawURLB64(want)
+	if err != nil || subtle.ConstantTimeCompare(wantBytes, binding) != 1 {
+		errorJSON(w, http.StatusBadRequest, "the sign-in request differs from what was shown")
+		return false
+	}
+	return true
 }

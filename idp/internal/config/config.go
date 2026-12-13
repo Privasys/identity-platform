@@ -87,6 +87,15 @@ type Config struct {
 	F5VerifierJWKS   string
 	F5VerifierPins   string
 
+	// DeviceDigestRequired refuses a wallet passkey ceremony for a device
+	// sign-in (RFC 8628) whose challenge does not commit to the card's
+	// fields (oidc/device_display.go). Off until the wallet that sends it is
+	// in both stores; a wallet that sends one is always checked.
+	DeviceDigestRequired bool
+	// DeviceClients are the clients that may start a device sign-in,
+	// comma-separated. Only Privasys's CLI does.
+	DeviceClients string
+
 	// Attribute marketplace: the IdP mints disclosure vouchers by calling the
 	// management-service, which resolves the attribute registry and reserves
 	// the RP's credits on the ledger (keeping ledger access solely in mgmt).
@@ -176,6 +185,9 @@ func Load() *Config {
 		F5VerifierIssuer: envStr("IDP_F5_VERIFIER_ISSUER", ""),
 		F5VerifierJWKS:   envStr("IDP_F5_VERIFIER_JWKS", ""),
 		F5VerifierPins:   envStr("IDP_F5_VERIFIER_PINS", ""),
+
+		DeviceDigestRequired: envStr("IDP_DEVICE_DIGEST_REQUIRED", "false") == "true",
+		DeviceClients:        envStr("IDP_DEVICE_CLIENTS", "privasys-cli"),
 
 		MgmtURL:      envStr("IDP_MGMT_URL", ""),
 		IdpMgmtToken: envStr("IDP_MGMT_TOKEN", ""),

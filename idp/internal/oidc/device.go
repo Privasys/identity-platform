@@ -240,6 +240,13 @@ func HandleDeviceAuthorization(reg *clients.Registry, sessions *SessionStore, de
 			errorResponse(w, http.StatusBadRequest, "invalid_client", "Unknown client_id")
 			return
 		}
+		// Only a client registered for the device grant starts one: a device
+		// request under an app's client would get that app's tokens for
+		// whoever approves it.
+		if !deviceClients[clientID] {
+			errorResponse(w, http.StatusBadRequest, "unauthorized_client", "This client may not use the device authorization grant")
+			return
+		}
 
 		// PKCE is required: the device_code is bearer-ish until approval, so
 		// the polling client must prove possession of the verifier at /token.
@@ -326,13 +333,27 @@ func HandleDeviceAuthorization(reg *clients.Registry, sessions *SessionStore, de
 		}
 		session.RequestedKeys = requested
 		session.Facts.Requirements, session.Facts.Vouchers = reqs, vouchers
+
+		deviceCode := generateDeviceCode()
+		userCode := generateUserCode()
+
+		// What the wallet shows, and what its passkey challenge commits to.
+		display := &DeviceDisplay{
+			ClientName: client.ClientName,
+			UserCode:   formatUserCode(userCode),
+			Platform:   audienceFromScope(scope, "privasys-platform"),
+			StartedIP:  session.Facts.Address,
+			Access:     DeviceAccessPlatformAccount,
+		}
+		if err := display.check(); err != nil {
+			errorResponse(w, http.StatusBadRequest, "invalid_request", err.Error())
+			return
+		}
+		session.Facts.DeviceDisplay = display
 		sessions.Create(session)
 
 		qrJSON, _ := json.Marshal(qrPayload)
 		universalLink := "https://privasys.id/scp?p=" + base64.RawURLEncoding.EncodeToString(qrJSON)
-
-		deviceCode := generateDeviceCode()
-		userCode := generateUserCode()
 		devices.Create(&DeviceAuth{
 			DeviceCode:  deviceCode,
 			UserCode:    userCode,
@@ -391,13 +412,23 @@ func HandleDeviceLookup(devices *DeviceStore, sessions *SessionStore) http.Handl
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
-		json.NewEncoder(w).Encode(map[string]interface{}{
+		out := map[string]interface{}{
 			"client_name":  da.ClientName,
 			"requested_by": da.RequestedBy,
 			"scope":        da.Scope,
 			"qr_payload":   da.QRPayload,
 			"status":       status,
-		})
+		}
+		// What the page shows before its approve button, as the wallet's
+		// card does (device_display.go).
+		if s, sok := sessions.Get(da.SessionID); sok && s.Facts.DeviceDisplay != nil {
+			d := s.Facts.DeviceDisplay
+			out["user_code"] = d.UserCode
+			out["platform"] = d.Platform
+			out["started_from"] = map[string]string{"ip": d.StartedIP}
+			out["access"] = d.Access
+		}
+		json.NewEncoder(w).Encode(out)
 	}
 }
 
@@ -445,6 +476,14 @@ func HandleDeviceApprove(issuer *tokens.Issuer, devices *DeviceStore, sessions *
 			errorResponse(w, http.StatusUnauthorized, "invalid_token", "Missing sub claim")
 			return
 		}
+		// Only a sign-in made just now, for this approval, approves a device:
+		// never a platform token already in hand, which would otherwise turn
+		// into a new, longer-lived device grant.
+		iat, _ := claims["iat"].(float64)
+		if age := deviceNow().Sub(time.Unix(int64(iat), 0)); iat == 0 || age > deviceApproveMaxAge || age < -time.Minute {
+			errorResponse(w, http.StatusUnauthorized, "invalid_token", "Sign in again to approve this request")
+			return
+		}
 
 		var req struct {
 			UserCode string `json:"user_code"`
@@ -465,8 +504,15 @@ func HandleDeviceApprove(issuer *tokens.Issuer, devices *DeviceStore, sessions *
 			return
 		}
 
-		// Idempotent: if already approved, succeed without minting a new code.
-		if !session.Authenticated {
+		// The user_code is single-use: an approval or a refusal ends it.
+		da.mu.Lock()
+		denied := da.denied
+		da.mu.Unlock()
+		if denied || session.Authenticated {
+			errorResponse(w, http.StatusConflict, "invalid_request", "This request was already answered")
+			return
+		}
+		{
 			// Carry whatever profile attributes the page's login put in the
 			// access token, so the device's token is consistent with a wallet
 			// approval.
@@ -488,7 +534,10 @@ func HandleDeviceApprove(issuer *tokens.Issuer, devices *DeviceStore, sessions *
 				AuthTime:            time.Now(),
 				Attributes:          attrs,
 			})
-			sessions.Complete(da.SessionID, sub, authCode)
+			if !sessions.CompleteIfPending(da.SessionID, sub, authCode) {
+				errorResponse(w, http.StatusConflict, "invalid_request", "This request was already answered")
+				return
+			}
 		}
 
 		w.Header().Set("Content-Type", "application/json")

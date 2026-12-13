@@ -38,6 +38,9 @@ type RequestFacts struct {
 	// Sealed is nil when the caller did not say which apps it approves: a
 	// frame from before it did. The wallet then reads the descriptor.
 	Sealed *SealedRequest
+	// DeviceDisplay is what the wallet shows for a device request, and what
+	// its passkey challenge commits to (device_display.go).
+	DeviceDisplay *DeviceDisplay
 }
 
 // SealedRequest is the attested apps a page asks the person to approve within
@@ -188,6 +191,16 @@ func HandleSessionRequest(reg *clients.Registry, ss *SessionStore) http.HandlerF
 		if s.Facts.Device {
 			out["device"] = true
 			out["agent_name"] = s.Facts.AgentName
+			// What the card shows for a device request; the passkey
+			// challenge commits to it (device_display.go). The client name
+			// in the digest is the one above.
+			if d := s.Facts.DeviceDisplay; d != nil {
+				out["client_name"] = d.ClientName // as the digest has it
+				out["user_code"] = d.UserCode
+				out["platform"] = d.Platform
+				out["started_from"] = map[string]string{"ip": d.StartedIP}
+				out["access"] = d.Access
+			}
 		}
 		if s.Facts.Sealed != nil {
 			out["sealed"] = s.Facts.Sealed

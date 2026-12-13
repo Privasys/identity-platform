@@ -241,6 +241,13 @@ func main() {
 		// A new approval for a session names that session.
 		return sessionsStore.ActiveClient(sessionID)
 	})
+	// A device sign-in's passkey challenge commits to what the wallet's card
+	// shows (oidc/device_display.go).
+	fido2Handler.SetDeviceDigest(sessionStore.DeviceDigestOf, cfg.DeviceDigestRequired)
+	oidc.SetDeviceClients(cfg.DeviceClients)
+	if !cfg.DeviceDigestRequired {
+		log.Printf("WARNING: device sign-ins: a wallet that sends no display digest is still accepted (IDP_DEVICE_DIGEST_REQUIRED off)")
+	}
 	sessionsStore.SetSectorResolver(clientReg.SectorOf)
 	sessionsStore.SetAppsResolver(clientReg.AppIDsOf)
 	sessionsStore.SetClientNameResolver(func(clientID string) string {

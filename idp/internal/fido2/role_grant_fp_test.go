@@ -62,15 +62,29 @@ func TestAVersion2CardSignsTheGranteesFingerprint(t *testing.T) {
 	if begin["options"].(map[string]any)["publicKey"].(map[string]any)["challenge"] != base64.RawURLEncoding.EncodeToString(binding[:]) {
 		t.Fatal("the challenge is not the version 2 binding")
 	}
-	// Version 1 and version 2 digests never coincide.
-	if roleGrantDisplay("Example app", "Alice Example", want) == display {
-		t.Fatal("v1 and v2 digests coincide")
-	}
+}
 
-	// A wallet that does not ask for version 2 gets version 1, as before.
-	code, v1 := g.call(g.grants.HandleBegin, "holder", gr.ID, map[string]string{"decision": "approve"})
-	if code != http.StatusOK || v1["display"] != "v1" || v1["display_digest"] != fmt.Sprintf("%x", roleGrantDisplay("Example app", "Alice Example", "alice")) {
-		t.Fatalf("version 1: %d %v", code, v1)
+// Version 1, which named the grantee by the start of a raw id its holder
+// chose, is refused: a wallet that does not ask for version 2 is told to
+// update, and nothing is begun.
+func TestVersion1IsRefused(t *testing.T) {
+	g := newRoleGrantRig(t)
+	gr, err := g.s.Start(rgAud, rgApp, "Example app", "holder", "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, body := range []map[string]string{
+		{"decision": "approve"},
+		{"decision": "approve", "display": "v1"},
+		{"decision": "decline", "display": ""},
+	} {
+		code, out := g.call(g.grants.HandleBegin, "holder", gr.ID, body)
+		if code != http.StatusUpgradeRequired || out["reason"] != "update_wallet" || out["options"] != nil {
+			t.Fatalf("%v: %d %v", body, code, out)
+		}
+	}
+	if full, _ := g.s.Get(gr.ID, "holder"); full.Status != "pending" {
+		t.Fatalf("a refused begin changed the grant: %s", full.Status)
 	}
 }
 

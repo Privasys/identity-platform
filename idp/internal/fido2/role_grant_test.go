@@ -107,13 +107,13 @@ func TestTheCardIsTheGrantersVerifiedDecisionOnThatGrantOnly(t *testing.T) {
 	}
 
 	// Only the granter begins, and only approve or decline.
-	if code, _ := g.call(g.grants.HandleBegin, "alice", gr.ID, map[string]string{"decision": "approve"}); code != http.StatusNotFound {
+	if code, _ := g.call(g.grants.HandleBegin, "alice", gr.ID, map[string]string{"decision": "approve", "display": "v2"}); code != http.StatusNotFound {
 		t.Fatalf("another person: %d", code)
 	}
-	if code, _ := g.call(g.grants.HandleBegin, "holder", gr.ID, map[string]string{"decision": "maybe"}); code != http.StatusBadRequest {
+	if code, _ := g.call(g.grants.HandleBegin, "holder", gr.ID, map[string]string{"decision": "maybe", "display": "v2"}); code != http.StatusBadRequest {
 		t.Fatalf("unknown decision: %d", code)
 	}
-	code, begin := g.call(g.grants.HandleBegin, "holder", gr.ID, map[string]string{"decision": "approve"})
+	code, begin := g.call(g.grants.HandleBegin, "holder", gr.ID, map[string]string{"decision": "approve", "display": "v2"})
 	if code != http.StatusOK {
 		t.Fatalf("begin: %d", code)
 	}
@@ -124,10 +124,11 @@ func TestTheCardIsTheGrantersVerifiedDecisionOnThatGrantOnly(t *testing.T) {
 		t.Fatalf("begin shows: %v", begin)
 	}
 	// The challenge commits to what the card shows.
-	if begin["grantee_short"] != "alice" {
-		t.Fatalf("short id: %v", begin["grantee_short"])
+	fp := g.grants.fp.Of(accountfp.AppTeam(rgAud, rgApp), "alice")
+	if begin["account_fp"] != fp || begin["display"] != "v2" {
+		t.Fatalf("fingerprint: %v %v", begin["account_fp"], begin["display"])
 	}
-	display := roleGrantDisplay("Example app", "Alice Example", "alice")
+	display := roleGrantDisplayV2("Example app", "Alice Example", fp)
 	if begin["display_digest"] != fmt.Sprintf("%x", display) {
 		t.Fatal("display digest")
 	}
@@ -142,13 +143,13 @@ func TestTheCardIsTheGrantersVerifiedDecisionOnThatGrantOnly(t *testing.T) {
 		t.Fatalf("no user verification: %d", code)
 	}
 	// An answer for another decision than the one begun is refused.
-	_, begin = g.call(g.grants.HandleBegin, "holder", gr.ID, map[string]string{"decision": "approve"})
+	_, begin = g.call(g.grants.HandleBegin, "holder", gr.ID, map[string]string{"decision": "approve", "display": "v2"})
 	if code, _ := g.call(g.grants.HandleAnswer, "holder", gr.ID, map[string]any{"decision": "decline", "assertion": g.sign(begin)}); code != http.StatusBadRequest {
 		t.Fatalf("switched decision: %d", code)
 	}
 
 	// The real thing.
-	_, begin = g.call(g.grants.HandleBegin, "holder", gr.ID, map[string]string{"decision": "approve"})
+	_, begin = g.call(g.grants.HandleBegin, "holder", gr.ID, map[string]string{"decision": "approve", "display": "v2"})
 	assertion := g.sign(begin)
 	code, out := g.call(g.grants.HandleAnswer, "holder", gr.ID, map[string]any{"decision": "approve", "assertion": assertion})
 	if code != http.StatusOK || out["status"] != "granted" || !g.holds("alice") {
@@ -158,7 +159,7 @@ func TestTheCardIsTheGrantersVerifiedDecisionOnThatGrantOnly(t *testing.T) {
 	if code, _ := g.call(g.grants.HandleAnswer, "holder", gr.ID, map[string]any{"decision": "approve", "assertion": assertion}); code != http.StatusBadRequest {
 		t.Fatalf("replay: %d", code)
 	}
-	code, out = g.call(g.grants.HandleBegin, "holder", gr.ID, map[string]string{"decision": "approve"})
+	code, out = g.call(g.grants.HandleBegin, "holder", gr.ID, map[string]string{"decision": "approve", "display": "v2"})
 	if code != http.StatusConflict || out["reason"] != "answered" {
 		t.Fatalf("begin after answer: %d %v", code, out)
 	}
@@ -167,7 +168,7 @@ func TestTheCardIsTheGrantersVerifiedDecisionOnThatGrantOnly(t *testing.T) {
 func TestTheCardSaysWhenAuthorityWasLost(t *testing.T) {
 	g := newRoleGrantRig(t)
 	gr, _ := g.s.Start(rgAud, rgApp, "", "holder", "alice")
-	_, begin := g.call(g.grants.HandleBegin, "holder", gr.ID, map[string]string{"decision": "approve"})
+	_, begin := g.call(g.grants.HandleBegin, "holder", gr.ID, map[string]string{"decision": "approve", "display": "v2"})
 	// The control plane moves the key's ownership between begin and answer.
 	if _, err := g.db.RevokeRole("holder", exportrole.Role(rgAud, rgApp, exportrole.KeyOwnerTier)); err != nil {
 		t.Fatal(err)
@@ -181,7 +182,7 @@ func TestTheCardSaysWhenAuthorityWasLost(t *testing.T) {
 func TestADeclineIsSignedAndRecorded(t *testing.T) {
 	g := newRoleGrantRig(t)
 	gr, _ := g.s.Start(rgAud, rgApp, "", "holder", "alice")
-	_, begin := g.call(g.grants.HandleBegin, "holder", gr.ID, map[string]string{"decision": "decline"})
+	_, begin := g.call(g.grants.HandleBegin, "holder", gr.ID, map[string]string{"decision": "decline", "display": "v2"})
 	code, out := g.call(g.grants.HandleAnswer, "holder", gr.ID, map[string]any{"decision": "decline", "assertion": g.sign(begin)})
 	if code != http.StatusOK || out["status"] != "declined" || g.holds("alice") {
 		t.Fatalf("decline: %d %v", code, out)
@@ -190,7 +191,7 @@ func TestADeclineIsSignedAndRecorded(t *testing.T) {
 
 func TestTheRoleGrantBindingCommitsToEveryField(t *testing.T) {
 	base := &exportrole.Grant{ID: "g1", Audience: rgAud, AppID: rgApp, Grantee: "alice", Granter: "holder"}
-	d := roleGrantDisplay("App", "Alice", "1a2b3c4d")
+	d := roleGrantDisplayV2("App", "Alice", "1a2b3c4d")
 	ref := roleGrantBinding(base, d, "approve", 100)
 	variants := []func() [32]byte{
 		func() [32]byte { c := *base; c.ID = "g2"; return roleGrantBinding(&c, d, "approve", 100) },
@@ -207,13 +208,13 @@ func TestTheRoleGrantBindingCommitsToEveryField(t *testing.T) {
 		func() [32]byte { c := *base; c.Grantee = "bob"; return roleGrantBinding(&c, d, "approve", 100) },
 		func() [32]byte { c := *base; c.Granter = "alice"; return roleGrantBinding(&c, d, "approve", 100) },
 		func() [32]byte {
-			return roleGrantBinding(base, roleGrantDisplay("App", "Bob", "1a2b3c4d"), "approve", 100)
+			return roleGrantBinding(base, roleGrantDisplayV2("App", "Bob", "1a2b3c4d"), "approve", 100)
 		},
 		func() [32]byte {
-			return roleGrantBinding(base, roleGrantDisplay("Other", "Alice", "1a2b3c4d"), "approve", 100)
+			return roleGrantBinding(base, roleGrantDisplayV2("Other", "Alice", "1a2b3c4d"), "approve", 100)
 		},
 		func() [32]byte {
-			return roleGrantBinding(base, roleGrantDisplay("App", "Alice", "9f8e7d6c"), "approve", 100)
+			return roleGrantBinding(base, roleGrantDisplayV2("App", "Alice", "9f8e7d6c"), "approve", 100)
 		},
 		func() [32]byte { return roleGrantBinding(base, d, "decline", 100) },
 		func() [32]byte { return roleGrantBinding(base, d, "approve", 101) },

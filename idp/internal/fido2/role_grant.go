@@ -44,15 +44,8 @@ import (
 // credential signs.
 const roleGrantDomain = "privasys-role-grant/v1"
 
-// roleGrantDisplay is what the card shows; its digest is in the challenge,
-// so what the holder read is what they signed. Version 1 names the grantee by
-// the start of their raw id (grantee_short), which its holder chose; it stays
-// for wallets that do not ask for version 2.
-func roleGrantDisplay(appName, grantee, granteeShort string) [32]byte {
-	return sha256.Sum256([]byte(roleGrantDomain + "/display\n" + appName + "\n" + grantee + "\n" + granteeShort + "\n" + roleGrantText))
-}
-
-// roleGrantDisplayV2 names the grantee by their fingerprint in this app's team
+// roleGrantDisplayV2 is what the card shows; its digest is in the challenge,
+// so what the holder read is what they signed. It names the grantee by their fingerprint in this app's team
 // (accountfp, all 48 characters), which nobody can choose. The card shows its
 // first and last 8 characters, as the team lists do.
 func roleGrantDisplayV2(appName, grantee, accountFP string) [32]byte {
@@ -131,7 +124,8 @@ func (g *RoleGrants) HandlePending(w http.ResponseWriter, r *http.Request) {
 			"app_name":     x.AppName,
 			"grantee":      x.Grantee, // account ids, as in the challenge
 			"grantee_name": exportrole.DisplayName(g.db, x.Grantee, accountfp.Short(fp)),
-			// Version 1 cards only: the start of the raw id, which its holder chose.
+			// Not shown or signed any more: wallets up to 1.5.36 still check it is
+			// present. Drop it once the minimum wallet no longer reads it.
 			"grantee_short": legacyShort(x.Grantee),
 			// What a version 2 card shows (its first and last 8 characters) and signs.
 			"account_fp": fp,
@@ -154,13 +148,19 @@ func (g *RoleGrants) HandleBegin(w http.ResponseWriter, r *http.Request) {
 	}
 	var body struct {
 		Decision string `json:"decision"`
-		// Display is the card's version: "v2" signs the grantee's fingerprint,
-		// anything else version 1 (wallets that predate it).
+		// Display is the card's version, and must be "v2": the card signs the
+		// grantee's fingerprint. Version 1, which named the grantee by the start
+		// of a raw id its holder chose, is refused since every supported wallet
+		// (1.5.35 on both platforms) asks for version 2.
 		Display string `json:"display"`
 	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&body) != nil ||
 		(body.Decision != "approve" && body.Decision != "decline") {
 		errorJSON(w, http.StatusBadRequest, "decision is approve or decline")
+		return
+	}
+	if body.Display != "v2" {
+		refuse(w, http.StatusUpgradeRequired, "update_wallet", "update Privasys Wallet to answer this request")
 		return
 	}
 	id := r.PathValue("id")
@@ -179,10 +179,7 @@ func (g *RoleGrants) HandleBegin(w http.ResponseWriter, r *http.Request) {
 	accountFP := g.fp.Of(accountfp.AppTeam(grant.Audience, grant.AppID), grant.Grantee)
 	granteeName := exportrole.DisplayName(g.db, grant.Grantee, accountfp.Short(accountFP))
 	granteeShort := legacyShort(grant.Grantee)
-	display, displayVersion := roleGrantDisplay(grant.AppName, granteeName, granteeShort), "v1"
-	if body.Display == "v2" {
-		display, displayVersion = roleGrantDisplayV2(grant.AppName, granteeName, accountFP), "v2"
-	}
+	display, displayVersion := roleGrantDisplayV2(grant.AppName, granteeName, accountFP), "v2"
 	creds, err := g.h.loadCredentials(userID)
 	if err != nil || len(creds) == 0 {
 		errorJSON(w, http.StatusConflict, "no passkey for this identity")
@@ -298,8 +295,9 @@ func (g *RoleGrants) HandleAnswer(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"grant": grant.ID, "status": grant.Status, "app_id": grant.AppID})
 }
 
-// legacyShort is version 1's grantee_short: the first 8 characters of the raw
-// id. Only version 1 cards use it; nothing else shows part of a raw id.
+// legacyShort is the grantee_short field: the first 8 characters of the raw
+// id. Version 1 cards showed and signed it; version 1 is refused, and the
+// field stays only because current wallets check it is present.
 func legacyShort(userID string) string {
 	if len(userID) > 8 {
 		return userID[:8]

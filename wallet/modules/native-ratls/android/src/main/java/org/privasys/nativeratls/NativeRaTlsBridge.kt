@@ -15,6 +15,10 @@ internal object NativeRaTlsBridge {
     @JvmStatic
     external fun nativeVerify(host: String, port: Int, caCertPath: String?, policyJson: String): String
 
+    /** A relayed SGX quote, verified by the attestation servers: JSON request, JSON answer. */
+    @JvmStatic
+    external fun nativeVerifyQuote(request: String): String
+
     @JvmStatic
     external fun nativePost(
         host: String, port: Int, caCertPath: String?,

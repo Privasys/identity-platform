@@ -9,6 +9,9 @@
 
 jest.mock('@/utils/storage', () => ({ getItemAsync: jest.fn(async () => null), setItemAsync: jest.fn(), deleteItemAsync: jest.fn() }));
 jest.mock('expo-crypto', () => ({ getRandomBytesAsync: jest.fn(async (n: number) => new Uint8Array(n)) }));
+// vault-request-check reaches the native module (the dev vault check): none here.
+jest.mock('../../modules/native-ratls/src/index', () => ({ verifyQuote: jest.fn(), RaTlsError: class extends Error {} }));
+jest.mock('../services/app-attest', () => ({ getAttestationServerToken: jest.fn(async () => '') }));
 
 import { appBindingText, appBindingVaultOp, bindingText } from '@/services/vault-binding';
 import { appRecoveryTarget, checkAppApproval, checkAppPolicyV2, checkAppRecoveryV2, isAppApproval } from '@/services/vault-approval-v2';

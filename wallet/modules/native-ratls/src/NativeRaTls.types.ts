@@ -113,6 +113,19 @@ export type VerifyErrorKind =
      *  was required. Terminal: never retried without it (1.2.0 and later). */
     | 'classical_key_exchange';
 
+/** A relayed SGX quote, as the attestation servers confirmed it (verifyQuote). */
+export interface QuoteVerdict {
+    valid: true;
+    tee_type: 'sgx';
+    status: string;
+    /** Lowercase hex. */
+    mrenclave: string;
+    /** Lowercase hex, 64 bytes. What it binds is the caller's to check. */
+    report_data: string;
+    advisory_ids?: string[];
+    verifications?: Array<{ url: string; status: string; tcb_status?: string }>;
+}
+
 export interface AttestationError {
     error: string;
     /** Present on `verify` failures and on data-plane binding failures. */

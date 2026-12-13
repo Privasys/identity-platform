@@ -19,7 +19,9 @@ import { holderApprovalStands } from './holder-store';
 import type { BillingPlatform } from './platforms';
 import type { VaultApprovalRequest } from './vault-approval-api';
 import { checkAppApproval, checkV2, isAppApproval, releaseVerdict, type ReleaseVerdict } from './vault-approval-v2';
-import { checkReshare, type VaultRelease } from './vault-reshare';
+import { claimsTestPlatform, verifyDevGroup } from './vault-dev-check';
+import type { VaultIdentity } from './vault-identity';
+import { checkReshare, devVaultReleaseFor, vaultReleaseFor, type VaultRelease } from './vault-reshare';
 
 /** What the check says of a vault approval. */
 export type VaultCheck =
@@ -36,7 +38,9 @@ export type VaultCheck =
           newPolicy?: unknown;
           currentPolicy?: unknown;
       }
-    | Exclude<ReleaseVerdict, { kind: 'ok' }>;
+    | Exclude<ReleaseVerdict, { kind: 'ok' }>
+    /** A key renewal across platforms, or onto a dev build for vaults not shown to be on the test platform. */
+    | { kind: 'crossPlatform' };
 
 /**
  * Check a vault operation's approval: its binding against the challenge, then
@@ -51,9 +55,9 @@ export async function checkVaultRequest(
         const reshare = checkReshare(s);
         const bound = reshare ? checkV2(req.vault_op, s, nowSeconds) : null;
         if (!reshare || !bound || !(await holderIsMine(bound.holder))) return { kind: 'mismatch' };
-        const verdict = await releaseVerdict([reshare.mrenclave]);
-        if (verdict.kind !== 'ok') return verdict;
-        return { kind: 'ok', release: verdict.release, quorum: { vaults: reshare.vaults.length, threshold: reshare.threshold } };
+        const target = await reshareTarget(reshare.mrenclave, bound.members, bound.billingIds, s.member_identities);
+        if (target.kind !== 'ok') return target;
+        return { kind: 'ok', release: target.release, quorum: { vaults: reshare.vaults.length, threshold: reshare.threshold } };
     }
     const checked = checkV2(req.vault_op, s, nowSeconds);
     if (!checked || !(await holderIsMine(checked.holder))) return { kind: 'mismatch' };
@@ -70,6 +74,46 @@ export async function checkVaultRequest(
         newPolicy: checked.newPolicy,
         currentPolicy: checked.currentPolicy,
     };
+}
+
+/**
+ * The release a key renewal moves the key onto, on the same platform as the
+ * vaults it leaves (services/vault-dev-check):
+ *
+ * - a production build (mrenclave.txt of a full release) for a group whose
+ *   unverified billing ids do not say the test platform: as before;
+ * - a dev build (mrenclave.dev.txt, a prerelease allowed) only for a group
+ *   whose every member's quote the attestation servers confirmed as a
+ *   published dev build with the test platform's billing id.
+ *
+ * Anything else across platforms is refused; a check that could not be made
+ * is "could not check", never a refusal or an approval.
+ */
+async function reshareTarget(
+    mrenclave: string,
+    members: readonly string[],
+    billingIds: readonly string[],
+    identities: VaultIdentity[] | undefined,
+): Promise<{ kind: 'ok'; release: VaultRelease } | Exclude<VaultCheck, { kind: 'ok' } | { kind: 'checking' }>> {
+    let prod: VaultRelease | null = null;
+    let prodUnreachable = false;
+    try {
+        prod = await vaultReleaseFor(mrenclave);
+    } catch {
+        prodUnreachable = true;
+    }
+    if (prod) return claimsTestPlatform(billingIds) ? { kind: 'crossPlatform' } : { kind: 'ok', release: prod };
+    let dev: VaultRelease | null;
+    try {
+        dev = await devVaultReleaseFor(mrenclave);
+    } catch {
+        return { kind: 'unreachable' };
+    }
+    if (!dev) return prodUnreachable ? { kind: 'unreachable' } : { kind: 'unpublished', build: mrenclave };
+    const group = await verifyDevGroup(members, identities);
+    if (group.kind === 'unreachable') return { kind: 'unreachable' };
+    if (group.kind === 'refused') return { kind: 'crossPlatform' };
+    return { kind: 'ok', release: dev };
 }
 
 /** An issuer approval names no holder; a holder approval must name this phone's, where this phone may approve. */
@@ -97,7 +141,7 @@ export function vaultCheckFor(
 
 /** Whether a check is final: approvable, or refused for what it binds. Any other is checked again on refresh. */
 export function isSettledCheck(check: VaultCheck): boolean {
-    return check.kind === 'ok' || check.kind === 'mismatch';
+    return check.kind === 'ok' || check.kind === 'mismatch' || check.kind === 'crossPlatform';
 }
 
 /** Whether a card may offer Approve: its check passed, or it has none to pass. */

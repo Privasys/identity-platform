@@ -3,7 +3,7 @@
 
 import { Platform } from 'react-native';
 import { requireNativeModule } from 'expo-modules-core';
-import type { AttestationResult, AttestationError, KeyExchange, VerificationPolicy, PostResult, VerifyErrorKind } from './NativeRaTls.types.js';
+import type { AttestationResult, AttestationError, KeyExchange, QuoteVerdict, VerificationPolicy, PostResult, VerifyErrorKind } from './NativeRaTls.types.js';
 
 const NativeRaTls = Platform.OS !== 'web' ? requireNativeModule('NativeRaTls') : null;
 
@@ -176,6 +176,37 @@ export async function verify(
     const result: AttestationResult | AttestationError = JSON.parse(json);
     if ('error' in result) throw new RaTlsError(result);
     return result;
+}
+
+/**
+ * Verify an SGX quote that came without a connection (a vault's identity,
+ * relayed by privasys.id) with the attestation servers, as verify() does:
+ * Privasys's server with this phone's token, every server confirming. Throws
+ * a RaTlsError on any refusal. The answer's report_data is the caller's to
+ * check: the servers judge only the quote's signature chain and TCB.
+ *
+ * @param quote  The quote, base64url.
+ * @param mrenclave  When given, the quote is refused unless it carries it.
+ */
+export async function verifyQuote(
+    quote: string,
+    attestationServerToken: string,
+    mrenclave?: string,
+): Promise<QuoteVerdict> {
+    if (!NativeRaTls) throw new Error('NativeRaTls is not available on web');
+    const request = {
+        tee: 'sgx',
+        quote,
+        attestation_server_token: attestationServerToken,
+        ...(mrenclave ? { mrenclave } : {}),
+    };
+    const json: string = await NativeRaTls.verifyQuote(JSON.stringify(request));
+    const result = JSON.parse(json) as QuoteVerdict | AttestationError;
+    if ('error' in result) throw new RaTlsError(result);
+    if (result.valid !== true || typeof result.mrenclave !== 'string' || typeof result.report_data !== 'string') {
+        throw new RaTlsError({ error: 'the quote verification returned no verdict', kind: 'quote_invalid' });
+    }
+    return { ...result, mrenclave: result.mrenclave.toLowerCase(), report_data: result.report_data.toLowerCase() };
 }
 
 /**
@@ -362,5 +393,5 @@ export function makeRaTlsFetch(opts: {
     return adapter as unknown as typeof fetch;
 }
 
-export type { AttestationResult, AttestationError, GpuVerdict, KeyExchange, VerificationPolicy, PostResult, VerifyErrorKind } from './NativeRaTls.types.js';
+export type { AttestationResult, AttestationError, GpuVerdict, KeyExchange, QuoteVerdict, VerificationPolicy, PostResult, VerifyErrorKind } from './NativeRaTls.types.js';
 

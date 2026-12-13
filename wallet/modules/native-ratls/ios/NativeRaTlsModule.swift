@@ -91,6 +91,24 @@ public class NativeRaTlsModule: Module {
             }
         }
 
+        // A quote relayed without a connection (a vault's identity), verified
+        // by the attestation servers as verify() does. What its report_data
+        // binds is checked in JavaScript.
+        AsyncFunction("verifyQuote") { (requestJson: String) -> String in
+            return await withCheckedContinuation { continuation in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let result = requestJson.withCString { ratls_verify_quote($0) }
+                    guard let result else {
+                        continuation.resume(returning: "{\"error\":\"FFI returned null\"}")
+                        return
+                    }
+                    let json = String(cString: result)
+                    ratls_free_string(result)
+                    continuation.resume(returning: json)
+                }
+            }
+        }
+
         AsyncFunction("post") { (host: String, port: Int, path: String, body: String, headersJson: String?, caCertPath: String?) -> String in
             return await withCheckedContinuation { continuation in
                 DispatchQueue.global(qos: .userInitiated).async {

@@ -17,7 +17,10 @@
  *   2. names the target build as a published Enclave Vault release, read from
  *      GitHub (never from the control plane), with the releases known when this
  *      wallet was built pinned in case GitHub cannot be reached. A build that is
- *      no published release cannot be approved.
+ *      no published release cannot be approved. A release's dev build
+ *      (mrenclave.dev.txt) is looked up apart and never pinned: it is a target
+ *      only for vaults shown to be on the test platform
+ *      (services/vault-dev-check).
  *
  * Digest, as the vault computes it (enclave-os-vault threshold.rs
  * reshare_context): SHA-256 over
@@ -60,6 +63,8 @@ export interface VaultRelease {
     /** The release's version, e.g. "v0.39.0". */
     version: string;
     url: string;
+    /** The release's dev build (mrenclave.dev.txt): a test-platform group. */
+    dev?: true;
 }
 
 /**
@@ -192,8 +197,19 @@ export function checkReshare(s: ReshareSummaryFields): CheckedReshare | null {
 
 const RELEASE_BY_TAG = 'https://api.github.com/repos/Privasys/enclave-vaults/releases/tags/';
 const DOWNLOAD_PREFIX = 'https://github.com/Privasys/enclave-vaults/releases/download/';
+
+/**
+ * Which build of a release: the production one (mrenclave.txt, which accepts
+ * only privasys-platform tokens) or the dev one (mrenclave.dev.txt, which
+ * accepts only privasys-platform-test tokens). The audience is compiled in, so
+ * each has its own MRENCLAVE. They are looked up, kept and answered apart: a
+ * dev build never answers for production.
+ */
+type Profile = 'prod' | 'dev';
+
+const ASSET: Record<Profile, string> = { prod: 'mrenclave.txt', dev: 'mrenclave.dev.txt' };
 /** Where releases GitHub confirmed are kept, so each is looked up once. */
-const STORE_KEY = 'privasys.vault-releases';
+const STORE_KEY: Record<Profile, string> = { prod: 'privasys.vault-releases', dev: 'privasys.vault-dev-releases' };
 
 interface GitHubRelease {
     tag_name?: string;
@@ -203,101 +219,145 @@ interface GitHubRelease {
 }
 
 /**
- * The MRENCLAVE a published release states, or null when it states none (no
- * file, a 404, or not a measurement). Throws when the file could not be read
- * (no network, throttled, a server error): that is no answer, and a release
- * left out for it would make its build look unpublished.
+ * The MRENCLAVE a published release states for `profile`, or null when it
+ * states none (no file, a 404, or not a measurement). A draft is never
+ * published; a prerelease is, for a dev build only. Throws when the file could
+ * not be read (no network, throttled, a server error): that is no answer, and
+ * a release left out for it would make its build look unpublished.
  */
-async function mrenclaveOf(r: GitHubRelease): Promise<string | null> {
-    if (!r.tag_name || !RELEASE_TAG.test(r.tag_name) || r.draft || r.prerelease) return null;
-    const asset = r.assets?.find((a) => a.name === 'mrenclave.txt')?.browser_download_url;
+async function mrenclaveOf(r: GitHubRelease, profile: Profile): Promise<string | null> {
+    if (!r.tag_name || !RELEASE_TAG.test(r.tag_name) || r.draft) return null;
+    if (r.prerelease && profile !== 'dev') return null;
+    const name = ASSET[profile];
+    const asset = r.assets?.find((a) => a.name === name)?.browser_download_url;
     // Only this release's own file, in this repository.
-    if (asset !== `${DOWNLOAD_PREFIX}${r.tag_name}/mrenclave.txt`) return null;
+    if (asset !== `${DOWNLOAD_PREFIX}${r.tag_name}/${name}`) return null;
     const res = await fetch(asset);
     if (res.status === 404) return null;
-    if (!res.ok) throw new Error(`${r.tag_name} mrenclave.txt (${res.status})`);
+    if (!res.ok) throw new Error(`${r.tag_name} ${name} (${res.status})`);
     const m = (await res.text()).trim().toLowerCase();
     return HEX32.test(m) ? m : null;
 }
 
-let published: Promise<Record<string, VaultRelease>> | null = null;
-/** When the list above was read: a build it lacks is looked for again only after REREAD_MS. */
-let publishedAt = 0;
+/** What one profile's lookups know this launch. */
+interface Known {
+    published: Promise<Record<string, VaultRelease>> | null;
+    /** When the list above was read: a build it lacks is looked for again only after REREAD_MS. */
+    publishedAt: number;
+    /** Releases GitHub confirmed, this launch and earlier ones (MRENCLAVE to release). */
+    confirmed: Record<string, VaultRelease> | null;
+}
+
+const known: Record<Profile, Known> = {
+    prod: { published: null, publishedAt: 0, confirmed: null },
+    dev: { published: null, publishedAt: 0, confirmed: null },
+};
+
 /**
  * How long a read of the release list stands for a build it does not name. A
  * release published after the list was read must not look unpublished for the
  * rest of the launch, and GitHub allows few unauthenticated reads an hour.
  */
 export const REREAD_MS = 60_000;
-/** Releases GitHub confirmed, this launch and earlier ones (MRENCLAVE to release). */
-let confirmed: Record<string, VaultRelease> | null = null;
 
-async function loadConfirmed(): Promise<Record<string, VaultRelease>> {
-    if (confirmed) return confirmed;
+function releaseOf(tag: string, profile: Profile): VaultRelease {
+    return profile === 'dev' ? { ...release(tag), dev: true } : release(tag);
+}
+
+async function loadConfirmed(profile: Profile): Promise<Record<string, VaultRelease>> {
+    const k = known[profile];
+    if (k.confirmed) return k.confirmed;
     const out: Record<string, VaultRelease> = {};
     try {
-        const raw = await SecureStore.getItemAsync(STORE_KEY);
+        const raw = await SecureStore.getItemAsync(STORE_KEY[profile]);
         const tags = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
         for (const [m, tag] of Object.entries(tags)) {
-            if (HEX32.test(m) && typeof tag === 'string' && RELEASE_TAG.test(tag)) out[m] = release(tag);
+            if (HEX32.test(m) && typeof tag === 'string' && RELEASE_TAG.test(tag)) out[m] = releaseOf(tag, profile);
         }
     } catch {
         /* nothing kept, or storage unavailable */
     }
-    confirmed = out;
+    k.confirmed = out;
     return out;
 }
 
-async function remember(found: Record<string, VaultRelease>): Promise<void> {
-    const all = { ...(await loadConfirmed()), ...found };
-    confirmed = all;
+async function remember(profile: Profile, found: Record<string, VaultRelease>): Promise<void> {
+    const all = { ...(await loadConfirmed(profile)), ...found };
+    known[profile].confirmed = all;
     const tags: Record<string, string> = {};
     for (const [m, r] of Object.entries(all)) tags[m] = `vault-${r.version}`;
-    await SecureStore.setItemAsync(STORE_KEY, JSON.stringify(tags)).catch(() => {});
+    await SecureStore.setItemAsync(STORE_KEY[profile], JSON.stringify(tags)).catch(() => {});
 }
 
-/** The published releases' MRENCLAVEs, read from GitHub, all files at once. */
-async function publishedReleases(): Promise<Record<string, VaultRelease>> {
+/** The published releases' MRENCLAVEs for `profile`, read from GitHub, all files at once. */
+async function publishedReleases(profile: Profile): Promise<Record<string, VaultRelease>> {
     const res = await fetch(RELEASES_API, { headers: { Accept: 'application/vnd.github+json' } });
     if (!res.ok) throw new Error(`GitHub releases (${res.status})`);
     const list = (await res.json()) as GitHubRelease[];
     const releases = Array.isArray(list) ? list : [];
-    const stated = await Promise.all(releases.map(mrenclaveOf));
+    const stated = await Promise.all(releases.map((r) => mrenclaveOf(r, profile)));
     const out: Record<string, VaultRelease> = {};
     releases.forEach((r, i) => {
         const m = stated[i];
         // The list is newest first: a build two releases share is named by the newer.
-        if (m && !out[m]) out[m] = release(r.tag_name as string);
+        if (m && !out[m]) out[m] = releaseOf(r.tag_name as string, profile);
     });
-    await remember(out);
+    await remember(profile, out);
     return out;
 }
 
 /**
  * Check one release named as a hint: whether the release `tag` is published
- * and built as `mrenclave`. The hint only says where to look. A draft, a
- * prerelease, a missing file or another build is no match, and a hint that is
- * not a release tag is never sent anywhere.
+ * and built as `mrenclave` for `profile`. The hint only says where to look. A
+ * draft, a prerelease for production, a missing file or another build is no
+ * match, and a hint that is not a release tag is never sent anywhere.
  */
-async function releaseByHint(tag: string, mrenclave: string): Promise<VaultRelease | null> {
+async function releaseByHint(tag: string, mrenclave: string, profile: Profile): Promise<VaultRelease | null> {
     if (!RELEASE_TAG.test(tag)) return null;
     try {
         const res = await fetch(`${RELEASE_BY_TAG}${tag}`, { headers: { Accept: 'application/vnd.github+json' } });
         if (!res.ok) return null;
         const r = (await res.json()) as GitHubRelease;
-        if (r.tag_name !== tag || (await mrenclaveOf(r)) !== mrenclave) return null;
-        const found = release(tag);
-        await remember({ [mrenclave]: found });
+        if (r.tag_name !== tag || (await mrenclaveOf(r, profile)) !== mrenclave) return null;
+        const found = releaseOf(tag, profile);
+        await remember(profile, { [mrenclave]: found });
         return found;
     } catch {
         return null;
     }
 }
 
+async function lookUp(profile: Profile, mrenclave: string, hint?: string): Promise<VaultRelease | null> {
+    const m = mrenclave.toLowerCase();
+    if (profile === 'prod' && PINNED[m]) return PINNED[m];
+    const kept = (await loadConfirmed(profile))[m];
+    if (kept) return kept;
+    if (hint) {
+        const hinted = await releaseByHint(hint, m, profile);
+        if (hinted) return hinted;
+    }
+    const k = known[profile];
+    const read = () => {
+        k.publishedAt = Date.now();
+        const next = publishedReleases(profile).catch((e) => {
+            if (k.published === next) k.published = null;
+            throw e;
+        });
+        k.published = next;
+        return next;
+    };
+    const found = (await (k.published ?? read()))[m];
+    if (found) return found;
+    // Not in the list this launch read: it may have been published since.
+    if (Date.now() - k.publishedAt < REREAD_MS) return null;
+    return (await read())[m] ?? null;
+}
+
 /**
- * The published Enclave Vault release built as `mrenclave`, or null when no
- * release is. Throws when GitHub cannot be reached and the build is not one
- * known here, so the card can say it could not check rather than "unknown".
+ * The published Enclave Vault release whose production build is `mrenclave`,
+ * or null when no release is. Throws when GitHub cannot be reached and the
+ * build is not one known here, so the card can say it could not check rather
+ * than "unknown".
  *
  * Known without asking: the releases pinned in this wallet, and those GitHub
  * confirmed before. `hint` is a release tag from whoever relays the request:
@@ -305,39 +365,34 @@ async function releaseByHint(tag: string, mrenclave: string): Promise<VaultRelea
  * is many. It cannot make anything pass: the answer is GitHub's.
  */
 export async function vaultReleaseFor(mrenclave: string, hint?: string): Promise<VaultRelease | null> {
-    const m = mrenclave.toLowerCase();
-    if (PINNED[m]) return PINNED[m];
-    const kept = (await loadConfirmed())[m];
-    if (kept) return kept;
-    if (hint) {
-        const hinted = await releaseByHint(hint, m);
-        if (hinted) return hinted;
-    }
-    const read = () => {
-        publishedAt = Date.now();
-        const next = publishedReleases().catch((e) => {
-            if (published === next) published = null;
-            throw e;
-        });
-        published = next;
-        return next;
-    };
-    const found = (await (published ?? read()))[m];
-    if (found) return found;
-    // Not in the list this launch read: it may have been published since.
-    if (Date.now() - publishedAt < REREAD_MS) return null;
-    return (await read())[m] ?? null;
+    return lookUp('prod', mrenclave, hint);
+}
+
+/**
+ * The published Enclave Vault release whose dev build (mrenclave.dev.txt, for
+ * test-platform groups) is `mrenclave`, or null. Never pinned, kept apart from
+ * production builds, and never an answer for a production group: the caller
+ * decides a group is on the test platform from its members' verified quotes
+ * (services/vault-dev-check). Throws as vaultReleaseFor does.
+ */
+export async function devVaultReleaseFor(mrenclave: string, hint?: string): Promise<VaultRelease | null> {
+    return lookUp('dev', mrenclave, hint);
 }
 
 /** Forget what GitHub said this launch, so a pull to refresh reads it again. */
 export function forgetPublishedReleases(): void {
-    published = null;
-    publishedAt = 0;
+    for (const k of Object.values(known)) {
+        k.published = null;
+        k.publishedAt = 0;
+    }
 }
 
 /** Forget everything kept, on disk too (tests). */
 export async function forgetVaultReleases(): Promise<void> {
-    published = null;
-    confirmed = null;
-    await SecureStore.deleteItemAsync(STORE_KEY).catch(() => {});
+    for (const [profile, k] of Object.entries(known) as Array<[Profile, Known]>) {
+        k.published = null;
+        k.publishedAt = 0;
+        k.confirmed = null;
+        await SecureStore.deleteItemAsync(STORE_KEY[profile]).catch(() => {});
+    }
 }

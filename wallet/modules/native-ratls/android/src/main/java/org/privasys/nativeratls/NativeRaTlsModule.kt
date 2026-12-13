@@ -53,6 +53,12 @@ class NativeRaTlsModule : Module() {
             }
         }
 
+        AsyncFunction("verifyQuote") { requestJson: String ->
+            runBlocking(Dispatchers.IO) {
+                NativeRaTlsBridge.nativeVerifyQuote(requestJson)
+            }
+        }
+
         // Arg order matches the JS surface (native-ratls/src/index.ts): the TS
         // `post`/`request` pass headers before caCertPath, so the bridge call
         // re-orders them to the FFI (ca, path, body, headers) shape.

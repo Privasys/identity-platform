@@ -173,7 +173,9 @@ export function VaultApprovalCard({
                     <ReleaseLinkRow
                         icon='shield-checkmark-outline'
                         label={t('vaultApprovals.vaultRelease')}
-                        value={t('vaultApprovals.vaultReleaseName', { version: check.release.version })}
+                        value={t(check.release.dev ? 'vaultApprovals.vaultReleaseNameDev' : 'vaultApprovals.vaultReleaseName', {
+                            version: check.release.version,
+                        })}
                         url={check.release.url}
                     />
                     {check.quorum ? (
@@ -212,11 +214,13 @@ export function VaultApprovalCard({
                     <Text style={styles.warnText}>
                         {check.kind === 'mismatch'
                             ? t('vaultApprovals.reshareMismatch')
-                            : check.kind === 'unpublished'
-                              ? isReshare
-                                ? t('vaultApprovals.reshareUnpublished')
-                                : t('vaultApprovals.vaultsUnpublished')
-                              : t('vaultApprovals.reshareUnreachable')}
+                            : check.kind === 'crossPlatform'
+                              ? t('vaultApprovals.reshareCrossPlatform')
+                              : check.kind === 'unpublished'
+                                ? isReshare
+                                    ? t('vaultApprovals.reshareUnpublished')
+                                    : t('vaultApprovals.vaultsUnpublished')
+                                : t('vaultApprovals.reshareUnreachable')}
                     </Text>
                     {check.kind === 'unpublished' ? (
                         <Text style={styles.warnMono} selectable>

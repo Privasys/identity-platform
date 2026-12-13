@@ -14,12 +14,21 @@ jest.mock('@/services/vault-approval-v2', () => ({
 jest.mock('@/services/vault-reshare', () => ({
     ...jest.requireActual('@/services/vault-reshare'),
     checkReshare: jest.fn(),
+    vaultReleaseFor: jest.fn(),
+    devVaultReleaseFor: jest.fn(),
+}));
+jest.mock('../services/app-attest', () => ({ getAttestationServerToken: jest.fn(async () => 'as') }));
+jest.mock('../../modules/native-ratls/src/index', () => ({ verifyQuote: jest.fn(), RaTlsError: class extends Error {} }));
+jest.mock('@/services/vault-dev-check', () => ({
+    ...jest.requireActual('@/services/vault-dev-check'),
+    verifyDevGroup: jest.fn(),
 }));
 jest.mock('@/services/holder-store', () => ({ holderApprovalStands: jest.fn() }));
 
 import { holderApprovalStands } from '@/services/holder-store';
 import { checkV2, releaseVerdict } from '@/services/vault-approval-v2';
-import { checkReshare } from '@/services/vault-reshare';
+import { implicitBillingId, PROD_AUDIENCE, TEST_AUDIENCE, verifyDevGroup } from '@/services/vault-dev-check';
+import { checkReshare, devVaultReleaseFor, vaultReleaseFor } from '@/services/vault-reshare';
 import {
     checkAllowsApproval,
     checkVaultRequest,
@@ -30,6 +39,8 @@ import {
 } from '@/services/vault-request-check';
 
 const NOW = 1_800_000_000;
+const PROD_BILLING = implicitBillingId(PROD_AUDIENCE);
+const TEST_BILLING = implicitBillingId(TEST_AUDIENCE);
 const release = { version: 'v0.42.0', url: 'https://example.test/release' };
 const req = (operation: string, extra: Record<string, unknown> = {}) => ({
     vault_op: 'op',
@@ -40,6 +51,9 @@ beforeEach(() => {
     (checkV2 as jest.Mock).mockReset();
     (releaseVerdict as jest.Mock).mockReset();
     (checkReshare as jest.Mock).mockReset();
+    (vaultReleaseFor as jest.Mock).mockReset();
+    (devVaultReleaseFor as jest.Mock).mockReset();
+    (verifyDevGroup as jest.Mock).mockReset();
     (holderApprovalStands as jest.Mock).mockReset();
 });
 
@@ -81,14 +95,79 @@ describe('checkVaultRequest', () => {
 
     it('checks a key renewal against its resharing context and its binding', async () => {
         (checkReshare as jest.Mock).mockReturnValue({ mrenclave: 'mr', vaults: ['a', 'b', 'c'], threshold: 2 });
-        (checkV2 as jest.Mock).mockReturnValue({ op: 'reshare', builds: ['mr'] });
-        (releaseVerdict as jest.Mock).mockResolvedValue({ kind: 'ok', release });
+        (checkV2 as jest.Mock).mockReturnValue({ op: 'reshare', members: ['m1'], builds: ['old'], billingIds: [PROD_BILLING] });
+        (vaultReleaseFor as jest.Mock).mockResolvedValue(release);
         await expect(checkVaultRequest(req('reshare'), NOW)).resolves.toEqual({
             kind: 'ok',
             release,
             quorum: { vaults: 3, threshold: 2 },
         });
-        expect(releaseVerdict).toHaveBeenCalledWith(['mr']);
+        expect(vaultReleaseFor).toHaveBeenCalledWith('mr');
+        expect(devVaultReleaseFor).not.toHaveBeenCalled();
+        expect(verifyDevGroup).not.toHaveBeenCalled();
+    });
+
+    describe('a key renewal and the platform of its vaults', () => {
+        const identities = [{ member_id: 'm1' }];
+        const devRelease = { ...release, dev: true as const };
+        beforeEach(() => {
+            (checkReshare as jest.Mock).mockReturnValue({ mrenclave: 'mr', vaults: ['a', 'b'], threshold: 2 });
+        });
+        const bound = (billingIds: string[]) =>
+            (checkV2 as jest.Mock).mockReturnValue({ op: 'reshare', members: ['m1'], builds: ['old'], billingIds });
+
+        it('refuses a production build for vaults whose billing id says the test platform, even unverified', async () => {
+            bound([TEST_BILLING]);
+            (vaultReleaseFor as jest.Mock).mockResolvedValue(release);
+            await expect(checkVaultRequest(req('reshare'), NOW)).resolves.toEqual({ kind: 'crossPlatform' });
+            bound([PROD_BILLING, TEST_BILLING]);
+            await expect(checkVaultRequest(req('reshare'), NOW)).resolves.toEqual({ kind: 'crossPlatform' });
+        });
+
+        it('accepts a dev build only for a group verified on the test platform, and says it is a dev build', async () => {
+            bound([TEST_BILLING]);
+            (vaultReleaseFor as jest.Mock).mockResolvedValue(null);
+            (devVaultReleaseFor as jest.Mock).mockResolvedValue(devRelease);
+            (verifyDevGroup as jest.Mock).mockResolvedValue({ kind: 'ok' });
+            await expect(checkVaultRequest(req('reshare', { member_identities: identities }), NOW)).resolves.toEqual({
+                kind: 'ok',
+                release: devRelease,
+                quorum: { vaults: 2, threshold: 2 },
+            });
+            expect(devVaultReleaseFor).toHaveBeenCalledWith('mr');
+            expect(verifyDevGroup).toHaveBeenCalledWith(['m1'], identities);
+        });
+
+        it('refuses a dev build for a group not verified on the test platform, whatever its billing ids say', async () => {
+            for (const ids of [[TEST_BILLING], [PROD_BILLING], []]) {
+                bound(ids);
+                (vaultReleaseFor as jest.Mock).mockResolvedValue(null);
+                (devVaultReleaseFor as jest.Mock).mockResolvedValue(devRelease);
+                (verifyDevGroup as jest.Mock).mockResolvedValue({ kind: 'refused' });
+                await expect(checkVaultRequest(req('reshare'), NOW)).resolves.toEqual({ kind: 'crossPlatform' });
+            }
+        });
+
+        it('says it could not check, never approves, when the quotes or GitHub cannot be reached', async () => {
+            bound([TEST_BILLING]);
+            (vaultReleaseFor as jest.Mock).mockResolvedValue(null);
+            (devVaultReleaseFor as jest.Mock).mockResolvedValue(devRelease);
+            (verifyDevGroup as jest.Mock).mockResolvedValue({ kind: 'unreachable' });
+            await expect(checkVaultRequest(req('reshare'), NOW)).resolves.toEqual({ kind: 'unreachable' });
+            (devVaultReleaseFor as jest.Mock).mockRejectedValue(new Error('offline'));
+            await expect(checkVaultRequest(req('reshare'), NOW)).resolves.toEqual({ kind: 'unreachable' });
+            (vaultReleaseFor as jest.Mock).mockRejectedValue(new Error('offline'));
+            (devVaultReleaseFor as jest.Mock).mockResolvedValue(null);
+            await expect(checkVaultRequest(req('reshare'), NOW)).resolves.toEqual({ kind: 'unreachable' });
+        });
+
+        it('calls a build in neither list unpublished, and asks for no quote', async () => {
+            bound([TEST_BILLING]);
+            (vaultReleaseFor as jest.Mock).mockResolvedValue(null);
+            (devVaultReleaseFor as jest.Mock).mockResolvedValue(null);
+            await expect(checkVaultRequest(req('reshare'), NOW)).resolves.toEqual({ kind: 'unpublished', build: 'mr' });
+            expect(verifyDevGroup).not.toHaveBeenCalled();
+        });
     });
 
     it('refuses a key renewal whose context or binding does not hold', async () => {
@@ -130,8 +209,9 @@ describe('checkVaultRequest', () => {
 
     it('passes on a refused release verdict as it is', async () => {
         (checkReshare as jest.Mock).mockReturnValue({ mrenclave: 'mr', vaults: ['a'], threshold: 1 });
-        (checkV2 as jest.Mock).mockReturnValue({ op: 'reshare' });
-        (releaseVerdict as jest.Mock).mockResolvedValue({ kind: 'unpublished', build: 'mr' });
+        (checkV2 as jest.Mock).mockReturnValue({ op: 'reshare', members: ['m1'], builds: ['old'], billingIds: [] });
+        (vaultReleaseFor as jest.Mock).mockResolvedValue(null);
+        (devVaultReleaseFor as jest.Mock).mockResolvedValue(null);
         await expect(checkVaultRequest(req('reshare'), NOW)).resolves.toEqual({ kind: 'unpublished', build: 'mr' });
     });
 });
@@ -165,6 +245,8 @@ describe('isSettledCheck and checkAllowsApproval', () => {
     it('settles only an approvable or a mismatched check', () => {
         expect(isSettledCheck({ kind: 'ok', release })).toBe(true);
         expect(isSettledCheck({ kind: 'mismatch' })).toBe(true);
+        expect(isSettledCheck({ kind: 'crossPlatform' })).toBe(true);
+        expect(checkAllowsApproval({ kind: 'crossPlatform' })).toBe(false);
         expect(isSettledCheck({ kind: 'checking' })).toBe(false);
         expect(isSettledCheck({ kind: 'unreachable' })).toBe(false);
         expect(isSettledCheck({ kind: 'unpublished', build: 'b' })).toBe(false);

@@ -15,7 +15,16 @@ jest.mock('@/utils/storage', () => {
     };
 });
 
-import { checkReshare, reshareDigest, vaultReleaseFor, forgetPublishedReleases, forgetVaultReleases, REREAD_MS } from '@/services/vault-reshare';
+import {
+    checkReshare,
+    devVaultReleaseFor,
+    reshareDigest,
+    vaultReleaseFor,
+    forgetPublishedReleases,
+    forgetVaultReleases,
+    REREAD_MS,
+} from '@/services/vault-reshare';
+import * as SecureStore from '@/utils/storage';
 
 // The vault's own vector (enclave-os-vault reshare_context; the Go client and
 // an independent script agree).
@@ -237,5 +246,95 @@ describe('vault release lookup', () => {
     it('throws when GitHub cannot be reached for a build not pinned', async () => {
         fetchMock.mockResolvedValue({ ok: false, status: 403 });
         await expect(vaultReleaseFor('dd'.repeat(32))).rejects.toThrow();
+    });
+});
+
+describe('dev build lookup', () => {
+    const fetchMock = jest.fn();
+    const base = 'https://github.com/Privasys/enclave-vaults/releases/download/';
+    const prodDl = (tag: string) => `${base}${tag}/mrenclave.txt`;
+    const devDl = (tag: string) => `${base}${tag}/mrenclave.dev.txt`;
+    const assets = (tag: string) => [
+        { name: 'mrenclave.txt', browser_download_url: prodDl(tag) },
+        { name: 'mrenclave.dev.txt', browser_download_url: devDl(tag) },
+    ];
+    const PROD = 'a1'.repeat(32);
+    const DEV = 'd1'.repeat(32);
+    const PRE_DEV = 'd2'.repeat(32);
+    const DRAFT_DEV = 'd3'.repeat(32);
+    const bodies: Record<string, string> = {
+        [prodDl('vault-v0.60.0')]: PROD,
+        [devDl('vault-v0.60.0')]: DEV + '\n',
+        [prodDl('vault-v0.61.0')]: 'a2'.repeat(32),
+        [devDl('vault-v0.61.0')]: PRE_DEV,
+        [devDl('vault-v0.62.0')]: DRAFT_DEV,
+    };
+    beforeEach(async () => {
+        forgetPublishedReleases();
+        await forgetVaultReleases();
+        fetchMock.mockReset();
+        fetchMock.mockImplementation(async (url: string) => {
+            if (url.startsWith('https://api.github.com/')) {
+                return {
+                    ok: true,
+                    json: async () => [
+                        { tag_name: 'vault-v0.62.0', draft: true, assets: assets('vault-v0.62.0') },
+                        { tag_name: 'vault-v0.61.0', prerelease: true, assets: assets('vault-v0.61.0') },
+                        { tag_name: 'vault-v0.60.0', assets: assets('vault-v0.60.0') },
+                    ],
+                };
+            }
+            return bodies[url] ? { ok: true, text: async () => bodies[url] } : { ok: false, status: 404 };
+        });
+        (global as any).fetch = fetchMock;
+    });
+
+    it('names a dev build from mrenclave.dev.txt, as a dev build, a prerelease included', async () => {
+        expect(await devVaultReleaseFor(DEV)).toEqual({
+            version: 'v0.60.0',
+            url: 'https://github.com/Privasys/enclave-vaults/releases/tag/vault-v0.60.0',
+            dev: true,
+        });
+        expect((await devVaultReleaseFor(PRE_DEV))?.version).toBe('v0.61.0');
+    });
+
+    it('never names a draft', async () => {
+        expect(await devVaultReleaseFor(DRAFT_DEV)).toBeNull();
+    });
+
+    it('keeps dev and production builds apart: neither answers for the other', async () => {
+        expect(await vaultReleaseFor(DEV)).toBeNull();
+        expect(await vaultReleaseFor(PRE_DEV)).toBeNull();
+        expect(await devVaultReleaseFor(PROD)).toBeNull();
+        expect((await vaultReleaseFor(PROD))?.dev).toBeUndefined();
+        // A production build pinned in this wallet is no dev build either.
+        expect(await devVaultReleaseFor('6b516eab16067c519627e6fe26b636da861ccf5722f20ea37ef6559b8925b435')).toBeNull();
+    });
+
+    it('keeps confirmed dev builds under their own storage key', async () => {
+        await devVaultReleaseFor(DEV);
+        await vaultReleaseFor(PROD);
+        const stored = (key: string) => {
+            const call = [...(SecureStore.setItemAsync as jest.Mock).mock.calls].reverse().find((c) => c[0] === key);
+            return call ? JSON.parse(call[1]) : {};
+        };
+        expect(stored('privasys.vault-dev-releases')).toEqual({ [DEV]: 'vault-v0.60.0', [PRE_DEV]: 'vault-v0.61.0' });
+        expect(stored('privasys.vault-releases')[DEV]).toBeUndefined();
+        expect(stored('privasys.vault-releases')[PROD]).toBe('vault-v0.60.0');
+    });
+
+    it('takes a dev file only from the release itself', async () => {
+        fetchMock.mockImplementation(async (url: string) => {
+            if (url.startsWith('https://api.github.com/')) {
+                return {
+                    ok: true,
+                    json: async () => [
+                        { tag_name: 'vault-v0.60.0', assets: [{ name: 'mrenclave.dev.txt', browser_download_url: devDl('vault-v0.59.0') }] },
+                    ],
+                };
+            }
+            return { ok: true, text: async () => DEV };
+        });
+        expect(await devVaultReleaseFor(DEV)).toBeNull();
     });
 });

@@ -15,6 +15,7 @@ jest.mock('@/utils/storage', () => ({
     deleteItemAsync: jest.fn(async () => undefined),
 }));
 
+import { createHash } from 'crypto';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
@@ -22,7 +23,9 @@ import {
     bindingChallenge,
     checkBegin,
     displayDigest,
+    displayDigestV2,
     exporterRole,
+    fpShort,
     lookalikeGrants,
     personLine,
     refusalKey,
@@ -73,6 +76,60 @@ function begin(extra: Partial<RoleGrantBegin> = {}): RoleGrantBegin {
         ...extra,
     };
 }
+
+describe('display v2: the account fingerprint', () => {
+    // privasys.id's format vector: the shape and length of a fingerprint.
+    const FP = 'jzqzib5jsdywlc3incr733cxbecapddewsmgxaj5yc6iggcu5nwa';
+    const v2item: RoleGrantItem = { ...item, account_fp: FP };
+    const v2display = displayDigestV2('Example app', 'Alice Example', FP, ROLE_GRANT_TEXT);
+    const v2begin = (extra: Partial<RoleGrantBegin> = {}) => {
+        const b = begin({ display: 'v2', account_fp: FP, display_digest: v2display, ...extra });
+        b.options.publicKey.challenge = bindingChallenge(b, v2display);
+        return b;
+    };
+
+    it('hashes the domain, the names, the full fingerprint and the sentence', () => {
+        const want = createHash('sha256')
+            .update(`privasys-role-grant/v1/display/v2\nExample app\nAlice Example\n${FP}\n${ROLE_GRANT_TEXT}`)
+            .digest('hex');
+        expect(v2display).toBe(want);
+    });
+
+    it('shows the fingerprint by its short form, in place of the account id', () => {
+        expect(fpShort(FP)).toBe('jzqzib5j…ggcu5nwa');
+        expect(personLine(v2item)).toBe('Alice Example · jzqzib5j…ggcu5nwa');
+    });
+
+    it('shows only a fingerprint in privasys.id\'s exact form', () => {
+        expect(showable(v2item)).toBe(true);
+        for (const bad of [FP.slice(1), FP + 'a', FP.toUpperCase(), FP.replace('j', '1'), FP.replace('j', '=')]) {
+            expect(showable({ ...item, account_fp: bad })).toBe(false);
+        }
+    });
+
+    it('signs a v2 begin that carries the same fingerprint', () => {
+        const b = v2begin();
+        expect(checkBegin(v2item, b, 'approve')).toBe(b.options.publicKey.challenge);
+    });
+
+    it('never falls back to version 1 for a card that showed a fingerprint, nor the other way round', () => {
+        expect(() => checkBegin(v2item, begin(), 'approve')).toThrow(RoleGrantMismatch);
+        expect(() => checkBegin(item, v2begin(), 'approve')).toThrow(RoleGrantMismatch);
+    });
+
+    it('refuses another fingerprint, a malformed one, or a digest over another', () => {
+        const other = 'a'.repeat(52);
+        expect(() => checkBegin(v2item, v2begin({ account_fp: other }), 'approve')).toThrow(RoleGrantMismatch);
+        expect(() => checkBegin(v2item, v2begin({ account_fp: FP.slice(1) }), 'approve')).toThrow(RoleGrantMismatch);
+        const wrong = displayDigestV2('Example app', 'Alice Example', other, ROLE_GRANT_TEXT);
+        expect(() => checkBegin(v2item, v2begin({ display_digest: wrong }), 'approve')).toThrow(RoleGrantMismatch);
+    });
+
+    it('warns on a grant privasys.id marks as looking like another team member', () => {
+        expect([...lookalikeGrants([{ ...v2item, lookalike: true }])]).toEqual(['grant-1']);
+        expect([...lookalikeGrants([{ ...v2item, lookalike: false }])]).toEqual([]);
+    });
+});
 
 describe('the binding', () => {
     it('rebuilds privasys.id’s display digest and challenge', () => {

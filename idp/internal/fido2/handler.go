@@ -556,6 +556,10 @@ func (h *Handler) BeginRegistration(w http.ResponseWriter, r *http.Request) {
 	if userID == "" {
 		userID = generateUserID()
 	}
+	if store.ReservedAccountID(userID) {
+		errorJSON(w, http.StatusBadRequest, "invalid userHandle")
+		return
+	}
 
 	// Takeover gate: a caller-supplied userHandle pointing at an EXISTING
 	// account is only accepted right after a completed recovery for that

@@ -761,6 +761,9 @@ func (db *DB) CleanupExpiredRefreshTokens() {
 // creates no wallet account and had no users row, so every refresh token
 // for such a person failed its foreign key.
 func (db *DB) EnsureUser(userID string) error {
+	if ReservedAccountID(userID) {
+		return ErrReservedAccountID
+	}
 	_, err := db.Exec(
 		`INSERT INTO users (user_id) VALUES (?)
 		 ON CONFLICT(user_id) DO NOTHING`,

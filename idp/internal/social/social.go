@@ -25,6 +25,7 @@ import (
 
 	"github.com/Privasys/idp/internal/attributes"
 	"github.com/Privasys/idp/internal/oidc"
+	"github.com/Privasys/idp/internal/store"
 )
 
 // Provider holds the OAuth2 configuration for a single external IdP.
@@ -522,6 +523,11 @@ func (h *Handler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	userID := fmt.Sprintf("%s:%s", entry.provider, providerUID)
+	if store.ReservedAccountID(userID) {
+		log.Printf("social/%s: refused an account id with a reserved prefix", entry.provider)
+		h.callbackError(w, "Authentication failed — could not identify user")
+		return
+	}
 
 	// GitHub may return null for email when the user has a private
 	// email. Fall back to the /user/emails endpoint.

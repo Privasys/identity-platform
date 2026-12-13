@@ -152,6 +152,9 @@ func keyFree(tx *sql.Tx, publicKey string) error {
 // AddServiceAccount stores a new account. The public key is in the one form
 // serviceaccount.ParseKey writes.
 func (db *DB) AddServiceAccount(id, name, keyID, publicKey string, audiences []string) error {
+	if ReservedAccountID(id) {
+		return ErrReservedAccountID
+	}
 	list, err := json.Marshal(audiences)
 	if err != nil {
 		return err

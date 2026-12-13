@@ -140,3 +140,25 @@ func TestTheLimitCountsAnIPv6Slash64AsOneCaller(t *testing.T) {
 		}
 	}
 }
+
+func TestRegistrationRefusesTheReservedPrefix(t *testing.T) {
+	db, err := store.Open(filepath.Join(t.TempDir(), "idp.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	h, err := NewHandler(Config{RPID: "privasys.id", RPDisplayName: "Privasys", RPOrigins: []string{"https://privasys.id"}, DB: db})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A new handle with the prefix, and one that names an existing row (a row
+	// made before this check, directly): both refused before anything else.
+	if _, err := db.Exec(`INSERT INTO users (user_id) VALUES ('fido2:old')`); err != nil {
+		t.Fatal(err)
+	}
+	for _, handle := range []string{"fido2:new", "FIDO2:new", "fido2:old"} {
+		if code := beginAs(t, h, "198.51.100.9", map[string]string{"userName": "x", "userHandle": handle}); code != http.StatusBadRequest {
+			t.Errorf("%s: %d", handle, code)
+		}
+	}
+}

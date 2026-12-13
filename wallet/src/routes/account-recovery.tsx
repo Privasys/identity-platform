@@ -59,6 +59,7 @@ import { useActiveRoute } from '@/utils/active-route';
 import { RecoveryPhraseCard } from '@/components/RecoveryPhraseCard';
 import { profileName } from '@/services/attributes';
 import { shortAccountId } from '@/utils/account-id';
+import { idLabel } from '@/utils/id-label';
 import { useProfileStore } from '@/stores/profile';
 import { HeaderBleed } from '@/components/HeaderBleed';
 
@@ -675,7 +676,7 @@ export default function AccountRecoveryScreen() {
                             <RNView key={g.guardian_id} style={styles.guardianRow}>
                                 <Ionicons name="person-outline" size={18} color={p.textSecondary} />
                                 <RNView style={{ flex: 1 }}>
-                                    <Text style={styles.guardianName}>{g.display_name || g.guardian_id.substring(0, 8) + '…'}</Text>
+                                    <Text style={styles.guardianName}>{g.display_name || idLabel(g.guardian_id, 16)}</Text>
                                     <Text style={[styles.guardianStatus, g.status === 'accepted' && { color: p.green }]}>
                                         {g.status}
                                     </Text>
@@ -832,7 +833,7 @@ export default function AccountRecoveryScreen() {
                                             {isThisDevice
                                                 ? t('accountRecovery.thisDevice')
                                                 : t('accountRecovery.credentialLabel', {
-                                                    id: d.credential_id.substring(0, 8)
+                                                    id: idLabel(d.credential_id, 16)
                                                 })}
                                         </Text>
                                         {isThisDevice && (

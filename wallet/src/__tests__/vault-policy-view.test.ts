@@ -31,10 +31,10 @@ const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 describe('what a key\'s rules say', () => {
     it('names the owner, the approvers, the builds and what needs approval', () => {
         const f = policyFacts(rules());
-        expect(f.owner).toBe('r2C7Km0L… · privasys.id');
-        expect(f.approvers).toEqual(['approver · privasys.id']);
+        expect(f.owner).toBe('r2C7Km0L…tMlBzVPw · privasys.id');
+        expect(f.approvers).toEqual(['privasys-platform-test:app:31b9:approver · privasys.id']);
         expect(f.builds).toHaveLength(2);
-        expect(f.builds[0]).toMatch(/^v0\.1\.1 [0-9a-f]{8}$/);
+        expect(f.builds[0]).toMatch(/^v0\.1\.1 [0-9a-f]{16}$/);
         expect(f.gates).toEqual({ PromoteProfile: 'approval', UpdatePolicy: 'approval', DeleteKey: 'approval', ExportKey: 'approval' });
         expect(f.followsUpdates).toBe(false);
     });
@@ -78,13 +78,13 @@ describe('what a key\'s rules say', () => {
         ];
         const f = policyFacts(withProviders);
         expect(f.providers).toEqual(['privasys.id (privasys-platform)', 'login.microsoftonline.com/tenant/v2.0 (client-1)']);
-        expect(f.owner).toBe('owner-at… · login.microsoftonline.com/tenant/v2.0 (client-1)');
+        expect(f.owner).toBe('owner-at…00000000 · login.microsoftonline.com/tenant/v2.0 (client-1)');
         expect(f.approverList.map((a) => a.kind)).toEqual(['person', 'phone', 'security-key', 'other']);
-        expect(f.approverList[0].label).toBe('officer-… · privasys.id (privasys-platform)');
+        expect(f.approverList[0].label).toBe('officer-…00000000 · privasys.id (privasys-platform)');
         // A security key always shows the start of its credential id next to its label.
-        expect(f.approverList[2].label).toBe('YubiKey of Ada · cred-000…');
+        expect(f.approverList[2].label).toBe('YubiKey of Ada · cred-000…00000000');
         // A provider index that names no provider is never read as one.
-        expect(f.approverList[3].label).toMatch(/^[0-9a-f]{8}$/);
+        expect(f.approverList[3].label).toMatch(/^[0-9a-f]{16}$/);
         expect(policyFacts(rules()).providers).toEqual([]);
     });
 
@@ -94,8 +94,8 @@ describe('what a key\'s rules say', () => {
         });
         const f = policyFacts(rules({ providers: [entra('9188040d-6c67-4c5b-b112-36a304b66dad'), entra('72f988bf-86f1-41af-91ab-2d7cd011db47', 'a'.repeat(41))] }));
         expect(f.providers).toEqual([
-            'login.microsoftonline.com/9188040d…/v2.0 (client-1)',
-            `login.microsoftonline.com/72f988bf…/v2.0 (${'a'.repeat(12)}…${'a'.repeat(8)})`,
+            'login.microsoftonline.com/9188040d…04b66dad/v2.0 (client-1)',
+            `login.microsoftonline.com/72f988bf…d011db47/v2.0 (${'a'.repeat(12)}…${'a'.repeat(8)})`,
         ]);
     });
 
@@ -106,16 +106,16 @@ describe('what a key\'s rules say', () => {
         (r.operations as any[])[2].requires = [stepUp, byHolder];
         // A second rule, with only the owner's own approval: the easier one.
         (r.operations as any[]).push({ ops: ['UpdatePolicy'], principals: ['Owner'], requires: [stepUp] });
-        expect(policyFacts(r).rulesChange).toEqual({ callers: ['r2C7Km0L… · privasys.id'], ownApproval: true, approvals: [] });
+        expect(policyFacts(r).rulesChange).toEqual({ callers: ['r2C7Km0L…tMlBzVPw · privasys.id'], ownApproval: true, approvals: [] });
         (r.operations as any[]).pop();
         expect(policyFacts(r).rulesChange).toEqual({
-            callers: ['r2C7Km0L… · privasys.id', 'approver · privasys.id'],
+            callers: ['r2C7Km0L…tMlBzVPw · privasys.id', 'privasys-platform-test:app:31b9:approver · privasys.id'],
             ownApproval: true,
-            approvals: [{ count: 1, of: ['abababab…'] }],
+            approvals: [{ count: 1, of: ['abababab…abababab'] }],
         });
         // A rule with no condition is the easiest of all.
         (r.operations as any[]).push({ ops: ['UpdatePolicy'], principals: [{ Manager: 0 }], requires: [] });
-        expect(policyFacts(r).rulesChange).toEqual({ callers: ['approver · privasys.id'], ownApproval: false, approvals: [] });
+        expect(policyFacts(r).rulesChange).toEqual({ callers: ['privasys-platform-test:app:31b9:approver · privasys.id'], ownApproval: false, approvals: [] });
         // No person can: none.
         expect(policyFacts(rules({ operations: [{ ops: ['ExportKey'], principals: ['AnyTee'], requires: [] }] })).rulesChange).toBeNull();
     });
@@ -139,7 +139,7 @@ describe('what changes between two sets of rules', () => {
         (next.principals.tees as unknown[]).shift();
         const d = policyDiff(rules(), next);
         expect(d.other).toBe(false);
-        expect(d.changes).toEqual([{ kind: 'builds', added: [], removed: [expect.stringMatching(/^v0\.1\.1 /)] }]);
+        expect(d.changes).toEqual([{ kind: 'builds', added: [], removed: [expect.stringMatching(/^v0\.1\.1 /)], lookalikes: [] }]);
     });
 
     it('is only following updates when that is switched on', () => {
@@ -190,18 +190,36 @@ describe('what changes between two sets of rules', () => {
             expect(kinds).toContain('owner');
         });
 
-        it('says other details change when only values the labels do not show differ', () => {
-            // Two tenants whose labels agree: the first 8 characters of the id, the rest differing.
-            const d = policyDiff(atTenant('9188040d-aaaa-aaaa-aaaa-aaaaaaaaaaaa'), atTenant('9188040d-bbbb-bbbb-bbbb-bbbbbbbbbbbb'));
-            expect(d.changes.filter((c) => c.kind === 'providers' || c.kind === 'owner')).toEqual([]);
-            expect(d.other).toBe(true);
+        it('shows a change whose labels read the same as before and after, each with its exact digest', () => {
+            // Two tenants that agree in the first and last 8 characters of the id.
+            const d = policyDiff(atTenant('9188040d-aaaa-aaaa-aaaa-aaaa12345678'), atTenant('9188040d-cccc-cccc-cccc-cccc12345678'));
+            const providers = d.changes.find((c) => c.kind === 'providers') as { before: string[]; after: string[] };
+            expect(providers.before[0]).toMatch(/ · #[0-9a-f]{16}$/);
+            expect(providers.after[0]).toMatch(/ · #[0-9a-f]{16}$/);
+            expect(providers.before[0]).not.toBe(providers.after[0]);
+            expect(d.changes.map((c) => c.kind)).toContain('owner');
             // A security key whose label stays but whose key is another.
             const keyed = (pk: string) => {
                 const r = rules();
                 (r.principals.managers as any[]).push({ Credential: { credential_id: 'c1', public_key: pk, label: 'YubiKey' } });
                 return r;
             };
-            expect(policyDiff(keyed('pk-1'), keyed('pk-2')).other).toBe(true);
+            const k = policyDiff(keyed('pk-1'), keyed('pk-2')).changes.find((c) => c.kind === 'approvers') as { before: string[]; after: string[] };
+            expect(k.before.at(-1)).toMatch(/^YubiKey · c1 · #[0-9a-f]{16}$/);
+            expect(k.after.at(-1)).toMatch(/^YubiKey · c1 · #[0-9a-f]{16}$/);
+            expect(k.before.at(-1)).not.toBe(k.after.at(-1));
+        });
+
+        it('shows an approver whose role changes only in its namespace as a change of approvers', () => {
+            const role = (r: string) => {
+                const p = rules();
+                (p.principals.managers as any[]).push({ Oidc: { issuer: 'https://privasys.id', sub: '', required_roles: [r], provider: null } });
+                return p;
+            };
+            const d = policyDiff(role('trusted:approver'), role('attacker:approver'));
+            const c = d.changes.find((x) => x.kind === 'approvers') as { before: string[]; after: string[] };
+            expect(c.before.at(-1)).toContain('trusted:approver');
+            expect(c.after.at(-1)).toContain('attacker:approver');
         });
     });
 
@@ -224,7 +242,7 @@ describe('the same rules written two ways', () => {
 
     it('show only what really changes: one build removed, nothing added', () => {
         const d = policyDiff(stored, typed);
-        expect(d.changes).toEqual([{ kind: 'builds', added: [], removed: [expect.stringMatching(/^90227e2e · [0-9a-f]{8}$/)] }]);
+        expect(d.changes).toEqual([{ kind: 'builds', added: [], removed: [expect.stringMatching(/^90227e2e0565a390 · [0-9a-f]{16}$/)], lookalikes: [] }]);
         expect(d.other).toBe(false);
     });
 
@@ -238,7 +256,7 @@ describe('the same rules written two ways', () => {
     });
 
     it('name a build by the code it runs and the machine image under it', () => {
-        expect(policyFacts(typed).builds).toEqual([expect.stringMatching(/^237a912e · [0-9a-f]{8}$/)]);
+        expect(policyFacts(typed).builds).toEqual([expect.stringMatching(/^237a912e68476ade · [0-9a-f]{16}$/)]);
         // The build that stays carries one label in both forms.
         expect(policyFacts(stored).builds).toContain(policyFacts(typed).builds[0]);
     });
@@ -273,14 +291,36 @@ describe('the same rules written two ways', () => {
         expect(normalise({ requires: [], other: [], n: null, pinned_spki_sha256_hex: null })).toEqual({ other: [], n: null });
     });
 
-    it('take two builds for two when only their labels agree', () => {
-        // Same first eight characters of the code digest, same machine image.
+    it('take two builds for two when only their labels agree, and show the added one in full', () => {
+        // Same first sixteen characters of the code digest, same machine image.
         const next = clone(stored);
         const oid = next.principals.tees[0].Tee.required_oids[0];
-        oid.value = oid.value.slice(0, 8) + 'f'.repeat(oid.value.length - 8);
+        oid.value = oid.value.slice(0, 16) + 'f'.repeat(oid.value.length - 16);
         expect(policyFacts(next).builds[0]).toBe(policyFacts(stored).builds[0]);
         const d = policyDiff(stored, next);
-        expect(d.changes).toEqual([{ kind: 'builds', added: [policyFacts(next).builds[0]], removed: [policyFacts(stored).builds[0]] }]);
+        expect(d.changes).toEqual([{
+            kind: 'builds',
+            added: [policyFacts(next).builds[0]],
+            removed: [policyFacts(stored).builds[0]],
+            lookalikes: [policyFacts(next).buildFull[0]],
+        }]);
+        expect(policyFacts(next).buildFull[0]).toContain(oid.value);
+    });
+
+    it('show an added build that looks like one kept, in full', () => {
+        const next = clone(stored);
+        const copy = JSON.parse(JSON.stringify(next.principals.tees[0]));
+        const oid = copy.Tee.required_oids[0];
+        oid.value = oid.value.slice(0, 16) + '0'.repeat(oid.value.length - 16);
+        next.principals.tees.push(copy);
+        const d = policyDiff(stored, next);
+        const c = d.changes.find((x) => x.kind === 'builds') as { lookalikes: string[]; removed: string[] };
+        expect(c.removed).toEqual([]);
+        expect(c.lookalikes).toEqual([expect.stringContaining(oid.value)]);
+    });
+
+    it('name a build by 16 characters of its code and of its machine image', () => {
+        expect(policyFacts(stored).builds[0]).toMatch(/^[0-9a-f]{16} · [0-9a-f]{16}$/);
     });
 
     it('still see a default that is given a value', () => {
@@ -374,7 +414,7 @@ describe('names written with characters that are not seen', () => {
     it.each(LOOKALIKES)('never shows a security key label with %s, but its marked credential id', (_, label) => {
         const a = policyFacts(withKey(label)).approverList[0];
         expect(a.kind).toBe('security-key');
-        expect(a.label).toBe('⚠ cred-att…');
+        expect(a.label).toBe('⚠ cred-att…00000000');
         expect(a.label).not.toContain('Ada');
     });
 
@@ -405,8 +445,8 @@ describe('names written with characters that are not seen', () => {
             const approvers = d.changes.find((c) => c.kind === 'approvers');
             expect(approvers).toBeDefined();
             if (approvers?.kind !== 'approvers') throw new Error('no approvers change');
-            expect(approvers.before[0]).toBe('Ada · cred-man…');
-            expect(approvers.after[0]).toBe('⚠ cred-att…');
+            expect(approvers.before[0]).toBe('Ada · cred-man…00000000');
+            expect(approvers.after[0]).toBe('⚠ cred-att…00000000');
         }
     });
 

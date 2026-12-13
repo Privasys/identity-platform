@@ -92,6 +92,7 @@ import { notify } from '@/stores/notice';
 import { useProfileStore } from '@/stores/profile';
 import { ATTRIBUTE_MAP, attributeLabel, primaryEmail } from '@/services/attributes';
 import { recordChainOutcome, takeChainOutcome } from '@/utils/capability-chain';
+import { idLabel } from '@/utils/id-label';
 import { MONO } from '@/constants/fonts';
 
 type Phase = 'loading' | 'prerequisite' | 'ready' | 'refused' | 'working' | 'done';
@@ -660,7 +661,7 @@ export default function CapabilityRequestScreen() {
             if (emails.length === 0) {
                 // Nothing to ask: no page to say it worked. Back, with the
                 // message strip.
-                notify(t('capability.doneTitle'), t('capability.doneBody', { app: requesterName || requesterAppId.slice(0, 8) }));
+                notify(t('capability.doneTitle'), t('capability.doneBody', { app: requesterName || idLabel(requesterAppId, 16) }));
                 router.canGoBack() ? router.back() : router.replace('/(tabs)');
                 return;
             }
@@ -822,7 +823,7 @@ export default function CapabilityRequestScreen() {
                         </RNView>
                         <Text style={styles.heading}>{t('capability.doneTitle')}</Text>
                         <Text style={styles.text}>
-                            {t('capability.doneBody', { app: requesterName || requesterAppId.slice(0, 8) })}
+                            {t('capability.doneBody', { app: requesterName || idLabel(requesterAppId, 16) })}
                         </Text>
                         {offerEmails.map((email) => {
                             const added = addedEmails.includes(email);

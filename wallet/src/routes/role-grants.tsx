@@ -27,6 +27,7 @@ import { isApprovalCancelled } from '@/services/holder';
 import { platformSession } from '@/services/platform-token';
 import {
     answerRoleGrant,
+    lookalikeGrants,
     listRoleGrants,
     refusalKey,
     ROLE_GRANTS_ROUTE,
@@ -62,6 +63,7 @@ export default function RoleGrantsScreen() {
     const params = useLocalSearchParams<{ grant?: string }>();
     const [load, setLoad] = useState<Load>({ kind: 'opening' });
     const [waiting, setWaiting] = useState<Waiting[]>([]);
+    const lookalikes = useMemo(() => lookalikeGrants(waiting.map((w) => w.item)), [waiting]);
     const [sessions, setSessions] = useState<string[]>([]);
     const [busy, setBusy] = useState<string | null>(null);
     const [refreshing, setRefreshing] = useState(false);
@@ -177,6 +179,7 @@ export default function RoleGrantsScreen() {
                         <RoleGrantCard
                             key={w.item.id}
                             item={w.item}
+                            lookalike={lookalikes.has(w.item.id)}
                             now={now}
                             highlighted={params.grant === w.item.id}
                             busy={busy === w.item.id}

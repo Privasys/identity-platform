@@ -23,10 +23,13 @@ import {
     checkBegin,
     displayDigest,
     exporterRole,
+    lookalikeGrants,
+    personLine,
     refusalKey,
     RoleGrantMismatch,
     RoleGrantRefused,
     ROLE_GRANT_TEXT,
+    shownName,
     showable,
     type RoleGrantBegin,
     type RoleGrantItem,
@@ -119,10 +122,36 @@ describe('what the card shows', () => {
         expect(showable({ ...item, grantee_short: '1a2b' })).toBe(false);
     });
 
-    it('puts the short account id beside the name, in the code that draws the card', () => {
+    it('puts the account id, by both ends, beside the name, in the code that draws the card', () => {
         const src = readFileSync(join(__dirname, '../components/RoleGrantCard.tsx'), 'utf8');
-        expect(src).toMatch(/\$\{item\.grantee_name\} · \$\{item\.grantee_short\}/);
         expect(src).toMatch(/\{personLine\(item\)\}/);
+        expect(src).toMatch(/\{shownName\(item\.app_name\)\}/);
+        const long = { grantee_name: 'Alice', grantee: '1a2b3c4d' + '0'.repeat(16) + '9f8e7d6c' };
+        expect(personLine(long)).toBe('Alice · 1a2b3c4d…9f8e7d6c');
+        expect(personLine({ grantee_name: 'Alice', grantee: '1a2b3c4d5e6f' })).toBe('Alice · 1a2b3c4d5e6f');
+    });
+
+    it('writes out hidden characters in a name, marked', () => {
+        expect(shownName('Alice')).toBe('Alice');
+        expect(shownName('Ali\u202Ece')).toBe('⚠ Ali\\u202ece');
+        expect(personLine({ grantee_name: 'Bob\u200B', grantee: 'x' })).toBe('⚠ Bob\\u200b · x');
+    });
+
+    it('warns on a waiting grant whose person shares a name or an end of the id with another', () => {
+        const g = (id: string, grantee: string, grantee_name: string): RoleGrantItem => ({ ...item, id, grantee, grantee_name });
+        const a = g('a', '1a2b3c4d' + '0'.repeat(16) + 'aaaaaaaa', 'Alice');
+        const sameStart = g('b', '1a2b3c4d' + '1'.repeat(16) + 'bbbbbbbb', 'Mallory');
+        const sameName = g('c', 'cccccccc' + '2'.repeat(16) + 'cccccccc', 'alice');
+        const sameEnd = g('d', 'dddddddd' + '3'.repeat(16) + 'aaaaaaaa', 'Eve');
+        const apart = g('e', 'eeeeeeee' + '4'.repeat(16) + 'eeeeeeee', 'Zed');
+        expect([...lookalikeGrants([a, sameStart])].sort()).toEqual(['a', 'b']);
+        expect([...lookalikeGrants([a, sameName])].sort()).toEqual(['a', 'c']);
+        expect([...lookalikeGrants([a, sameEnd])].sort()).toEqual(['a', 'd']);
+        expect([...lookalikeGrants([a, apart])]).toEqual([]);
+        // Two grants for the same person are not lookalikes.
+        expect([...lookalikeGrants([a, { ...a, id: 'a2' }])]).toEqual([]);
+        // A name that differs only by a hidden character is the same name.
+        expect([...lookalikeGrants([a, g('f', 'ffffffff' + '5'.repeat(16) + 'ffffffff', 'Ali\u200Bce')])].sort()).toEqual(['a', 'f']);
     });
 
     it('says what each refusal means', () => {

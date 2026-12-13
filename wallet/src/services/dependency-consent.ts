@@ -16,6 +16,7 @@ import {
     dependencyIdentity,
 } from '@/services/dependencies';
 import { resolveApp } from '@/services/app-resolve';
+import { idLabel } from '@/utils/id-label';
 import { fetchRunningAppReleases, WorkloadRelease } from '@/services/release-provenance';
 import { DependencyStatus, useDependencyApprovalsStore } from '@/stores/dependency-approvals';
 
@@ -53,7 +54,8 @@ export interface DependencyConsentItem {
 function provenanceFromRelease(appId: string, wr?: WorkloadRelease, displayName?: string): DependencyProvenance {
     const published = !!(wr && (wr.url || wr.matches));
     return {
-        name: displayName || appId.slice(0, 8),
+        // An app with no name is shown by both ends of its id.
+        name: displayName || idLabel(appId, 16),
         named: !!displayName,
         url: wr?.url,
         label: wr?.label,

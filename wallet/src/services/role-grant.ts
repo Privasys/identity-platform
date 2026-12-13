@@ -26,6 +26,8 @@ import { signBoundApproval } from '@/services/fido2';
 import { sha256 } from '@/services/crypto';
 import { useAuthStore } from '@/stores/auth';
 import { bytesToBase64url, bytesToHex } from '@/utils/encoding';
+import { escapeHiddenChars, hasHiddenChars, withoutHiddenChars } from '@/utils/hidden-chars';
+import { idLabel } from '@/utils/id-label';
 
 const IDP_BASE = process.env['EXPO_PUBLIC_IDP_URL'] || 'https://privasys.id';
 const IDP_ORIGIN = new URL(IDP_BASE).hostname;
@@ -127,6 +129,48 @@ export function bindingChallenge(b: RoleGrantBegin, display: string): string {
 /** The export role's name for an app on a platform audience. */
 export function exporterRole(audience: string, appId: string): string {
     return `${audience}:app:${appId}:exporter`;
+}
+
+/** Marks a name shown with its hidden characters written out. */
+export const HIDDEN_MARK = '⚠ ';
+
+/**
+ * A name as the card shows it (the app's, the person's): as it is, unless it
+ * holds a character that is not seen, which could make it read like another
+ * name. Then each such character is written out, marked.
+ */
+export function shownName(name: string): string {
+    return hasHiddenChars(name) ? `${HIDDEN_MARK}${escapeHiddenChars(name, '')}` : name;
+}
+
+/**
+ * How the card names the person: their name, then their account id by both
+ * ends (the first and last 8 characters). An account id can be chosen, so its
+ * first 8 characters alone can be matched on purpose. The id shown is the
+ * grantee the challenge commits to, which checkBegin holds to the card.
+ */
+export function personLine(item: Pick<RoleGrantItem, 'grantee_name' | 'grantee'>): string {
+    return `${shownName(item.grantee_name)} · ${idLabel(item.grantee, 16)}`;
+}
+
+/**
+ * The pending grants whose person could be taken for another's: another
+ * grant waiting names a different account with the same name, or with an id
+ * that starts or ends the same. The card warns on each. (The wallet knows the
+ * grants waiting, not the whole team.)
+ */
+export function lookalikeGrants(items: readonly RoleGrantItem[]): Set<string> {
+    const name = (s: string) => withoutHiddenChars(s).trim().toLowerCase();
+    const out = new Set<string>();
+    for (const a of items) {
+        for (const b of items) {
+            if (a.grantee === b.grantee) continue;
+            const sameName = name(a.grantee_name) !== '' && name(a.grantee_name) === name(b.grantee_name);
+            const sameEnds = a.grantee.slice(0, 8) === b.grantee.slice(0, 8) || a.grantee.slice(-8) === b.grantee.slice(-8);
+            if (sameName || sameEnds) out.add(a.id);
+        }
+    }
+    return out;
 }
 
 /**

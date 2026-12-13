@@ -5,10 +5,13 @@
  * One pending role grant: the app, the person, and what they will be able to
  * do, with Decline and Approve.
  *
- * The person is shown by name AND by the start of their account id
- * ("Alice Example · 1a2b3c4d"): a name is chosen by its owner, and two people
- * can choose the same one. Both are in the digest the approval signs, and
- * both must be on screen for that to protect anything.
+ * The person is shown by name AND by their account id, its first and last 8
+ * characters ("Alice Example · 1a2b3c4d…9f8e7d6c"): a name is chosen by its
+ * owner, two people can choose the same one, and an account id can be chosen
+ * too. The name is in the digest the approval signs and the full id is in the
+ * challenge, and both must be on screen for that to protect anything. A name
+ * with hidden characters is shown with them written out, and a grant whose
+ * person could be taken for another waiting grant's is warned about.
  */
 
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -19,22 +22,20 @@ import { ActivityIndicator, Pressable, View as RNView } from 'react-native';
 import { taskStyles } from '@/components/task-styles';
 import { Text, usePalette } from '@/components/Themed';
 import { vaultApprovalStyles } from '@/components/vault-approval-styles';
-import type { RoleGrantItem } from '@/services/role-grant';
-
-/** How the person is named on the card: their name, then their short account id. */
-export function personLine(item: Pick<RoleGrantItem, 'grantee_name' | 'grantee_short'>): string {
-    return `${item.grantee_name} · ${item.grantee_short}`;
-}
+import { personLine, shownName, type RoleGrantItem } from '@/services/role-grant';
 
 export function RoleGrantCard({
     item,
     now,
     highlighted,
     busy,
+    lookalike,
     onDecline,
     onApprove,
 }: {
     item: RoleGrantItem;
+    /** Another waiting grant names a different person who could be taken for this one. */
+    lookalike?: boolean;
     /** The time the countdown is shown at, in milliseconds. */
     now: number;
     highlighted: boolean;
@@ -69,13 +70,18 @@ export function RoleGrantCard({
                 </RNView>
             </RNView>
 
-            <Text style={styles.subject}>{item.app_name}</Text>
+            <Text style={styles.subject}>{shownName(item.app_name)}</Text>
 
             <RNView style={styles.summaryBox}>
                 <Text style={styles.summaryLabel}>{t('roleGrants.person')}</Text>
                 <Text style={styles.summaryText} testID="role-grant-person">{personLine(item)}</Text>
                 <Text style={styles.summaryText}>{t('roleGrants.sentence')}</Text>
             </RNView>
+            {lookalike ? (
+                <RNView style={styles.warnBox} testID="role-grant-lookalike">
+                    <Text style={styles.warnText}>{t('roleGrants.lookalike')}</Text>
+                </RNView>
+            ) : null}
 
             <Text style={styles.plain}>{t('roleGrants.explain')}</Text>
 

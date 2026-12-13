@@ -213,6 +213,18 @@ function PolicyChangeRows({ current, next, t, styles }: { current: unknown; next
                                 {c.removed.length > 0
                                     ? row('removed', t('vaultApprovals.policyBuilds'), t('vaultApprovals.policyBuildRemoved', { builds: c.removed.join(', ') }))
                                     : null}
+                                {/* An added build whose short label reads like another
+                                    build's: said plainly, with its full digests. */}
+                                {c.lookalikes.length > 0 ? (
+                                    <RNView style={styles.warnBox} testID="vault-policy-build-lookalike">
+                                        <Text style={styles.warnText}>{t('vaultApprovals.policyBuildLookalike')}</Text>
+                                        {c.lookalikes.map((full) => (
+                                            <Text key={full} style={styles.warnMono} selectable>
+                                                {full}
+                                            </Text>
+                                        ))}
+                                    </RNView>
+                                ) : null}
                             </RNView>
                         );
                     case 'machines':

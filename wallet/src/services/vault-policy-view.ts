@@ -39,6 +39,7 @@ import { sha256 } from '@/services/crypto';
 import { canonicalPolicy } from './vault-identity';
 import { bytesToHex as hex } from '@/utils/encoding';
 import { hasHiddenChars, withoutHiddenChars } from '@/utils/hidden-chars';
+import { idLabel } from '@/utils/id-label';
 
 /** How an act on the key is gated for a person. */
 export type Gate = 'approval' | 'open' | 'none';
@@ -94,6 +95,8 @@ export interface PolicyFacts {
     builds: string[];
     /** What each build above IS, in full: never the label, which is short. */
     buildIds: string[];
+    /** Each build's full code digest and machine digest, in the order of `builds`, for a build that looks like another. */
+    buildFull: string[];
     /** For each build's identity: the digest of everything its entry says but its machines. */
     buildDetails: Record<string, string>;
     /**
@@ -144,9 +147,11 @@ export function normalise(v: unknown): unknown {
 
 const digest = (v: unknown) => hex(sha256(new TextEncoder().encode(JSON.stringify(normalise(v) ?? null))));
 
-function shorten(s: string): string {
-    return s.length > 14 ? `${s.slice(0, 8)}…` : s;
-}
+/** A value someone may choose or grind (an OIDC sub, a holder id, a credential id), by both ends. */
+const shorten = (s: string): string => idLabel(s);
+
+/** A digest's label: 16 hex characters, so two values are not matched on purpose. */
+const short = (d: string): string => d.slice(0, 16);
 
 /** Marks a name the card replaced because the policy wrote it with characters that are not seen. */
 export const REPLACED_MARK = '⚠ ';
@@ -165,7 +170,7 @@ function shown(label: string, instead: string): string {
  * An issuer as the card names it: its host and, when it has one, its path.
  * Many providers share one host (Entra, Google, Okta's own servers), and the
  * path is what tells their tenants apart, so it is never dropped. A long
- * segment (a tenant id) keeps its first 8 characters.
+ * segment (a tenant id) keeps its first and last 8 characters.
  */
 function issuerLabel(issuer: unknown): string {
     let url: URL;
@@ -177,7 +182,7 @@ function issuerLabel(issuer: unknown): string {
     const path = url.pathname
         .split('/')
         .filter((x) => x !== '')
-        .map((x) => (x.length > 12 ? `${x.slice(0, 8)}…` : x))
+        .map((x) => idLabel(x))
         .join('/');
     const port = url.port ? `:${url.port}` : '';
     return path === '' ? `${url.hostname}${port}` : `${url.hostname}${port}/${path}`;
@@ -205,8 +210,9 @@ function principal(p: unknown, providers: unknown[]): Approver | undefined {
     if (isObject(oidc)) {
         const roles = Array.isArray(oidc.required_roles) ? oidc.required_roles.filter((r) => typeof r === 'string') : [];
         const sub = typeof oidc.sub === 'string' ? oidc.sub : '';
-        // A role-only principal names a set of people by their role.
-        const who = sub !== '' ? shorten(sub) : (roles as string[]).map((r) => r.split(':').slice(-1)[0]).join(', ');
+        // A role-only principal names a set of people by their role, whole:
+        // its namespace is what tells "trusted:approver" from "other:approver".
+        const who = sub !== '' ? shorten(sub) : (roles as string[]).join(', ');
         if (who === '') return undefined;
         let where: string | undefined;
         if (oidc.provider === undefined || oidc.provider === null) {
@@ -219,17 +225,17 @@ function principal(p: unknown, providers: unknown[]): Approver | undefined {
             where = providerLabel(at);
         }
         if (where === undefined) return undefined;
-        return { kind: 'person', label: shown(`${who} · ${where}`, digest(p).slice(0, 8)) };
+        return { kind: 'person', label: shown(`${who} · ${where}`, short(digest(p))) };
     }
     const holder = p.Holder;
     if (isObject(holder) && typeof holder.holder_id === 'string') {
-        return { kind: 'phone', label: shown(shorten(holder.holder_id), digest(p).slice(0, 8)) };
+        return { kind: 'phone', label: shown(shorten(holder.holder_id), short(digest(p))) };
     }
     const key = p.Credential;
     if (isObject(key) && typeof key.credential_id === 'string') {
         // Always with the start of its credential id: a label is the
         // author's word only, and two keys can carry the same one.
-        const id = shown(shorten(key.credential_id), digest(key.credential_id).slice(0, 8));
+        const id = shown(shorten(key.credential_id), short(digest(key.credential_id)));
         if (typeof key.label !== 'string' || key.label === '') return { kind: 'security-key', label: id };
         if (hasHiddenChars(key.label)) return { kind: 'security-key', label: id.startsWith(REPLACED_MARK) ? id : `${REPLACED_MARK}${id}` };
         return { kind: 'security-key', label: `${key.label} · ${id}` };
@@ -251,29 +257,30 @@ const WORKLOAD_OID = '1.3.6.1.4.1.65230.4.2';
  * measurements).
  *
  * `id` is what the build IS, in full, and is all that is ever compared. The
- * label shows the first characters of each and is for the eye only: eight
- * characters of a digest are cheap to match on purpose, so two builds are
- * never taken for one because their labels agree. `details` is the digest of
+ * label shows 16 hex characters of each and is for the eye only: two builds are
+ * never taken for one because their labels agree, and an added build whose
+ * label reads like another's is shown in `full`. `details` is the digest of
  * everything the entry says, so an entry that keeps its code and measurements
  * but changes anything else (which patch levels it accepts, where it is
  * attested) is not passed off as unchanged.
  */
-function build(tee: unknown): { id: string; label: string; details: string; machines: string[] } {
+function build(tee: unknown): { id: string; label: string; full: string; details: string; machines: string[] } {
     const profile = isObject(tee) && isObject(tee.Tee) ? tee.Tee : tee;
     const p = isObject(profile) ? profile : {};
     const oids = Array.isArray(p.required_oids) ? p.required_oids : [];
     const workload = oids.find((o) => isObject(o) && o.oid === WORKLOAD_OID);
     const workloadValue = isObject(workload) && typeof workload.value === 'string' ? workload.value : '';
-    const code = workloadValue.slice(0, 8);
+    const code = workloadValue.slice(0, 16);
     const measured = digest(p.measurements);
-    const machine = measured.slice(0, 8);
+    const machine = short(measured);
     const name = typeof p.name === 'string' && p.name !== '' ? p.name : '';
     const label = shown(code !== '' ? `${code} · ${machine}` : name !== '' ? `${name} ${machine}` : machine, machine);
     // The machines are a fact of their own, so they are not in `details`.
     const listed = Array.isArray(p.allowed_platform_ids) ? p.allowed_platform_ids : [];
     const machines = [...new Set(listed.map((m) => String(m)))].sort();
     const { allowed_platform_ids: _machines, ...rest } = p;
-    return { id: digest([workloadValue, measured]), label, details: digest(rest), machines };
+    const full = workloadValue !== '' ? `${workloadValue} · ${measured}` : measured;
+    return { id: digest([workloadValue, measured]), label, full: shown(full, measured), details: digest(rest), machines };
 }
 
 /** Whether a rule's principal list names a person (the owner or a manager). */
@@ -390,9 +397,9 @@ export function policyFacts(policy: unknown): PolicyFacts {
     for (const b of builds) buildDetails[b.id] = b.details;
 
     const owner = person(principals.owner, providers);
-    const approverList = managers.map((m): Approver => principal(m, providers) ?? { kind: 'other', label: digest(m).slice(0, 8) });
+    const approverList = managers.map((m): Approver => principal(m, providers) ?? { kind: 'other', label: short(digest(m)) });
     const approvers = approverList.map((a) => a.label);
-    const auditorLabels = auditors.map((m) => person(m, providers) ?? digest(m).slice(0, 8));
+    const auditorLabels = auditors.map((m) => person(m, providers) ?? short(digest(m)));
     // A person at a provider is that entry and the provider it points to: the
     // same entry pointing at another tenant is another person.
     const exactOf = (m: unknown) => {
@@ -407,12 +414,13 @@ export function policyFacts(policy: unknown): PolicyFacts {
         // A provider the card cannot read is still named, by its digest: it is never left out.
         providers: providers.map((x) => {
             const label = providerLabel(x);
-            return label === undefined ? digest(x).slice(0, 8) : shown(label, digest(x).slice(0, 8));
+            return label === undefined ? short(digest(x)) : shown(label, short(digest(x)));
         }),
         rulesChange: easiestRulesChange(operations, owner, approvers, auditorLabels),
         exact: { owner: exactOf(principals.owner), approvers: managers.map(exactOf), providers: providers.map(digest) },
         builds: builds.map((b) => b.label),
         buildIds: builds.map((b) => b.id),
+        buildFull: builds.map((b) => b.full),
         buildDetails,
         machines: builds.map((b) => b.machines),
         gates,
@@ -428,7 +436,11 @@ export type PolicyChange =
     | { kind: 'approvers'; before: string[]; after: string[] }
     | { kind: 'providers'; before: string[]; after: string[] }
     | { kind: 'rulesChange'; before: RulesChange | null; after: RulesChange | null }
-    | { kind: 'builds'; added: string[]; removed: string[] }
+    /**
+     * Builds added and removed. `lookalikes`: added builds whose label reads
+     * like another build's (one kept or removed), each shown in full.
+     */
+    | { kind: 'builds'; added: string[]; removed: string[]; lookalikes: string[] }
     | { kind: 'machines'; before: MachineLimit; after: MachineLimit }
     | { kind: 'gate'; op: PersonOp; before: Gate; after: Gate }
     | { kind: 'followsUpdates'; before: boolean; after: boolean };
@@ -481,32 +493,46 @@ export function policyDiff(current: unknown, next: unknown): PolicyDiff {
     const a = policyFacts(current);
     const b = policyFacts(next);
     const changes: PolicyChange[] = [];
-    // Found on the exact values. When a change's labels read the same, the
-    // card cannot show it as before and after: it says other details change.
-    let unlabelled = false;
-    const found = (changed: boolean, labelsDiffer: boolean, change: PolicyChange) => {
-        if (!changed) return;
-        if (labelsDiffer) changes.push(change);
-        else unlabelled = true;
-    };
-    found(a.exact.owner !== b.exact.owner, !sameReading([a.owner ?? ''], [b.owner ?? '']), { kind: 'owner', before: a.owner, after: b.owner });
-    found(!sameList(a.exact.approvers, b.exact.approvers), !sameReading(a.approvers, b.approvers), {
-        kind: 'approvers',
-        before: a.approvers,
-        after: b.approvers,
-    });
-    found(!sameList(a.exact.providers, b.exact.providers), !sameReading(a.providers, b.providers), {
-        kind: 'providers',
-        before: a.providers,
-        after: b.providers,
-    });
+    // Found on the exact values. When a change's labels read the same, it is
+    // still shown as before and after, each label with its exact value's
+    // digest, so the difference is on screen and never only "other details".
+    const marked = (labels: string[], exact: string[]) => labels.map((l, i) => `${l} · #${short(exact[i] ?? '')}`);
+    if (a.exact.owner !== b.exact.owner) {
+        const same = sameReading([a.owner ?? ''], [b.owner ?? '']);
+        changes.push({
+            kind: 'owner',
+            before: same && a.owner !== undefined ? marked([a.owner], [a.exact.owner])[0] : a.owner,
+            after: same && b.owner !== undefined ? marked([b.owner], [b.exact.owner])[0] : b.owner,
+        });
+    }
+    if (!sameList(a.exact.approvers, b.exact.approvers)) {
+        const same = sameReading(a.approvers, b.approvers);
+        changes.push({
+            kind: 'approvers',
+            before: same ? marked(a.approvers, a.exact.approvers) : a.approvers,
+            after: same ? marked(b.approvers, b.exact.approvers) : b.approvers,
+        });
+    }
+    if (!sameList(a.exact.providers, b.exact.providers)) {
+        const same = sameReading(a.providers, b.providers);
+        changes.push({
+            kind: 'providers',
+            before: same ? marked(a.providers, a.exact.providers) : a.providers,
+            after: same ? marked(b.providers, b.exact.providers) : b.providers,
+        });
+    }
     if (JSON.stringify(a.rulesChange) !== JSON.stringify(b.rulesChange)) {
         changes.push({ kind: 'rulesChange', before: a.rulesChange, after: b.rulesChange });
     }
     // By identity, never by label: two builds whose labels agree are still two.
-    const added = b.builds.filter((_, i) => !a.buildIds.includes(b.buildIds[i]));
+    const addedAt = b.buildIds.map((id, i) => (a.buildIds.includes(id) ? -1 : i)).filter((i) => i >= 0);
+    const added = addedAt.map((i) => b.builds[i]);
     const removed = a.builds.filter((_, i) => !b.buildIds.includes(a.buildIds[i]));
-    if (added.length > 0 || removed.length > 0) changes.push({ kind: 'builds', added, removed });
+    // An added build whose label reads like another build's, kept or removed,
+    // or like another added one's: shown in full.
+    const others = (i: number) => [...a.builds, ...b.builds.filter((_, j) => j !== i)].map(withoutHiddenChars);
+    const lookalikes = addedAt.filter((i) => others(i).includes(withoutHiddenChars(b.builds[i]))).map((i) => b.buildFull[i]);
+    if (added.length > 0 || removed.length > 0) changes.push({ kind: 'builds', added, removed, lookalikes });
     if (machinesKey(a) !== machinesKey(b)) changes.push({ kind: 'machines', before: machineLimit(a), after: machineLimit(b) });
     // A build that stays but whose entry says something else now (the patch
     // levels it accepts, where it is attested): a change the facts do not show.
@@ -521,5 +547,5 @@ export function policyDiff(current: unknown, next: unknown): PolicyDiff {
     if (a.followsUpdates !== b.followsUpdates) {
         changes.push({ kind: 'followsUpdates', before: a.followsUpdates, after: b.followsUpdates });
     }
-    return { changes, other: unlabelled || conditionsOnly || buildChanged || a.uncovered !== b.uncovered };
+    return { changes, other: conditionsOnly || buildChanged || a.uncovered !== b.uncovered };
 }

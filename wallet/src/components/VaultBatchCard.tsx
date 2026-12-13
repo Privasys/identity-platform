@@ -55,6 +55,7 @@ import { notify } from '@/stores/notice';
 import { useServiceSessionsStore } from '@/stores/service-sessions';
 import { useVaultApprovalsStore } from '@/stores/vaultApprovals';
 import { useActiveRoute } from '@/utils/active-route';
+import { idLabel } from '@/utils/id-label';
 
 const KIND_KEY: Record<VaultBatchKeyKind, string> = {
     storage: 'vaultApprovals.batchKindStorage',
@@ -66,7 +67,8 @@ const KIND_KEY: Record<VaultBatchKeyKind, string> = {
     other: 'vaultApprovals.batchKindOther',
 };
 
-const shortId = (id: string) => `${id.slice(0, 8)}…${id.slice(-4)}`;
+// By both ends, 8 characters each: an id someone can choose is not matched by its first 8 alone.
+const shortId = (id: string) => idLabel(id, 16);
 const shortDigest = (d: string) => `${d.slice(0, 10)}…${d.slice(-6)}`;
 
 export function VaultBatchCard({ batchId }: { batchId: string }) {

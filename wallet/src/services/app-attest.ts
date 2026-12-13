@@ -38,7 +38,22 @@ const BROKER_BASE = 'https://relay.privasys.org';
  * and the connect flow offers the user the existing "continue anyway" recovery
  * UX — the same path as a network-unreachable service — instead of dead-ending.
  */
-export async function getAttestationServerToken(): Promise<string> {
+export function getAttestationServerToken(): Promise<string> {
+    // One request at a time: callers that ask while one is running share its
+    // token. Two App Attest assertions at once on the same key fail on Apple's
+    // side (DCError 0), as vault cards checked together did.
+    if (!inFlight) {
+        inFlight = fetchToken().finally(() => {
+            inFlight = null;
+        });
+    }
+    return inFlight;
+}
+
+/** The token request now running, shared by every caller until it ends. */
+let inFlight: Promise<string> | null = null;
+
+async function fetchToken(): Promise<string> {
     try {
         return await runAttestationFlow();
     } catch (err: any) {

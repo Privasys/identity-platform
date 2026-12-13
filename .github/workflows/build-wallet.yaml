@@ -166,10 +166,13 @@ env:
   # a static X-Wing key for the wallet's pushes, which opens only push
   # messages. v1.1.0: every attestation server must confirm; Privasys's
   # server is built in and gets the device token, and a device without one is
-  # refused (device_unattested). The assets are pinned by digest, not by tag.
-  RATLS_VERSION: v1.3.0
-  RATLS_IOS_SHA256: ef470f381f5e3669c140d5eb9c2f29012ab9466e9494341dcf9dac4bfa2cb0e2
-  RATLS_ANDROID_SHA256: 40749f0a38d998b581d90de18fadd7cb822434322916b283b118b1098a6ef794
+  # refused (device_unattested). v1.4.0: ratls_verify_quote, a relayed SGX
+  # quote verified by the attestation servers (a vault's identity), and a
+  # debug-launched enclave refused locally on every path. The assets are
+  # pinned by digest, not by tag.
+  RATLS_VERSION: v1.4.0
+  RATLS_IOS_SHA256: dfbb78b4e32aa3f9b71150aa81ee103f2ea8de02d1a08615d758cbb2760ed2ee
+  RATLS_ANDROID_SHA256: 1c4e525e40e234da256f75f026544a5fa31b2f1f374e7049e0e520aceee92f5f
 
 jobs:
   # ─── Type-check & lint (runs on all PRs) ──────────────────────────

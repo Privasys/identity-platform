@@ -199,3 +199,57 @@ func decodeChain(t *testing.T, chain []string) ([][]byte, []*x509.Certificate) {
 	}
 	return ders, certs
 }
+
+func TestAnOldRecordNeedsAFreshAttestation(t *testing.T) {
+	r := newRenewalRig(t, "strict")
+	_, _, chain := r.enrol("good", true, nil)
+	spki, _ := SPKIHash(&r.holder.PublicKey)
+	old := time.Now().Add(-MaxAttestedAge - time.Hour).Unix()
+	if _, err := r.db.Exec(`UPDATE wia_attested_keys SET created_at = ? WHERE spki_sha256 = ?`, old, spki); err != nil {
+		t.Fatal(err)
+	}
+	code, reason := r.enrolReason("good", chain)
+	if code != http.StatusForbidden || reason != "android-challenge" {
+		t.Fatalf("an old record: %d %q, want 403 android-challenge", code, reason)
+	}
+	// A new attestation, against a new challenge, records the key again.
+	if code, _, _ := r.enrol("good", true, nil); code != 200 {
+		t.Fatalf("a fresh attestation: %d", code)
+	}
+	if code, _, _ := r.enrol("good", false, nil); code != 200 {
+		t.Fatalf("renewal after it: %d", code)
+	}
+}
+
+func TestARefusalCarriesItsReasonCode(t *testing.T) {
+	r := newRenewalRig(t, "strict")
+	_, _, chain := r.enrol("good", true, nil)
+	if code, reason := r.enrolReason("other", chain); code != http.StatusForbidden || reason != "android-challenge" {
+		t.Fatalf("a chain with no record: %d %q", code, reason)
+	}
+	if code, reason := r.enrolReason("other", nil); code != http.StatusForbidden || reason != "android-no-evidence" {
+		t.Fatalf("no chain and no record: %d %q", code, reason)
+	}
+}
+
+// enrolReason enrols the rig's key with chain as is and returns the status and
+// the refusal's reason code.
+func (r *renewalRig) enrolReason(bearer string, chain []string) (int, string) {
+	r.t.Helper()
+	w := post(r.h.HandleChallenge, "/wia/challenge", bearer, nil)
+	var out struct {
+		Challenge string `json:"challenge"`
+	}
+	json.Unmarshal(w.Body.Bytes(), &out)
+	challenge := decodeChallenge(r.t, out.Challenge)
+	hp, _ := holderPubB64(r.holder)
+	w = post(r.h.HandleEnrol, "/wia/enrol", bearer, enrolRequest{
+		Platform: "android", HolderPub: hp, Challenge: out.Challenge,
+		HolderSig: popSig(r.t, r.holder, challenge), Attestation: Attestation{ChainB64: chain},
+	})
+	var res struct {
+		Reason string `json:"reason"`
+	}
+	json.Unmarshal(w.Body.Bytes(), &res)
+	return w.Code, res.Reason
+}

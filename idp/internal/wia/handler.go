@@ -245,6 +245,11 @@ func (h *Handler) HandleEnrol(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusInternalServerError, "attested key record unavailable")
 			return
 		}
+		// A record past MaxAttestedAge no longer renews: the key must be
+		// attested afresh, so a chain is never the only evidence for long.
+		if rec != nil && time.Since(rec.CreatedAt) > MaxAttestedAge {
+			rec = nil
+		}
 		if rec != nil && (len(att.ChainB64) == 0 || sameLeaf(att.ChainB64, rec.Chain)) {
 			att = Attestation{ChainB64: rec.Chain}
 			devChallenge = rec.Challenge
@@ -255,7 +260,11 @@ func (h *Handler) HandleEnrol(w http.ResponseWriter, r *http.Request) {
 	// Device attestation: genuine hardware + genuine app, bound to this holder key.
 	level, err := ValidateDevice(req.Platform, att, devChallenge, holderRaw, holderPub, h.policy)
 	if err != nil {
-		writeErr(w, http.StatusForbidden, "device attestation rejected: "+err.Error())
+		// reason is a stable code (ReasonOf) a wallet can act on: on
+		// android-challenge it makes a new attested key once and retries.
+		writeJSON(w, http.StatusForbidden, map[string]string{
+			"error": "device attestation rejected: " + err.Error(), "reason": ReasonOf(err),
+		})
 		return
 	}
 	strictOK := h.policy.StrictFor(req.Platform)

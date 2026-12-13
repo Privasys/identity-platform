@@ -30,7 +30,12 @@ import (
 type AttestedKey struct {
 	Chain     []string // leaf first, base64 DER, as the wallet sent it
 	Challenge []byte   // the enrolment challenge the chain was made for
+	CreatedAt time.Time
 }
+
+// MaxAttestedAge is how long a record renews WIAs before the key must be
+// attested afresh (a new key, with a new challenge).
+const MaxAttestedAge = 365 * 24 * time.Hour
 
 // AttestedKeys records attested Android holder keys.
 type AttestedKeys struct{ db *sql.DB }
@@ -64,9 +69,10 @@ func SPKIHash(pub *ecdsa.PublicKey) ([]byte, error) {
 // Get returns the record of a key for a wallet identity, or nil.
 func (k *AttestedKeys) Get(userID string, spki []byte) (*AttestedKey, error) {
 	var chainJSON string
+	var created int64
 	var rec AttestedKey
-	err := k.db.QueryRow(`SELECT chain, challenge FROM wia_attested_keys WHERE user_id = ? AND spki_sha256 = ?`,
-		userID, spki).Scan(&chainJSON, &rec.Challenge)
+	err := k.db.QueryRow(`SELECT chain, challenge, created_at FROM wia_attested_keys WHERE user_id = ? AND spki_sha256 = ?`,
+		userID, spki).Scan(&chainJSON, &rec.Challenge, &created)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -76,6 +82,7 @@ func (k *AttestedKeys) Get(userID string, spki []byte) (*AttestedKey, error) {
 	if err := json.Unmarshal([]byte(chainJSON), &rec.Chain); err != nil || len(rec.Chain) == 0 {
 		return nil, errors.New("wia: a recorded chain does not parse")
 	}
+	rec.CreatedAt = time.Unix(created, 0)
 	return &rec, nil
 }
 

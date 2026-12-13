@@ -276,19 +276,28 @@ func main() {
 	// Wallet Instance Attestation: attest the wallet's hardware holder key
 	// (Android Keystore key attestation / iOS App Attest) and issue a
 	// holder-bound WIA the verifier enclave requires for free identity checks.
+	wiaPolicy := wia.AttestPolicy{
+		Mode:            cfg.WIAAttestationMode,
+		AppleTeamID:     cfg.AppleTeamID,
+		AppleBundleID:   cfg.AppleBundleID,
+		AppleRootPEM:    cfg.AppleAppAttestRoot,
+		AndroidPackage:  cfg.AndroidPackage,
+		AndroidRootPEM:  cfg.AndroidAttestRoot,
+		AndroidAllowTEE: cfg.AndroidAllowTEE,
+	}
+	switch {
+	case !wiaPolicy.Strict():
+		log.Printf("WARNING: wia: device attestation is soft (IDP_WIA_ATTESTATION_MODE=soft): device evidence is not verified to the platform roots")
+	case len(wiaPolicy.MissingForStrict()) > 0:
+		log.Printf("WARNING: wia: device attestation is strict and lacks %v: devices that need them are refused", wiaPolicy.MissingForStrict())
+	default:
+		log.Printf("wia: device attestation is strict")
+	}
 	wiaHandler := wia.New(wia.Config{
 		Issuer:   walletIssuer,
 		Resolver: fido2Handler.WalletSessionResolver(),
-		Policy: wia.AttestPolicy{
-			Mode:            cfg.WIAAttestationMode,
-			AppleTeamID:     cfg.AppleTeamID,
-			AppleBundleID:   cfg.AppleBundleID,
-			AppleRootPEM:    cfg.AppleAppAttestRoot,
-			AndroidPackage:  cfg.AndroidPackage,
-			AndroidRootPEM:  cfg.AndroidAttestRoot,
-			AndroidAllowTEE: cfg.AndroidAllowTEE,
-		},
-		TTL: time.Duration(cfg.WIATTLHours) * time.Hour,
+		Policy:   wiaPolicy,
+		TTL:      time.Duration(cfg.WIATTLHours) * time.Hour,
 	})
 
 	// Disclosure-voucher minter: at attribute-request time the IdP reserves the

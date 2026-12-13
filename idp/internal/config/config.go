@@ -65,7 +65,7 @@ type Config struct {
 	// the wallet's hardware holder key and issues a short-lived WIA JWT the
 	// verifier enclave requires. See attribute-billing-plan §3.
 	WIASigningKeyPath  string // wallet-provider signing key PEM (distinct from the OIDC key)
-	WIAAttestationMode string // "soft" (default) | "strict"
+	WIAAttestationMode string // "strict" (default) | "soft", which must be set by name
 	WIATTLHours        int    // WIA lifetime in hours (24–72)
 	AppleTeamID        string
 	AppleBundleID      string
@@ -155,7 +155,7 @@ func Load() *Config {
 		SupportEmail:      envStr("IDP_SUPPORT_EMAIL", "support@privasys.org"),
 
 		WIASigningKeyPath:  envStr("IDP_WIA_SIGNING_KEY_FILE", "/data/wia-signing-key.pem"),
-		WIAAttestationMode: envStr("IDP_WIA_ATTESTATION_MODE", "soft"),
+		WIAAttestationMode: envStr("IDP_WIA_ATTESTATION_MODE", "strict"),
 		WIATTLHours:        envInt("IDP_WIA_TTL_HOURS", 48),
 		AppleTeamID:        envStr("IDP_APPLE_TEAM_ID", ""),
 		AppleBundleID:      envStr("IDP_APPLE_BUNDLE_ID", ""),

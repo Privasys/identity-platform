@@ -34,14 +34,13 @@ const (
 	androidSecurityStrongBox = 2
 )
 
-// AttestPolicy governs how strictly device attestation is checked. Default mode
-// is "soft" (structural + holder-key binding), which lets the WIA vertical ship
-// and closes the trivial free-KYC hole while the fleet gains coverage; flip to
-// "strict" once the platform roots + app identifiers below are provisioned and
-// validated against real devices (attribute-billing-plan §7). Strict mode fails
-// closed if the material it needs is missing — it never silently downgrades.
+// AttestPolicy governs how strictly device attestation is checked. Every mode
+// but "soft", the empty one included, is strict, so a missing or mistyped
+// setting fails closed. Strict mode refuses a device when the material it needs
+// is missing; it never silently downgrades. "soft" checks structure and the
+// holder-key binding only, and must be set by name.
 type AttestPolicy struct {
-	Mode string // "soft" (default) | "strict"
+	Mode string // "soft", or anything else for strict
 
 	// Apple (iOS App Attest)
 	AppleTeamID   string
@@ -54,7 +53,31 @@ type AttestPolicy struct {
 	AndroidAllowTEE bool   // when false, require StrongBox (reject plain TEE)
 }
 
-func (p AttestPolicy) strict() bool { return p.Mode == "strict" }
+func (p AttestPolicy) strict() bool { return p.Mode != "soft" }
+
+// Strict reports whether the policy checks device attestation strictly.
+func (p AttestPolicy) Strict() bool { return p.strict() }
+
+// MissingForStrict names, by field, what strict mode needs and does not have,
+// for a startup log. Strict refuses the devices whose material is missing.
+func (p AttestPolicy) MissingForStrict() []string {
+	var missing []string
+	for _, m := range []struct {
+		name string
+		set  bool
+	}{
+		{"AppleRootPEM", p.AppleRootPEM != ""},
+		{"AppleTeamID", p.AppleTeamID != ""},
+		{"AppleBundleID", p.AppleBundleID != ""},
+		{"AndroidRootPEM", p.AndroidRootPEM != ""},
+		{"AndroidPackage", p.AndroidPackage != ""},
+	} {
+		if !m.set {
+			missing = append(missing, m.name)
+		}
+	}
+	return missing
+}
 
 // Attestation is the platform device-integrity evidence a wallet submits at
 // enrolment. Exactly one platform's fields are populated.

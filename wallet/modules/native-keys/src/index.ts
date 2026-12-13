@@ -265,6 +265,16 @@ export async function authenticateForSigning(reason: string, allowPasscode = fal
     return ok;
 }
 
+/**
+ * iOS: close the holder keys' window (verifier credentials), so the next
+ * holder-key signature asks for its own Face ID. Called after every pool fill.
+ * Android: nothing to close; each holder key has its own Keystore window.
+ */
+export async function endHolderKeyWindow(): Promise<void> {
+    if (!NativeKeys || Platform.OS !== 'ios') return;
+    await NativeKeys.endHolderKeyWindow();
+}
+
 // ── Website passkeys (modules/passkey-provider) ──────────────────────────
 // The passkey provider derives "synced" website passkeys from a root the
 // wallet gives it (services/website-passkeys); these read and write the one

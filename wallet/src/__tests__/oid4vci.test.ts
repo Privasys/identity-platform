@@ -24,7 +24,7 @@ jest.mock('../services/attribute-verifier', () => {
 });
 jest.mock('../services/credential-keys', () => {
     const actual = jest.requireActual('../services/credential-keys');
-    return { ...actual, makeHolderKey: jest.fn(), signWithHolderKey: jest.fn(async () => new Uint8Array(64).fill(7)), deleteHolderKey: jest.fn(async () => undefined) };
+    return { ...actual, makeHolderKey: jest.fn(), signWithHolderKey: jest.fn(async () => new Uint8Array(64).fill(7)), deleteHolderKey: jest.fn(async () => undefined), endHolderKeyWindow: jest.fn(async () => undefined) };
 });
 jest.mock('../services/credential-store', () => ({
     putCredential: jest.fn(async (e: object) => ({ ...e, id: 'f'.repeat(32), bound: false, storedAt: 1 })),
@@ -45,7 +45,7 @@ jest.mock('../services/wia', () => ({
 jest.mock('../services/app-attest', () => ({ getAttestationServerToken: jest.fn() }));
 
 import { AttributeVerifierError, postToAttributeVerifier } from '../services/attribute-verifier';
-import { deleteHolderKey, jwkOf, makeHolderKey, thumbprintOf, type HolderKey } from '../services/credential-keys';
+import { deleteHolderKey, endHolderKeyWindow, jwkOf, makeHolderKey, thumbprintOf, type HolderKey } from '../services/credential-keys';
 import { putCredential, removeCredential } from '../services/credential-store';
 import { keyAttestationClientDataHash } from '../services/key-attestation';
 import {
@@ -216,5 +216,28 @@ describe('a credential request', () => {
         });
         await expect(requestCredentials({ audience: 'a', sourceProof: SOURCE, count: 1 })).rejects.toMatchObject({ reason });
         expect(deleteHolderKey).toHaveBeenCalledWith(made[0].id);
+    });
+});
+
+describe('a pool fill and the holder keys\' window', () => {
+    it('closes the window when it ends, kept or refused', async () => {
+        post.mockImplementation(async (path: string) => {
+            if (path === '/oid4vci/nonce') return { c_nonce: 'cn' };
+            return { credentials: made.map((k) => ({ credential: credentialFor(k) })) };
+        });
+        await requestCredentials({ audience: 'a', sourceProof: SOURCE, count: 1 });
+        expect(endHolderKeyWindow).toHaveBeenCalledTimes(1);
+        post.mockImplementation(async (path: string) => {
+            if (path === '/oid4vci/nonce') return { c_nonce: 'cn' };
+            throw new AttributeVerifierError(403, 'denied', { error: 'credential_request_denied' });
+        });
+        await expect(requestCredentials({ audience: 'a', sourceProof: SOURCE, count: 1 })).rejects.toBeInstanceOf(IssuanceRefused);
+        expect(endHolderKeyWindow).toHaveBeenCalledTimes(2);
+    });
+
+    it('never asks for a holder step-up itself', () => {
+        const src = require('fs').readFileSync(require('path').join(__dirname, '../services/oid4vci.ts'), 'utf8');
+        expect(src).not.toMatch(/authenticateForSigning\(/);
+        expect(src).toMatch(/finally \{\s*await endHolderKeyWindow\(\);/);
     });
 });

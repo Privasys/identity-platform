@@ -100,6 +100,14 @@ export async function signWithHolderKey(id: string, data: Uint8Array): Promise<U
     return raw;
 }
 
+/**
+ * Close the holder keys' window (iOS): a pool fill's prompt never covers a
+ * presentation, which always opens its own with the sign-in's Face ID.
+ */
+export async function endHolderKeyWindow(): Promise<void> {
+    await NativeKeys.endHolderKeyWindow().catch(() => undefined);
+}
+
 /** Delete a holder key. Never anything that is not one. */
 export async function deleteHolderKey(id: string): Promise<void> {
     if (!isHolderKeyId(id)) return;

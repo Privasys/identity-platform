@@ -29,7 +29,15 @@ import { derToRawEcdsa } from '@/services/encauth';
 import { base64urlToBytes, bytesToBase64url } from '@/utils/encoding';
 
 import { AttributeVerifierError, postToAttributeVerifier } from './attribute-verifier';
-import { deleteHolderKey, makeHolderKey, signWithHolderKey, thumbprintOf, type HolderKey, type P256Jwk } from './credential-keys';
+import {
+    deleteHolderKey,
+    endHolderKeyWindow,
+    makeHolderKey,
+    signWithHolderKey,
+    thumbprintOf,
+    type HolderKey,
+    type P256Jwk,
+} from './credential-keys';
 import { putCredential, removeCredential, type CredentialEntry } from './credential-store';
 import { iosKeyAttestation } from './key-attestation';
 import { ensureWia, signForVerifier, verifierDevicePublicKey } from './wia';
@@ -180,6 +188,22 @@ export async function requestCredentials(opts: {
     const now = opts.nowSeconds ?? (() => Math.floor(Date.now() / 1000));
     const count = Math.min(Math.max(opts.count ?? POOL_SIZE, 1), POOL_SIZE);
     const sourceJti = sourceJtiOf(opts.sourceProof);
+    // A pool fill never opens the holder keys' window for anything else: it
+    // asks for no holder step-up (authenticateForSigning with forHolderKeys),
+    // and the window its first signature opens is closed when it ends.
+    try {
+        return await fill(opts, now, count, sourceJti);
+    } finally {
+        await endHolderKeyWindow();
+    }
+}
+
+async function fill(
+    opts: { audience: string; sourceProof: unknown },
+    now: () => number,
+    count: number,
+    sourceJti: string,
+): Promise<CredentialEntry[]> {
     for (let attempt = 0; attempt < 2; attempt++) {
         const keys: HolderKey[] = [];
         try {

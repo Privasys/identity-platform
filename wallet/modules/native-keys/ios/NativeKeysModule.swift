@@ -262,6 +262,15 @@ public class NativeKeysModule: Module {
             }
         }
 
+        // Close the holder keys' window now: the next holder-key signature asks
+        // for a Face ID of its own. Run after a pool fill (whose fresh keys'
+        // first signatures prompt), so that prompt never covers an older
+        // credential's presentation.
+        AsyncFunction("endHolderKeyWindow") { () in
+            Self.holderContext = Self.makeHolderContext()
+            Self.holderVerifiedAt = nil
+        }
+
         // keyExists, deleteKey and getPublicKey take an optional key kind:
         // omitted or "signing" is a key from generateKey, "approval" one from
         // generateApprovalKey and "receive" one from generateReceiveKey.

@@ -41,6 +41,18 @@ class NativeRaTlsModule : Module() {
             XWingKeyStore.restoreAll(context)
         }
 
+        // The credential store's key into the library (verifier credentials).
+        // JavaScript gets a state, never the key.
+        Function("credentialStoreOpen") {
+            val context = appContext.reactContext ?: throw IllegalStateException("no context")
+            CredentialStoreKey.open(context)
+        }
+
+        Function("credentialStoreDelete") {
+            val context = appContext.reactContext ?: throw IllegalStateException("no context")
+            CredentialStoreKey.delete(context)
+        }
+
         AsyncFunction("inspect") { host: String, port: Int, caCertPath: String? ->
             runBlocking(Dispatchers.IO) {
                 NativeRaTlsBridge.nativeInspect(host, port, caCertPath)

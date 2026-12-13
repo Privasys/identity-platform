@@ -65,6 +65,7 @@ import { RECOVERY_STATE_KEY } from '@/services/recovery-api';
 import { forgetRetiredSealKey } from '@/services/notify-seal';
 import { clearSovereignLocalState } from '@/services/sovereign';
 import { clearWia } from '@/services/wia';
+import { wipeStore } from '@/services/credential-store';
 import { useAuthStore } from '@/stores/auth';
 import { useConsentStore } from '@/stores/consent';
 import { useCapabilitiesStore } from '@/stores/capabilities';
@@ -166,6 +167,8 @@ export async function wipeWallet(): Promise<void> {
         // Which proofs and ID receipts the verifiers no longer accept.
         settle('retired artefacts', clearRetiredArtefacts()),
         settle('wallet instance attestation', clearWia()),
+        // Verifier credentials: their files and the store key.
+        settle('credential store', wipeStore()),
         settle('platform token', clearPlatformToken()),
         settle('recovery state', SecureStore.deleteItemAsync(RECOVERY_STATE_KEY)),
         settle('retired notification key', forgetRetiredSealKey()),

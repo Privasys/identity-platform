@@ -261,6 +261,16 @@ public class NativeRaTlsModule: Module {
             XWingKeyStore.restoreAll()
         }
 
+        // The credential store's key into the library (verifier credentials).
+        // JavaScript gets a state, never the key.
+        Function("credentialStoreOpen") { () -> String in
+            CredentialStoreKey.open()
+        }
+
+        Function("credentialStoreDelete") { () -> String in
+            CredentialStoreKey.delete()
+        }
+
         AsyncFunction("requestBytes") { (method: String, host: String, port: Int, path: String, body: String, headersJson: String?, caCertPath: String?, optionsJson: String?) -> [String: Any] in
             return await withCheckedContinuation { continuation in
                 DispatchQueue.global(qos: .userInitiated).async {

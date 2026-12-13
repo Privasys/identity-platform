@@ -55,6 +55,65 @@ export function cryptoRestore(): number {
     return NativeRaTls.cryptoRestore() as number;
 }
 
+/**
+ * Load the credential store's key into the library (verifier credentials):
+ * "ready" (put back), "new" (none was kept: a new one), or "reset" (the kept
+ * one is permanently gone: a new one, and the store's files must be dropped).
+ * Throws with kind "key_unavailable" when the phone cannot give it now
+ * (locked): nothing was touched, try later. The key itself never reaches
+ * JavaScript; the store seals and opens by its alias through crypto().
+ */
+export function credentialStoreOpen(): 'ready' | 'new' | 'reset' {
+    if (!NativeRaTls) throw new Error('NativeRaTls is not available on web');
+    const out = JSON.parse(NativeRaTls.credentialStoreOpen()) as { ok?: { state?: string }; error?: string; kind?: string };
+    const state = out.ok?.state;
+    if (state === 'ready' || state === 'new' || state === 'reset') return state;
+    throw new StoreCryptoError(out.kind === 'key_unavailable' ? 'key_unavailable' : 'failed', out.error ?? 'the credential store key did not open');
+}
+
+/** Delete the credential store's key everywhere (wiping the wallet). */
+export function credentialStoreDelete(): void {
+    if (!NativeRaTls) throw new Error('NativeRaTls is not available on web');
+    const out = JSON.parse(NativeRaTls.credentialStoreDelete()) as { ok?: unknown; error?: string };
+    if (!out.ok) throw new Error(out.error ?? 'the credential store key was not deleted');
+}
+
+/** The library alias the credential store seals and opens with. */
+export const CREDENTIAL_STORE_ALIAS = 'privasys.credential-store';
+
+/**
+ * Why the credential store's crypto refused: the key is not loaded now
+ * (`key_unavailable`: touch nothing, try later), a sealed file does not open
+ * under it (`auth_failed`: that file is not the store's), or anything else.
+ */
+export class StoreCryptoError extends Error {
+    constructor(
+        readonly kind: 'key_unavailable' | 'auth_failed' | 'failed',
+        message: string,
+    ) {
+        super(message);
+        this.name = 'StoreCryptoError';
+    }
+}
+
+function aead(request: Record<string, unknown>): Record<string, unknown> {
+    if (!NativeRaTls) throw new Error('NativeRaTls is not available on web');
+    const out = JSON.parse(NativeRaTls.crypto(JSON.stringify(request))) as { ok?: Record<string, unknown>; error?: string; kind?: string };
+    if (out.ok && out.error === undefined) return out.ok;
+    const kind = out.kind === 'key_unavailable' || out.kind === 'auth_failed' ? out.kind : 'failed';
+    throw new StoreCryptoError(kind, `crypto ${String(request.op)}: ${out.error ?? 'no answer'}`);
+}
+
+/** Seal bytes (hex) with the credential store's key, bound to `aad` (hex): nonce || ciphertext || tag, hex. */
+export function credentialSeal(aadHex: string, ptHex: string): string {
+    return String(aead({ op: 'aes256gcm_seal', alias: CREDENTIAL_STORE_ALIAS, aad: aadHex, pt: ptHex }).sealed ?? '');
+}
+
+/** Open what credentialSeal sealed under the same `aad`: the bytes, hex. */
+export function credentialOpen(sealedHex: string, aadHex: string): string {
+    return String(aead({ op: 'aes256gcm_open', alias: CREDENTIAL_STORE_ALIAS, sealed: sealedHex, aad: aadHex }).pt ?? '');
+}
+
 /** An Error carrying the native RA-TLS failure category, so callers can branch
  *  their recovery UX (continue-anyway vs show-the-problem). */
 /** Connection options of `request()` (RA-TLS v2 trust selection). */

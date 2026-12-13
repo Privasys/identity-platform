@@ -58,6 +58,8 @@ jest.mock('@/services/grants-index', () => ({
 // The automatic profile copy is a file the phone's own backup carries; the
 // next identity on this device must not inherit it.
 const mockClearProfileBackup = jest.fn(async () => undefined);
+const mockWipeStore = jest.fn(async () => undefined);
+jest.mock('@/services/credential-store', () => ({ wipeStore: () => mockWipeStore() }));
 jest.mock('@/services/profile-backup', () => ({
     clearProfileBackupLocalState: () => mockClearProfileBackup(),
 }));
@@ -345,4 +347,12 @@ it('deletes the approval and receive keys and the holder record', async () => {
     expect(NativeKeys.deleteKey).toHaveBeenCalledWith('privasys-approval-x', 'approval');
     expect(NativeKeys.deleteKey).toHaveBeenCalledWith('privasys-receive-x', 'receive');
     expect(Object.keys(storage).filter((k) => k.startsWith('privasys.holder'))).toEqual([]);
+});
+
+describe('the credential store', () => {
+    it('is wiped with the wallet: its files and its key', async () => {
+        mockWipeStore.mockClear();
+        await wipeWallet();
+        expect(mockWipeStore).toHaveBeenCalledTimes(1);
+    });
 });

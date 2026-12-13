@@ -483,3 +483,26 @@ test('a WebSocket seals its query and headers in its first frame', async () => {
     const big = open('/ws', { 'X-Big': 'a'.repeat(5000) });
     await assert.rejects(big.ready);
 });
+
+test('concurrent requests reach the enclave in counter order, whatever the network does', async () => {
+    // The relay refuses a counter lower than one it has already seen. A
+    // network that holds each request for a random time would otherwise let
+    // a later counter in first, and cost the earlier request a 401 "replay".
+    const enclave = new Enclave((r) => ({ status: 200, body: r.target }));
+    let next = 0;
+    const refused: number[] = [];
+    const network: typeof fetch = async (input, init = {}) => {
+        if (String(input).endsWith('/__privasys/session-bootstrap')) return enclave.fetch(input, init);
+        await new Promise((res) => setTimeout(res, Math.random() * 15));
+        const { ctr } = decode(Buffer.from(init.body as Uint8Array)) as { ctr: number };
+        if (ctr < next) { refused.push(ctr); return new Response('replay', { status: 401 }); }
+        next = ctr + 1;
+        return enclave.fetch(input, init);
+    };
+    const r = await PrivasysSession.resume({ host: enclave.host, getEncAuth: async () => enclave.voucher, fetchImpl: network });
+    assert.ok('session' in r);
+    const s = r.session;
+    const answers = await Promise.all(Array.from({ length: 20 }, (_, i) => s.request('GET', `/item/${i}`)));
+    assert.deepEqual(refused, [], 'no request was refused as a replay');
+    answers.forEach((a, i) => assert.deepEqual([a.status, Buffer.from(a.body).toString()], [200, `/item/${i}`]));
+});

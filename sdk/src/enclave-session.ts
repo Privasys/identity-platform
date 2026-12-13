@@ -192,6 +192,10 @@ interface Attempt {
  *  enclave's record of the first copy outlives it. */
 const RESEND_WITHIN_MS = 5 * 60_000;
 
+/** How long a request that has no answer yet holds back the ones after it
+ *  (see PrivasysSession.inOrder). */
+const ORDER_STALL_MS = 30_000;
+
 interface Clocks { monotonic: number; wall: number }
 
 const now = (): Clocks => ({ monotonic: performance.now(), wall: Date.now() });
@@ -215,6 +219,8 @@ export class PrivasysSession {
     private readonly fetchImpl: typeof fetch;
     private c2sCtr = 0n;
     private s2cCtr = 0n;
+    /** The send before the next one: see inOrder. */
+    private sendChain: Promise<void> = Promise.resolve();
     private getEncAuth?: GetEncAuth;
     /** The voucher-backed rebind in flight: it replaces this session's id
      *  and keys, so one runs at a time and every caller shares it. */
@@ -401,6 +407,26 @@ export class PrivasysSession {
     }
 
     /**
+     * Runs `send` (take a counter, seal, put the request on the wire, wait
+     * for the answer's headers) after the previous send has its answer's
+     * headers. The enclave refuses a counter lower than one it has already
+     * seen, so two requests sealed in one order and run in the other would
+     * cost the first a 401 "replay": concurrent calls are put on the wire in
+     * counter order instead, and every app can call request() and stream()
+     * as freely as fetch. A send with no answer after ORDER_STALL_MS stops
+     * holding the queue: its frame has long left, in order.
+     */
+    private inOrder<T>(send: () => Promise<T>): Promise<T> {
+        const run = this.sendChain.then(send, send);
+        this.sendChain = new Promise<void>((resolve) => {
+            const t = setTimeout(resolve, ORDER_STALL_MS);
+            const done = (): void => { clearTimeout(t); resolve(); };
+            run.then(done, done);
+        });
+        return run;
+    }
+
+    /**
      * After an unsealed 401 on a request sent on `sentOn`: true when the
      * request can be retried on a live session. A concurrent request may
      * already have rebound the session while this one was on the wire; its
@@ -426,17 +452,19 @@ export class PrivasysSession {
         if (replaces && elapsedSince(replaces.at) > RESEND_WITHIN_MS) throw new RequestRefusedError(401, 'resend-too-late');
         const request = wire.encodeRequest(method.toUpperCase(), target, headers, plaintext,
             replaces && { sessionId: base64UrlDecode(replaces.sessionId), ctr: replaces.ctr });
-        const ctr = this.c2sCtr++;
-        attempt.sent = { sessionId, ctr, at: now() };
-        const sealed = await wire.seal(v2.c2s, ctr, request, wire.aad.request(path, sessionId));
-        const resp = await this.fetchImpl(`https://${this.host}${path}`, {
-            method: 'POST',
-            headers: { 'Content-Type': SEALED_CONTENT_TYPE, 'Authorization': `${SESSION_AUTH_SCHEME} ${sessionId}` },
-            body: sealed as BodyInit,
-            redirect: 'error',
-            ...(init?.signal ? { signal: init.signal } : {}),
+        return this.inOrder(async () => {
+            const ctr = this.c2sCtr++;
+            attempt.sent = { sessionId, ctr, at: now() };
+            const sealed = await wire.seal(v2.c2s, ctr, request, wire.aad.request(path, sessionId));
+            const resp = await this.fetchImpl(`https://${this.host}${path}`, {
+                method: 'POST',
+                headers: { 'Content-Type': SEALED_CONTENT_TYPE, 'Authorization': `${SESSION_AUTH_SCHEME} ${sessionId}` },
+                body: sealed as BodyInit,
+                redirect: 'error',
+                ...(init?.signal ? { signal: init.signal } : {}),
+            });
+            return { resp, path, ctr };
         });
-        return { resp, path, ctr };
     }
 
     private async requestV2(v2: wire.WireKeys, method: string, callerPath: string, body: unknown, init: RequestInit | undefined, attempt: Attempt): Promise<SealedResponse> {
@@ -491,35 +519,37 @@ export class PrivasysSession {
         const ad = encodeAD(upperMethod, path, sessionId);
 
         const plaintext = serializePlaintext(body);
-        const ctr = this.c2sCtr++;
-        attempt.sent = { sessionId, ctr, at: now() };
-        const nonce = makeNonce(keys.c2sPrefix, ctr);
-        const ct = new Uint8Array(
-            await crypto.subtle.encrypt(
-                { name: 'AES-GCM', iv: nonce as BufferSource, additionalData: ad as BufferSource },
-                keys.aead,
-                plaintext as BufferSource,
-            ),
-        );
-        const reqBody = encodeSealed({ v: 1, ctr, ct });
+        const resp = await this.inOrder(async () => {
+            const ctr = this.c2sCtr++;
+            attempt.sent = { sessionId, ctr, at: now() };
+            const nonce = makeNonce(keys.c2sPrefix, ctr);
+            const ct = new Uint8Array(
+                await crypto.subtle.encrypt(
+                    { name: 'AES-GCM', iv: nonce as BufferSource, additionalData: ad as BufferSource },
+                    keys.aead,
+                    plaintext as BufferSource,
+                ),
+            );
+            const reqBody = encodeSealed({ v: 1, ctr, ct });
 
-        const headers = new Headers(init?.headers);
-        headers.set('Content-Type', SEALED_CONTENT_TYPE);
-        headers.set('Authorization', `${SESSION_AUTH_SCHEME} ${sessionId}`);
+            const headers = new Headers(init?.headers);
+            headers.set('Content-Type', SEALED_CONTENT_TYPE);
+            headers.set('Authorization', `${SESSION_AUTH_SCHEME} ${sessionId}`);
 
-        // fetch forbids a body on GET/HEAD, so for those methods the (tiny —
-        // empty-plaintext) envelope travels in the X-Privasys-Sealed header
-        // instead. The AAD already binds the real method and path, so the
-        // header envelope cannot be replayed onto another route or verb.
-        const bodyless = upperMethod === 'GET' || upperMethod === 'HEAD';
-        if (bodyless) headers.set(SEALED_ENVELOPE_HEADER, base64UrlEncode(reqBody));
+            // fetch forbids a body on GET/HEAD, so for those methods the (tiny —
+            // empty-plaintext) envelope travels in the X-Privasys-Sealed header
+            // instead. The AAD already binds the real method and path, so the
+            // header envelope cannot be replayed onto another route or verb.
+            const bodyless = upperMethod === 'GET' || upperMethod === 'HEAD';
+            if (bodyless) headers.set(SEALED_ENVELOPE_HEADER, base64UrlEncode(reqBody));
 
-        const url = `https://${this.host}${path}`;
-        const resp = await this.fetchImpl(url, {
-            ...init,
-            method: upperMethod,
-            headers,
-            ...(bodyless ? {} : { body: reqBody as BodyInit }),
+            const url = `https://${this.host}${path}`;
+            return this.fetchImpl(url, {
+                ...init,
+                method: upperMethod,
+                headers,
+                ...(bodyless ? {} : { body: reqBody as BodyInit }),
+            });
         });
 
         const respCT = resp.headers.get('content-type') ?? '';
@@ -721,35 +751,37 @@ export class PrivasysSession {
         const ad = encodeAD(upperMethod, path, sessionId);
 
         const plaintext = serializePlaintext(body);
-        const ctr = this.c2sCtr++;
-        attempt.sent = { sessionId, ctr, at: now() };
-        const nonce = makeNonce(keys.c2sPrefix, ctr);
-        const ct = new Uint8Array(
-            await crypto.subtle.encrypt(
-                { name: 'AES-GCM', iv: nonce as BufferSource, additionalData: ad as BufferSource },
-                keys.aead,
-                plaintext as BufferSource,
-            ),
-        );
-        const reqBody = encodeSealed({ v: 1, ctr, ct });
+        const resp = await this.inOrder(async () => {
+            const ctr = this.c2sCtr++;
+            attempt.sent = { sessionId, ctr, at: now() };
+            const nonce = makeNonce(keys.c2sPrefix, ctr);
+            const ct = new Uint8Array(
+                await crypto.subtle.encrypt(
+                    { name: 'AES-GCM', iv: nonce as BufferSource, additionalData: ad as BufferSource },
+                    keys.aead,
+                    plaintext as BufferSource,
+                ),
+            );
+            const reqBody = encodeSealed({ v: 1, ctr, ct });
 
-        const headers = new Headers(init?.headers);
-        headers.set('Content-Type', SEALED_CONTENT_TYPE);
-        headers.set('Authorization', `${SESSION_AUTH_SCHEME} ${sessionId}`);
+            const headers = new Headers(init?.headers);
+            headers.set('Content-Type', SEALED_CONTENT_TYPE);
+            headers.set('Authorization', `${SESSION_AUTH_SCHEME} ${sessionId}`);
 
-        // fetch forbids a body on GET/HEAD, so for those methods the (tiny —
-        // empty-plaintext) envelope travels in the X-Privasys-Sealed header
-        // instead. The AAD already binds the real method and path, so the
-        // header envelope cannot be replayed onto another route or verb.
-        const bodyless = upperMethod === 'GET' || upperMethod === 'HEAD';
-        if (bodyless) headers.set(SEALED_ENVELOPE_HEADER, base64UrlEncode(reqBody));
+            // fetch forbids a body on GET/HEAD, so for those methods the (tiny —
+            // empty-plaintext) envelope travels in the X-Privasys-Sealed header
+            // instead. The AAD already binds the real method and path, so the
+            // header envelope cannot be replayed onto another route or verb.
+            const bodyless = upperMethod === 'GET' || upperMethod === 'HEAD';
+            if (bodyless) headers.set(SEALED_ENVELOPE_HEADER, base64UrlEncode(reqBody));
 
-        const url = `https://${this.host}${path}`;
-        const resp = await this.fetchImpl(url, {
-            ...init,
-            method: upperMethod,
-            headers,
-            ...(bodyless ? {} : { body: reqBody as BodyInit }),
+            const url = `https://${this.host}${path}`;
+            return this.fetchImpl(url, {
+                ...init,
+                method: upperMethod,
+                headers,
+                ...(bodyless ? {} : { body: reqBody as BodyInit }),
+            });
         });
 
         const respCT = resp.headers.get('content-type') ?? '';

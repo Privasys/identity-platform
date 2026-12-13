@@ -23,6 +23,7 @@
  */
 
 import { FRAME_PATH } from './frame-path';
+import { SdkVersionError } from '../frame-protocol';
 import { Channel, SealedBridge, directTransport } from './app-channel';
 import { openGate, type GateResult, type GateRun } from './gate-frame';
 import { approvalReason, appHost, channelState, parseView, sessionOf, widenedBy, type SessionView } from './session';
@@ -127,7 +128,7 @@ export class AuthFrame {
             const merged = new Set([...(this.config.attributes ?? []), ...opts.attributes]);
             this.config = { ...this.config, attributes: [...merged] };
         }
-        const view = await this.load().catch(() => null);
+        const view = await this.load().catch(keepVersionErrors);
         if (view && !widenedBy(this.config, view)) return this.current!;
 
         const result = await this.ceremony({
@@ -340,7 +341,7 @@ export class AuthFrame {
     /** The current session, from the frame if not known yet; throws when signed out. */
     private async signedIn(): Promise<Session> {
         this.alive();
-        if (!this.known) await this.load().catch(() => null);
+        if (!this.known) await this.load().catch(keepVersionErrors);
         if (!this.current) throw new Error('AuthFrame: not signed in; call connect() first');
         return this.current;
     }
@@ -485,4 +486,11 @@ function channelEnd(status: unknown, reason: unknown): ChannelEnd | undefined {
     if (status === 'reapproval-required') return { needs: 'approval', reason: why ?? 'approval-required' };
     if (status === 'signed-out') return { needs: 'sign-in', reason: why ?? 'signed-out' };
     return undefined;
+}
+
+/** A failed session check counts as signed out, except a version mismatch,
+ *  which the page must hear: nothing works until the SDK is updated. */
+function keepVersionErrors(err: unknown): null {
+    if (err instanceof SdkVersionError) throw err;
+    return null;
 }

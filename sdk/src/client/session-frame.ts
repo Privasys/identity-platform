@@ -9,6 +9,8 @@
  * out, to hear of a sign-in from another tab.
  */
 
+import { checkFrame } from '../frame-protocol';
+
 const HIDDEN = 'position:fixed;width:0;height:0;border:none;opacity:0;pointer-events:none;';
 
 interface PendingCall {
@@ -31,7 +33,9 @@ export class SessionFrame {
         const data = e.data as Record<string, unknown> | null;
         if (!data || typeof data.type !== 'string') return;
         if (data.type === 'privasys:ready') {
-            this.markReady?.();
+            const mismatch = checkFrame(data, this.authOrigin + this.framePath);
+            if (mismatch) this.failReady?.(mismatch);
+            else this.markReady?.();
             return;
         }
         if (data.type === 'privasys:renewal') {
@@ -49,6 +53,7 @@ export class SessionFrame {
         this.onEvent(data);
     };
     private markReady: (() => void) | null = null;
+    private failReady: ((err: Error) => void) | null = null;
 
     constructor(
         private readonly authOrigin: string,
@@ -76,7 +81,18 @@ export class SessionFrame {
             this.markReady = () => {
                 clearTimeout(timer);
                 this.markReady = null;
+                this.failReady = null;
                 resolve();
+            };
+            // A frame this copy of the SDK cannot work with: say so, plainly.
+            this.failReady = (err) => {
+                clearTimeout(timer);
+                this.markReady = null;
+                this.failReady = null;
+                this.teardown();
+                this.ready = null;
+                console.error('[privasys]', err.message);
+                reject(err);
             };
         });
         document.body.appendChild(iframe);

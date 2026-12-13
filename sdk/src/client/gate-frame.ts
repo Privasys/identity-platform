@@ -8,6 +8,7 @@
  */
 
 import { FRAME_PATH } from './frame-path';
+import { checkFrame } from '../frame-protocol';
 import { FRAME_SIZE_MESSAGE, inlineFrameHeight } from '../frame-size';
 import { sanitiseGateState, type GateChoice, type GateOptions } from '../gate-headless';
 import { InsufficientCreditsError, type GateOutcome, type HeadlessGate } from './types';
@@ -128,7 +129,13 @@ export function openGate(opts: {
         const data = e.data;
         if (!data || typeof data.type !== 'string') return;
         switch (data.type) {
-            case 'privasys:ready':
+            case 'privasys:ready': {
+                const mismatch = checkFrame(data, frameUrl);
+                if (mismatch) {
+                    console.error('[privasys]', mismatch.message);
+                    fail(mismatch);
+                    break;
+                }
                 post({
                     type: 'privasys:init',
                     config: {
@@ -138,6 +145,7 @@ export function openGate(opts: {
                     },
                 });
                 break;
+            }
             case 'privasys:result': {
                 const result = (data.result ?? {}) as GateResult;
                 const s = settle;

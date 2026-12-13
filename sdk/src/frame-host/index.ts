@@ -17,6 +17,7 @@
 import { DEVICE_POPUP_HASH, runDevicePopup } from './device-popup';
 import { startRenewalWatch } from './renewal';
 import { startRouter } from './router';
+import { readyMessage } from '../frame-protocol';
 
 startRenewalWatch();
 startRouter();
@@ -25,6 +26,7 @@ if (window.opener && window.parent === window && globalThis.location.hash === DE
     // This page was opened as the device popup, not embedded as the gate.
     runDevicePopup();
 } else {
-    // Signal to parent that the iframe is ready to receive messages
-    window.parent.postMessage({ type: 'privasys:ready' }, '*');
+    // Signal to parent that the iframe is ready to receive messages, and
+    // which protocol it speaks (frame-protocol.ts).
+    window.parent.postMessage(readyMessage(), '*');
 }

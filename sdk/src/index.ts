@@ -3,6 +3,7 @@
 
 export { AuthFrame } from './client/auth-frame';
 export { ApprovalRequiredError, ConnectError, InsufficientCreditsError, RequestRefusedError, UnsealedAnswerError } from './client/types';
+export { SdkVersionError } from './frame-protocol';
 export type {
     AppChannel,
     AppResponse,

@@ -179,6 +179,17 @@ RatlsResponse *ratls_request_bytes(const char *method, const char *host, uint16_
 /// Free a response from ratls_request_bytes, with its body and error.
 void ratls_free_response(RatlsResponse *resp);
 
+/// One cryptographic operation (ra-tls-clients v0.19.0): a JSON
+/// request {"op": ..., ...} with byte strings in lowercase hex, answered
+/// {"ok": {...}} or {"error": "..."}. Call ratls_free_string() on the result.
+/// (Not in ra-tls-clients' own header: kept here when that header is copied.)
+char *ratls_crypto(const char *request_json);
+
+/// The platform glue's own cryptographic entry: X-Wing keys kept on the
+/// device (made with their private key for the glue to store, and restored).
+/// Never exposed to JavaScript. Call ratls_free_string() on the result.
+char *ratls_crypto_keystore(const char *request_json);
+
 #ifdef __cplusplus
 }
 #endif

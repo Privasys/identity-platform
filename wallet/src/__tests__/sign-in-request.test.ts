@@ -105,6 +105,17 @@ describe('a device sign-in\'s card', () => {
         expect(r.deviceCard).toBeUndefined();
     });
 
+    it('is refused when it would also open a sealed session, whichever side says so', async () => {
+        answer(200, facts({ sealed: { apps: ['app.apps.privasys.org'] } }));
+        await expect(resolveSignIn(claims())).rejects.toEqual(refused('untrusted'));
+        answer(200, facts());
+        await expect(resolveSignIn(claims({ mode: 'session-relay', appHost: 'app.apps.privasys.org', sdkPub: 'x', nonce: 'n' })))
+            .rejects.toEqual(refused('untrusted'));
+        // privasys.id's own form of a device request: a sealed part naming no app.
+        answer(200, facts({ sealed: { apps: [] } }));
+        await expect(resolveSignIn(claims())).resolves.toMatchObject({ device: true });
+    });
+
     it.each<[string, object, string]>([
         ['a code that is not plain', { user_code: 'b33d pgjl' }, 'untrusted'],
         ['a code with a newline', { user_code: 'B33D\nPGJL' }, 'untrusted'],

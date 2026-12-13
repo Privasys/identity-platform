@@ -202,6 +202,14 @@ function sealedPart(s: StatedRequest, claimed: Partial<QRPayload>): Partial<QRPa
 
 /** The request as privasys.id states it. */
 function asStated(s: StatedRequest, claimed: Partial<QRPayload>, relay: string): QRPayload {
+    // A device sign-in opens no sealed session: its passkey signs the device
+    // binding, and the session-relay binding would take its place. privasys.id
+    // states a device request with no apps, so this is never both; if it ever
+    // were, it is refused rather than signed with either binding.
+    const device = s.device === true || s.client_id === CLI_CLIENT_ID;
+    if (device && sealedPart(s, claimed).mode === 'session-relay') {
+        throw new RequestRefused('untrusted', 'a device sign-in with a sealed session');
+    }
     return {
         origin: IDP_HOST,
         rpId: IDP_HOST,

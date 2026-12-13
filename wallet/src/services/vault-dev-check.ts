@@ -89,7 +89,10 @@ export async function verifyDevGroup(
         checks.push({ id, build });
     }
     const token = await getAttestationServerToken();
-    if (!token) return { kind: 'unreachable' };
+    if (!token) {
+        console.warn('[vault-dev-check] could not check: no attestation server token on this phone');
+        return { kind: 'unreachable' };
+    }
     let unreachable = false;
     for (const { id, build } of checks) {
         try {
@@ -99,6 +102,8 @@ export async function verifyDevGroup(
             if (!(await devVaultReleaseFor(build))) return { kind: 'refused' };
         } catch (e) {
             if (!couldNotCheck(e)) return { kind: 'refused' };
+            const kind = e instanceof RaTlsError ? e.kind ?? 'unknown' : 'network or storage';
+            console.warn(`[vault-dev-check] could not check a member's quote: ${kind}`);
             unreachable = true;
         }
     }

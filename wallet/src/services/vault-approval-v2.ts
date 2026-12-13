@@ -175,14 +175,17 @@ export async function releaseVerdict(
     let release: VaultRelease | null;
     try {
         release = await vaultReleaseFor(builds[0], opts.hint);
-    } catch {
+    } catch (e) {
+        // Which lookup could not be made, never what it was about: the card says only "could not check".
+        console.warn(`[vault-release] could not check: the release list (${e instanceof Error ? e.message : 'error'})`);
         return { kind: 'unreachable' };
     }
     if (!release && opts.members && opts.members.length > 0 && opts.identities) {
         let dev: VaultRelease | null;
         try {
             dev = await devVaultReleaseFor(builds[0], opts.hint);
-        } catch {
+        } catch (e) {
+            console.warn(`[vault-release] could not check: the dev release list (${e instanceof Error ? e.message : 'error'})`);
             return { kind: 'unreachable' };
         }
         if (dev) {

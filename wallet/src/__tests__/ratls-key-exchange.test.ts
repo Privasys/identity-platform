@@ -83,4 +83,19 @@ describe('the key exchange of a connection', () => {
         expect(view).toContain("t('attestation.classicalKeyExchange')");
         expect(view).not.toMatch(/continueAnyway|connectAnyway/);
     });
+
+    it('is required to be post-quantum when inspecting an enclave, fixed in the native code of both platforms', () => {
+        const fs = jest.requireActual('fs') as typeof import('fs');
+        const path = jest.requireActual('path') as typeof import('path');
+        const read = (p: string) => fs.readFileSync(path.join(__dirname, '../../modules/native-ratls', p), 'utf8');
+        const swift = read('ios/NativeRaTlsModule.swift');
+        const jni = read('android/src/main/jni/ratls_jni.c');
+        expect(swift).toContain('static let inspectOptions = "{\\"key_exchange\\":\\"require_hybrid\\"}"');
+        expect(swift).toMatch(/ratls_inspect_with\(hostPtr, UInt16\(port\), pathPtr, optionsPtr\)/);
+        expect(swift).toMatch(/ratls_inspect_with\(hostPtr, UInt16\(port\), nil, optionsPtr\)/);
+        expect(jni).toContain('"{\\"key_exchange\\":\\"require_hybrid\\"}"');
+        // The plain call, which leaves the key exchange to the library, is never made.
+        expect(swift).not.toMatch(/ratls_inspect\(/);
+        expect(jni.replace(/extern char \*ratls_inspect\(/, '')).not.toMatch(/ratls_inspect\(/);
+    });
 });

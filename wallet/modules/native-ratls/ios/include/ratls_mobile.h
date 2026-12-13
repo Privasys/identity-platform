@@ -28,6 +28,17 @@ extern "C" {
 /// Error:   { "error": "description" }
 char *ratls_inspect(const char *host, uint16_t port, const char *ca_cert_path);
 
+/// ratls_inspect with connection options (ra-tls-clients v1.3.0).
+///
+/// @param options_json Optional JSON object {"key_exchange": "prefer" | "require_hybrid"};
+///                     NULL or "" is ratls_inspect. With "require_hybrid" only the hybrid
+///                     post-quantum group X25519MLKEM768 is offered; a server without it
+///                     fails with the error kind "classical_key_exchange" (terminal: never
+///                     retried with "prefer").
+/// @return             As ratls_inspect; the result names the group in "key_exchange_group".
+char *ratls_inspect_with(const char *host, uint16_t port, const char *ca_cert_path,
+                         const char *options_json);
+
 /// Connect to an enclave and verify its RA-TLS certificate against a policy.
 ///
 /// @param host         Hostname or IP (null-terminated UTF-8).

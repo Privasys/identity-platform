@@ -8,6 +8,9 @@
 
 // From ratls_mobile static library
 extern char *ratls_inspect(const char *host, unsigned short port, const char *ca_cert_path);
+/* ra-tls-clients v1.3.0: options_json {"key_exchange":"prefer"|"require_hybrid"}. */
+extern char *ratls_inspect_with(const char *host, unsigned short port, const char *ca_cert_path,
+                                const char *options_json);
 extern char *ratls_verify(const char *host, unsigned short port, const char *ca_cert_path,
                           const char *policy_json);
 extern char *ratls_post(const char *host, unsigned short port, const char *ca_cert_path,
@@ -81,7 +84,10 @@ Java_org_privasys_nativeratls_NativeRaTlsBridge_nativeInspect(
     const char *host_c = (*env)->GetStringUTFChars(env, host, NULL);
     const char *ca_c = ca_cert_path ? (*env)->GetStringUTFChars(env, ca_cert_path, NULL) : NULL;
 
-    char *result = ratls_inspect(host_c, (unsigned short)port, ca_c);
+    /* Inspecting reaches an enclave like every other call, so it requires the
+     * hybrid post-quantum key exchange too. Fixed here, below JavaScript. */
+    char *result = ratls_inspect_with(host_c, (unsigned short)port, ca_c,
+                                      "{\"key_exchange\":\"require_hybrid\"}");
 
     (*env)->ReleaseStringUTFChars(env, host, host_c);
     if (ca_c) (*env)->ReleaseStringUTFChars(env, ca_cert_path, ca_c);

@@ -5,6 +5,10 @@ import ExpoModulesCore
 import NativeRaTlsC
 
 public class NativeRaTlsModule: Module {
+    /// The options every inspection runs with: the hybrid post-quantum key
+    /// exchange, required, as every other connection the module makes.
+    static let inspectOptions = "{\"key_exchange\":\"require_hybrid\"}"
+
     public func definition() -> ModuleDefinition {
         Name("NativeRaTls")
 
@@ -30,16 +34,21 @@ public class NativeRaTlsModule: Module {
             WebSockets.shared.close(id)
         }
 
+        // Inspecting reaches an enclave like every other call, so it requires
+        // the hybrid post-quantum key exchange too. Fixed here, below
+        // JavaScript: no caller can ask for less (ra-tls-clients v1.3.0).
         AsyncFunction("inspect") { (host: String, port: Int, caCertPath: String?) -> String in
             return await withCheckedContinuation { continuation in
                 DispatchQueue.global(qos: .userInitiated).async {
                     let result = host.withCString { hostPtr in
-                        if let path = caCertPath {
-                            return path.withCString { pathPtr in
-                                ratls_inspect(hostPtr, UInt16(port), pathPtr)
+                        Self.inspectOptions.withCString { optionsPtr in
+                            if let path = caCertPath {
+                                return path.withCString { pathPtr in
+                                    ratls_inspect_with(hostPtr, UInt16(port), pathPtr, optionsPtr)
+                                }
+                            } else {
+                                return ratls_inspect_with(hostPtr, UInt16(port), nil, optionsPtr)
                             }
-                        } else {
-                            return ratls_inspect(hostPtr, UInt16(port), nil)
                         }
                     }
 

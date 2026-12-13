@@ -559,7 +559,8 @@ class NativeKeysModule : Module() {
      * carrying `challenge` (the raw bytes the caller names, at most 128), in
      * StrongBox when the phone has it and the TEE otherwise, usable for
      * `authSeconds` (1 to AUTH_VALIDITY_SECONDS) after a strong biometric or
-     * the device credential. A key already under this id is replaced: the
+     * the device credential (Android 10: after the holder authenticates, the
+     * only form its Keystore offers for a time-bound key). A key already under this id is replaced: the
      * challenge is fixed when a key is made, so a new challenge means a new
      * key. A key outside secure hardware, or one without a chain, is deleted
      * and refused. Returns the key info with "chain": standard base64 DER,
@@ -569,7 +570,6 @@ class NativeKeysModule : Module() {
         val challenge = base64urlDecode(challengeBase64url)
         require(challenge.isNotEmpty() && challenge.size <= MAX_CHALLENGE_BYTES) { "the attestation challenge must be 1 to $MAX_CHALLENGE_BYTES bytes" }
         require(authSeconds in 1..AUTH_VALIDITY_SECONDS) { "authSeconds must be 1 to $AUTH_VALIDITY_SECONDS" }
-        require(Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) { "attested keys need Android 11 or later" }
         val alias = aliasFor(keyId, KIND_ATTESTED)
         if (keyStore.containsAlias(alias)) keyStore.deleteEntry(alias)
         val info = generateInSecureHardware(keyId, alias) { strongBox ->
@@ -578,11 +578,19 @@ class NativeKeysModule : Module() {
                 .setDigests(KeyProperties.DIGEST_SHA256)
                 .setAttestationChallenge(challenge)
                 .setUserAuthenticationRequired(true)
-                .setUserAuthenticationParameters(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                builder.setUserAuthenticationParameters(
                     authSeconds,
                     KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL
                 )
-            if (strongBox) builder.setIsStrongBoxBacked(true)
+            } else {
+                // Android 10: a time-bound key is unlocked by any authentication
+                // the lock screen accepts within the window (biometric or
+                // credential); the kind cannot be narrowed there.
+                @Suppress("DEPRECATION")
+                builder.setUserAuthenticationValidityDurationSeconds(authSeconds)
+            }
+            if (strongBox && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) builder.setIsStrongBoxBacked(true)
             builder.build()
         }
         val chain = try {

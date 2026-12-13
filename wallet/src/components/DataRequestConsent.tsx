@@ -73,6 +73,7 @@ export function DataRequestConsent({
     items,
     header,
     footer,
+    warning,
     note,
     persistent,
     denyLabel,
@@ -103,6 +104,8 @@ export function DataRequestConsent({
     header?: ReactNode;
     /** Drawn under the items, above the note: something the approval also covers. */
     footer?: ReactNode;
+    /** A warning drawn right under the items, about what sharing them reveals. */
+    warning?: string;
     note?: string;
     persistent?: { value: boolean; onChange: (v: boolean) => void };
     denyLabel?: string;
@@ -270,6 +273,17 @@ export function DataRequestConsent({
                     </RNView>
                 ) : null}
 
+                {hasData && warning ? (
+                    <RNView
+                        style={[styles.warning, { backgroundColor: p.warnBg, borderColor: p.warnBorder }]}
+                        accessibilityRole="alert"
+                        testID="consent-identifying-warning"
+                    >
+                        <Ionicons name="eye-outline" size={16} color={p.warnText} />
+                        <Text style={[styles.warningText, { color: p.warnText }]}>{warning}</Text>
+                    </RNView>
+                ) : null}
+
                 {hasData && persistent ? (
                     <RNView style={styles.persistentRow}>
                         <RNView style={styles.persistentInfo}>
@@ -319,6 +333,16 @@ export function DataRequestConsent({
 const makeStyles = (p: Palette) => ({ ...taskStyles(p), ...StyleSheet.create({
     flex: { flex: 1 },
     scrollContent: { paddingHorizontal: 20 },
+    warning: {
+        marginTop: 12,
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        gap: 10,
+        padding: 12,
+        borderRadius: 12,
+        borderWidth: 1,
+    },
+    warningText: { flex: 1, fontSize: 14, lineHeight: 20 },
 
     header: {
         backgroundColor: p.green,

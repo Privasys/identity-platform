@@ -19,6 +19,7 @@ import { useTranslation } from 'react-i18next';
 import { RequestFacts } from '@/components/connect/RequestFacts';
 import { DataRequestConsent } from '@/components/DataRequestConsent';
 import { Text, usePalette } from '@/components/Themed';
+import { identifyingWarning } from '@/services/attributes';
 import { PRESENCE_KEY, type SignInConsentItem } from '@/services/sign-in-attributes';
 import type { QRPayload } from '@/services/sign-in-payload';
 import { appName } from '@/utils/app-name';
@@ -49,6 +50,10 @@ export function SignInStep({
     const stepUp = qr.mode === 'attribute-step-up';
     const name = qr.appName || appName(qr.appHost ?? qr.rpId);
     const hasData = items.length > 0;
+    // From the details that will be shared (the essential ones and those
+    // switched on), as the holder toggles them, and only from the wallet's own
+    // copy of the canonical attributes (identifyingWarning).
+    const identifying = identifyingWarning(items.filter((i) => i.essential || selected.has(i.key)).map((i) => i.key));
     return (
         // NO paddingTop here. DataRequestConsent puts the inset INSIDE its
         // green header (contentTopInset + 14), the way AttestationView does,
@@ -92,6 +97,11 @@ export function SignInStep({
                         ) : null}
                     </>
                 }
+                warning={identifying === 'alone'
+                    ? t('consent.identifiesAlone', { app: name })
+                    : identifying === 'combined'
+                        ? t('consent.identifiesCombined')
+                        : undefined}
                 sectionTitle={stepUp ? t('connect.consentTitleStepUp') : t('connect.consentTitle')}
                 sectionDescription={stepUp
                     ? t('connect.consentDescriptionStepUp')

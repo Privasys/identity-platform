@@ -107,6 +107,12 @@ export interface AttributeDefinition {
      * the requested attributes the RP is paying for.
      */
     marketplace?: AttributeMarketplace;
+    /**
+     * What sharing the key tells an app about who the holder is: 'alone',
+     * 'combined', or absent for neither. Kept as the file's string: a value
+     * this wallet does not know counts as 'alone' (identifyingWarning).
+     */
+    identifies?: string;
 }
 
 /** Registry assurance vocabulary (the `assurance` column of the marketplace's
@@ -157,6 +163,7 @@ export const CANONICAL_ATTRIBUTES: AttributeDefinition[] = canonicalDoc.attribut
     disclosure: (a as { disclosure?: 'token' | 'raw' }).disclosure,
     derived: (a as { derived?: boolean }).derived,
     marketplace: (a as { marketplace?: AttributeMarketplace }).marketplace,
+    identifies: (a as { identifies?: string }).identifies,
 }));
 
 /** Lookup table keyed by canonical attribute key. */
@@ -173,6 +180,35 @@ export const CANONICAL_KEYS = new Set(CANONICAL_ATTRIBUTES.map((a) => a.key));
 const CEREMONIAL_LABELS: Record<string, string> = {
     holder_present: 'Physical presence check'
 };
+
+/**
+ * What sharing these details tells an app about who the holder is, for the
+ * warning on the consent screen:
+ * - 'alone': at least one of them names or reaches the person on its own;
+ * - 'combined': one of them identifies the person together with other
+ *   details, and it is shared with at least one other;
+ * - null: neither.
+ *
+ * Read only from the canonical file bundled in this wallet: nothing an app
+ * sends (a label, a flag, a purpose) can lower it. A key the file does not
+ * know, or a value of `identifies` this wallet does not know, counts as
+ * 'alone'. The ceremonial checks (holder_present) say nothing about who the
+ * holder is and are not counted.
+ */
+export function identifyingWarning(keys: readonly string[]): 'alone' | 'combined' | null {
+    // Own keys only: 'toString' or '__proto__' must never read as a known one.
+    const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
+    const details = keys.filter((k) => !own(CEREMONIAL_LABELS, k));
+    let combined = false;
+    for (const key of details) {
+        const def = own(ATTRIBUTE_MAP, key) ? ATTRIBUTE_MAP[key] : undefined;
+        if (!def) return 'alone';
+        if (def.identifies === undefined) continue;
+        if (def.identifies === 'combined') combined = true;
+        else return 'alone';
+    }
+    return combined && details.length > 1 ? 'combined' : null;
+}
 
 /** Human-friendly label for a canonical attribute key. */
 export function attributeLabel(key: string): string {

@@ -22,9 +22,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+      # The latest patch of the minor the image builds with (Dockerfile:
+      # golang:1.26-alpine). go.mod's "go 1.26.0" is the language floor, not a
+      # toolchain: read as a version it would install 1.26.0 exactly.
       - uses: actions/setup-go@v5
         with:
-          go-version-file: idp/go.mod
+          go-version: '1.26'
+          check-latest: true
       - name: Regenerate the embedded referential
         working-directory: idp
         run: go generate ./...

@@ -78,6 +78,15 @@ type Config struct {
 	// wallet path. Empty: no disclosure proves anything.
 	AttributeVerifierJWKS string
 
+	// F5 presentations (internal/f5): the verifier's issuer origin, its
+	// current key pair (a JWKS of one ES256 and one ML-DSA-65 key) and the
+	// pins read from its attested certificate ("es256=<hex>,mldsa65=<hex>",
+	// OIDs 5.4.3 and 5.4.4). All three or none; none keeps the path dormant.
+	// Set at the verifier's cut-off release, never with dev verifier keys.
+	F5VerifierIssuer string
+	F5VerifierJWKS   string
+	F5VerifierPins   string
+
 	// Attribute marketplace: the IdP mints disclosure vouchers by calling the
 	// management-service, which resolves the attribute registry and reserves
 	// the RP's credits on the ledger (keeping ledger access solely in mgmt).
@@ -163,6 +172,10 @@ func Load() *Config {
 		AndroidAllowTEE:    envStr("IDP_WIA_ANDROID_ALLOW_TEE", "true") == "true",
 
 		AttributeVerifierJWKS: envStr("IDP_ATTRIBUTE_VERIFIER_JWKS", ""),
+
+		F5VerifierIssuer: envStr("IDP_F5_VERIFIER_ISSUER", ""),
+		F5VerifierJWKS:   envStr("IDP_F5_VERIFIER_JWKS", ""),
+		F5VerifierPins:   envStr("IDP_F5_VERIFIER_PINS", ""),
 
 		MgmtURL:      envStr("IDP_MGMT_URL", ""),
 		IdpMgmtToken: envStr("IDP_MGMT_TOKEN", ""),

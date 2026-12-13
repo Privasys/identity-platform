@@ -38,6 +38,7 @@ type Handler struct {
 	policy  AttestPolicy
 	shadow  *Shadow
 	keys    *AttestedKeys
+	appKeys *AppAttestKeys
 	ttl     time.Duration
 	ch      *challengeStore
 }
@@ -54,6 +55,9 @@ type Config struct {
 	// AttestedKeys records attested Android holder keys for renewal. Nil
 	// renews nothing: every enrolment then needs a fresh attestation.
 	AttestedKeys *AttestedKeys
+	// AppAttestKeys records each account's latest strict-checked iOS App
+	// Attest key for /wia/key-attestation. Nil turns that route off.
+	AppAttestKeys *AppAttestKeys
 }
 
 // New creates a WIA handler.
@@ -68,6 +72,7 @@ func New(cfg Config) *Handler {
 		policy:  cfg.Policy,
 		shadow:  cfg.Shadow,
 		keys:    cfg.AttestedKeys,
+		appKeys: cfg.AppAttestKeys,
 		ttl:     ttl,
 		ch:      newChallengeStore(),
 	}
@@ -285,6 +290,11 @@ func (h *Handler) HandleEnrol(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			log.Printf("wia: attested key record: %v", err)
 		}
+	}
+	// An iOS App Attest key that passed the strict checks is kept for F5
+	// per-key attestation (keyattest.go).
+	if req.Platform == "ios" && strictOK && att.AttObjectB64 != "" {
+		h.recordAppAttestKey(userID, att, time.Now())
 	}
 
 	exp := time.Now().Add(h.ttl)

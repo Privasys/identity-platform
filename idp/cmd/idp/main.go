@@ -48,6 +48,9 @@ import (
 	"github.com/Privasys/idp/internal/clients"
 	"github.com/Privasys/idp/internal/config"
 	"github.com/Privasys/idp/internal/exportrole"
+	"github.com/Privasys/idp/internal/f5/holders"
+	"github.com/Privasys/idp/internal/f5/present"
+	"github.com/Privasys/idp/internal/f5/revoke"
 	"github.com/Privasys/idp/internal/federation"
 	"github.com/Privasys/idp/internal/fido2"
 	"github.com/Privasys/idp/internal/framekey"
@@ -335,13 +338,18 @@ func main() {
 	if err != nil {
 		log.Fatalf("wia: attested keys: %v", err)
 	}
+	appAttestKeys, err := wia.NewAppAttestKeys(db.DB)
+	if err != nil {
+		log.Fatalf("wia: app attest keys: %v", err)
+	}
 	wiaHandler := wia.New(wia.Config{
-		Issuer:       walletIssuer,
-		Resolver:     fido2Handler.WalletSessionResolver(),
-		Policy:       wiaPolicy,
-		TTL:          time.Duration(cfg.WIATTLHours) * time.Hour,
-		Shadow:       wiaShadow,
-		AttestedKeys: wiaKeys,
+		Issuer:        walletIssuer,
+		Resolver:      fido2Handler.WalletSessionResolver(),
+		Policy:        wiaPolicy,
+		TTL:           time.Duration(cfg.WIATTLHours) * time.Hour,
+		Shadow:        wiaShadow,
+		AttestedKeys:  wiaKeys,
+		AppAttestKeys: appAttestKeys,
 	})
 
 	// Disclosure-voucher minter: at attribute-request time the IdP reserves the
@@ -514,6 +522,9 @@ func main() {
 	mux.HandleFunc("GET /wallet-provider/jwks", wiaHandler.HandleJWKS)
 	mux.HandleFunc("POST /wia/challenge", wiaHandler.HandleChallenge)
 	mux.HandleFunc("POST /wia/enrol", wiaHandler.HandleEnrol)
+	// F5: an iOS App Attest assertion over a holder key and a verifier c_nonce,
+	// answered with a statement the verifier pins (internal/wia/keyattest.go).
+	mux.HandleFunc("POST /wia/key-attestation", wiaHandler.HandleKeyAttestation)
 
 	// UserInfo endpoint.
 	mux.HandleFunc("GET /userinfo", oidc.HandleUserInfo(issuer, db))
@@ -565,6 +576,31 @@ func main() {
 	// What a pending sign-in asks for and where it came from: for the wallet
 	// and our services, never for a page.
 	mux.HandleFunc("GET "+oidc.RequestPath, oidc.HandleSessionRequest(clientReg, sessionStore))
+
+	// F5 presentations (internal/f5, oidc/f5.go). The holder-key registry and
+	// the revocation key exist whether or not the path is on, so removals
+	// queue and the verifier can pin the key before the cut-off.
+	f5Config, err := present.Load(cfg.F5VerifierIssuer, cfg.F5VerifierJWKS, cfg.F5VerifierPins)
+	if err != nil {
+		log.Fatalf("f5: %v", err)
+	}
+	holderKeys, err := holders.New(db.DB)
+	if err != nil {
+		log.Fatalf("f5: holder keys: %v", err)
+	}
+	revocationKey, err := revoke.NewKey(issuer.DeriveSecret)
+	if err != nil {
+		log.Fatalf("f5: revocation key: %v", err)
+	}
+	mux.HandleFunc("GET /revocation/jwks", revocationKey.HandleJWKS)
+	if f5Config != nil {
+		oidc.SetF5(&oidc.F5{Config: f5Config, Statuses: present.NewStatuses(f5Config, nil), Holders: holderKeys})
+		go (&revoke.Sender{Key: revocationKey, Store: holderKeys, Verifier: f5Config.Issuer}).Run(context.Background(), 40*time.Second)
+		log.Printf("f5: presentations on, verifier %s (ES256 %s, ML-DSA-65 %s)", f5Config.Issuer, f5Config.ES256.Kid, f5Config.MLDSA.Kid)
+	} else {
+		log.Printf("f5: presentations off (no verifier pins)")
+	}
+	mux.HandleFunc("POST /session/presentation", oidc.HandlePresentation(sessionStore, fido2Handler.WalletSessionEntry(), fido2Handler.DeviceTagOf()))
 
 	// Session status — browser polls this to know when wallet approved.
 	mux.HandleFunc("GET /session/status", oidc.HandleSessionStatus(sessionStore))
@@ -725,6 +761,20 @@ func main() {
 	noPlaintextPhrase := os.Getenv("IDP_RECOVERY_REFUSE_PLAINTEXT_PHRASE") == "true"
 	recoveryHandler.SetRefusePlaintextPhrase(noPlaintextPhrase)
 	fido2Handler.SetNoServerPhrase(noPlaintextPhrase)
+	recoveryHandler.SetHolderKeyRemover(func(userID string, tags []string) {
+		var err error
+		if tags == nil {
+			_, err = holderKeys.RemoveUser(userID)
+		}
+		for _, t := range tags {
+			if _, e := holderKeys.RemoveDevice(userID, t); e != nil {
+				err = e
+			}
+		}
+		if err != nil {
+			log.Printf("[recovery] f5 holder keys: %v", err)
+		}
+	})
 	recoveryHandler.SetSealedSessionRevoker(func(userID string) {
 		n, err := sessionsStore.RevokeAllForUser(userID)
 		if err != nil {
@@ -762,6 +812,9 @@ func main() {
 		},
 		EndWalletSessions: fido2Handler.WalletSessionEnder(),
 		RevokeSessions: func(userID string) {
+			if _, err := holderKeys.RemoveUser(userID); err != nil {
+				log.Printf("[account-deletion] f5 holder keys: %v", err)
+			}
 			if _, err := sessionsStore.RevokeAllForUser(userID); err != nil {
 				log.Printf("[account-deletion] end sessions: %v", err)
 			}
@@ -854,6 +907,10 @@ func main() {
 	mux.HandleFunc("DELETE /wallet/apps/{app_id}", apps.HandleRemove(&apps.Remover{
 		Sessions: sessionsStore, Spend: spendStore, Asks: capabilityAsks, Messages: appMessages, Clients: clientReg,
 		OnConsentRevoked: spendHandler.NotifyRevoked,
+		HolderKeys: func(userID, clientID string) error {
+			_, err := holderKeys.RemoveClient(userID, clientID)
+			return err
+		},
 	}, recoveryHandler.AuthenticateBearer))
 	mux.HandleFunc("GET /capability-requests/pending",
 		capasks.HandleList(capabilityAsks, recoveryHandler.AuthenticateBearer))

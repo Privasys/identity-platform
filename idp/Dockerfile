@@ -1,8 +1,8 @@
-# Go 1.26 to match go.mod: crypto/hpke (X-Wing) needs it, and the cgo-free test
-# driver (modernc.org/libc) needs go.mod's version. CI tests on the latest 1.26
-# patch. Both images are pinned by digest, so a rebuild of a tag is the same
-# build; bump them on purpose when a Go patch or an Alpine release ships.
-FROM golang:1.26.12-alpine@sha256:d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd AS builder
+# Go 1.27.5 to match go.mod: crypto/mldsa (F5 presentations) needs 1.27, and
+# the cgo-free test driver (modernc.org/libc) needs go.mod's version. CI tests
+# on the same patch. Both images are pinned by digest, so a rebuild of a tag is
+# the same build; bump them on purpose when a Go patch or an Alpine release ships.
+FROM golang:1.27.5-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS builder
 
 RUN apk add --no-cache gcc musl-dev
 

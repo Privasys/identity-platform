@@ -803,6 +803,7 @@ func (h *Handler) CompleteRegistration(
 			session, ok := sessionStore.Get(entry.sessionID)
 			if ok {
 				relay := buildSessionRelayClaims(r)
+				f5Session := armF5(sessionStore, r, entry.sessionID, credID)
 				authCode := codeStore.Create(&oidc.AuthCode{
 					AMR:         []string{"webauthn"},
 					SessionID:   session.SessionID,
@@ -831,6 +832,7 @@ func (h *Handler) CompleteRegistration(
 					// unconditional stamp let ANY browser passkey mint the
 					// class and dodge wallet-exempt API fees.
 					WalletVerified: session.WalletAsserted,
+					F5Session:      f5Session,
 				})
 				sessionStore.Complete(entry.sessionID, userID, authCode)
 				subject = h.sessionSubject(userID, session.ClientID)
@@ -1090,6 +1092,7 @@ func (h *Handler) CompleteAuthentication(
 			session, ok := sessionStore.Get(entry.sessionID)
 			if ok {
 				relay := buildSessionRelayClaims(r)
+				f5Session := armF5(sessionStore, r, entry.sessionID, credID)
 				authCode := codeStore.Create(&oidc.AuthCode{
 					AMR:         []string{"webauthn"},
 					SessionID:   session.SessionID,
@@ -1114,6 +1117,7 @@ func (h *Handler) CompleteAuthentication(
 					// registration-path comment): WebAuthn alone never
 					// grants it.
 					WalletVerified: session.WalletAsserted,
+					F5Session:      f5Session,
 				})
 				sessionStore.Complete(entry.sessionID, userID, authCode)
 				subject = h.sessionSubject(userID, session.ClientID)
@@ -1250,4 +1254,47 @@ func enforceSessionRelayBinding(r *http.Request, expectedChallenge string) error
 		return fmt.Errorf("session-relay binding mismatch")
 	}
 	return nil
+}
+
+// armF5 is called by a passkey ceremony that completes a sign-in. A wallet
+// that will present (oidc/f5.go) says so with f5=1 on this very request, so
+// the hold is set before the code exists and nothing can redeem it first. It
+// returns the session id the code must wait on, or "".
+func armF5(ss *oidc.SessionStore, r *http.Request, sessionID, credentialID string) string {
+	if sessionID == "" || r.URL.Query().Get("f5") != "1" {
+		return ""
+	}
+	if ss.ArmF5(sessionID, credentialID) {
+		return sessionID
+	}
+	return ""
+}
+
+// WalletSessionEntry resolves a wallet session bearer to the account and the
+// passkey whose ceremony opened it, for routes bound to one sign-in.
+func (h *Handler) WalletSessionEntry() oidc.WalletSessionEntry {
+	return func(token string) (string, string, bool) {
+		h.walletSessions.mu.Lock()
+		defer h.walletSessions.mu.Unlock()
+		e, ok := h.walletSessions.sessions[token]
+		if !ok || time.Now().After(e.expiresAt) {
+			return "", "", false
+		}
+		return e.userID, e.credentialID, true
+	}
+}
+
+// DeviceTagOf names the phone a passkey of the account lives on, "" if not
+// known.
+func (h *Handler) DeviceTagOf() oidc.DeviceTagOf {
+	return func(userID, credentialID string) string {
+		var tag string
+		if err := h.db.QueryRow(`SELECT device_tag FROM credentials WHERE credential_id = ? AND user_id = ?`, credentialID, userID).Scan(&tag); err != nil {
+			return ""
+		}
+		if !store.ValidDeviceTag(tag) {
+			return ""
+		}
+		return tag
+	}
 }

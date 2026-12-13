@@ -41,6 +41,10 @@ type Handler struct {
 	// (internal/sessions): the sessions a removed or replaced phone approved
 	// must not outlive it on their vouchers.
 	revokeSealedSessions func(userID string)
+	// holderKeysGone removes the F5 holder keys registered from the given
+	// devices of an account (all of them when tags is nil) and queues their
+	// status indices for revocation (internal/f5/holders).
+	holderKeysGone func(userID string, tags []string)
 	// tombstoneKey keys the credential tombstones a removed phone's
 	// passkeys are recorded under (store.AddTombstones).
 	tombstoneKey []byte
@@ -56,6 +60,10 @@ func (h *Handler) SetTombstoneKey(key []byte) { h.tombstoneKey = key }
 // SetSealedSessionRevoker wires the sessions store's revoke-all, run when a
 // phone is removed from an account and when a recovery completes.
 func (h *Handler) SetSealedSessionRevoker(f func(userID string)) { h.revokeSealedSessions = f }
+
+// SetHolderKeyRemover wires the removal of F5 holder keys with the devices
+// they were registered from.
+func (h *Handler) SetHolderKeyRemover(f func(userID string, tags []string)) { h.holderKeysGone = f }
 
 // SetRefusePlaintextPhrase refuses a recovery that sends the phrase rather than
 // its hash. Set once the wallet that sends the hash is the enforced minimum.
@@ -365,6 +373,11 @@ func (h *Handler) HandleCompleteRecovery(w http.ResponseWriter, r *http.Request)
 	// the one being replaced.
 	if h.revokeSealedSessions != nil {
 		h.revokeSealedSessions(rr.UserID)
+	}
+	// So do the F5 holder keys of the old phones: their credentials are
+	// revoked at the verifier.
+	if h.holderKeysGone != nil {
+		h.holderKeysGone(rr.UserID, nil)
 	}
 
 	w.Header().Set("Content-Type", "application/json")

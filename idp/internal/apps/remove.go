@@ -32,6 +32,9 @@ type Remover struct {
 	Clients  *clients.Registry
 	// OnConsentRevoked tells the platform the consent's ledger handle is dead.
 	OnConsentRevoked func(c *spend.Consent)
+	// HolderKeys removes the F5 holder keys registered for (account, client)
+	// and queues their status indices for revocation. Nil removes none.
+	HolderKeys func(userID, clientID string) error
 }
 
 // Remove ends everything for (userID, appID): the relationship row and the
@@ -50,6 +53,11 @@ func (rm *Remover) Remove(userID, appID string) (clientID string, sessionsEnded 
 			return clientID, n, rerr
 		}
 		sessionsEnded = n
+	}
+	if clientID != "" && rm.HolderKeys != nil {
+		if err := rm.HolderKeys(userID, clientID); err != nil {
+			return clientID, sessionsEnded, err
+		}
 	}
 	if rm.Spend != nil {
 		c, gerr := rm.Spend.Get(userID, appID)

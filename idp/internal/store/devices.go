@@ -640,3 +640,23 @@ func (db *DB) DropPushRegistrations(pushToken string, choose func(userIDs []stri
 	}
 	return n, nil
 }
+
+// OtherDeviceTags lists the tags of the account's phones other than the one
+// keepCredentialID lives on: the phones RevokeDevice(AllOtherDevices) removes.
+func (db *DB) OtherDeviceTags(userID, keepCredentialID string) []string {
+	rows, err := db.Query(`SELECT DISTINCT device_tag FROM credentials
+		 WHERE user_id = ? AND device_tag <> ''
+		   AND device_tag NOT IN (SELECT device_tag FROM credentials WHERE credential_id = ?)`, userID, keepCredentialID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var tags []string
+	for rows.Next() {
+		var t string
+		if rows.Scan(&t) == nil {
+			tags = append(tags, t)
+		}
+	}
+	return tags
+}

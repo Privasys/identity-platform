@@ -484,6 +484,24 @@ func (iss *Issuer) IssueWIA(c WIAClaims) (string, error) {
 	return iss.signTyp(claims, "wia+jwt")
 }
 
+// IssueKeyAttestation signs privasys.id's statement that it checked an iOS
+// App Attest assertion over a holder key (keyHash, its RFC 7638 thumbprint)
+// and a verifier c_nonce (F5, section 3), with the wallet-provider key the
+// verifier pins. The header is exactly {alg, kid, typ} and the payload exactly
+// {key_hash, c_nonce, platform, iat}: no account, no device, no expiry (the
+// verifier allows five minutes from iat).
+func (iss *Issuer) IssueKeyAttestation(keyHash, cNonce string, now time.Time) (string, error) {
+	if keyHash == "" || cNonce == "" {
+		return "", fmt.Errorf("key attestation: key_hash and c_nonce are required")
+	}
+	return iss.signTyp(map[string]interface{}{
+		"key_hash": keyHash,
+		"c_nonce":  cNonce,
+		"platform": "ios",
+		"iat":      now.Unix(),
+	}, "privasys-key-attestation+jwt")
+}
+
 // SpendTokenClaims are the claims of a SPEND TOKEN: the user (`sub`) has
 // allowed the app (`azp`) to spend their credits under `cap` per month, and
 // the token is bound (`cnf.jwk`) to the app's spend key so only the holder

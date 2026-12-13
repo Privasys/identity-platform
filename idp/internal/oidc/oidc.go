@@ -313,6 +313,13 @@ type AuthCode struct {
 	// wallet's attribute disclosures name.
 	SessionID string
 
+	// F5Session is set when the wallet that completed the sign-in said it
+	// will present (f5.go): the code yields tokens only once the
+	// presentation, or the wallet's "none", has arrived. VP is the accepted
+	// presentation, handed over in the token response only.
+	F5Session string
+	VP        json.RawMessage
+
 	// ACRValues carries the relying party's requested authentication
 	// context classes ("wallet", "gov-fresh") from /authorize. The
 	// ACHIEVED class is computed at token issuance from what actually
@@ -514,6 +521,9 @@ type AuthSession struct {
 	// instance's holder key, for audit logs only.
 	WalletAsserted    bool
 	WalletAssertedKey string
+
+	// F5 is the sign-in's presentation request (f5.go), nil when it has none.
+	F5 *F5Request
 }
 
 // SessionStore manages pending authorization sessions.
@@ -941,6 +951,10 @@ func HandleAuthorize(reg *clients.Registry, sessionStore *SessionStore, issuerUR
 		// its completion re-derives the hash from the session (see
 		// AuthSession.RequestedKeys).
 		session.RequestedKeys = requested
+		session.F5 = newF5Request(requested)
+		if pr := presentationRequest(session); pr != nil {
+			qrPayload["presentation_request"] = pr
+		}
 
 		if len(requested) > 0 {
 			qrPayload["requestedAttributes"] = requested
@@ -1043,10 +1057,12 @@ func HandleSessionStatus(sessions *SessionStore) http.HandlerFunc {
 			return
 		}
 
+		// A sign-in waiting for its wallet's presentation is not done yet.
+		done := session.Authenticated && !sessions.f5Pending(sessionID)
 		resp := map[string]interface{}{
-			"authenticated": session.Authenticated,
+			"authenticated": done,
 		}
-		if session.Authenticated {
+		if done {
 			callbackURL := session.RedirectURI +
 				"?code=" + url.QueryEscape(session.AuthCode)
 			if session.State != "" {
@@ -1132,7 +1148,7 @@ func HandleToken(reg *clients.Registry, codes *CodeStore, devices *DeviceStore, 
 
 		switch grantType {
 		case "authorization_code":
-			handleAuthorizationCodeGrant(w, r, reg, codes, issuer, db, sess, frames)
+			handleAuthorizationCodeGrant(w, r, reg, codes, authSessions, issuer, db, sess, frames)
 		case "refresh_token":
 			handleRefreshTokenGrant(w, r, reg, issuer, db, sess, frames)
 		case "urn:ietf:params:oauth:grant-type:jwt-bearer":
@@ -1231,6 +1247,17 @@ func handleDeviceCodeGrant(w http.ResponseWriter, r *http.Request,
 		return
 	}
 
+	// A sign-in whose wallet said it will present yields tokens only with the
+	// presentation (or the wallet's "none"), never without it (f5.go).
+	if ac.F5Session != "" {
+		vp, ok := authSessions.takeF5(r.Context(), ac.F5Session, f5Wait)
+		if !ok {
+			errorResponse(w, http.StatusBadRequest, "invalid_grant", "the sign-in's presentation was refused or did not arrive")
+			return
+		}
+		ac.VP = vp
+	}
+
 	// Single-use: drop the device authorization now that it is redeemed.
 	devices.Delete(deviceCode)
 
@@ -1240,7 +1267,7 @@ func handleDeviceCodeGrant(w http.ResponseWriter, r *http.Request,
 const refreshTokenTTL = 30 * 24 * time.Hour // 30 days
 
 func handleAuthorizationCodeGrant(w http.ResponseWriter, r *http.Request,
-	reg *clients.Registry, codes *CodeStore, issuer *tokens.Issuer, db *store.DB, sess *sessions.Store, frames *FrameKeys) {
+	reg *clients.Registry, codes *CodeStore, authSessions *SessionStore, issuer *tokens.Issuer, db *store.DB, sess *sessions.Store, frames *FrameKeys) {
 
 	code := r.FormValue("code")
 	redirectURI := r.FormValue("redirect_uri")
@@ -1296,6 +1323,17 @@ func handleAuthorizationCodeGrant(w http.ResponseWriter, r *http.Request,
 	if !verifyPKCE(ac.CodeChallenge, codeVerifier) {
 		errorResponse(w, http.StatusBadRequest, "invalid_grant", "PKCE verification failed")
 		return
+	}
+
+	// A sign-in whose wallet said it will present yields tokens only with the
+	// presentation (or the wallet's "none"), never without it (f5.go).
+	if ac.F5Session != "" {
+		vp, ok := authSessions.takeF5(r.Context(), ac.F5Session, f5Wait)
+		if !ok {
+			errorResponse(w, http.StatusBadRequest, "invalid_grant", "the sign-in's presentation was refused or did not arrive")
+			return
+		}
+		ac.VP = vp
 	}
 
 	issueTokensForCode(w, ac, reg, issuer, db, sess, frames, frames.keyForCode(ac, jkt))
@@ -1500,6 +1538,11 @@ func issueTokensForCode(w http.ResponseWriter, ac *AuthCode,
 		"expires_in":   900,
 		"id_token":     idToken,
 		"scope":        ac.Scope,
+	}
+	// The F5 presentation, in the token response only (not the ID token,
+	// userinfo or the access token); nothing keeps a copy.
+	if len(ac.VP) > 0 {
+		resp["vp_token"] = map[string]json.RawMessage{CredentialQueryID: ac.VP}
 	}
 
 	// Issue refresh token if offline_access was requested.

@@ -259,6 +259,13 @@ func goodIOS() iosCase {
 
 func (c iosCase) build(t *testing.T, root *testCA, challenge, holderRaw []byte) Attestation {
 	t.Helper()
+	att, _ := c.buildWithKey(t, root, challenge, holderRaw)
+	return att
+}
+
+// buildWithKey also returns the App Attest private key, to make assertions.
+func (c iosCase) buildWithKey(t *testing.T, root *testCA, challenge, holderRaw []byte) (Attestation, *ecdsa.PrivateKey) {
+	t.Helper()
 	credKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	point, _ := credKey.PublicKey.ECDH()
 	keyHash := sha256.Sum256(point.Bytes())
@@ -296,7 +303,7 @@ func (c iosCase) build(t *testing.T, root *testCA, challenge, holderRaw []byte) 
 	if c.badKeyID {
 		keyID = base64.StdEncoding.EncodeToString(make([]byte, 32))
 	}
-	return Attestation{KeyID: keyID, AttObjectB64: base64.StdEncoding.EncodeToString(enc)}
+	return Attestation{KeyID: keyID, AttObjectB64: base64.StdEncoding.EncodeToString(enc)}, credKey
 }
 
 func TestStrictAppAttest(t *testing.T) {

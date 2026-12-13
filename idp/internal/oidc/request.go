@@ -192,6 +192,10 @@ func HandleSessionRequest(reg *clients.Registry, ss *SessionStore) http.HandlerF
 		if s.Facts.Sealed != nil {
 			out["sealed"] = s.Facts.Sealed
 		}
+		// The F5 presentation request (f5.go), when the sign-in has one.
+		if pr := presentationRequest(&s); pr != nil {
+			out["presentation_request"] = pr
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(out)
 	}

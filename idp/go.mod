@@ -1,6 +1,6 @@
 module github.com/Privasys/idp
 
-go 1.26.0
+go 1.27.5
 
 require (
 	github.com/fxamacker/cbor/v2 v2.8.0

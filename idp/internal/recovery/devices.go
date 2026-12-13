@@ -299,9 +299,18 @@ func (h *Handler) revoke(userID, deviceTag, keep string) ([]string, error) {
 	if deviceTag != store.AllOtherDevices {
 		targets = h.db.GetDevicePushTargets(userID, deviceTag)
 	}
+	// The devices whose F5 holder keys go with them, read before their
+	// passkeys are deleted.
+	tags := []string{deviceTag}
+	if deviceTag == store.AllOtherDevices {
+		tags = h.db.OtherDeviceTags(userID, keep)
+	}
 	ids, err := h.db.RevokeDevice(userID, deviceTag, keep)
 	if err != nil {
 		return nil, err
+	}
+	if h.holderKeysGone != nil && len(tags) > 0 {
+		h.holderKeysGone(userID, tags)
 	}
 	if len(ids) > 0 {
 		for _, t := range targets {

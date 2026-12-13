@@ -15,6 +15,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"log"
 	"net/http"
@@ -25,6 +26,7 @@ import (
 
 	"github.com/Privasys/idp/internal/attributes"
 	"github.com/Privasys/idp/internal/oidc"
+	"github.com/Privasys/idp/internal/site"
 	"github.com/Privasys/idp/internal/store"
 )
 
@@ -1025,33 +1027,41 @@ func (h *Handler) fetchGitHubPrimaryEmail(accessToken string) string {
 
 // --- Callback HTML ---
 
+// callbackPage is the popup a provider returns to, in the site's design
+// (internal/site). __SCRIPT__ and __BODY__ are filled per answer.
+var callbackPage = site.RenderString(`<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Privasys ID</title>
+<!--site:style-->
+<style> main { flex: 1; width: 100%; padding: 0 1.5rem; } </style>
+</head>
+<body>
+<main><div class="page">__BODY__</div></main>
+<script>__SCRIPT__</script>
+</body></html>`)
+
+func writeCallbackPage(w http.ResponseWriter, script, body string) {
+	w.Write([]byte(strings.NewReplacer("__SCRIPT__", script, "__BODY__", body).Replace(callbackPage)))
+}
+
 func (h *Handler) callbackSuccess(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write([]byte(`<!DOCTYPE html>
-<html><head><title>Privasys Auth</title></head>
-<body><script>
-if (window.opener) {
-  window.opener.postMessage({type:'privasys:social-complete'}, '*');
-}
-window.close();
-</script>
-<p>Authentication complete. You can close this window.</p>
-</body></html>`))
+	writeCallbackPage(w,
+		`if (window.opener) { window.opener.postMessage({type:'privasys:social-complete'}, '*'); }
+window.close();`,
+		`<h1>Signed in</h1><p class="lead">You can close this window.</p>`)
 }
 
 func (h *Handler) callbackError(w http.ResponseWriter, msg string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusBadRequest)
-	safeMsg := strings.ReplaceAll(msg, "'", "\\'")
-	safeMsg = strings.ReplaceAll(safeMsg, "<", "&lt;")
-	w.Write([]byte(fmt.Sprintf(`<!DOCTYPE html>
-<html><head><title>Privasys Auth</title></head>
-<body><script>
-if (window.opener) {
-  window.opener.postMessage({type:'privasys:social-error',error:'%s'}, '*');
-}
-</script>
-<p>%s</p>
-<p><a href="javascript:window.close()">Close this window</a></p>
-</body></html>`, safeMsg, safeMsg)))
+	// The message goes into a script as a JSON string (with < escaped, so it
+	// cannot close the script) and into the page as escaped text.
+	js, _ := json.Marshal(msg)
+	writeCallbackPage(w,
+		`if (window.opener) { window.opener.postMessage({type:'privasys:social-error',error:`+string(js)+`}, '*'); }`,
+		`<h1>Sign-in did not finish</h1><p class="lead">`+html.EscapeString(msg)+`</p><div class="actions"><button class="btn btn-outline" type="button" onclick="window.close()">Close this window</button></div>`)
 }

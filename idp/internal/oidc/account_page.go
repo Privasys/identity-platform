@@ -10,6 +10,8 @@ import (
 	"encoding/base64"
 	"net/http"
 	"regexp"
+
+	"github.com/Privasys/idp/internal/site"
 )
 
 //go:embed account_page.html
@@ -33,7 +35,7 @@ var cardCheckReturnRE = regexp.MustCompile(`^privasys-wallet(-dev|-preview|-demo
 // own script runs by a nonce made for each answer, so no other inline script
 // and no javascript: address runs on it.
 func HandleAccountPage(apiBase string) http.HandlerFunc {
-	page := bytes.ReplaceAll(accountPageHTML, []byte("__API_BASE__"), []byte(apiBase))
+	page := bytes.ReplaceAll(site.Render(accountPageHTML), []byte("__API_BASE__"), []byte(apiBase))
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")

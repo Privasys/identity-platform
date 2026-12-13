@@ -35,6 +35,7 @@ import (
 	"github.com/go-webauthn/webauthn/protocol"
 
 	"github.com/Privasys/idp/internal/push"
+	"github.com/Privasys/idp/internal/site"
 	"github.com/Privasys/idp/internal/tokens"
 	"github.com/Privasys/idp/internal/vaultbinding"
 )
@@ -54,7 +55,7 @@ func (h *Handler) VaultApprovalPage() http.HandlerFunc {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Write(vaultApprovalPage)
+		w.Write(vaultApprovalPageRendered)
 	}
 }
 
@@ -681,3 +682,6 @@ func bearerSubject(r *http.Request, iss *tokens.Issuer) (string, error) {
 	}
 	return sub, nil
 }
+
+// vaultApprovalPageRendered is the page in the site's design (internal/site).
+var vaultApprovalPageRendered = site.Render(vaultApprovalPage)

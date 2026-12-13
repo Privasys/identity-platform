@@ -26,6 +26,7 @@ import { sha256 } from '@/services/crypto';
 
 import { deleteAfterTarget } from './vault-binding';
 import { APPROVAL_MAX_SECONDS, verifyBoundEntry } from './vault-bound-check';
+import type { VaultIdentity } from './vault-identity';
 import { checkAppPolicyV2 } from './app-approval';
 import { bytesToBase64url as base64url, dashedUuid } from '@/utils/encoding';
 import { hasHiddenChars } from '@/utils/hidden-chars';
@@ -106,6 +107,11 @@ export interface VerifiedVaultBatch {
     builds?: string[];
     /** A v2 batch: those vaults' billing ids (distinct), which say the platform. */
     billingIds?: string[];
+    /** A v2 batch: the member ids its entries bind (distinct, sorted), and the
+     *  identities relayed for them: for a dev build, every member's quote is
+     *  confirmed before it is named (services/vault-dev-check). */
+    members?: string[];
+    memberIdentities?: VaultIdentity[];
     options: {
         publicKey: {
             /** Always the recomputed binding, never the server's copy. */
@@ -178,7 +184,7 @@ function verifyV2Entry(
     e: Record<string, unknown>,
     batchExp: number,
     identities: unknown,
-): { entry: VerifiedVaultBatchEntry; builds: string[]; billingIds: string[] } {
+): { entry: VerifiedVaultBatchEntry; builds: string[]; billingIds: string[]; members: string[] } {
     if (typeof e.operation !== 'string' || !BATCHABLE_V2.has(e.operation)) throw new VaultBatchRefused('operation');
     const { handle, vault_op: vaultOp } = e;
     const measurement = e.measurement_digest ?? '';
@@ -218,6 +224,7 @@ function verifyV2Entry(
     return {
         builds: checked.builds,
         billingIds: checked.billingIds,
+        members: checked.members,
         entry: {
             operation: e.operation as VerifiedVaultBatchEntry['operation'],
             handle,
@@ -284,6 +291,7 @@ export function verifyVaultBatch(requestedBatchId: string, answer: unknown): Ver
     const isAppBatch = appCount > 0;
     const builds = new Set<string>();
     const billingIds = new Set<string>();
+    const members = new Set<string>();
     const successors = new Set<string>();
 
     const verified: VerifiedVaultBatchEntry[] = [];
@@ -296,6 +304,7 @@ export function verifyVaultBatch(requestedBatchId: string, answer: unknown): Ver
         const got = verifyV2Entry(e, exp as number, a.member_identities);
         for (const b of got.builds) builds.add(b);
         for (const b of got.billingIds) billingIds.add(b);
+        for (const m of got.members) members.add(m);
         if (got.entry.operation === 'promote') {
             successors.add(deleteAfterTarget(got.entry.handle, got.entry.measurementDigest));
         }
@@ -328,7 +337,14 @@ export function verifyVaultBatch(requestedBatchId: string, answer: unknown): Ver
         label,
         exp: exp as number,
         entries: verified,
-        ...(!isAppBatch ? { builds: [...builds].sort(), billingIds: [...billingIds].sort() } : {}),
+        ...(!isAppBatch
+            ? {
+                  builds: [...builds].sort(),
+                  billingIds: [...billingIds].sort(),
+                  members: [...members].sort(),
+                  memberIdentities: Array.isArray(a.member_identities) ? (a.member_identities as VaultIdentity[]) : [],
+              }
+            : {}),
         options: {
             publicKey: {
                 challenge: batchId,

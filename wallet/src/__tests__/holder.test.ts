@@ -9,6 +9,9 @@
  */
 
 const mockStorage = new Map<string, string>();
+// The dev-build check reaches the native module (vault-dev-check): mocked here.
+jest.mock('../../modules/native-ratls/src/index', () => ({ verifyQuote: jest.fn(), RaTlsError: class extends Error {} }));
+jest.mock('../services/app-attest', () => ({ getAttestationServerToken: jest.fn(async () => '') }));
 jest.mock('@/utils/storage', () => ({
     getItemAsync: jest.fn(async (k: string) => mockStorage.get(k) ?? null),
     setItemAsync: jest.fn(async (k: string, v: string) => void mockStorage.set(k, v)),

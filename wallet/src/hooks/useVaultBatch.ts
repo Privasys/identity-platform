@@ -65,7 +65,11 @@ export function useVaultBatch(batchId: string): VaultBatchState {
         }
         let cancelled = false;
         setRelease({ kind: 'checking' });
-        void releaseVerdict(batch.builds, { billingIds: batch.billingIds ?? [] }).then((verdict) => {
+        void releaseVerdict(batch.builds, {
+            billingIds: batch.billingIds ?? [],
+            members: batch.members,
+            identities: batch.memberIdentities,
+        }).then((verdict) => {
             if (!cancelled) setRelease(verdict);
         });
         return () => {

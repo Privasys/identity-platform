@@ -253,7 +253,9 @@ export function VaultBatchCard({ batchId }: { batchId: string }) {
                             <Ionicons name="shield-checkmark-outline" size={16} color={p.textSecondary} />
                             <Text style={styles.meta}>
                                 {release.kind === 'ok'
-                                    ? t('vaultApprovals.vaultReleaseName', { version: release.release.version })
+                                    ? t(release.release.dev ? 'vaultApprovals.vaultReleaseNameDev' : 'vaultApprovals.vaultReleaseName', {
+                                          version: release.release.version,
+                                      })
                                     : t('vaultApprovals.vaultRelease')}
                             </Text>
                         </RNView>

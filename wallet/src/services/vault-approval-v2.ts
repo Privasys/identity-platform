@@ -42,7 +42,9 @@ export {
 } from './app-approval';
 import type { VaultApprovalSummary } from './vault-approval-api';
 import { billingPlatform, type BillingPlatform } from './platforms';
-import { vaultReleaseFor, type VaultRelease } from './vault-reshare';
+import { verifyDevGroup } from './vault-dev-check';
+import type { VaultIdentity } from './vault-identity';
+import { devVaultReleaseFor, vaultReleaseFor, type VaultRelease } from './vault-reshare';
 
 /** The binding's fields, as privasys.id relays them. */
 export interface BindingFields {
@@ -154,7 +156,20 @@ export type ReleaseVerdict =
  */
 export async function releaseVerdict(
     builds: readonly string[],
-    opts: { hint?: string; billingIds?: readonly string[] } = {},
+    opts: {
+        hint?: string;
+        billingIds?: readonly string[];
+        /**
+         * The vaults the approval binds and the identities relayed for them.
+         * Given, a build that is no production release may still be a
+         * release's dev build: named only when every one of these vaults is
+         * confirmed by the attestation servers as a published dev build with
+         * the test platform's billing id (services/vault-dev-check). Never
+         * for a production group, whose dev build is refused as before.
+         */
+        members?: readonly string[];
+        identities?: readonly VaultIdentity[];
+    } = {},
 ): Promise<ReleaseVerdict> {
     if (builds.length !== 1) return { kind: 'unpublished', build: builds.join(', ') };
     let release: VaultRelease | null;
@@ -162,6 +177,19 @@ export async function releaseVerdict(
         release = await vaultReleaseFor(builds[0], opts.hint);
     } catch {
         return { kind: 'unreachable' };
+    }
+    if (!release && opts.members && opts.members.length > 0 && opts.identities) {
+        let dev: VaultRelease | null;
+        try {
+            dev = await devVaultReleaseFor(builds[0], opts.hint);
+        } catch {
+            return { kind: 'unreachable' };
+        }
+        if (dev) {
+            const group = await verifyDevGroup(opts.members, opts.identities);
+            if (group.kind === 'unreachable') return { kind: 'unreachable' };
+            if (group.kind === 'ok') release = dev;
+        }
     }
     if (!release) return { kind: 'unpublished', build: builds[0] };
     if (!opts.billingIds) return { kind: 'ok', release };

@@ -1,6 +1,9 @@
 // Copyright (c) Privasys. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-only
 
+// The dev-build check reaches the native module (vault-dev-check): mocked here.
+jest.mock('../../modules/native-ratls/src/index', () => ({ verifyQuote: jest.fn(), RaTlsError: class extends Error {} }));
+jest.mock('../services/app-attest', () => ({ getAttestationServerToken: jest.fn(async () => '') }));
 jest.mock('@/utils/storage', () => ({
     getItemAsync: jest.fn(async () => null),
     setItemAsync: jest.fn(async () => undefined),

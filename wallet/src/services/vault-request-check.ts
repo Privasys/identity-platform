@@ -64,6 +64,8 @@ export async function checkVaultRequest(
     const verdict = await releaseVerdict(checked.builds, {
         hint: typeof s.vault_release === 'string' ? s.vault_release : undefined,
         billingIds: checked.billingIds,
+        members: checked.members,
+        identities: s.member_identities,
     });
     if (verdict.kind !== 'ok') return verdict;
     return {

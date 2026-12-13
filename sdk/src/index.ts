@@ -13,6 +13,7 @@ export type {
     GateOutcome,
     Session,
 } from './client/types';
+export type { ChannelWebSocket, ChannelWebSocketOptions } from './client/web-compat';
 export type { GateChoice, GateControls, GateOptions, GateState } from './gate-headless';
 export type { AuthTheme } from './theme';
 export {

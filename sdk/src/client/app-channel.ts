@@ -11,6 +11,7 @@
 import { DirectWebSocket, headerRecord, sendDirect } from '../direct-request';
 import { cloneableInit } from './session';
 import type { SessionFrame } from './session-frame';
+import { ChannelWebSocket, channelFetch, type ChannelWebSocketOptions } from './web-compat';
 import { RequestRefusedError, UnsealedAnswerError, type AppChannel, type AppResponse, type AppStreamResponse, type AppWebSocket } from './types';
 
 type ChannelState = AppChannel['state'];
@@ -32,6 +33,16 @@ export class Channel implements AppChannel {
     audience: string | undefined;
 
     constructor(readonly host: string) {}
+
+    /** `fetch` to this app, over the channel (web-compat.ts). Bound, so it
+     *  can be handed to code that calls `fetch` itself. */
+    readonly fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> =>
+        channelFetch(this, this.host, input, init);
+
+    /** A browser `WebSocket` to this app, over the channel (web-compat.ts). */
+    webSocket(url: string | URL, opts?: ChannelWebSocketOptions): ChannelWebSocket {
+        return new ChannelWebSocket(this, this.host, url, opts);
+    }
 
     get transport(): 'sealed' | 'direct' {
         return this.impl?.kind ?? 'sealed';

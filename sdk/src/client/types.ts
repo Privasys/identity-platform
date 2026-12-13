@@ -9,6 +9,7 @@
 import type { GateControls, GateOptions, GateState } from '../gate-headless';
 import type { SocialProvider } from '../providers';
 import type { AuthTheme } from '../theme';
+import type { ChannelWebSocket, ChannelWebSocketOptions } from './web-compat';
 
 /**
  * OIDC scope tokens. A scope is a coarse bundle of attributes (see the
@@ -283,6 +284,19 @@ export interface AppChannel {
     request(method: string, path: string, body?: unknown, init?: RequestInit): Promise<AppResponse>;
     stream(method: string, path: string, body?: unknown, init?: RequestInit): Promise<AppStreamResponse>;
     openWebSocket(path: string): Promise<AppWebSocket>;
+    /**
+     * The browser's `fetch`, to this app over this channel: same arguments,
+     * same `Response`. Hand it to code that calls `fetch` itself (a library,
+     * an embedded UI). A relative URL is the app's; a URL for another origin
+     * is refused, never sent. Bound: pass `channel.fetch` as it is.
+     */
+    readonly fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+    /**
+     * A browser `WebSocket` to this app over this channel, for code written
+     * for `WebSocket`. The channel carries bytes: `{ messages: 'text' }`
+     * delivers each message as a string, for a socket that only sends text.
+     */
+    webSocket(url: string | URL, opts?: ChannelWebSocketOptions): ChannelWebSocket;
     readonly state: 'ok' | 'reconnecting' | 'signed-out';
     onState(cb: (state: 'ok' | 'reconnecting' | 'signed-out') => void): () => void;
 }

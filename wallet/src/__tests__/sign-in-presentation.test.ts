@@ -7,7 +7,7 @@
  * rather than nothing, so privasys.id never waits in vain.
  */
 
-jest.mock('../services/credential-store', () => ({ openStore: jest.fn(async () => 'ready') }));
+jest.mock('../services/credential-reset', () => ({ openStoreChecked: jest.fn(async () => 'ready'), deregisterPending: jest.fn(async () => true) }));
 jest.mock('../services/oid4vp', () => ({
     findPresentable: jest.fn(),
     buildPresentation: jest.fn(async () => ({ 'verified-attributes': [{}] })),
@@ -20,6 +20,7 @@ import { join } from 'path';
 
 import { buildPresentation, findPresentable, HolderWindow, postPresentation } from '../services/oid4vp';
 import { preparePresentation, sendPresentation } from '../services/sign-in-presentation';
+import { deregisterPending } from '../services/credential-reset';
 
 const request = { clientId: 'app-1', nonce: 'n'.repeat(43), vct: ['v'], claims: ['email', 'name'] };
 const presentable = { entry: { id: 'c1' }, claims: [{ name: 'email', value: 'a@b' }] } as never;
@@ -91,5 +92,16 @@ describe('the sign-in', () => {
         expect(auth.indexOf('preparePresentation')).toBeLessThan(auth.indexOf('fido2.authenticate('));
         const reg = src.slice(src.indexOf('const doRegister'));
         expect(reg.indexOf('preparePresentation')).toBeLessThan(reg.indexOf('result = await registerOnce()'));
+    });
+});
+
+describe('revoke before reissue', () => {
+    it('presents nothing while a deregistration after a store reset is still owed', async () => {
+        (deregisterPending as jest.Mock).mockResolvedValueOnce(false);
+        const prepared = { request, presentable, window: { openedBy: 'sign-in', at: 1 } as never };
+        expect(await sendPresentation(prepared, 'tok', 's1', new Set(['email']))).toBe('none');
+        expect(deregisterPending).toHaveBeenCalledWith('tok');
+        expect(buildPresentation).not.toHaveBeenCalled();
+        expect(postPresentation).toHaveBeenCalledWith('tok', 's1', { none: true });
     });
 });

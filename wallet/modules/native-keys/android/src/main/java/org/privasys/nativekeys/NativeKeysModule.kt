@@ -65,6 +65,9 @@ class NativeKeysModule : Module() {
         private const val KIND_RECEIVE = "receive"
         private const val KIND_ATTESTED = "attested"
 
+        // The id prefix of every holder key of verifier credentials (services/credential-keys).
+        private const val HOLDER_KEY_PREFIX = "privasys.cred-holder."
+
         // An attested key's attestation challenge: KeyMint takes at most 128 bytes.
         private const val MAX_CHALLENGE_BYTES = 128
     }
@@ -122,6 +125,21 @@ class NativeKeysModule : Module() {
 
         AsyncFunction("attestationChain") { keyId: String ->
             runBlocking(Dispatchers.IO) { chainJson(aliasFor(keyId, KIND_ATTESTED)) }
+        }
+
+        // Every holder key of verifier credentials (attested keys whose id has
+        // the holder prefix), and nothing else. Used when the credential store
+        // is lost. Returns how many were deleted.
+        AsyncFunction("deleteAllHolderKeys") {
+            val prefix = aliasFor(HOLDER_KEY_PREFIX, KIND_ATTESTED)
+            var deleted = 0
+            for (alias in keyStore.aliases().toList()) {
+                if (alias.startsWith(prefix)) {
+                    keyStore.deleteEntry(alias)
+                    deleted++
+                }
+            }
+            deleted
         }
 
         AsyncFunction("signAttested") { keyId: String, dataBase64url: String ->

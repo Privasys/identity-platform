@@ -8,18 +8,19 @@
  * Face ID, and the credential given to the app once presented.
  */
 
-jest.mock('../services/credential-keys', () => ({ signWithHolderKey: jest.fn(async () => new Uint8Array(64).fill(9)) }));
+jest.mock('../services/credential-keys', () => ({ signWithHolderKey: jest.fn(async () => new Uint8Array(64).fill(9)), deleteHolderKey: jest.fn(async () => undefined) }));
 jest.mock('../services/biometrics', () => ({ freshBiometric: jest.fn(async () => true) }));
 jest.mock('../services/credential-store', () => ({
     listCredentials: jest.fn(),
     readCredential: jest.fn(),
     assignToApp: jest.fn(async () => undefined),
+    removeCredential: jest.fn(async () => undefined),
 }));
 
 import { createHash } from 'crypto';
 
-import { signWithHolderKey } from '../services/credential-keys';
-import { assignToApp, listCredentials, readCredential } from '../services/credential-store';
+import { deleteHolderKey, signWithHolderKey } from '../services/credential-keys';
+import { assignToApp, listCredentials, readCredential, removeCredential } from '../services/credential-store';
 import {
     buildPresentation,
     findPresentable,
@@ -189,5 +190,31 @@ describe('the sign-in\'s window', () => {
         expect(freshBiometric).toHaveBeenLastCalledWith('Sign in', 'Cancel', true);
         (freshBiometric as jest.Mock).mockResolvedValueOnce(false);
         expect(await HolderWindow.open('Sign in', 'Cancel')).toBeNull();
+    });
+});
+
+describe('a new key taking over from an app\'s live one', () => {
+    it('names the live one it replaces, only when it is this app\'s, bound and unexpired', async () => {
+        const req = readPresentationRequest(request())!;
+        const live = { ...entry('mine', 'app-1'), thumbprint: 'tp-old' };
+        (listCredentials as jest.Mock).mockResolvedValue([live, entry('pool', '', 3)]);
+        // The app's own credential cannot present what is asked now (another vct): the pool's is used.
+        (readCredential as jest.Mock).mockImplementation(async (id: string) => JSON.stringify(credential(id === 'mine' ? 'https://old/vct' : VCT)));
+        const p = await findPresentable(req, now);
+        expect(p?.entry.id).toBe('pool');
+        expect(p?.replaces?.id).toBe('mine');
+        // Expired, or another app's: nothing is named.
+        (listCredentials as jest.Mock).mockResolvedValue([{ ...live, exp: now - 1 }, entry('pool', '', 3), { ...entry('x', 'app-2'), thumbprint: 'tp-x' }]);
+        expect((await findPresentable(req, now))?.replaces).toBeUndefined();
+    });
+
+    it('sends replaces, and forgets the replaced credential and its key once privasys.id accepts', async () => {
+        const fetchMock = jest.fn(async () => ({ ok: true, status: 200 }));
+        (global as any).fetch = fetchMock;
+        const old = { ...entry('mine', 'app-1'), thumbprint: 'tp-old' };
+        await postPresentation('tok', 's1', { vpToken: {} as never, presented: { entry: entry('pool', ''), claims: [], replaces: old }, clientId: 'app-1' });
+        expect(JSON.parse((fetchMock.mock.calls[0] as unknown as [string, { body: string }])[1].body).replaces).toBe('tp-old');
+        expect(removeCredential).toHaveBeenCalledWith('mine');
+        expect(deleteHolderKey).toHaveBeenCalledWith('privasys.cred-holder.mine');
     });
 });

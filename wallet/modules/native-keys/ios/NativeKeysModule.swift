@@ -266,6 +266,29 @@ public class NativeKeysModule: Module {
         // for a Face ID of its own. Run after a pool fill (whose fresh keys'
         // first signatures prompt), so that prompt never covers an older
         // credential's presentation.
+        // Every holder key of verifier credentials, and nothing else: the keys
+        // whose tag is the signing prefix followed by the holder prefix. Used
+        // when the credential store is lost. Returns how many were deleted.
+        AsyncFunction("deleteAllHolderKeys") { () -> Int in
+            let prefix = Self.keyTagPrefix + Self.holderKeyPrefix
+            let query: [String: Any] = [
+                kSecClass as String: kSecClassKey,
+                kSecReturnAttributes as String: true,
+                kSecMatchLimit as String: kSecMatchLimitAll,
+            ]
+            var items: CFTypeRef?
+            guard SecItemCopyMatching(query as CFDictionary, &items) == errSecSuccess,
+                  let list = items as? [[String: Any]] else { return 0 }
+            var deleted = 0
+            for attrs in list {
+                guard let tag = attrs[kSecAttrApplicationTag as String] as? Data,
+                      let name = String(data: tag, encoding: .utf8), name.hasPrefix(prefix) else { continue }
+                let del: [String: Any] = [kSecClass as String: kSecClassKey, kSecAttrApplicationTag as String: tag]
+                if SecItemDelete(del as CFDictionary) == errSecSuccess { deleted += 1 }
+            }
+            return deleted
+        }
+
         AsyncFunction("endHolderKeyWindow") { () in
             Self.holderContext = Self.makeHolderContext()
             Self.holderVerifiedAt = nil

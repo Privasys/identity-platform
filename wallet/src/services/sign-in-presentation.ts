@@ -16,7 +16,7 @@
  *     including when building the presentation fails.
  */
 
-import { openStore } from './credential-store';
+import { deregisterPending, openStoreChecked } from './credential-reset';
 import { buildPresentation, findPresentable, HolderWindow, postPresentation, type Presentable } from './oid4vp';
 import type { PresentationRequest } from './presentation-request';
 
@@ -37,7 +37,7 @@ export async function preparePresentation(
     cancel: string,
 ): Promise<PreparedPresentation> {
     try {
-        await openStore();
+        await openStoreChecked();
         const presentable = await findPresentable(request);
         if (!presentable) return { request, presentable: null, window: null };
         const window = await HolderWindow.open(prompt, cancel);
@@ -60,7 +60,10 @@ export async function sendPresentation(
 ): Promise<'presented' | 'none'> {
     const { request, presentable, window } = prepared;
     const chosen = approved ? request.claims.filter((c) => approved.has(c)) : [];
-    if (presentable && window && chosen.length > 0) {
+    // Revoke before reissue: a deregistration still owed after a store reset is
+    // done first, on this very session; if it cannot be, nothing is presented.
+    const clear = await deregisterPending(sessionToken);
+    if (presentable && window && chosen.length > 0 && clear) {
         try {
             const vpToken = await buildPresentation(request, presentable, chosen, window);
             await postPresentation(sessionToken, sessionId, { vpToken, presented: presentable, clientId: request.clientId });

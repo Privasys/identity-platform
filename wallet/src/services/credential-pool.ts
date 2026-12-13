@@ -15,7 +15,7 @@
 import { base64urlToBytes } from '@/utils/encoding';
 
 import { setSourceProofListener } from './attribute-verifier';
-import { openStore } from './credential-store';
+import { openStoreChecked } from './credential-reset';
 import { requestCredentials } from './oid4vci';
 
 /**
@@ -47,7 +47,7 @@ export function fillPoolFrom(sourceProof: unknown): Promise<void> {
     }
     const run = async () => {
         try {
-            await openStore();
+            await openStoreChecked();
             const kept = await requestCredentials({ audience, sourceProof });
             console.log(`[credential-pool] ${kept.length} credentials kept`);
         } catch (e) {

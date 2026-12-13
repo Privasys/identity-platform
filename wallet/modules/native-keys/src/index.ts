@@ -266,6 +266,15 @@ export async function authenticateForSigning(reason: string, allowPasscode = fal
 }
 
 /**
+ * Delete every holder key of verifier credentials, and nothing else (the
+ * native side matches its own fixed prefix). Returns how many went.
+ */
+export async function deleteAllHolderKeys(): Promise<number> {
+    if (!NativeKeys) throw new Error('NativeKeys is not available on web');
+    return (await NativeKeys.deleteAllHolderKeys()) as number;
+}
+
+/**
  * iOS: close the holder keys' window (verifier credentials), so the next
  * holder-key signature asks for its own Face ID. Called after every pool fill.
  * Android: nothing to close; each holder key has its own Keystore window.

@@ -9,7 +9,7 @@
  */
 
 jest.mock('../services/oid4vci', () => ({ requestCredentials: jest.fn(async () => []) }));
-jest.mock('../services/credential-store', () => ({ openStore: jest.fn(async () => 'ready') }));
+jest.mock('../services/credential-reset', () => ({ openStoreChecked: jest.fn(async () => 'ready') }));
 jest.mock('../services/attribute-verifier', () => ({ setSourceProofListener: jest.fn() }));
 jest.mock('@/services/wia', () => ({ ensureWia: jest.fn(), signForVerifier: jest.fn(), verifierDevicePublicKey: jest.fn() }));
 jest.mock('../../modules/native-ratls/src/index', () => ({}));
@@ -19,7 +19,7 @@ jest.mock('@/services/attestation', () => ({ attestEnclave: jest.fn(), inspectAt
 
 import { setSourceProofListener } from '../services/attribute-verifier';
 import { fillPoolFrom, issuerOf, startCredentialPool } from '../services/credential-pool';
-import { openStore } from '../services/credential-store';
+import { openStoreChecked as openStore } from '../services/credential-reset';
 import { requestCredentials } from '../services/oid4vci';
 import { bytesToBase64url } from '@/utils/encoding';
 

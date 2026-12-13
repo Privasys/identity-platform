@@ -60,6 +60,8 @@ jest.mock('@/services/grants-index', () => ({
 const mockClearProfileBackup = jest.fn(async () => undefined);
 const mockWipeStore = jest.fn(async () => undefined);
 jest.mock('@/services/credential-store', () => ({ wipeStore: () => mockWipeStore() }));
+const mockClearHolderKeys = jest.fn(async () => undefined);
+jest.mock('@/services/credential-reset', () => ({ clearCredentialResetLocalState: () => mockClearHolderKeys() }));
 jest.mock('@/services/profile-backup', () => ({
     clearProfileBackupLocalState: () => mockClearProfileBackup(),
 }));
@@ -350,9 +352,11 @@ it('deletes the approval and receive keys and the holder record', async () => {
 });
 
 describe('the credential store', () => {
-    it('is wiped with the wallet: its files and its key', async () => {
+    it('is wiped with the wallet: its files, its key and every holder key', async () => {
         mockWipeStore.mockClear();
+        mockClearHolderKeys.mockClear();
         await wipeWallet();
         expect(mockWipeStore).toHaveBeenCalledTimes(1);
+        expect(mockClearHolderKeys).toHaveBeenCalledTimes(1);
     });
 });

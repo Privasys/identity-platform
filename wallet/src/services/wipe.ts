@@ -66,6 +66,7 @@ import { forgetRetiredSealKey } from '@/services/notify-seal';
 import { clearSovereignLocalState } from '@/services/sovereign';
 import { clearWia } from '@/services/wia';
 import { wipeStore } from '@/services/credential-store';
+import { clearCredentialResetLocalState } from '@/services/credential-reset';
 import { useAuthStore } from '@/stores/auth';
 import { useConsentStore } from '@/stores/consent';
 import { useCapabilitiesStore } from '@/stores/capabilities';
@@ -169,6 +170,7 @@ export async function wipeWallet(): Promise<void> {
         settle('wallet instance attestation', clearWia()),
         // Verifier credentials: their files and the store key.
         settle('credential store', wipeStore()),
+        settle('credential holder keys', clearCredentialResetLocalState()),
         settle('platform token', clearPlatformToken()),
         settle('recovery state', SecureStore.deleteItemAsync(RECOVERY_STATE_KEY)),
         settle('retired notification key', forgetRetiredSealKey()),

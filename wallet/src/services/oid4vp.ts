@@ -23,8 +23,8 @@ import { sha256 } from '@/services/crypto';
 import { base64urlToBytes, bytesToBase64url } from '@/utils/encoding';
 
 import { freshBiometric } from './biometrics';
-import { signWithHolderKey } from './credential-keys';
-import { assignToApp, listCredentials, readCredential, type CredentialEntry } from './credential-store';
+import { deleteHolderKey, signWithHolderKey } from './credential-keys';
+import { assignToApp, listCredentials, readCredential, removeCredential, type CredentialEntry } from './credential-store';
 
 const QUERY_ID = 'verified-attributes';
 
@@ -68,6 +68,13 @@ export interface Presentable {
     entry: CredentialEntry;
     /** Claims asked for that this credential discloses, with their values (for the card). */
     claims: Array<{ name: string; value: unknown }>;
+    /**
+     * A pooled credential presented to an app that already has a live one of
+     * this wallet's (another key): that one's entry, whose key privasys.id
+     * deregisters as this one registers ("replaces"). Only a live, bound
+     * entry for this very app: privasys.id refuses any other thumbprint.
+     */
+    replaces?: CredentialEntry;
 }
 
 /**
@@ -76,7 +83,8 @@ export interface Presentable {
  * claim asked for. Null when there is none (the wallet then answers "none").
  */
 export async function findPresentable(req: PresentationRequest, nowSeconds = Math.floor(Date.now() / 1000)): Promise<Presentable | null> {
-    const entries = (await listCredentials()).filter((e) => e.exp > nowSeconds + 60 && (e.appId === req.clientId || e.appId === ''));
+    const all = await listCredentials();
+    const entries = all.filter((e) => e.exp > nowSeconds + 60 && (e.appId === req.clientId || e.appId === ''));
     // The app's own first, then the pool, newest first.
     entries.sort((a, b) => Number(b.appId === req.clientId) - Number(a.appId === req.clientId) || b.storedAt - a.storedAt);
     for (const entry of entries) {
@@ -93,7 +101,9 @@ export async function findPresentable(req: PresentationRequest, nowSeconds = Mat
         const claims = (c.signatures[0].header?.disclosures ?? [])
             .map(disclosed)
             .filter((d): d is { name: string; value: unknown } => !!d && req.claims.includes(d.name));
-        if (claims.length > 0) return { entry, claims };
+        if (claims.length === 0) continue;
+        const live = entry.appId === '' ? all.find((e) => e.appId === req.clientId && e.bound && e.exp > nowSeconds && e.id !== entry.id) : undefined;
+        return live ? { entry, claims, replaces: live } : { entry, claims };
     }
     return null;
 }
@@ -180,12 +190,26 @@ export async function postPresentation(
     sessionId: string,
     out: { vpToken: Awaited<ReturnType<typeof buildPresentation>>; presented: Presentable; clientId: string } | { none: true },
 ): Promise<void> {
-    const body = 'none' in out ? { session_id: sessionId, none: true } : { session_id: sessionId, vp_token: out.vpToken };
+    const body =
+        'none' in out
+            ? { session_id: sessionId, none: true }
+            : {
+                  session_id: sessionId,
+                  vp_token: out.vpToken,
+                  ...(out.presented.replaces ? { replaces: out.presented.replaces.thumbprint } : {}),
+              };
     const res = await fetch(`${IDP_BASE_URL}/session/presentation`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer wallet:${sessionToken}` },
         body: JSON.stringify(body),
     });
     if (!res.ok) throw new Error(`privasys.id refused the presentation (${res.status})`);
-    if (!('none' in out)) await assignToApp(out.presented.entry.id, out.clientId);
+    if ('none' in out) return;
+    await assignToApp(out.presented.entry.id, out.clientId);
+    // The replaced credential's key is deregistered at privasys.id: gone here too.
+    const old = out.presented.replaces;
+    if (old) {
+        await removeCredential(old.id);
+        await deleteHolderKey(old.holderKey);
+    }
 }

@@ -49,17 +49,14 @@ privasys.id {
         header Content-Security-Policy "frame-ancestors *; script-src 'self'; object-src 'none'; base-uri 'none'"
         header Access-Control-Allow-Origin "*"
         header Cache-Control "no-cache"
+        # The old frame at /auth/ (root) is retired: its file names go to /auth/v1/.
+        @oldroot path /auth/index.html /auth/privasys-auth-frame.iife.js /auth/privasys-auth-frame.iife.js.map /auth/privasys-auth-client.iife.js /auth/privasys-auth-client.iife.js.map
+        redir @oldroot /auth/v1/{http.request.uri.path.file} 302
         root * /var/www
         file_server
     }
     handle /auth/ {
-        header X-Frame-Options ""
-        header Content-Security-Policy "frame-ancestors *; script-src 'self'; object-src 'none'; base-uri 'none'"
-        header Access-Control-Allow-Origin "*"
-        header Cache-Control "no-cache"
-        root * /var/www
-        try_files /auth/index.html
-        file_server
+        redir * /auth/v1/ 302
     }
 
     # OIDC / FIDO2 / session endpoints -> IdP backend

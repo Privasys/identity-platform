@@ -245,6 +245,11 @@ async function post<T>(path: string, body: unknown): Promise<T> {
     return parsed as T;
 }
 
+/** A POST to the attribute verifier on its attested channel (the F5 issuance routes). */
+export function postToAttributeVerifier<T>(path: string, body: unknown): Promise<T> {
+    return post<T>(path, body);
+}
+
 async function challenge(): Promise<string> {
     return (await post<{ challenge: string }>('/challenge', {})).challenge;
 }

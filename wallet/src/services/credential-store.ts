@@ -56,7 +56,7 @@ const FILE_ID = /^[0-9a-f]{32}$/;
 export interface CredentialEntry {
     /** The file it is in: 32 hex characters. */
     id: string;
-    /** The app (OAuth client id) it is for. */
+    /** The app (OAuth client id) it is for, or '' while it waits in the pool for one. */
     appId: string;
     /** The source check (its jti) it was issued from. */
     source: string;
@@ -133,7 +133,7 @@ function validEntry(e: unknown): e is CredentialEntry {
     return (
         !!x &&
         typeof x.id === 'string' && FILE_ID.test(x.id) &&
-        typeof x.appId === 'string' && x.appId !== '' &&
+        typeof x.appId === 'string' &&
         typeof x.source === 'string' && x.source !== '' &&
         typeof x.holderKey === 'string' && x.holderKey !== '' &&
         typeof x.thumbprint === 'string' && x.thumbprint !== '' &&

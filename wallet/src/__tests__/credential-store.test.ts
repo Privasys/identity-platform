@@ -241,6 +241,20 @@ describe('the credential store', () => {
         expect(filesIn()).not.toContain(b.id);
     });
 
+    it('reads as an empty store when the OS purged the cache directory, with the key still kept', async () => {
+        const a = await putCredential(entry(), 'A', 1);
+        // The OS clears the cache under storage pressure: the directory and its files go.
+        fsMock.mockFiles.clear();
+        fsMock.mockDirs.clear();
+        await expect(openStore()).resolves.toBe('ready');
+        await expect(listCredentials()).resolves.toEqual([]);
+        await expect(readCredential(a.id)).resolves.toBeNull();
+        await expect(sweepStore(2)).resolves.toEqual([]);
+        // And it keeps working: new credentials are kept as before.
+        const b = await putCredential(entry(), 'B', 3);
+        await expect(readCredential(b.id)).resolves.toBe('B');
+    });
+
     it('wipes every file and the key', async () => {
         await putCredential(entry(), 'A', 1);
         await wipeStore();

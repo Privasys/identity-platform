@@ -4,7 +4,7 @@
 import { Platform } from 'react-native';
 import { requireNativeModule } from 'expo-modules-core';
 import { markVerified } from './signing-window';
-import type { KeyInfo, KeyKind, SignatureResult } from './NativeKeys.types.js';
+import type { AttestedKeyInfo, KeyInfo, KeyKind, SignatureResult } from './NativeKeys.types.js';
 
 // On both platforms a failed key operation rejects, with the platform's
 // reason in the message; a result that resolves is always a success.
@@ -86,6 +86,52 @@ export async function getPublicKey(keyId: string, kind?: KeyKind): Promise<KeyIn
     const json: string =
         kind === undefined ? await NativeKeys.getPublicKey(keyId) : await NativeKeys.getPublicKey(keyId, kind);
     return JSON.parse(json) as KeyInfo;
+}
+
+// ── Attested keys (Android) ──────────────────────────────────────────────
+// A signing key whose Keystore attestation certificate carries a challenge
+// the caller names, so a verifier can check from Google's roots that the key
+// was made in this phone's secure hardware, for this app, for that challenge.
+// iOS proves its keys with App Attest instead and has none of these.
+
+function androidOnly(): void {
+    if (!NativeKeys) throw new Error('NativeKeys is not available on web');
+    if (Platform.OS !== 'android') throw new Error('attested keys are made on Android only');
+}
+
+/**
+ * Make an attested key under `keyId`, replacing any attested key already
+ * there (a challenge is fixed when a key is made). P-256, signing only, in
+ * StrongBox or the TEE, usable for `authSeconds` (1 to 75) after a strong
+ * biometric or the device passcode. Never touches a signing, approval or
+ * receive key of the same id.
+ *
+ * @param challenge  base64url of the raw challenge bytes (1 to 128).
+ * @returns The key's info and its attestation chain, leaf first.
+ */
+export async function generateAttestedKey(keyId: string, challenge: string, authSeconds: number): Promise<AttestedKeyInfo> {
+    androidOnly();
+    const json: string = await NativeKeys.generateAttestedKey(keyId, challenge, authSeconds);
+    const info = JSON.parse(json) as AttestedKeyInfo;
+    if (!info.publicKey || !Array.isArray(info.chain) || info.chain.length < 2) {
+        throw new Error('the attested key came back without its chain');
+    }
+    return info;
+}
+
+/** The attestation chain of an existing attested key, leaf first (standard base64 DER). */
+export async function attestationChain(keyId: string): Promise<string[]> {
+    androidOnly();
+    const json: string = await NativeKeys.attestationChain(keyId);
+    return (JSON.parse(json) as { chain: string[] }).chain;
+}
+
+/** Sign with an attested key: ECDSA P-256 with SHA-256 over the given bytes (base64url), DER. */
+export async function signAttested(keyId: string, data: string): Promise<SignatureResult> {
+    androidOnly();
+    const json: string = await NativeKeys.signAttested(keyId, data);
+    markVerified();
+    return JSON.parse(json) as SignatureResult;
 }
 
 // ── Approval and receive keys ────────────────────────────────────────────
@@ -251,4 +297,4 @@ export async function deleteWebsitePasskey(rpId: string, credentialIdB64url: str
     await NativeKeys.deleteWebsitePasskey(rpId, credentialIdB64url);
 }
 
-export type { KeyInfo, KeyKind, SignatureResult } from './NativeKeys.types.js';
+export type { AttestedKeyInfo, KeyInfo, KeyKind, SignatureResult } from './NativeKeys.types.js';

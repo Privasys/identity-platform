@@ -19,11 +19,18 @@ export interface KeyInfo {
 
 /**
  * Which key an id names: `signing` (from `generateKey`, the default),
- * `approval` (from `generateApprovalKey`) or `receive` (from
- * `generateReceiveKey`). Each kind has its own namespace on the device, so
- * the same id can name one key of each kind.
+ * `approval` (from `generateApprovalKey`), `receive` (from
+ * `generateReceiveKey`) or `attested` (from `generateAttestedKey`, Android
+ * only). Each kind has its own namespace on the device, so the same id can
+ * name one key of each kind.
  */
-export type KeyKind = 'signing' | 'approval' | 'receive';
+export type KeyKind = 'signing' | 'approval' | 'receive' | 'attested';
+
+/** An attested key (Android): its info, and its Keystore attestation chain. */
+export interface AttestedKeyInfo extends KeyInfo {
+    /** Standard base64 DER certificates, leaf first; the leaf certifies this key. */
+    chain: string[];
+}
 
 export interface SignatureResult {
     /** Base64url-encoded DER ECDSA signature. */

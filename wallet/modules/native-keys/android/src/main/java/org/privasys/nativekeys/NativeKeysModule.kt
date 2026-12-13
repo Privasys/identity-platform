@@ -63,6 +63,10 @@ class NativeKeysModule : Module() {
         private const val KIND_SIGNING = "signing"
         private const val KIND_APPROVAL = "approval"
         private const val KIND_RECEIVE = "receive"
+        private const val KIND_ATTESTED = "attested"
+
+        // An attested key's attestation challenge: KeyMint takes at most 128 bytes.
+        private const val MAX_CHALLENGE_BYTES = 128
     }
 
     override fun definition() = ModuleDefinition {
@@ -104,6 +108,24 @@ class NativeKeysModule : Module() {
 
         AsyncFunction("signApproval") { keyId: String, textBase64url: String, reason: String, promise: Promise ->
             signApprovalImpl(keyId, textBase64url, reason, promise)
+        }
+
+        // ── Attested keys ────────────────────────────────────────────────
+        // A signing key whose Keystore attestation certificate carries a
+        // challenge the caller names, made in secure hardware, with its chain
+        // returned for a verifier to check. Its own namespace, so it can never
+        // replace a signing, approval or receive key.
+
+        AsyncFunction("generateAttestedKey") { keyId: String, challengeBase64url: String, authSeconds: Int ->
+            runBlocking(Dispatchers.IO) { generateAttestedKeyImpl(keyId, challengeBase64url, authSeconds) }
+        }
+
+        AsyncFunction("attestationChain") { keyId: String ->
+            runBlocking(Dispatchers.IO) { chainJson(aliasFor(keyId, KIND_ATTESTED)) }
+        }
+
+        AsyncFunction("signAttested") { keyId: String, dataBase64url: String ->
+            runBlocking(Dispatchers.IO) { signWithAlias(aliasFor(keyId, KIND_ATTESTED), dataBase64url) }
         }
 
         AsyncFunction("generateReceiveKey") { keyId: String ->
@@ -218,6 +240,7 @@ class NativeKeysModule : Module() {
         KIND_SIGNING -> aliasFor(keyId)
         KIND_APPROVAL -> "org.privasys.wallet.approvalkey.$keyId"
         KIND_RECEIVE -> "org.privasys.wallet.receivekey.$keyId"
+        KIND_ATTESTED -> "org.privasys.wallet.attestedkey.$keyId"
         else -> throw IllegalArgumentException("unknown key kind: $kind")
     }
 
@@ -492,8 +515,9 @@ class NativeKeysModule : Module() {
 
     // Failures throw, so the JavaScript promise rejects with the reason.
 
-    private fun signImpl(keyId: String, dataBase64url: String): String {
-        val alias = aliasFor(keyId)
+    private fun signImpl(keyId: String, dataBase64url: String): String = signWithAlias(aliasFor(keyId), dataBase64url)
+
+    private fun signWithAlias(alias: String, dataBase64url: String): String {
         val entry = keyStore.getEntry(alias, null) as? KeyStore.PrivateKeyEntry
             ?: throw IllegalStateException("key not found")
 
@@ -526,6 +550,62 @@ class NativeKeysModule : Module() {
             size > len -> copyOfRange(size - len, size) // strip leading zero
             else -> ByteArray(len - size) + this         // left-pad
         }
+    }
+
+    // ─── Attested keys ─────────────────────────────────────────────────
+
+    /**
+     * A new attested key: P-256 for signing only, its attestation certificate
+     * carrying `challenge` (the raw bytes the caller names, at most 128), in
+     * StrongBox when the phone has it and the TEE otherwise, usable for
+     * `authSeconds` (1 to AUTH_VALIDITY_SECONDS) after a strong biometric or
+     * the device credential. A key already under this id is replaced: the
+     * challenge is fixed when a key is made, so a new challenge means a new
+     * key. A key outside secure hardware, or one without a chain, is deleted
+     * and refused. Returns the key info with "chain": standard base64 DER,
+     * leaf first.
+     */
+    private fun generateAttestedKeyImpl(keyId: String, challengeBase64url: String, authSeconds: Int): String {
+        val challenge = base64urlDecode(challengeBase64url)
+        require(challenge.isNotEmpty() && challenge.size <= MAX_CHALLENGE_BYTES) { "the attestation challenge must be 1 to $MAX_CHALLENGE_BYTES bytes" }
+        require(authSeconds in 1..AUTH_VALIDITY_SECONDS) { "authSeconds must be 1 to $AUTH_VALIDITY_SECONDS" }
+        require(Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) { "attested keys need Android 11 or later" }
+        val alias = aliasFor(keyId, KIND_ATTESTED)
+        if (keyStore.containsAlias(alias)) keyStore.deleteEntry(alias)
+        val info = generateInSecureHardware(keyId, alias) { strongBox ->
+            val builder = KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN)
+                .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
+                .setDigests(KeyProperties.DIGEST_SHA256)
+                .setAttestationChallenge(challenge)
+                .setUserAuthenticationRequired(true)
+                .setUserAuthenticationParameters(
+                    authSeconds,
+                    KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL
+                )
+            if (strongBox) builder.setIsStrongBoxBacked(true)
+            builder.build()
+        }
+        val chain = try {
+            chainArray(alias)
+        } catch (e: Exception) {
+            keyStore.deleteEntry(alias)
+            throw e
+        }
+        return JSONObject(info).put("chain", chain).toString()
+    }
+
+    /** The key's attestation chain, leaf first, each certificate standard base64 DER. */
+    private fun chainArray(alias: String): JSONArray {
+        val certs = keyStore.getCertificateChain(alias)
+        if (certs == null || certs.size < 2) throw IllegalStateException("this phone gave no attestation chain for the key")
+        val out = JSONArray()
+        for (c in certs) out.put(Base64.encodeToString(c.encoded, Base64.NO_WRAP))
+        return out
+    }
+
+    private fun chainJson(alias: String): String {
+        if (!keyStore.containsAlias(alias)) throw IllegalStateException("key not found")
+        return JSONObject().put("chain", chainArray(alias)).toString()
     }
 
     private fun keyInfoJson(keyId: String, publicKey: ByteArray, hardwareBacked: Boolean): String {

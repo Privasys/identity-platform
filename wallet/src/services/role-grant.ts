@@ -27,7 +27,6 @@ import { sha256 } from '@/services/crypto';
 import { useAuthStore } from '@/stores/auth';
 import { bytesToBase64url, bytesToHex } from '@/utils/encoding';
 import { escapeHiddenChars, hasHiddenChars, withoutHiddenChars } from '@/utils/hidden-chars';
-import { idLabel } from '@/utils/id-label';
 
 const IDP_BASE = process.env['EXPO_PUBLIC_IDP_URL'] || 'https://privasys.id';
 const IDP_ORIGIN = new URL(IDP_BASE).hostname;
@@ -51,8 +50,6 @@ export interface RoleGrantItem {
     grantee: string;
     /** Their name, as the app's team sees them. */
     grantee_name: string;
-    /** The first characters of their account id, shown beside the name. */
-    grantee_short: string;
     granter: string;
     role: string;
     text: string;
@@ -85,7 +82,6 @@ export interface RoleGrantBegin {
     role: string;
     grantee: string;
     grantee_name: string;
-    grantee_short: string;
     granter: string;
     text: string;
     display_digest: string;
@@ -116,12 +112,7 @@ export class RoleGrantMismatch extends Error {
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
 
-/** sha256 over what the card shows, hex: the display digest the challenge commits to (version 1, the short id). */
-export function displayDigest(appName: string, granteeName: string, granteeShort: string, text: string): string {
-    return bytesToHex(sha256(utf8(`${ROLE_GRANT_DOMAIN}/display\n${appName}\n${granteeName}\n${granteeShort}\n${text}`)));
-}
-
-/** The display digest, version 2: the full fingerprint in place of the short id. */
+/** sha256 over what the card shows, hex: the display digest (v2) the challenge commits to, with the full fingerprint. */
 export function displayDigestV2(appName: string, granteeName: string, accountFp: string, text: string): string {
     return bytesToHex(sha256(utf8(`${ROLE_GRANT_DOMAIN}/display/v2\n${appName}\n${granteeName}\n${accountFp}\n${text}`)));
 }
@@ -168,13 +159,11 @@ export function shownName(name: string): string {
 
 /**
  * How the card names the person: their name, then their fingerprint's short
- * form when privasys.id gives one (display v2: it cannot be chosen, and the
- * team lists show the same), else their account id by both ends. The value
- * shown is the one the signed digest or the challenge commits to.
+ * form (it cannot be chosen, and the team lists show the same). Both are in
+ * the signed display digest.
  */
-export function personLine(item: Pick<RoleGrantItem, 'grantee_name' | 'grantee' | 'account_fp'>): string {
-    const id = item.account_fp ? fpShort(item.account_fp) : idLabel(item.grantee, 16);
-    return `${shownName(item.grantee_name)} · ${id}`;
+export function personLine(item: Pick<RoleGrantItem, 'grantee_name' | 'account_fp'>): string {
+    return `${shownName(item.grantee_name)} · ${fpShort(item.account_fp ?? '')}`;
 }
 
 /**
@@ -200,17 +189,15 @@ export function lookalikeGrants(items: readonly RoleGrantItem[]): Set<string> {
 
 /**
  * Whether a pending item can be shown at all: the export role, the fixed
- * sentence, and a short id that is the start of the grantee's account id.
+ * sentence, and the grantee's fingerprint in privasys.id's exact form.
  * Anything else is not a card this wallet knows how to show honestly.
  */
 export function showable(item: RoleGrantItem): boolean {
     return (
         item.role === 'export' &&
         item.text === ROLE_GRANT_TEXT &&
-        item.grantee_short.length > 0 &&
-        item.grantee_short === item.grantee.slice(0, 8) &&
-        // A fingerprint, when given, is exactly privasys.id's form.
-        (item.account_fp === undefined || (typeof item.account_fp === 'string' && ACCOUNT_FP.test(item.account_fp)))
+        typeof item.account_fp === 'string' &&
+        ACCOUNT_FP.test(item.account_fp)
     );
 }
 
@@ -228,7 +215,6 @@ export function checkBegin(item: RoleGrantItem, b: RoleGrantBegin, decision: Rol
         ['app name', b.app_name, item.app_name],
         ['grantee', b.grantee, item.grantee],
         ['grantee name', b.grantee_name, item.grantee_name],
-        ['grantee id', b.grantee_short, item.grantee_short],
         ['granter', b.granter, item.granter],
         ['sentence', b.text, ROLE_GRANT_TEXT],
         ['decision', b.decision, decision],
@@ -242,19 +228,11 @@ export function checkBegin(item: RoleGrantItem, b: RoleGrantBegin, decision: Rol
     if (!Number.isInteger(b.expires_at) || b.expires_at > item.expires_at) {
         throw new RoleGrantMismatch('expiry');
     }
-    // Display v2 when the card showed a fingerprint: the begin must say v2 and
-    // carry the same fingerprint, and never falls back to version 1.
-    let display: string;
-    if (item.account_fp !== undefined) {
-        if (b.display !== 'v2') throw new RoleGrantMismatch('display version');
-        if (typeof b.account_fp !== 'string' || !ACCOUNT_FP.test(b.account_fp) || b.account_fp !== item.account_fp) {
-            throw new RoleGrantMismatch('fingerprint');
-        }
-        display = displayDigestV2(item.app_name, item.grantee_name, item.account_fp, ROLE_GRANT_TEXT);
-    } else {
-        if (b.display !== undefined) throw new RoleGrantMismatch('display version');
-        display = displayDigest(item.app_name, item.grantee_name, item.grantee_short, ROLE_GRANT_TEXT);
-    }
+    // Display v2 only: the begin says v2 and carries the card's fingerprint.
+    if (typeof item.account_fp !== 'string' || !ACCOUNT_FP.test(item.account_fp)) throw new RoleGrantMismatch('fingerprint');
+    if (b.display !== 'v2') throw new RoleGrantMismatch('display version');
+    if (typeof b.account_fp !== 'string' || b.account_fp !== item.account_fp) throw new RoleGrantMismatch('fingerprint');
+    const display = displayDigestV2(item.app_name, item.grantee_name, item.account_fp, ROLE_GRANT_TEXT);
     if (b.display_digest !== display) throw new RoleGrantMismatch('display');
     const challenge = bindingChallenge(b, display);
     const asked = String(b.options?.publicKey?.challenge ?? '').replace(/=+$/, '');
@@ -313,7 +291,7 @@ export async function answerRoleGrant(
         method: 'POST',
         headers: auth(session),
         // Display v2 when the card showed a fingerprint.
-        body: JSON.stringify(item.account_fp !== undefined ? { decision, display: 'v2' } : { decision }),
+        body: JSON.stringify({ decision, display: 'v2' }),
     });
     if (!res.ok) throw await refusalOf(res);
     const begin = (await res.json()) as RoleGrantBegin;

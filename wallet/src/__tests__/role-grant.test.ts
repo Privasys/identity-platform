@@ -22,7 +22,6 @@ import { join } from 'path';
 import {
     bindingChallenge,
     checkBegin,
-    displayDigest,
     displayDigestV2,
     exporterRole,
     fpShort,
@@ -38,9 +37,15 @@ import {
     type RoleGrantItem,
 } from '@/services/role-grant';
 
-/** privasys.id's vector: grant-1 for app-123, approve, expiring at 1800000300. */
+/** privasys.id's vector for the binding: grant-1 for app-123, approve, expiring at 1800000300, over this display digest. */
 const SERVER_DISPLAY = 'b554696a33c921218af67d70e53f0767afb0e6c504cb83df93ef0589a4b62ab2';
 const SERVER_CHALLENGE = 'XBpjP7ixwUCaZuHige1Bp2tR8PeIGlGey2DUP_4FngI';
+
+// privasys.id's format vector for a fingerprint (key privasys-test-key, scope
+// app-team/privasys-platform/0123abcd, user fedcba98…): the same value
+// privasys.id's own test checks.
+const FP = 'jzqzib5jsdywlc3incr733cxbecapddewsmgxaj5yc6iggcu';
+const DISPLAY = displayDigestV2('Example app', 'Alice Example', FP, ROLE_GRANT_TEXT);
 
 const item: RoleGrantItem = {
     id: 'grant-1',
@@ -49,16 +54,17 @@ const item: RoleGrantItem = {
     app_name: 'Example app',
     grantee: '1a2b3c4d5e6f',
     grantee_name: 'Alice Example',
-    grantee_short: '1a2b3c4d',
     granter: 'granter-sub',
     role: 'export',
     text: ROLE_GRANT_TEXT,
     expires_at: 1800000300,
+    account_fp: FP,
 };
 
+/** A begin as privasys.id answers one (display v2), with its challenge rebuilt over the result. */
 function begin(extra: Partial<RoleGrantBegin> = {}): RoleGrantBegin {
-    return {
-        options: { publicKey: { challenge: SERVER_CHALLENGE, allowCredentials: [{ type: 'public-key', id: 'cred' }] } },
+    const b: RoleGrantBegin = {
+        options: { publicKey: { challenge: '', allowCredentials: [{ type: 'public-key', id: 'cred' }] } },
         grant: 'grant-1',
         user_id: 'granter-sub',
         audience: 'privasys-platform',
@@ -67,27 +73,24 @@ function begin(extra: Partial<RoleGrantBegin> = {}): RoleGrantBegin {
         role: 'privasys-platform:app:app-123:exporter',
         grantee: '1a2b3c4d5e6f',
         grantee_name: 'Alice Example',
-        grantee_short: '1a2b3c4d',
         granter: 'granter-sub',
         text: ROLE_GRANT_TEXT,
-        display_digest: SERVER_DISPLAY,
+        display: 'v2',
+        account_fp: FP,
+        display_digest: DISPLAY,
         decision: 'approve',
         expires_at: 1800000300,
-        ...extra,
     };
+    b.options.publicKey.challenge = bindingChallenge(b, DISPLAY);
+    return { ...b, ...extra };
 }
 
 describe('display v2: the account fingerprint', () => {
     // privasys.id's format vector (key privasys-test-key, scope app-team/privasys-platform/0123abcd,
     // user fedcba98…): the same value privasys.id's own test checks.
-    const FP = 'jzqzib5jsdywlc3incr733cxbecapddewsmgxaj5yc6iggcu';
-    const v2item: RoleGrantItem = { ...item, account_fp: FP };
-    const v2display = displayDigestV2('Example app', 'Alice Example', FP, ROLE_GRANT_TEXT);
-    const v2begin = (extra: Partial<RoleGrantBegin> = {}) => {
-        const b = begin({ display: 'v2', account_fp: FP, display_digest: v2display, ...extra });
-        b.options.publicKey.challenge = bindingChallenge(b, v2display);
-        return b;
-    };
+    const v2item = item;
+    const v2display = DISPLAY;
+    const v2begin = begin;
 
     it('hashes the domain, the names, the full fingerprint and the sentence', () => {
         const want = createHash('sha256')
@@ -114,9 +117,16 @@ describe('display v2: the account fingerprint', () => {
         expect(checkBegin(v2item, b, 'approve')).toBe(b.options.publicKey.challenge);
     });
 
-    it('never falls back to version 1 for a card that showed a fingerprint, nor the other way round', () => {
-        expect(() => checkBegin(v2item, begin(), 'approve')).toThrow(RoleGrantMismatch);
-        expect(() => checkBegin(item, v2begin(), 'approve')).toThrow(RoleGrantMismatch);
+    it('signs only display v2: never a begin without it, nor a card without a fingerprint', () => {
+        expect(() => checkBegin(item, begin({ display: undefined }), 'approve')).toThrow(RoleGrantMismatch);
+        expect(() => checkBegin(item, begin({ display: 'v1' }), 'approve')).toThrow(RoleGrantMismatch);
+        const { account_fp: _fp, ...noFp } = item;
+        expect(() => checkBegin(noFp, begin(), 'approve')).toThrow(RoleGrantMismatch);
+    });
+
+    it('asks privasys.id for display v2 on every begin', () => {
+        const src = readFileSync(join(__dirname, '../services/role-grant.ts'), 'utf8');
+        expect(src).toMatch(/body: JSON\.stringify\(\{ decision, display: 'v2' \}\)/);
     });
 
     it('refuses another fingerprint, a malformed one, or a digest over another', () => {
@@ -134,17 +144,16 @@ describe('display v2: the account fingerprint', () => {
 });
 
 describe('the binding', () => {
-    it('rebuilds privasys.id’s display digest and challenge', () => {
-        expect(displayDigest('Example app', 'Alice Example', '1a2b3c4d', ROLE_GRANT_TEXT)).toBe(SERVER_DISPLAY);
+    it('rebuilds privasys.id’s challenge over a display digest', () => {
         expect(bindingChallenge(begin(), SERVER_DISPLAY)).toBe(SERVER_CHALLENGE);
         expect(exporterRole('privasys-platform', 'app-123')).toBe('privasys-platform:app:app-123:exporter');
     });
 
     it('accepts a begin that matches the card, and returns the challenge to sign', () => {
-        expect(checkBegin(item, begin(), 'approve')).toBe(SERVER_CHALLENGE);
+        const challenge = begin().options.publicKey.challenge;
+        expect(checkBegin(item, begin(), 'approve')).toBe(challenge);
         // privasys.id sends the challenge unpadded; padding is not a difference.
-        expect(checkBegin(item, begin({ options: { publicKey: { challenge: `${SERVER_CHALLENGE}=` } } }), 'approve'))
-            .toBe(SERVER_CHALLENGE);
+        expect(checkBegin(item, begin({ options: { publicKey: { challenge: `${challenge}=` } } }), 'approve')).toBe(challenge);
     });
 
     it.each<[string, Partial<RoleGrantBegin>]>([
@@ -154,7 +163,6 @@ describe('the binding', () => {
         ['another app name', { app_name: 'Other app' }],
         ['another grantee', { grantee: '9f8e7d6c5b4a' }],
         ['another grantee name', { grantee_name: 'Alice Exarnple' }],
-        ['another short id', { grantee_short: '9f8e7d6c' }],
         ['another granter', { granter: 'someone' }],
         ['another sentence', { text: 'can do anything' }],
         ['the other decision', { decision: 'decline' }],
@@ -172,28 +180,25 @@ describe('the binding', () => {
 });
 
 describe('what the card shows', () => {
-    it('shows only the export role, with the fixed sentence and a real short id', () => {
+    it('shows only the export role, with the fixed sentence and a fingerprint', () => {
         expect(showable(item)).toBe(true);
         expect(showable({ ...item, role: 'owner' })).toBe(false);
         expect(showable({ ...item, text: 'can do anything' })).toBe(false);
-        expect(showable({ ...item, grantee_short: '' })).toBe(false);
-        expect(showable({ ...item, grantee_short: '9f8e7d6c' })).toBe(false);
-        expect(showable({ ...item, grantee_short: '1a2b' })).toBe(false);
+        const { account_fp: _fp, ...noFp } = item;
+        expect(showable(noFp)).toBe(false);
     });
 
-    it('puts the account id, by both ends, beside the name, in the code that draws the card', () => {
+    it('puts the fingerprint beside the name, in the code that draws the card', () => {
         const src = readFileSync(join(__dirname, '../components/RoleGrantCard.tsx'), 'utf8');
         expect(src).toMatch(/\{personLine\(item\)\}/);
         expect(src).toMatch(/\{shownName\(item\.app_name\)\}/);
-        const long = { grantee_name: 'Alice', grantee: '1a2b3c4d' + '0'.repeat(16) + '9f8e7d6c' };
-        expect(personLine(long)).toBe('Alice · 1a2b3c4d…9f8e7d6c');
-        expect(personLine({ grantee_name: 'Alice', grantee: '1a2b3c4d5e6f' })).toBe('Alice · 1a2b3c4d5e6f');
+        expect(personLine({ grantee_name: 'Alice', account_fp: FP })).toBe('Alice · jzqzib5j…yc6iggcu');
     });
 
     it('writes out hidden characters in a name, marked', () => {
         expect(shownName('Alice')).toBe('Alice');
         expect(shownName('Ali\u202Ece')).toBe('⚠ Ali\\u202ece');
-        expect(personLine({ grantee_name: 'Bob\u200B', grantee: 'x' })).toBe('⚠ Bob\\u200b · x');
+        expect(personLine({ grantee_name: 'Bob\u200B', account_fp: FP })).toBe('⚠ Bob\\u200b · jzqzib5j…yc6iggcu');
     });
 
     it('warns on a waiting grant whose person shares a name or an end of the id with another', () => {

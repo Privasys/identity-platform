@@ -363,6 +363,8 @@
     "asks": "<b>{{app}}</b> traži pristup vašim podacima.",
     "fromYourId": "iz vaše isprave",
     "proofOnly": "Samo dokaz, ne sama vrijednost",
+    "identifiesAlone": "Ako ovo podijelite, {{app}} će znati tko ste. Druge aplikacije koje dobiju iste podatke mogu prepoznati da ste to vi.",
+    "identifiesCombined": "Zajedno ovi podaci mogu otkriti tko ste.",
     "optional": "neobavezno",
     "alwaysShare": "Uvijek dijeli s ovom aplikacijom",
     "alwaysShareHint": "Automatski odobri buduće zahtjeve dok kod enklave ostaje isti.",

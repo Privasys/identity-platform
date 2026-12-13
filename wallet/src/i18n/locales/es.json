@@ -328,6 +328,8 @@
     "asks": "<b>{{app}}</b> solicita acceso a tus datos.",
     "fromYourId": "de tu documento",
     "proofOnly": "Solo una prueba, no el valor",
+    "identifiesAlone": "Si compartes esto, {{app}} sabrá quién eres. Otras apps que reciban los mismos datos podrán saber que eres tú.",
+    "identifiesCombined": "Juntos, estos datos pueden mostrar quién eres.",
     "optional": "opcional",
     "alwaysShare": "Compartir siempre con esta aplicación",
     "alwaysShareHint": "Aprobar automáticamente las próximas solicitudes mientras el código del enclave no cambie.",

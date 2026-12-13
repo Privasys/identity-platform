@@ -328,6 +328,8 @@
     "asks": "<b>{{app}}</b> begär åtkomst till dina uppgifter.",
     "fromYourId": "från din ID-handling",
     "proofOnly": "Endast ett bevis, inte värdet",
+    "identifiesAlone": "Om du delar detta vet {{app}} vem du är. Andra appar som får samma uppgifter kan se att det är du.",
+    "identifiesCombined": "Tillsammans kan de här uppgifterna visa vem du är.",
     "optional": "valfritt",
     "alwaysShare": "Dela alltid med den här appen",
     "alwaysShareHint": "Godkänn framtida begäranden automatiskt så länge enklavens kod är oförändrad.",

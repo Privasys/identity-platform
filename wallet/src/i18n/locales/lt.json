@@ -363,6 +363,8 @@
     "asks": "<b>{{app}}</b> prašo prieigos prie jūsų duomenų.",
     "fromYourId": "iš jūsų dokumento",
     "proofOnly": "Tik įrodymas, o ne pati reikšmė",
+    "identifiesAlone": "Jei tuo pasidalysite, {{app}} žinos, kas esate. Kitos programos, gavusios tuos pačius duomenis, gali atpažinti, kad tai jūs.",
+    "identifiesCombined": "Kartu šie duomenys gali parodyti, kas esate.",
     "optional": "neprivaloma",
     "alwaysShare": "Visada dalytis su šia programa",
     "alwaysShareHint": "Automatiškai patvirtinti būsimus prašymus, kol anklavo kodas nesikeičia.",

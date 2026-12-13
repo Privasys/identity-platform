@@ -328,6 +328,8 @@
     "asks": "<b>{{app}}</b> prosi o dostęp do Twoich danych.",
     "fromYourId": "z Twojego dokumentu",
     "proofOnly": "Tylko dowód, nie sama wartość",
+    "identifiesAlone": "Jeśli to udostępnisz, {{app}} będzie wiedzieć, kim jesteś. Inne aplikacje, które dostaną te same dane, mogą rozpoznać, że to ty.",
+    "identifiesCombined": "Razem te dane mogą pokazać, kim jesteś.",
     "optional": "opcjonalne",
     "alwaysShare": "Zawsze udostępniaj tej aplikacji",
     "alwaysShareHint": "Automatycznie zatwierdzaj kolejne żądania, dopóki kod enklawy pozostaje ten sam.",

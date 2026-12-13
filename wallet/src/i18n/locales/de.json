@@ -328,6 +328,8 @@
     "asks": "<b>{{app}}</b> bittet um Zugriff auf Ihre Daten.",
     "fromYourId": "aus Ihrem Ausweis",
     "proofOnly": "Nur ein Nachweis, nicht der Wert selbst",
+    "identifiesAlone": "Wenn Sie dies teilen, weiß {{app}}, wer Sie sind. Andere Apps, die dieselben Angaben erhalten, können erkennen, dass Sie es sind.",
+    "identifiesCombined": "Zusammen können diese Angaben zeigen, wer Sie sind.",
     "optional": "optional",
     "alwaysShare": "Immer mit dieser App teilen",
     "alwaysShareHint": "Künftige Anfragen automatisch freigeben, solange der Enklaven-Code unverändert bleibt.",

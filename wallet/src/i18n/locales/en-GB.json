@@ -363,6 +363,8 @@
     "asks": "<b>{{app}}</b> requests access to your data.",
     "fromYourId": "from your ID",
     "proofOnly": "Proof only, not the value itself",
+    "identifiesAlone": "If you share this, {{app}} will know who you are. Other apps that get the same details can tell it is you.",
+    "identifiesCombined": "Together, these details can show who you are.",
     "optional": "optional",
     "alwaysShare": "Always share with this app",
     "alwaysShareHint": "Auto-approve future requests while the enclave code stays the same.",

@@ -328,6 +328,8 @@
     "asks": "<b>{{app}}</b> vraagt toegang tot je gegevens.",
     "fromYourId": "uit je ID",
     "proofOnly": "Alleen een bewijs, niet de waarde",
+    "identifiesAlone": "Als je dit deelt, weet {{app}} wie je bent. Andere apps die dezelfde gegevens krijgen, kunnen zien dat jij het bent.",
+    "identifiesCombined": "Samen kunnen deze gegevens laten zien wie je bent.",
     "optional": "optioneel",
     "alwaysShare": "Altijd delen met deze app",
     "alwaysShareHint": "Toekomstige verzoeken automatisch goedkeuren zolang de enclavecode ongewijzigd blijft.",

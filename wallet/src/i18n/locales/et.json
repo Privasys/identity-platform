@@ -363,6 +363,8 @@
     "asks": "<b>{{app}}</b> taotleb juurdepääsu teie andmetele.",
     "fromYourId": "teie dokumendist",
     "proofOnly": "Ainult tõend, mitte väärtus ise",
+    "identifiesAlone": "Kui jagate seda, teab {{app}}, kes te olete. Teised rakendused, mis saavad samad andmed, saavad aru, et see olete teie.",
+    "identifiesCombined": "Koos võivad need andmed näidata, kes te olete.",
     "optional": "valikuline",
     "alwaysShare": "Jaga selle rakendusega alati",
     "alwaysShareHint": "Kiida tulevased taotlused automaatselt heaks, kuni anklaavi kood jääb samaks.",

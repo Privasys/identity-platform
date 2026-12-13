@@ -363,6 +363,8 @@
     "asks": "<b>{{app}}</b> cere acces la datele tale.",
     "fromYourId": "din actul tău",
     "proofOnly": "Doar o dovadă, nu valoarea",
+    "identifiesAlone": "Dacă trimiți asta, {{app}} va ști cine ești. Alte aplicații care primesc aceleași date pot afla că ești tu.",
+    "identifiesCombined": "Împreună, aceste date pot arăta cine ești.",
     "optional": "opțional",
     "alwaysShare": "Împărtășește întotdeauna cu această aplicație",
     "alwaysShareHint": "Aprobă automat cererile viitoare cât timp codul enclavei rămâne același.",

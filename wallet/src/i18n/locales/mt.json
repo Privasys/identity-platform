@@ -363,6 +363,8 @@
     "asks": "<b>{{app}}</b> qed titlob aċċess għad-data tiegħek.",
     "fromYourId": "mill-karta tal-identità tiegħek",
     "proofOnly": "Prova biss, mhux il-valur innifsu",
+    "identifiesAlone": "Jekk taqsam dan, {{app}} ser ikun jaf min int. Apps oħra li jirċievu l-istess dettalji jistgħu jagħrfu li int.",
+    "identifiesCombined": "Flimkien, dawn id-dettalji jistgħu juru min int.",
     "optional": "mhux obbligatorju",
     "alwaysShare": "Aqsam dejjem ma' din l-app",
     "alwaysShareHint": "Approva awtomatikament talbiet futuri sakemm il-kodiċi tal-enklavi jibqa' l-istess.",

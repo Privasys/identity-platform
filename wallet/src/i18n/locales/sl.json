@@ -363,6 +363,8 @@
     "asks": "<b>{{app}}</b> prosi za dostop do vaših podatkov.",
     "fromYourId": "iz vašega dokumenta",
     "proofOnly": "Le dokazilo, ne vrednost sama",
+    "identifiesAlone": "Če to delite, bo {{app}} vedela, kdo ste. Druge aplikacije, ki dobijo iste podatke, lahko prepoznajo, da ste to vi.",
+    "identifiesCombined": "Skupaj lahko ti podatki razkrijejo, kdo ste.",
     "optional": "neobvezno",
     "alwaysShare": "Vedno deli s to aplikacijo",
     "alwaysShareHint": "Samodejno odobri prihodnje zahteve, dokler koda enklave ostaja enaka.",

@@ -363,6 +363,8 @@
     "asks": "<b>{{app}}</b> pieprasa piekļuvi jūsu datiem.",
     "fromYourId": "no jūsu dokumenta",
     "proofOnly": "Tikai apliecinājums, nevis pati vērtība",
+    "identifiesAlone": "Ja to kopīgosiet, {{app}} zinās, kas jūs esat. Citas lietotnes, kas saņem tos pašus datus, var atpazīt, ka tas esat jūs.",
+    "identifiesCombined": "Kopā šie dati var parādīt, kas jūs esat.",
     "optional": "neobligāti",
     "alwaysShare": "Vienmēr kopīgot ar šo lietotni",
     "alwaysShareHint": "Automātiski apstiprināt turpmākos pieprasījumus, kamēr anklāva kods paliek nemainīgs.",

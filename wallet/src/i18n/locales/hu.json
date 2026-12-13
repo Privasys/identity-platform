@@ -328,6 +328,8 @@
     "asks": "<b>{{app}}</b> hozzáférést kér az adataihoz.",
     "fromYourId": "az okmányából",
     "proofOnly": "Csak igazolás, nem maga az érték",
+    "identifiesAlone": "Ha ezt megosztja, a(z) {{app}} tudni fogja, ki Ön. Más alkalmazások, amelyek ugyanezeket az adatokat kapják, felismerhetik, hogy Ön az.",
+    "identifiesCombined": "Ezek az adatok együtt elárulhatják, ki Ön.",
     "optional": "nem kötelező",
     "alwaysShare": "Mindig megosztom ezzel az alkalmazással",
     "alwaysShareHint": "A jövőbeli kérések automatikus jóváhagyása, amíg az enkláv kódja változatlan marad.",

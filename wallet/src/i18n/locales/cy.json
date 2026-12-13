@@ -363,6 +363,8 @@
     "asks": "Mae <b>{{app}}</b> yn gofyn am fynediad i'ch data.",
     "fromYourId": "o'ch dogfen adnabod",
     "proofOnly": "Prawf yn unig, nid y gwerth ei hun",
+    "identifiesAlone": "Os byddwch yn rhannu hwn, bydd {{app}} yn gwybod pwy ydych chi. Gall apiau eraill sy'n cael yr un manylion weld mai chi ydych chi.",
+    "identifiesCombined": "Gyda'i gilydd, gall y manylion hyn ddangos pwy ydych chi.",
     "optional": "dewisol",
     "alwaysShare": "Rhannu bob amser â'r ap hwn",
     "alwaysShareHint": "Cymeradwyo ceisiadau yn y dyfodol yn awtomatig cyhyd â bod cod y cwafell yn aros yr un fath.",

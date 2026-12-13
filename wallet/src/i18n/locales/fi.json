@@ -328,6 +328,8 @@
     "asks": "<b>{{app}}</b> pyytää pääsyä tietoihisi.",
     "fromYourId": "henkilöasiakirjastasi",
     "proofOnly": "Vain todiste, ei itse arvoa",
+    "identifiesAlone": "Jos jaat tämän, {{app}} tietää, kuka olet. Muut sovellukset, jotka saavat samat tiedot, voivat tunnistaa sinut.",
+    "identifiesCombined": "Yhdessä nämä tiedot voivat paljastaa, kuka olet.",
     "optional": "valinnainen",
     "alwaysShare": "Jaa aina tämän sovelluksen kanssa",
     "alwaysShareHint": "Hyväksy tulevat pyynnöt automaattisesti niin kauan kuin enklaavin koodi pysyy samana.",

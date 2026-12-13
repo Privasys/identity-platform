@@ -363,6 +363,8 @@
     "asks": "<b>{{app}}</b> žiada o prístup k vašim údajom.",
     "fromYourId": "z vášho dokladu",
     "proofOnly": "Iba dôkaz, nie samotná hodnota",
+    "identifiesAlone": "Ak toto zdieľate, {{app}} bude vedieť, kto ste. Iné aplikácie, ktoré dostanú rovnaké údaje, spoznajú, že ste to vy.",
+    "identifiesCombined": "Spolu môžu tieto údaje prezradiť, kto ste.",
     "optional": "voliteľné",
     "alwaysShare": "Vždy zdieľať s touto aplikáciou",
     "alwaysShareHint": "Automaticky schvaľovať budúce žiadosti, kým zostáva kód enklávy rovnaký.",

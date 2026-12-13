@@ -363,6 +363,8 @@
     "asks": "Tá <b>{{app}}</b> ag iarraidh rochtain ar do chuid sonraí.",
     "fromYourId": "ó do chárta aitheantais",
     "proofOnly": "Cruthúnas amháin, ní an luach féin",
+    "identifiesAlone": "Má roinneann tú é seo, beidh a fhios ag {{app}} cé thú. Is féidir le haipeanna eile a fhaigheann na sonraí céanna a aithint gur tusa atá ann.",
+    "identifiesCombined": "Le chéile, is féidir leis na sonraí seo a thaispeáint cé thú.",
     "optional": "roghnach",
     "alwaysShare": "Roinn i gcónaí leis an aip seo",
     "alwaysShareHint": "Ceadaigh iarratais amach anseo go huathoibríoch fad is a fhanann cód an iamhchlóis mar an gcéanna.",

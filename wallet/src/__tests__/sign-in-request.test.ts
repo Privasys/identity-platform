@@ -51,6 +51,22 @@ const refused = (reason: string) => expect.objectContaining({ name: 'RequestRefu
 
 beforeEach(() => jest.clearAllMocks());
 
+describe('a device sign-in', () => {
+    it('is one when privasys.id says so, or when the client is the Privasys CLI', async () => {
+        answer(200, stated({ device: true, agent_name: '' }));
+        expect((await resolveSignIn(claims())).device).toBe(true);
+        answer(200, stated({ client_id: 'privasys-cli', client_name: 'Privasys CLI' }));
+        expect((await resolveSignIn(claims())).device).toBe(true);
+        answer(200, stated());
+        expect((await resolveSignIn(claims())).device).toBeUndefined();
+    });
+
+    it('is never one because the request claims it', async () => {
+        answer(200, stated());
+        expect((await resolveSignIn(claims({ device: true }))).device).toBeUndefined();
+    });
+});
+
 describe('a sign-in at privasys.id', () => {
     it('is what privasys.id states, whatever it claims', async () => {
         answer(200, stated());

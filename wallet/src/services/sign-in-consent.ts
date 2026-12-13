@@ -36,7 +36,9 @@ export function rememberedConsent(
     att: AttestationResult | null,
     plan: readonly SignInConsentItem[],
 ): Set<string> | null {
-    if (plan.length === 0) return null;
+    // A device sign-in never stands on a remembered decision, even one made
+    // before this rule.
+    if (plan.length === 0 || payload.device === true) return null;
     const key = consentKeyFor(payload);
     const { meas, codeHash } = measurementOf(att);
     const consent = useConsentStore.getState();
@@ -62,8 +64,10 @@ export function commitSignInConsent(
     att: AttestationResult | null,
     items: readonly SignInConsentItem[],
     selected: ReadonlySet<string>,
-    remember: boolean,
+    rememberAsked: boolean,
 ): Set<string> {
+    // Nothing is remembered from a device sign-in.
+    const remember = rememberAsked && payload.device !== true;
     const key = consentKeyFor(payload);
     const { meas, codeHash } = measurementOf(att);
     const teeType =

@@ -225,7 +225,8 @@ function ConnectFlow() {
     // the approved set the disclosure step is filtered by.
     const [consentItems, setConsentItems] = useState<SignInConsentItem[]>([]);
     const [consentSelected, setConsentSelected] = useState<Set<string>>(new Set());
-    const [consentRemember, setConsentRemember] = useState(true);
+    // "Always share" is the holder's choice: off until they switch it on.
+    const [consentRemember, setConsentRemember] = useState(false);
     // Spend consent: whether the holder lets this app spend their credits,
     // and under what monthly cap (credits). Seeded from the payload's ask;
     // recorded with the IdP once the sign-in has succeeded (maybeGrantSpend).
@@ -519,6 +520,7 @@ function ConnectFlow() {
                 fromPush: isFromPush,
                 silent: signsSilently,
                 agent: !!payload.requestedBy,
+                device: payload.device === true,
                 decided: decided.take(),
                 planSize: plan.length,
                 remembered: () => rememberedConsent(payload, att, plan),
@@ -531,7 +533,7 @@ function ConnectFlow() {
             rememberedRef.current = rememberedConsent(payload, att, plan);
             setConsentItems(plan);
             setConsentSelected(defaultConsentSelection(plan, payload, att));
-            setConsentRemember(true);
+            setConsentRemember(false);
             dispatch(flow.askSignIn(cont));
         },
         [],

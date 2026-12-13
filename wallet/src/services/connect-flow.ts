@@ -79,8 +79,10 @@ export function showsSignInScreen(o: {
     silent: boolean;
     agent: boolean;
     dataDecided: boolean;
+    /** A device sign-in: its card is always shown. */
+    device?: boolean;
 }): boolean {
-    return o.fromPush || o.silent || o.agent || !o.dataDecided;
+    return o.device === true || o.fromPush || o.silent || o.agent || !o.dataDecided;
 }
 
 /**
@@ -137,7 +139,10 @@ export function signInGate(o: {
     planSize: number;
     /** The remembered decision covering the whole plan, or null. */
     remembered: () => ReadonlySet<string> | null;
+    /** A device sign-in: always its card, and no remembered decision is read. */
+    device?: boolean;
 }): GateOutcome {
+    if (o.device === true) return { kind: 'screen' };
     if (o.decided) return { kind: 'proceed', approved: new Set(o.decided) };
     const remembered = o.planSize === 0 ? new Set<string>() : o.remembered();
     const screen = showsSignInScreen({

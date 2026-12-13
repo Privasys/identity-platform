@@ -22,6 +22,9 @@ import type { DisclosureVoucher } from '@/services/kyc';
 
 const IDP_HOST = new URL(IDP_URL).host;
 
+/** The Privasys CLI's client id: it signs in by device code. */
+const CLI_CLIENT_ID = 'privasys-cli';
+
 /** How long privasys.id has to answer. */
 const ASK_TIMEOUT_MS = 10_000;
 
@@ -162,6 +165,9 @@ function asStated(s: StatedRequest, claimed: Partial<QRPayload>, relay: string):
         disclosureVouchers: s.disclosure_vouchers,
         privacyPolicyUrl: s.privacy_policy_url?.startsWith('https://') ? s.privacy_policy_url : undefined,
         requestedBy: s.device ? s.agent_name || undefined : undefined,
+        // privasys.id says so, or the client is the Privasys CLI, which signs
+        // in by device code (servers before the device facts say nothing).
+        ...(s.device === true || s.client_id === CLI_CLIENT_ID ? { device: true } : {}),
         ...sealedPart(s, claimed),
     };
 }

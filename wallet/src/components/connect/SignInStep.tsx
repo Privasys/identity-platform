@@ -133,7 +133,8 @@ export function SignInStep({
                     },
                 }))}
                 note={items.some((i) => i.gov) ? t('connect.consentGovNote') : undefined}
-                persistent={hasData ? { value: remember, onChange: onRememberChange } : undefined}
+                // Never offered for a device sign-in: a device code is approved each time.
+                persistent={hasData && qr.device !== true ? { value: remember, onChange: onRememberChange } : undefined}
                 approveLabel={hasData ? t('connect.share') : t('attestation.approve')}
                 approveCount={hasData ? selected.size : undefined}
                 onDeny={onDeny}

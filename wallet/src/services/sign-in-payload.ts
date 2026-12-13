@@ -43,6 +43,13 @@ export interface QRPayload {
      *  token that acts as the user, so we surface it prominently as a
      *  delegation warning. Never treat it as a verified identity. */
     requestedBy?: string;
+    /**
+     * A device sign-in (RFC 8628: a terminal or another device polls for the
+     * result, such as `privasys auth login`): it grants that device access as
+     * the holder. Its card is always shown, and no remembered decision ever
+     * stands in for it or is recorded from it. Only resolveSignIn sets it.
+     */
+    device?: boolean;
     /** 'session-relay': bootstrap a sealed session and bind the JWT (sign-in).
      *  'voucher-only': extend a LIVE session to `appHost` with one biometric:
      *  attest and issue an EncAuth voucher (no WebAuthn, no relay); `sid` is the

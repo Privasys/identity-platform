@@ -110,6 +110,22 @@ describe('the gate', () => {
         expect(remembered).not.toHaveBeenCalled();
     });
 
+    describe('a device sign-in (a device code, such as `privasys auth login`)', () => {
+        const device = { ...base, device: true };
+        it('always shows its card, even with a remembered decision, nothing to decide, or a decision already taken', () => {
+            const remembered = jest.fn(() => new Set(['email', 'name']));
+            expect(signInGate({ ...device, remembered })).toEqual({ kind: 'screen' });
+            expect(signInGate({ ...device, planSize: 0 })).toEqual({ kind: 'screen' });
+            expect(signInGate({ ...device, decided: new Set(['email']) })).toEqual({ kind: 'screen' });
+            // The remembered decision is not even read.
+            expect(remembered).not.toHaveBeenCalled();
+        });
+
+        it('shows its card whatever the other signals say', () => {
+            expect(showsSignInScreen({ fromPush: false, silent: false, agent: false, dataDecided: true, device: true })).toBe(true);
+        });
+    });
+
     it('never asks for a remembered decision when no data is asked', () => {
         const remembered = jest.fn(() => new Set(['name']));
         signInGate({ ...base, planSize: 0, remembered });
@@ -147,6 +163,32 @@ describe('a remembered decision', () => {
             .toBeNull();
         commitSignInConsent(p, null, plan, new Set(['name']), false);
         expect(rememberedConsent(p, null, plan)).toBeNull();
+    });
+
+    it('never stands in for a device sign-in, even one remembered before this rule, and none is recorded from one', () => {
+        const p = payload('device-client');
+        // Remembered earlier, when the request did not say it was a device's.
+        commitSignInConsent(p, null, plan, new Set(['name']), true);
+        expect(rememberedConsent(p, null, plan)).toEqual(new Set(['name']));
+        expect(rememberedConsent({ ...p, device: true }, null, plan)).toBeNull();
+        // Approving a device sign-in with "remember" asked records nothing persistent.
+        const q = payload('device-only-client');
+        commitSignInConsent({ ...q, device: true }, null, plan, new Set(['name']), true);
+        expect(rememberedConsent(q, null, plan)).toBeNull();
+    });
+});
+
+describe('"Always share"', () => {
+    it('is off until the holder switches it on', () => {
+        const src = readFileSync(join(__dirname, '../routes/connect.tsx'), 'utf8');
+        expect(src).toMatch(/const \[consentRemember, setConsentRemember\] = useState\(false\);/);
+        expect(src).not.toMatch(/setConsentRemember\(true\)/);
+        expect(src).toMatch(/device: payload\.device === true,/);
+    });
+
+    it('is never offered on a device sign-in\'s card', () => {
+        const step = readFileSync(join(__dirname, '../components/connect/SignInStep.tsx'), 'utf8');
+        expect(step).toMatch(/persistent=\{hasData && qr\.device !== true \?/);
     });
 });
 

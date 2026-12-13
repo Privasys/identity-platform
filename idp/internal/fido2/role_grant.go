@@ -34,6 +34,7 @@ import (
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
 
+	"github.com/Privasys/idp/internal/accountfp"
 	"github.com/Privasys/idp/internal/exportrole"
 	"github.com/Privasys/idp/internal/push"
 	"github.com/Privasys/idp/internal/store"
@@ -44,9 +45,18 @@ import (
 const roleGrantDomain = "privasys-role-grant/v1"
 
 // roleGrantDisplay is what the card shows; its digest is in the challenge,
-// so what the holder read is what they signed.
+// so what the holder read is what they signed. Version 1 names the grantee by
+// the start of their raw id (grantee_short), which its holder chose; it stays
+// for wallets that do not ask for version 2.
 func roleGrantDisplay(appName, grantee, granteeShort string) [32]byte {
 	return sha256.Sum256([]byte(roleGrantDomain + "/display\n" + appName + "\n" + grantee + "\n" + granteeShort + "\n" + roleGrantText))
+}
+
+// roleGrantDisplayV2 names the grantee by their fingerprint in this app's team
+// (accountfp, all 48 characters), which nobody can choose. The card shows its
+// first and last 8 characters, as the team lists do.
+func roleGrantDisplayV2(appName, grantee, accountFP string) [32]byte {
+	return sha256.Sum256([]byte(roleGrantDomain + "/display/v2\n" + appName + "\n" + grantee + "\n" + accountFP + "\n" + roleGrantText))
 }
 
 // roleGrantText is the card's sentence for the export role.
@@ -88,6 +98,7 @@ type RoleGrants struct {
 	h    *Handler
 	db   *store.DB
 	s    *exportrole.Store
+	fp   *accountfp.Fingerprinter
 	auth func(w http.ResponseWriter, r *http.Request) string
 
 	mu      sync.Mutex
@@ -95,8 +106,8 @@ type RoleGrants struct {
 }
 
 // NewRoleGrants wires the card. auth resolves the wallet session.
-func (h *Handler) NewRoleGrants(db *store.DB, s *exportrole.Store, auth func(w http.ResponseWriter, r *http.Request) string) *RoleGrants {
-	return &RoleGrants{h: h, db: db, s: s, auth: auth, pending: map[string]*approvalPending{}}
+func (h *Handler) NewRoleGrants(db *store.DB, s *exportrole.Store, fp *accountfp.Fingerprinter, auth func(w http.ResponseWriter, r *http.Request) string) *RoleGrants {
+	return &RoleGrants{h: h, db: db, s: s, fp: fp, auth: auth, pending: map[string]*approvalPending{}}
 }
 
 // HandlePending serves GET /wallet/role-grants/pending.
@@ -112,18 +123,24 @@ func (g *RoleGrants) HandlePending(w http.ResponseWriter, r *http.Request) {
 	}
 	out := []map[string]any{}
 	for _, x := range list {
+		fp := g.fp.Of(accountfp.AppTeam(x.Audience, x.AppID), x.Grantee)
 		out = append(out, map[string]any{
-			"id":            x.ID,
-			"user_id":       userID, // the identity whose passkey answers
-			"app_id":        x.AppID,
-			"app_name":      x.AppName,
-			"grantee":       x.Grantee, // account ids, as in the challenge
-			"grantee_name":  exportrole.DisplayName(g.db, x.Grantee),
-			"grantee_short": exportrole.ShortID(x.Grantee),
-			"granter":       x.Granter,
-			"role":          "export",
-			"text":          roleGrantText,
-			"expires_at":    x.ExpiresAt,
+			"id":           x.ID,
+			"user_id":      userID, // the identity whose passkey answers
+			"app_id":       x.AppID,
+			"app_name":     x.AppName,
+			"grantee":      x.Grantee, // account ids, as in the challenge
+			"grantee_name": exportrole.DisplayName(g.db, x.Grantee, accountfp.Short(fp)),
+			// Version 1 cards only: the start of the raw id, which its holder chose.
+			"grantee_short": legacyShort(x.Grantee),
+			// What a version 2 card shows (its first and last 8 characters) and signs.
+			"account_fp": fp,
+			// Another member of the team could pass for the grantee: caution only.
+			"lookalike":  g.s.Lookalike(g.fp, x.Audience, x.AppID, x.Grantee),
+			"granter":    x.Granter,
+			"role":       "export",
+			"text":       roleGrantText,
+			"expires_at": x.ExpiresAt,
 		})
 	}
 	writeJSON(w, map[string]any{"grants": out})
@@ -137,6 +154,9 @@ func (g *RoleGrants) HandleBegin(w http.ResponseWriter, r *http.Request) {
 	}
 	var body struct {
 		Decision string `json:"decision"`
+		// Display is the card's version: "v2" signs the grantee's fingerprint,
+		// anything else version 1 (wallets that predate it).
+		Display string `json:"display"`
 	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&body) != nil ||
 		(body.Decision != "approve" && body.Decision != "decline") {
@@ -156,9 +176,13 @@ func (g *RoleGrants) HandleBegin(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusConflict, "answered", "the grant was already answered")
 		return
 	}
-	granteeName := exportrole.DisplayName(g.db, grant.Grantee)
-	granteeShort := exportrole.ShortID(grant.Grantee)
-	display := roleGrantDisplay(grant.AppName, granteeName, granteeShort)
+	accountFP := g.fp.Of(accountfp.AppTeam(grant.Audience, grant.AppID), grant.Grantee)
+	granteeName := exportrole.DisplayName(g.db, grant.Grantee, accountfp.Short(accountFP))
+	granteeShort := legacyShort(grant.Grantee)
+	display, displayVersion := roleGrantDisplay(grant.AppName, granteeName, granteeShort), "v1"
+	if body.Display == "v2" {
+		display, displayVersion = roleGrantDisplayV2(grant.AppName, granteeName, accountFP), "v2"
+	}
 	creds, err := g.h.loadCredentials(userID)
 	if err != nil || len(creds) == 0 {
 		errorJSON(w, http.StatusConflict, "no passkey for this identity")
@@ -199,6 +223,8 @@ func (g *RoleGrants) HandleBegin(w http.ResponseWriter, r *http.Request) {
 		"grantee":        grant.Grantee,
 		"grantee_name":   granteeName,
 		"grantee_short":  granteeShort,
+		"account_fp":     accountFP,
+		"display":        displayVersion,
 		"granter":        grant.Granter,
 		"text":           roleGrantText,
 		"display_digest": fmt.Sprintf("%x", display),
@@ -270,4 +296,13 @@ func (g *RoleGrants) HandleAnswer(w http.ResponseWriter, r *http.Request) {
 	}
 	log.Printf("fido2/role-grant: grant %s %s (app %s)", grant.ID, grant.Status, grant.AppID)
 	writeJSON(w, map[string]any{"grant": grant.ID, "status": grant.Status, "app_id": grant.AppID})
+}
+
+// legacyShort is version 1's grantee_short: the first 8 characters of the raw
+// id. Only version 1 cards use it; nothing else shows part of a raw id.
+func legacyShort(userID string) string {
+	if len(userID) > 8 {
+		return userID[:8]
+	}
+	return userID
 }

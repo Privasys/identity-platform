@@ -32,11 +32,13 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/Privasys/idp/internal/accountdeletion"
+	"github.com/Privasys/idp/internal/accountfp"
 	"github.com/Privasys/idp/internal/admin"
 	"github.com/Privasys/idp/internal/adminauth"
 	"github.com/Privasys/idp/internal/appmessages"
@@ -72,6 +74,7 @@ func registerExportRoleRoutes(mux *http.ServeMux, routes *exportrole.Handlers, c
 	mux.HandleFunc("POST /app-roles/{app}/exporters", routes.Start)
 	mux.HandleFunc("DELETE /app-roles/{app}/exporters/{user}", routes.Remove)
 	mux.HandleFunc("GET /app-roles/{app}/grants/{id}", routes.Status)
+	mux.HandleFunc("POST /app-roles/{app}/fingerprints", routes.Fingerprints)
 	mux.HandleFunc("GET /wallet/role-grants/pending", card.HandlePending)
 	mux.HandleFunc("POST /wallet/role-grants/{id}/begin", card.HandleBegin)
 	mux.HandleFunc("POST /wallet/role-grants/{id}/answer", card.HandleAnswer)
@@ -224,6 +227,10 @@ func main() {
 		log.Fatalf("failed to open sessions store: %v", err)
 	}
 	sessionsStore.SetWalletSessionResolver(fido2Handler.WalletSessionResolver())
+	// New accounts per caller address and hour (IDP_NEW_ACCOUNTS_PER_HOUR; 0 or
+	// unset: fido2.DefaultNewAccountsPerHour).
+	newAccountsPerHour, _ := strconv.Atoi(os.Getenv("IDP_NEW_ACCOUNTS_PER_HOUR"))
+	fido2Handler.SetNewAccountLimit(newAccountsPerHour)
 	fido2Handler.SetSignInClientResolver(func(sessionID string) string {
 		if s, ok := sessionStore.Get(sessionID); ok {
 			return s.ClientID
@@ -835,8 +842,11 @@ func main() {
 	}
 	go exportOutbox.Run(context.Background(), 30*time.Second, exportRoles.Sweep)
 	admin.OnExportRoleRemoved = exportRoles.OperatorRemoved
-	roleGrants := fido2Handler.NewRoleGrants(db, exportRoles, recoveryHandler.AuthenticateBearer)
-	exportRoleRoutes := &exportrole.Handlers{S: exportRoles, Person: platformPerson(issuer, sessionsStore), Started: roleGrants.Notify}
+	// Account fingerprints: what a person compares in place of an account id
+	// (accountfp). The key never leaves this process.
+	accountFP := accountfp.New(issuer.DeriveSecret(accountfp.Label))
+	roleGrants := fido2Handler.NewRoleGrants(db, exportRoles, accountFP, recoveryHandler.AuthenticateBearer)
+	exportRoleRoutes := &exportrole.Handlers{S: exportRoles, Person: platformPerson(issuer, sessionsStore), Started: roleGrants.Notify, FP: accountFP}
 	registerExportRoleRoutes(mux, exportRoleRoutes, roleGrants)
 	// The holder removing an app: its relationship row, the sessions of the
 	// client that stands for it, its spend consent and its open asks all go,

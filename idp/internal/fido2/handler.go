@@ -23,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Privasys/idp/internal/caller"
 	"github.com/Privasys/idp/internal/oidc"
 	"github.com/Privasys/idp/internal/recovery"
 	"github.com/Privasys/idp/internal/store"
@@ -94,13 +95,15 @@ type Handler struct {
 	// having none: a new account, or the end of a recovery (which removes
 	// every passkey first). A pending account deletion is cancelled there.
 	onFirstCredential func(userID string)
+	// newAccounts limits new accounts per caller (SetNewAccountLimit).
+	newAccounts *newAccountLimit
 	// noServerPhrase stops this server making a recovery phrase at
 	// registration (see SetNoServerPhrase).
 	noServerPhrase bool
 	vaultResults   *vaultResultStore
-	vaultPending      *vaultPendingStore
-	vaultBatches      *vaultBatchStore
-	attrPending       *attrPendingStore
+	vaultPending   *vaultPendingStore
+	vaultBatches   *vaultBatchStore
+	attrPending    *attrPendingStore
 	// subjectFor names the subject a client sees for an account, so the
 	// wallet can put it in the voucher the enclave asserts.
 	subjectFor func(userID, clientID string) string
@@ -561,8 +564,8 @@ func (h *Handler) BeginRegistration(w http.ResponseWriter, r *http.Request) {
 	// id_token an RP receives) could register their own credential on the
 	// account — including credential-less accounts that still hold roles.
 	// Brand-new user ids (no row yet) register freely, as before.
+	var exists int
 	if req.UserHandle != "" {
-		var exists int
 		if err := h.db.QueryRow(
 			"SELECT COUNT(*) FROM users WHERE user_id = ?", userID,
 		).Scan(&exists); err != nil {
@@ -570,6 +573,24 @@ func (h *Handler) BeginRegistration(w http.ResponseWriter, r *http.Request) {
 			errorJSON(w, http.StatusInternalServerError, "database error")
 			return
 		}
+	}
+	// A new account: its id has one of the two forms new ids take
+	// (ValidNewAccountID), and each caller starts only so many per hour.
+	if exists == 0 {
+		if req.UserHandle != "" && !ValidNewAccountID(req.UserHandle) {
+			errorJSON(w, http.StatusBadRequest, "invalid userHandle")
+			return
+		}
+		limit := h.newAccounts
+		if limit == nil {
+			limit = defaultNewAccounts
+		}
+		if !limit.allow(caller.Address(r)) {
+			errorJSON(w, http.StatusTooManyRequests, "too many new accounts from this address; try again later")
+			return
+		}
+	}
+	if req.UserHandle != "" {
 		if exists > 0 {
 			var recovered int
 			if err := h.db.QueryRow(

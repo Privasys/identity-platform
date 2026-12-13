@@ -5,7 +5,9 @@ package exportrole
 
 import (
 	"encoding/json"
+
 	"errors"
+	"github.com/Privasys/idp/internal/accountfp"
 	"log"
 	"net/http"
 )
@@ -22,6 +24,8 @@ type Handlers struct {
 	Person Person
 	// Started tells the granter's wallet a grant waits for its card.
 	Started func(*Grant)
+	// FP computes the fingerprints team lists show (Fingerprints).
+	FP *accountfp.Fingerprinter
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
@@ -62,6 +66,43 @@ func (h *Handlers) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, l)
+}
+
+// maxFingerprints bounds one Fingerprints request.
+const maxFingerprints = 200
+
+// Fingerprints serves POST /app-roles/{app}/fingerprints {user_ids}: the
+// fingerprint of each account in this app's team, as the role-grant card shows
+// it, so the portal and the CLI can list the team the same way. Only a member
+// of the team may ask, and only for members: anyone else is left out of the
+// answer.
+func (h *Handlers) Fingerprints(w http.ResponseWriter, r *http.Request) {
+	user, aud, ok := h.Person(w, r)
+	if !ok {
+		return
+	}
+	app := r.PathValue("app")
+	if !h.S.OnTeam(aud, app, user) && !h.S.isKeyOwner(h.S.db, aud, app, user) {
+		writeErr(w, ErrForbidden)
+		return
+	}
+	var body struct {
+		UserIDs []string `json:"user_ids"`
+	}
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&body) != nil || len(body.UserIDs) > maxFingerprints {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "user_ids is a list of at most 200 account ids"})
+		return
+	}
+	scope := accountfp.AppTeam(aud, app)
+	out := map[string]map[string]string{}
+	for _, u := range body.UserIDs {
+		if _, seen := out[u]; seen || !h.S.OnTeam(aud, app, u) {
+			continue
+		}
+		fp := h.FP.Of(scope, u)
+		out[u] = map[string]string{"fingerprint": fp, "short": accountfp.Short(fp)}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"fingerprints": out})
 }
 
 // Start serves POST /app-roles/{app}/exporters {user_id, app_name}. The grant

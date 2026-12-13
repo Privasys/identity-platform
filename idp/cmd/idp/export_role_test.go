@@ -98,7 +98,7 @@ func TestTheExportRoleRoutesRegisterWithTheRest(t *testing.T) {
 	registerExportRoleRoutes(mux, &exportrole.Handlers{}, &fido2.RoleGrants{})
 	for _, p := range []string{
 		"GET /app-roles/0123/exporters", "POST /app-roles/0123/exporters", "DELETE /app-roles/0123/exporters/u",
-		"GET /app-roles/0123/grants/g", "GET /app-roles/grants/exporters",
+		"GET /app-roles/0123/grants/g", "GET /app-roles/grants/exporters", "POST /app-roles/0123/fingerprints",
 		"GET /wallet/role-grants/pending", "POST /wallet/role-grants/g/begin", "POST /wallet/role-grants/g/answer",
 	} {
 		var method, path string

@@ -32,6 +32,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Privasys/idp/internal/accountfp"
 	"github.com/Privasys/idp/internal/store"
 )
 
@@ -510,18 +511,17 @@ func contains(list []string, v string) bool {
 	return false
 }
 
-// ShortID is the start of an account id, shown beside the name a person gave
-// themselves so that a chosen name cannot pass for a colleague's.
-func ShortID(userID string) string {
-	if len(userID) > 8 {
-		return userID[:8]
-	}
-	return userID
+// ShortID is how a card and a team list name an account beside the name the
+// person gave themselves: the first and last 8 characters of its fingerprint
+// in this app's team (accountfp), never a part of the raw id, which its holder
+// chose (it comes from their wallet's seed).
+func ShortID(fp *accountfp.Fingerprinter, audience, appID, userID string) string {
+	return accountfp.Short(fp.Of(accountfp.AppTeam(audience, appID), userID))
 }
 
 // DisplayName is how the card names a person: the name they gave privasys.id,
-// never an email, or a short form of their id.
-func DisplayName(db *store.DB, userID string) string {
+// never an email, or "member" and their short id (ShortID).
+func DisplayName(db *store.DB, userID, shortID string) string {
 	for _, k := range []string{"name", "given_name"} {
 		var v string
 		if db.QueryRow(`SELECT value FROM user_attributes WHERE user_id = ? AND key = ?`, userID, k).Scan(&v) == nil && strings.TrimSpace(v) != "" {
@@ -533,8 +533,5 @@ func DisplayName(db *store.DB, userID string) string {
 			return v
 		}
 	}
-	if len(userID) > 8 {
-		return "member " + userID[:8]
-	}
-	return "member " + userID
+	return "member " + shortID
 }

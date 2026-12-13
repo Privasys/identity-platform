@@ -18,6 +18,7 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 
+	"github.com/Privasys/idp/internal/accountfp"
 	"github.com/Privasys/idp/internal/exportrole"
 	"github.com/Privasys/idp/internal/store"
 )
@@ -76,7 +77,7 @@ func newRoleGrantRig(t *testing.T) *roleGrantRig {
 		w.WriteHeader(http.StatusUnauthorized)
 		return ""
 	}
-	return &roleGrantRig{formRig: &formRig{t: t, key: key, credID: credID}, db: db, s: s, grants: h.NewRoleGrants(db, s, auth)}
+	return &roleGrantRig{formRig: &formRig{t: t, key: key, credID: credID}, db: db, s: s, grants: h.NewRoleGrants(db, s, accountfp.New([]byte("test-fingerprint-key")), auth)}
 }
 
 func (g *roleGrantRig) holds(user string) bool {

@@ -50,6 +50,16 @@ export async function getAttestationServerToken(): Promise<string> {
                 return degradeToNoToken(retryErr);
             }
         }
+        if (isTransientError(err)) {
+            // Apple's App Attest failed on its side (DCError.unknownSystemFailure,
+            // seen 2026-12-13 on two vault cards in a row): one more try, a moment later.
+            await new Promise((resolve) => setTimeout(resolve, TRANSIENT_RETRY_MS));
+            try {
+                return await runAttestationFlow();
+            } catch (retryErr: any) {
+                return degradeToNoToken(retryErr);
+            }
+        }
         return degradeToNoToken(err);
     }
 }
@@ -61,6 +71,15 @@ function degradeToNoToken(err: any): string {
         'the attestation service will be treated as unavailable'
     );
     return '';
+}
+
+/** How long to wait before the one retry after a transient App Attest failure. */
+export const TRANSIENT_RETRY_MS = 1500;
+
+/** Apple's unknownSystemFailure (DCError 0): a failure on Apple's side, worth one retry. */
+function isTransientError(err: any): boolean {
+    const msg: string = err?.message ?? String(err ?? '');
+    return /devicecheck\.error error 0\b/.test(msg);
 }
 
 function isStaleKeyError(err: any): boolean {

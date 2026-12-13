@@ -334,3 +334,44 @@ func (ss *SessionStore) f5Pending(sessionID string) bool {
 	s, ok := ss.sessions[sessionID]
 	return ok && s.f5Pending()
 }
+
+// HandleRemoveDeviceHolderKeys is DELETE /wallet/holder-keys/device: the
+// wallet, having lost its credential store's key for good, deregisters every
+// holder key its own device registered, for every app, before it registers
+// any new one ("revoke before reissue"). The device is the one whose passkey
+// opened the wallet session; nothing in the request names it. The keys are
+// removed at once and their status indices queued for the verifier, which
+// acknowledges them later (Sender). Answers:
+//
+//	200 {"removed": n}  done (n may be 0: nothing was registered)
+//	401                  no wallet session
+//	409 {"error": …}     the session's passkey names no device
+//	500                  not recorded: try again
+func HandleRemoveDeviceHolderKeys(store *holders.Store, entry WalletSessionEntry, tagOf DeviceTagOf) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer wallet:")
+		if !ok || tok == "" {
+			errorResponse(w, http.StatusUnauthorized, "invalid_token", "a wallet session is required")
+			return
+		}
+		userID, credID, ok := entry(tok)
+		if !ok {
+			errorResponse(w, http.StatusUnauthorized, "invalid_token", "a wallet session is required")
+			return
+		}
+		tag := tagOf(userID, credID)
+		if tag == "" {
+			errorResponse(w, http.StatusConflict, "no_device", "the passkey of this session names no device")
+			return
+		}
+		n, err := store.RemoveDevice(userID, tag)
+		if err != nil {
+			log.Printf("f5: remove device holder keys: %v", err)
+			errorResponse(w, http.StatusInternalServerError, "server_error", "the keys could not be removed; try again")
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]int{"removed": n})
+	}
+}

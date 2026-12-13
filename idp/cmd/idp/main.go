@@ -608,6 +608,8 @@ func main() {
 		log.Printf("f5: presentations off (no verifier pins)")
 	}
 	mux.HandleFunc("POST /session/presentation", oidc.HandlePresentation(sessionStore, fido2Handler.WalletSessionEntry(), fido2Handler.DeviceTagOf()))
+	// A wallet that lost its credential store deregisters what its device registered.
+	mux.HandleFunc("DELETE /wallet/holder-keys/device", oidc.HandleRemoveDeviceHolderKeys(holderKeys, fido2Handler.WalletSessionEntry(), fido2Handler.DeviceTagOf()))
 
 	// Session status — browser polls this to know when wallet approved.
 	mux.HandleFunc("GET /session/status", oidc.HandleSessionStatus(sessionStore))

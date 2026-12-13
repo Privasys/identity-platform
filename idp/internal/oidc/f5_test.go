@@ -341,3 +341,97 @@ func TestVPTokenIsAnArrayOfOne(t *testing.T) {
 		}
 	}
 }
+
+func TestRemoveThisDevicesHolderKeys(t *testing.T) {
+	r := newF5Rig(t)
+	tagOf := func(user, cred string) string {
+		if cred == "cred-untagged" {
+			return ""
+		}
+		return "tag-" + cred + "-0123456789"
+	}
+	h := HandleRemoveDeviceHolderKeys(r.hs, func(tok string) (string, string, bool) {
+		if tok == "pws_untagged" {
+			return "alice", "cred-untagged", true
+		}
+		e, ok := r.ses[tok]
+		return e[0], e[1], ok
+	}, tagOf)
+	del := func(bearer string) (int, string) {
+		req := httptest.NewRequest("DELETE", "/wallet/holder-keys/device", nil)
+		if bearer != "" {
+			req.Header.Set("Authorization", "Bearer wallet:"+bearer)
+		}
+		w := httptest.NewRecorder()
+		h(w, req)
+		return w.Code, strings.TrimSpace(w.Body.String())
+	}
+	// Alice registers a key from each of her phones, Bob one from his.
+	h1, h2, hb := f5test.ECHolder(t), f5test.ECHolder(t), f5test.ECHolder(t)
+	c1 := r.v.Issue(h1, map[string]string{"email": "a@example.org"})
+	c2 := r.v.Issue(h2, map[string]string{"email": "a@example.org"})
+	cb := r.v.Issue(hb, map[string]string{"email": "b@example.org"})
+	s1 := r.signIn("s1", "app-1", "alice", "cred-alice")
+	r.post("pws_alice", vpBody("s1", r.present(c1, h1, s1)))
+	s2 := r.signIn("s2", "app-2", "alice", "cred-alice-other-phone")
+	r.post("pws_alice2", vpBody("s2", r.present(c2, h2, s2)))
+	sb := r.signIn("sb", "app-1", "bob", "cred-bob")
+	r.post("pws_bob", vpBody("sb", r.present(cb, hb, sb)))
+
+	if code, _ := del(""); code != http.StatusUnauthorized {
+		t.Fatalf("no session: %d", code)
+	}
+	if code, _ := del("pws_untagged"); code != http.StatusConflict {
+		t.Fatalf("a passkey with no device: %d", code)
+	}
+	if code, body := del("pws_alice"); code != 200 || body != `{"removed":1}` {
+		t.Fatalf("remove: %d %s", code, body)
+	}
+	if code, body := del("pws_alice"); code != 200 || body != `{"removed":0}` {
+		t.Fatalf("again: %d %s", code, body)
+	}
+	rs, _ := r.hs.Pending(10)
+	if len(rs) != 1 || rs[0].StatusIdx != int64(c1.Idx) {
+		t.Fatalf("queued %+v", rs)
+	}
+	// The removed key never comes back; the other phone's key still works.
+	s3 := r.signIn("s3", "app-1", "alice", "cred-alice")
+	if code := r.post("pws_alice", vpBody("s3", r.present(c1, h1, s3))); code != http.StatusForbidden {
+		t.Fatalf("a removed key was accepted: %d", code)
+	}
+	s4 := r.signIn("s4", "app-2", "alice", "cred-alice-other-phone")
+	if code := r.post("pws_alice2", vpBody("s4", r.present(c2, h2, s4))); code != 200 {
+		t.Fatalf("the other phone's key: %d", code)
+	}
+}
+
+func TestReplacesMustBeThisAccountsLiveKeyForThisApp(t *testing.T) {
+	r := newF5Rig(t)
+	ha, hb, hn := f5test.ECHolder(t), f5test.ECHolder(t), f5test.ECHolder(t)
+	ca := r.v.Issue(ha, map[string]string{"email": "a@example.org"})
+	cb := r.v.Issue(hb, map[string]string{"email": "b@example.org"})
+	cn := r.v.Issue(hn, map[string]string{"email": "a@example.org"})
+	sa := r.signIn("sa", "app-1", "alice", "cred-alice")
+	r.post("pws_alice", vpBody("sa", r.present(ca, ha, sa)))
+	sb := r.signIn("sb", "app-1", "bob", "cred-bob")
+	r.post("pws_bob", vpBody("sb", r.present(cb, hb, sb)))
+	for name, replaces := range map[string]string{
+		"bob's key":   hb.Thumbprint(),
+		"no such key": "AAAA",
+		"another app": "", // set below
+	} {
+		app := "app-1"
+		if name == "another app" {
+			app, replaces = "app-2", ha.Thumbprint()
+		}
+		s := r.signIn("x-"+name, app, "alice", "cred-alice")
+		body := vpBody("x-"+name, r.present(cn, hn, s))
+		body["replaces"] = replaces
+		if code := r.post("pws_alice", body); code != http.StatusForbidden {
+			t.Errorf("%s: %d", name, code)
+		}
+	}
+	if r.registered(hn.Thumbprint()) {
+		t.Fatal("a refused replace registered the new key")
+	}
+}

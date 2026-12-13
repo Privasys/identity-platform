@@ -35,7 +35,7 @@ import { useSettingsStore } from '@/stores/settings';
 import {
     ATTRIBUTE_MAP, attributeLabel, certifiedFieldFor, marketplaceKeyFor, setProfileValue
 } from '@/services/attributes';
-import { deriveAppSub, signWithDeviceKey } from '@/services/did';
+import { deriveAppSub } from '@/services/did';
 import { derToRawEcdsa } from '@/services/encauth';
 import { useProfileStore, type ProfileAttribute, type VerificationRecord } from '@/stores/profile';
 import {
@@ -45,14 +45,12 @@ import {
 } from '@/utils/encoding';
 import * as SecureStore from '@/utils/storage';
 
-import * as NativeKeys from '../../modules/native-keys/src/index';
 import * as NativeRaTls from '../../modules/native-ratls/src/index';
 import { walletCallHeaders } from './wallet-call';
-import { ensureWia, lastWiaError } from './wia';
+import { ensureWia, lastWiaError, signForVerifier, verifierDevicePublicKey } from './wia';
 
 /** Hardware-bound holder key; the IVR binds to it and prove_* requests are
  *  signed by it. Same key the wallet uses for its DID / FIDO2 signing. */
-const HOLDER_KEY_ID = 'privasys-wallet-default';
 
 /** Sealed storage key for the KYC receipt record(s). */
 const KYC_STORE_KEY = 'privasys.kyc.records';
@@ -240,10 +238,9 @@ export async function readDocumentMrz(docImageBase64: string): Promise<DocMrzFie
     };
 }
 
-/** Holder public key (base64url SEC1 uncompressed P-256) for IVR binding. */
+/** Holder public key (base64url SEC1 uncompressed P-256) for IVR binding: the verifier-facing device key, the WIA's. */
 export async function getHolderPublicKey(): Promise<string> {
-    const info = await NativeKeys.getPublicKey(HOLDER_KEY_ID);
-    return info.publicKey;
+    return verifierDevicePublicKey();
 }
 
 interface VerifierIdentity {
@@ -762,7 +759,7 @@ async function holderSignature(
     ts: number
 ): Promise<string> {
     const msg = new TextEncoder().encode(canonicalJson({ ivr: jti, nonce, rp_id: rpId, ts }));
-    const signature = await signWithDeviceKey(b64uBytes(msg), HOLDER_KEY_ID);
+    const signature = await signForVerifier(b64uBytes(msg));
     const raw = derToRawEcdsa(b64uToBytes(signature));
     if (raw.length !== 64) throw new Error('holder_sig must be 64 bytes');
     return b64uBytes(raw);
@@ -846,7 +843,7 @@ async function ivrForThisDevice(record: KycRecord): Promise<KycRecord> {
     const { challenge } = await postToVerifier<{ challenge: string }>('/rebind-challenge', {});
     const msg = new TextEncoder().encode(canonicalJson({ challenge, ivr: record.jti, op: 'rebind' }));
     const holder = identityHolderBlock(msg, record.holderSalt);
-    const deviceSig = b64uBytes(derToRawEcdsa(b64uToBytes(await signWithDeviceKey(b64uBytes(msg), HOLDER_KEY_ID))));
+    const deviceSig = b64uBytes(derToRawEcdsa(b64uToBytes(await signForVerifier(b64uBytes(msg)))));
     const resp = await postToVerifier<{ ivr: string }>('/rebind', {
         ivr: record.ivr,
         challenge,

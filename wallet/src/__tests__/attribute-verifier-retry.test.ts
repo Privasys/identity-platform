@@ -18,7 +18,11 @@ jest.mock('@/services/attestation', () => ({
     attestEnclave: async () => ({ status: 'verified' }),
 }));
 jest.mock('@/services/encauth', () => ({ derToRawEcdsa: (b: Uint8Array) => b }));
-jest.mock('@/services/wia', () => ({ ensureWia: async () => 'wia' }));
+jest.mock('@/services/wia', () => ({
+    ensureWia: async () => 'wia',
+    verifierDevicePublicKey: async () => 'pub',
+    signForVerifier: async (data: string) => (await mockSign(...([data] as unknown as []))).signature,
+}));
 jest.mock('@/stores/profile', () => ({
     useProfileStore: { getState: () => ({ profile: { pairwiseSeed: '11'.repeat(32) } }) },
 }));

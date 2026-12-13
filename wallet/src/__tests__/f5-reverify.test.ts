@@ -17,7 +17,12 @@ jest.mock('@/utils/storage', () => ({
     setItemAsync: jest.fn(async (k: string, v: string) => void mockStore.set(k, v)),
     deleteItemAsync: jest.fn(async (k: string) => void mockStore.delete(k)),
 }));
-jest.mock('@/services/wia', () => ({ ensureWia: jest.fn(async () => null), lastWiaError: () => null }));
+jest.mock('@/services/wia', () => ({
+    ensureWia: jest.fn(async () => null),
+    lastWiaError: () => null,
+    verifierDevicePublicKey: jest.fn(async () => 'AQ'),
+    signForVerifier: jest.fn(async () => 'AA'),
+}));
 jest.mock('@/services/encauth', () => ({ derToRawEcdsa: jest.fn() }));
 jest.mock('@/services/app-attest', () => ({ getAttestationServerToken: jest.fn(async () => '') }));
 jest.mock('@/services/attestation', () => ({ attestEnclave: jest.fn(), inspectAttestation: jest.fn() }));

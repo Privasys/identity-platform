@@ -27,12 +27,11 @@ import { getAttestationServerToken } from '@/services/app-attest';
 import { attestEnclave, inspectAttestation } from '@/services/attestation';
 import { derToRawEcdsa } from '@/services/encauth';
 import { deriveHolderKey, holderCommitment } from '@/services/holder-keys';
-import { ensureWia } from '@/services/wia';
+import { ensureWia, signForVerifier, verifierDevicePublicKey } from '@/services/wia';
 import { useProfileStore } from '@/stores/profile';
 import { useSettingsStore } from '@/stores/settings';
 import { base64urlToBytes, bytesToBase64url } from '@/utils/encoding';
 
-import * as NativeKeys from '../../modules/native-keys/src/index';
 import * as NativeRaTls from '../../modules/native-ratls/src/index';
 
 /** The platform the verifier is resolved from. The verifier runs on dev first,
@@ -45,7 +44,6 @@ const APP_NAME = process.env.EXPO_PUBLIC_ATTRIBUTE_VERIFIER_APP ?? 'privasys-att
 /** The attested image digest (org.privasys, 1.3.6.1.4.1.65230.4.2). */
 const IMAGE_OID = '1.3.6.1.4.1.65230.4.2';
 /** The device's hardware key: the one the WIA names. */
-const DEVICE_KEY_ID = 'privasys-wallet-default';
 
 export type AttestKind = 'oidc_id_token' | 'github' | 'mail_code' | 'card_check' | 'proof';
 
@@ -162,11 +160,12 @@ function holderBlock(msg: Uint8Array, saltB64: string): { hk_pub: string; salt: 
     return { hk_pub: bytesToBase64url(publicKey), salt: saltB64, sig: bytesToBase64url(sig) };
 }
 
+/** The device block: the verifier-facing device key (the WIA's), never the DID key. */
 async function deviceBlock(msg: Uint8Array): Promise<{ pub: string; sig: string }> {
-    const info = await NativeKeys.getPublicKey(DEVICE_KEY_ID);
     // The native key signs SHA-256 of the data and returns DER.
-    const der = (await NativeKeys.sign(DEVICE_KEY_ID, bytesToBase64url(msg))).signature;
-    return { pub: info.publicKey, sig: bytesToBase64url(derToRawEcdsa(base64urlToBytes(der))) };
+    const der = await signForVerifier(bytesToBase64url(msg));
+    const pub = await verifierDevicePublicKey();
+    return { pub, sig: bytesToBase64url(derToRawEcdsa(base64urlToBytes(der))) };
 }
 
 // ---------------------------------------------------------------- the channel

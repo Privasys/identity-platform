@@ -26,18 +26,16 @@ import { useProfileStore, type ProfileAttribute, type VerificationRecord } from 
 import { isDisclosableProof } from '@/services/attribute-verified';
 import { retireProofJti } from '@/services/retired-artefacts';
 import { base64urlToBytes, bytesToBase64url } from '@/utils/encoding';
+import { verifierDevicePublicKey } from '@/services/wia';
 
-import * as NativeKeys from '../../modules/native-keys/src/index';
 
-const DEVICE_KEY_ID = 'privasys-wallet-default';
 
 /** The providers the verifier checks a signed ID token for. */
 const OIDC_PROVIDERS = new Set(['google', 'microsoft', 'linkedin']);
 
-/** This device's binding: base64url(SHA-256(SEC1 device key)), as the verifier writes it. */
+/** This device's binding: base64url(SHA-256(SEC1 device key)), as the verifier writes it. The device key is the WIA's. */
 export async function thisDeviceBinding(): Promise<string> {
-    const info = await NativeKeys.getPublicKey(DEVICE_KEY_ID);
-    return bytesToBase64url(sha256(base64urlToBytes(info.publicKey)));
+    return bytesToBase64url(sha256(base64urlToBytes(await verifierDevicePublicKey())));
 }
 
 /** An attribute value as the verifier compares it: strings as they are, objects as JSON. */

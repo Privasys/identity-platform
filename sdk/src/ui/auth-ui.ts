@@ -42,6 +42,11 @@ const RELAY_GRACE_MOBILE_MS = 3_000;
  * The modal is rendered inside an isolated Shadow DOM so its styles never
  * leak into or conflict with the host page.
  */
+/** The brand icon of a provider: constant markup, own keys only. */
+function socialIcon(provider: string): string {
+    return Object.prototype.hasOwnProperty.call(SOCIAL_ICONS, provider) ? SOCIAL_ICONS[provider] : '';
+}
+
 export class AuthUI {
     private readonly cfg: Required<Pick<AuthUIConfig, 'appName' | 'brokerUrl' | 'timeout'>> & AuthUIConfig;
     private host: HTMLElement | null = null;
@@ -368,11 +373,14 @@ export class AuthUI {
         this.shadow.innerHTML = '';
         this.shadow.appendChild(style);
 
-        const displayName = displayAppName(this.cfg.appName);
+        // The name privasys.id registered for the client when it sent one
+        // (ceremony.ts puts it in app.displayName), else the page's hint.
+        const displayName = this.cfg.app?.displayName || displayAppName(this.cfg.appName);
         const isIdle = this.state === 'idle';
 
         // Dynamic brand description based on state
-        let brandDesc: string;
+        // Text and nodes only: the app name is never parsed as markup.
+        let brandDesc: (string | Node)[] | string;
         switch (this.state) {
             case 'qr-scanning':
                 brandDesc = 'Open Privasys Wallet on your phone and scan the QR code displayed on the right to authenticate.';
@@ -399,7 +407,7 @@ export class AuthUI {
                 brandDesc = 'Something went wrong. You can try again or choose a different method.';
                 break;
             default:
-                brandDesc = `<strong>${displayName}</strong> needs to verify your identity. Please choose one of the authentication options.`;
+                brandDesc = [el('strong', null, displayName), ' needs to verify your identity. Please choose one of the authentication options.'];
         }
 
         // Get auth panel content based on state
@@ -466,7 +474,7 @@ export class AuthUI {
         const pitchOwned = isPage && !!pitch;
         const leftPanel = inline ? null : el('div', { className: 'brand-panel' },
             pitchOwned ? null : el('div', { className: 'brand-panel-header' },
-                el('div', { className: 'brand-panel-logo', html: ICON_LOGO }),
+                el('div', { className: 'brand-panel-logo', trustedHtml: ICON_LOGO }),
                 el('div', { className: 'brand-panel-name' }, 'Privasys'),
             ),
             pitchOwned ? el('div', { className: 'pitch-body' },
@@ -475,11 +483,11 @@ export class AuthUI {
                 pitch!.description ? el('p', { className: 'pitch-desc' }, pitch!.description) : null,
                 pitch!.bullets?.length ? el('ul', { className: 'pitch-bullets' },
                     ...pitch!.bullets.map((b) => el('li', { className: 'pitch-bullet' },
-                        el('span', { className: 'pitch-check', html: ICON_PITCH_CHECK }),
+                        el('span', { className: 'pitch-check', trustedHtml: ICON_PITCH_CHECK }),
                         b,
                     )),
                 ) : null,
-            ) : (brandDesc ? el('p', { className: 'brand-panel-desc', html: brandDesc }) : null),
+            ) : (brandDesc.length ? el('p', { className: 'brand-panel-desc' }, ...(typeof brandDesc === 'string' ? [brandDesc] : brandDesc)) : null),
             (this.isFlowState() && !pitchOwned) ? this.renderBrandProgress() : null,
         );
 
@@ -493,10 +501,10 @@ export class AuthUI {
             isPage ? el('div', { className: 'gate-header' },
                 this.cfg.app?.logoUrl
                     ? el('img', { className: 'gate-header-applogo', src: this.cfg.app.logoUrl, alt: '' })
-                    : el('div', { className: 'gate-header-logo', html: ICON_LOGO }),
+                    : el('div', { className: 'gate-header-logo', trustedHtml: ICON_LOGO }),
                 el('span', { className: 'gate-header-brand' }, appDisplay),
                 el('span', { className: 'gate-seal' },
-                    el('span', { className: 'gate-seal-logo', html: ICON_LOGO }),
+                    el('span', { className: 'gate-seal-logo', trustedHtml: ICON_LOGO }),
                     el('span', { className: 'gate-seal-text' },
                         'Secured by ',
                         el('strong', null, 'Privasys ID'),
@@ -510,7 +518,7 @@ export class AuthUI {
             ) : null,
             // Close button — modal overlays only (a page is not dismissable
             // from inside; adopters cancel via AuthFrame.cancel()).
-            (inline || isPage) ? null : el('button', { className: 'btn-close', html: ICON_CLOSE, onClick: () => this.handleCancel() }),
+            (inline || isPage) ? null : el('button', { className: 'btn-close', trustedHtml: ICON_CLOSE, onClick: () => this.handleCancel() }),
             leftPanel,
             // Right: auth panel
             el('div', { className: `auth-panel${isIdle ? '' : ' auth-panel--centered'}` },
@@ -522,7 +530,7 @@ export class AuthUI {
                 (!isIdle && this.state !== 'success' && this.state !== 'error' && !this.cfg.approveFlow
                     && !(this.autoStarted && this.state === this.autoFirstScreen))
                     ? el('button', { className: 'btn-back', onClick: () => this.goBack() },
-                        el('span', { html: ICON_ARROW_LEFT }),
+                        el('span', { trustedHtml: ICON_ARROW_LEFT }),
                         'Back',
                     ) : null,
                 // Page mode: the request statement sits right above the
@@ -590,7 +598,7 @@ export class AuthUI {
             several.forEach((d, i) => {
                 buttons.push(
                     el('button', { className: `btn-provider ${i === 0 ? 'primary' : ''}`, onClick: () => this.pushTo(d) },
-                        el('span', { html: ICON_PHONE }),
+                        el('span', { trustedHtml: ICON_PHONE }),
                         el('span', { className: 'btn-label' }, d.label),
                         el('span', { className: 'btn-hint' }, 'Notification'),
                     ),
@@ -603,7 +611,7 @@ export class AuthUI {
             });
             buttons.push(
                 el('button', { className: 'btn-provider', onClick: () => this.useAnotherWallet() },
-                    el('span', { html: ICON_LOGO }),
+                    el('span', { trustedHtml: ICON_LOGO }),
                     el('span', { className: 'btn-label' }, 'Use another Privasys ID'),
                 ),
             );
@@ -613,7 +621,7 @@ export class AuthUI {
         if (hasPush && several.length < 2) {
             buttons.push(
                 el('button', { className: 'btn-provider primary', onClick: () => this.startPush() },
-                    el('span', { html: ICON_PHONE }),
+                    el('span', { trustedHtml: ICON_PHONE }),
                     el('span', { className: 'btn-label' }, 'Sign in with Privasys ID'),
                     el('span', { className: 'btn-hint' }, 'Notification'),
                 ),
@@ -625,7 +633,7 @@ export class AuthUI {
             const altLabel = isMobileDevice() ? 'Open in Privasys Wallet instead' : 'Scan QR code instead';
             buttons.push(
                 el('button', { className: `btn-provider ${hasPush ? '' : 'primary'}`, onClick: () => { if (hasPush) this.startWallet(); else void this.startWalletFromClick(); } },
-                    el('span', { html: ICON_LOGO }),
+                    el('span', { trustedHtml: ICON_LOGO }),
                     el('span', { className: 'btn-label' }, hasPush ? altLabel : 'Continue with Privasys ID'),
                 ),
             );
@@ -636,14 +644,13 @@ export class AuthUI {
         if (hasWebAuthn) {
             const passkeyOp = this.getWebAuthnClient().sessions.hasPasskeyHint() ? 'authenticate' : 'register';
             passkeyButton = el('button', { className: 'btn-provider', onClick: () => this.startPasskey(passkeyOp) },
-                el('span', { html: ICON_PASSKEY }),
+                el('span', { trustedHtml: ICON_PASSKEY }),
                 el('span', { className: 'btn-label' }, 'Passkey'),
                 el('span', { className: 'btn-hint' }, 'Face ID, Touch ID, Windows Hello'),
             );
         }
 
         // Social IdP buttons
-        const socialIcons = SOCIAL_ICONS;
         // One provider and nothing else to choose from (methods: ['social'],
         // providers: ['microsoft']): the button is the primary call to action
         // and carries the full label, so the gate reads as a sign-in page for
@@ -656,7 +663,7 @@ export class AuthUI {
         // everyone else.
         const ownButtons = ownRegistrations.map((own) =>
             el('button', { className: 'btn-provider', onClick: () => this.startSocial(own.provider, true) },
-                own.iconUrl ? el('img', { src: own.iconUrl, alt: '' }) : el('span', { html: socialIcons[own.provider] ?? '' }),
+                own.iconUrl ? el('img', { src: own.iconUrl, alt: '' }) : el('span', { trustedHtml: socialIcon(own.provider) }),
                 el('span', { className: 'btn-label' }, `Sign in with ${own.displayName}`),
             ));
         const socialButtons = socialProviders.map((provider) => {
@@ -664,12 +671,12 @@ export class AuthUI {
             // icon (an https address the host sanitised), drawn as an image;
             // the brand icon stays for everyone else.
             const iconUrl = this.cfg.socialIcons?.[provider];
-            const icon = socialIcons[provider] ?? '';
+            const icon = socialIcon(provider);
             return el('button', {
                 className: soloSocial ? 'btn-provider primary' : 'btn-provider',
                 onClick: () => this.startSocial(provider),
             },
-                iconUrl ? el('img', { src: iconUrl, alt: '' }) : icon ? el('span', { html: icon }) : null,
+                iconUrl ? el('img', { src: iconUrl, alt: '' }) : icon ? el('span', { trustedHtml: icon }) : null,
                 el('span', { className: 'btn-label' }, providerButtonLabel(provider, soloSocial, this.cfg.socialDisplayNames?.[provider])),
             );
         });
@@ -738,7 +745,7 @@ export class AuthUI {
                         }
                     },
                 },
-                    el('span', { html: ICON_LOGO }),
+                    el('span', { trustedHtml: ICON_LOGO }),
                     el('span', { className: 'btn-label' }, 'Open in Privasys Wallet'),
                 ),
                 this.walletOpenFailed
@@ -766,7 +773,7 @@ export class AuthUI {
 
         return el('div', null,
             el('div', { className: 'qr-section' },
-                el('div', { className: 'qr-frame', html: renderQRSvg(payload) }),
+                el('div', { className: 'qr-frame', trustedHtml: renderQRSvg(payload) }),
                 el('div', { className: 'scan-label' },
                     el('span', { className: 'pulse' }),
                     'Scan with Privasys Wallet',
@@ -784,12 +791,12 @@ export class AuthUI {
             el('div', { className: 'divider' }, el('span', null, 'or')),
             el('div', { className: 'alt-actions' },
                 el('button', { className: 'btn-provider', onClick: () => { this.cleanup(); this.startWallet(); } },
-                    el('span', { html: ICON_LOGO }),
+                    el('span', { trustedHtml: ICON_LOGO }),
                     el('span', { className: 'btn-label' },
                         isMobileDevice() ? 'Open in Privasys Wallet instead' : 'Scan QR code instead'),
                 ),
                 hasWebAuthn ? el('button', { className: 'btn-provider', onClick: () => { this.cleanup(); this.startPasskey(this.getWebAuthnClient().sessions.hasPasskeyHint() ? 'authenticate' : 'register'); } },
-                    el('span', { html: ICON_PASSKEY }),
+                    el('span', { trustedHtml: ICON_PASSKEY }),
                     el('span', { className: 'btn-label' }, 'Passkey'),
                 ) : null,
             ),
@@ -859,11 +866,11 @@ export class AuthUI {
                         }
                     },
                 },
-                    el('span', { html: ICON_LOGO }),
+                    el('span', { trustedHtml: ICON_LOGO }),
                     el('span', { className: 'btn-label' }, 'Open in Privasys Wallet'),
                 )
                 : el('div', { className: 'qr-section' },
-                    el('div', { className: 'qr-frame', html: renderQRSvg(op.walletLink) }),
+                    el('div', { className: 'qr-frame', trustedHtml: renderQRSvg(op.walletLink) }),
                     el('div', { className: 'scan-label' },
                         el('span', { className: 'pulse' }),
                         'Scan with Privasys Wallet',
@@ -1069,7 +1076,7 @@ export class AuthUI {
             // The outcome as a single tile (the progress steps are hidden
             // on success — see stepsUnderway in render()). No attestation
             // badge: the user already saw the verification in the wallet.
-            el('div', { className: 'success-icon', html: ICON_CHECK_CIRCLE }),
+            el('div', { className: 'success-icon', trustedHtml: ICON_CHECK_CIRCLE }),
             el('div', { className: 'success-title' },
                 this.cfg.finalScreen ? this.cfg.finalScreen.title
                     : this.cfg.approveFlow ? 'Approved on Privasys ID' : `Authenticated via ${methodLabel}`),
@@ -1089,7 +1096,7 @@ export class AuthUI {
                         this.finishWithTrust(true);
                     });
                 } },
-                    el('span', { html: ICON_SHIELD }),
+                    el('span', { trustedHtml: ICON_SHIELD }),
                     el('span', { className: 'btn-label' }, 'Trust this device'),
                 ),
                 el('button', {
@@ -1137,7 +1144,7 @@ export class AuthUI {
     private renderError(): HTMLElement {
         if (this.declined) {
             return el('div', null,
-                el('div', { className: 'error-icon', html: ICON_X_CIRCLE }),
+                el('div', { className: 'error-icon', trustedHtml: ICON_X_CIRCLE }),
                 el('div', { className: 'error-title' }, this.cfg.decline!.title),
                 el('div', { className: 'error-msg' }, this.errorMsg),
             );
@@ -1146,7 +1153,7 @@ export class AuthUI {
         // outcome is final; whoever started it asks again if it is wanted.
         if (this.cfg.operationApproval) {
             return el('div', null,
-                el('div', { className: 'error-icon', html: ICON_X_CIRCLE }),
+                el('div', { className: 'error-icon', trustedHtml: ICON_X_CIRCLE }),
                 el('div', { className: 'error-title' }, 'Approval not completed'),
                 el('div', { className: 'error-msg' }, this.errorMsg || 'The approval was not completed.'),
             );
@@ -1156,7 +1163,7 @@ export class AuthUI {
         // hatch hands control back to the host for a full sign-in.
         if (this.cfg.approveFlow) {
             return el('div', null,
-                el('div', { className: 'error-icon', html: ICON_X_CIRCLE }),
+                el('div', { className: 'error-icon', trustedHtml: ICON_X_CIRCLE }),
                 el('div', { className: 'error-title' }, 'Approval not completed'),
                 el('div', { className: 'error-msg' }, this.errorMsg || 'The approval was not completed in time.'),
                 el('button', { className: 'btn-retry', onClick: () => {
@@ -1173,7 +1180,7 @@ export class AuthUI {
             );
         }
         return el('div', null,
-            el('div', { className: 'error-icon', html: ICON_X_CIRCLE }),
+            el('div', { className: 'error-icon', trustedHtml: ICON_X_CIRCLE }),
             el('div', { className: 'error-title' }, 'Authentication failed'),
             el('div', { className: 'error-msg' }, this.errorMsg || 'An unknown error occurred.'),
             el('button', { className: 'btn-retry', onClick: () => {

@@ -5,13 +5,19 @@
  * DOM and device helpers for the gate.
  */
 
+/**
+ * Builds an element. Children given as strings become text nodes, never
+ * markup. `trustedHtml` sets innerHTML and is for constant markup only (the
+ * icons, the QR code's SVG): never a value a page, a provider or a user can
+ * influence. A test holds every use to that.
+ */
 export function el(tag: string, attrs?: Record<string, any> | null, ...children: (Node | string | null | false)[]): HTMLElement {
     const e = document.createElement(tag);
     if (attrs != null) {
         for (const [k, v] of Object.entries(attrs)) {
             if (k === 'className') e.className = v as string;
             else if (k.startsWith('on') && typeof v === 'function') e.addEventListener(k.slice(2).toLowerCase(), v as EventListener);
-            else if (k === 'html') e.innerHTML = v as string;
+            else if (k === 'trustedHtml') e.innerHTML = v as string;
             else if (v === false || v == null) { /* skip */ }
             else if (v === true) e.setAttribute(k, '');
             else e.setAttribute(k, String(v));

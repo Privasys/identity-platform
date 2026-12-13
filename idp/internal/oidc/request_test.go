@@ -258,3 +258,13 @@ func TestCallerLimit(t *testing.T) {
 		t.Error("the next minute is refused")
 	}
 }
+
+// The frame shows the client's registered name in place of the name the
+// embedding page gives, so /authorize states it.
+func TestAuthorizeStatesTheRegisteredName(t *testing.T) {
+	e := newRequestEnv(t)
+	r := httptest.NewRequest("GET", "/authorize?client_id=site&response_type=code&code_challenge=c", nil)
+	if _, body := e.do(r); body["client_name"] != "The Site" {
+		t.Errorf("/authorize client_name: %#v", body["client_name"])
+	}
+}

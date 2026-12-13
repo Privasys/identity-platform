@@ -981,6 +981,11 @@ func HandleAuthorize(reg *clients.Registry, sessionStore *SessionStore, issuerUR
 			// The relays this client's sign-ins may use.
 			"relays": client.RelayURLs(),
 		}
+		// The registered name, which the frame shows in place of the name
+		// the embedding page gives (the page can claim any name).
+		if client.ClientName != "" {
+			resp["client_name"] = client.ClientName
+		}
 		if len(requested) > 0 {
 			resp["requested_attributes"] = requested
 			resp["attribute_requirements"] = reqs

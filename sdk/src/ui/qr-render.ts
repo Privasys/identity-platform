@@ -46,6 +46,13 @@ export function renderQRSvg(payload: string): string {
         if (end < 0) return svg;
         return svg.slice(0, end) + qrLogoSvg(at, at, logo) + svg.slice(end);
     } catch {
-        return `<div style="padding:16px;font-size:11px;word-break:break-all">${payload}</div>`;
+        // The payload as text: it can come from the page (an operation's
+        // wallet link), so it is escaped, never markup.
+        return `<div style="padding:16px;font-size:11px;word-break:break-all">${escapeHtml(payload)}</div>`;
     }
+}
+
+/** Text made safe to place in markup. */
+export function escapeHtml(s: string): string {
+    return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 }

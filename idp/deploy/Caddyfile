@@ -46,7 +46,7 @@ privasys.id {
     # Auth iframe files (allow cross-origin embedding)
     handle /auth/* {
         header X-Frame-Options ""
-        header Content-Security-Policy "frame-ancestors *"
+        header Content-Security-Policy "frame-ancestors *; script-src 'self'; object-src 'none'; base-uri 'none'"
         header Access-Control-Allow-Origin "*"
         header Cache-Control "no-cache"
         root * /var/www
@@ -54,7 +54,7 @@ privasys.id {
     }
     handle /auth/ {
         header X-Frame-Options ""
-        header Content-Security-Policy "frame-ancestors *"
+        header Content-Security-Policy "frame-ancestors *; script-src 'self'; object-src 'none'; base-uri 'none'"
         header Access-Control-Allow-Origin "*"
         header Cache-Control "no-cache"
         root * /var/www

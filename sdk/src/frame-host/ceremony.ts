@@ -448,6 +448,13 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
                 requested_attributes: device.requestedAttributes,
             }
             : await authorize();
+        // The name privasys.id registered for the client, shown in place of
+        // the page's appName, which stays a hint at most: a page can name
+        // itself anything, the registration it cannot.
+        const registeredName = typeof authData.client_name === 'string' && authData.client_name.trim()
+            ? authData.client_name.trim().slice(0, 60)
+            : undefined;
+        const shownApp = registeredName ? { ...(app ?? {}), displayName: registeredName } : app;
         // The IdP keeps from the wallet any attribute the client's
         // registration does not allow. Signing in anyway would hand
         // the page a token without what it asked for, and the holder
@@ -495,7 +502,7 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
         const stepUp = (stepUpEligible ? authData.step_up : null) as
             { pushed?: boolean; added?: string[] } | null | undefined;
         if (stepUp?.pushed) {
-            const appLabel = (config.appName || rpId)
+            const appLabel = registeredName ?? (config.appName || rpId)
                 .replace(/[-_]/g, ' ')
                 .replace(/\b\w/g, (c) => c.toUpperCase());
             const approveUI = new AuthUI({
@@ -503,7 +510,7 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
                 appName: config.appName,
                 rpId,
                 presentation,
-                app,
+                app: shownApp,
                 pitch,
                 theme,
                 legal,
@@ -733,7 +740,7 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
             },
             // Sanitised copies override the raw postMessage values.
             presentation,
-            app,
+            app: shownApp,
             pitch,
             theme,
             legal,

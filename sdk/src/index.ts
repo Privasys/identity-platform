@@ -17,12 +17,13 @@ export type { GateChoice, GateControls, GateOptions, GateState } from './gate-he
 export type { AuthTheme } from './theme';
 export {
     fetchAttributeReferential,
+    identifiesOf,
     isBillable,
     isGovVerified,
     marketplaceKeyOf,
     requestableAttributes,
 } from './attributes';
 export { CREDITS_PER_GBP, disclosureCost, formatCredits } from './attribute-pricing';
-export type { CanonicalAttribute } from './attributes';
+export type { CanonicalAttribute, Identifies } from './attributes';
 export type { AttributeSectionId } from './attribute-pricing';
 export type { AttributeSectionCopy } from './attributes-ui';

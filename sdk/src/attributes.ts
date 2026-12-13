@@ -30,6 +30,9 @@ export interface AttributeMarketplace {
     billable: boolean;
 }
 
+/** What sharing an attribute tells an app about who the holder is (`identifiesOf`). */
+export type Identifies = 'alone' | 'combined';
+
 /** One canonical attribute. */
 export interface CanonicalAttribute {
     /** Canonical key, following OIDC Standard Claims where one applies. */
@@ -68,6 +71,10 @@ export interface CanonicalAttribute {
     derived?: boolean;
     /** Present only when the marketplace sells this attribute. */
     marketplace?: AttributeMarketplace;
+    /** What sharing this key tells an app about who the holder is. Read it
+     *  through `identifiesOf`, which applies the referential's rules for a
+     *  missing field and a value this SDK does not know. */
+    identifies?: string;
 }
 
 /** The canonical list, in referential order. */
@@ -97,6 +104,46 @@ export function assuranceOf(attr: CanonicalAttribute | string | undefined): stri
  *  evidenced. This is the distinction to show a user, not the `_id` suffix. */
 export function isGovVerified(attr: CanonicalAttribute | string | undefined): boolean {
     return assuranceOf(attr) === GOV_VERIFIED;
+}
+
+/**
+ * What sharing a key tells an app about who the holder is: `alone` when the
+ * value on its own names or reaches the person (an email, a name, a document
+ * number), so two apps that both receive it can link their records of the
+ * holder; `combined` when it identifies the holder together with other details
+ * (a date or place of birth); undefined when it does not identify (an age
+ * check, a nationality).
+ *
+ * The referential's rules (`$identifiesComment`): a value this SDK does not
+ * know counts as `alone`, and so does a key this SDK does not know, so a newer
+ * referential never shows less of a warning. For a document loaded by
+ * `fetchAttributeReferential`, the stricter of its value and this bundle's
+ * wins (alone, then combined, then none), so a fetched document never softens
+ * the bundle; a key of such a document that this bundle does not know, without
+ * the field, counts as `alone`.
+ */
+export function identifiesOf(attr: CanonicalAttribute | string | undefined): Identifies | undefined {
+    const a = typeof attr === 'string' ? bundledAttribute(attr) : attr;
+    if (!a) return 'alone';
+    const bundled = bundledAttribute(a.key);
+    // A fetched key this bundle does not know, without the field: whether its
+    // document predates the field cannot be told, so it warns.
+    if (!bundled && a.identifies === undefined) return 'alone';
+    // The stricter of the given and the bundled value: a fetched document
+    // never softens what this bundle says.
+    const rank = Math.max(identifiesRank(a.identifies), bundled ? identifiesRank(bundled.identifies) : 0);
+    return rank === 2 ? 'alone' : rank === 1 ? 'combined' : undefined;
+}
+
+/** none 0, combined 1, alone 2; a value this SDK does not know is alone. */
+function identifiesRank(value: string | undefined): number {
+    if (value === undefined) return 0;
+    return value === 'combined' ? 1 : 2;
+}
+
+/** The bundled attribute of a key, own properties only ('toString' is no key). */
+function bundledAttribute(key: string): CanonicalAttribute | undefined {
+    return Object.prototype.hasOwnProperty.call(ATTRIBUTE_MAP, key) ? ATTRIBUTE_MAP[key] : undefined;
 }
 
 /** Whether requesting this attribute costs the relying party credits. The PRICE

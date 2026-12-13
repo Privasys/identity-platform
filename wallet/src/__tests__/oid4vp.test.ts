@@ -9,6 +9,7 @@
  */
 
 jest.mock('../services/credential-keys', () => ({ signWithHolderKey: jest.fn(async () => new Uint8Array(64).fill(9)) }));
+jest.mock('../services/biometrics', () => ({ freshBiometric: jest.fn(async () => true) }));
 jest.mock('../services/credential-store', () => ({
     listCredentials: jest.fn(),
     readCredential: jest.fn(),
@@ -25,8 +26,9 @@ import {
     postPresentation,
     readPresentationRequest,
     sdHash,
-    type HolderWindow,
+    HolderWindow,
 } from '../services/oid4vp';
+import { freshBiometric } from '../services/biometrics';
 
 const VCT = 'https://vct.privasys.org/verified-attributes/v1';
 const NONCE = 'n'.repeat(43);
@@ -51,7 +53,15 @@ const entry = (id: string, appId: string, storedAt = 1, exp = 2_000_000_000) => 
     id, appId, source: 's', holderKey: `privasys.cred-holder.${id}`, thumbprint: 't', exp, bound: appId !== '', storedAt,
 });
 const now = 1_900_000_000;
-const window = (): HolderWindow => ({ openedBy: 'sign-in', at: now * 1000 });
+/** The sign-in's window, opened at `now`. */
+async function window(at = now): Promise<HolderWindow> {
+    const spy = jest.spyOn(Date, 'now').mockReturnValue(at * 1000);
+    try {
+        return (await HolderWindow.open('Sign in', 'Cancel'))!;
+    } finally {
+        spy.mockRestore();
+    }
+}
 
 beforeEach(() => jest.clearAllMocks());
 
@@ -104,7 +114,7 @@ describe('the presentation', () => {
     it('discloses only the chosen claims asked for, and keeps both issuer signatures unchanged', async () => {
         (readCredential as jest.Mock).mockResolvedValue(JSON.stringify(credential()));
         const req = readPresentationRequest(request())!;
-        const vp = await buildPresentation(req, presentable, ['email', 'phone_number', 'jti'], window(), now);
+        const vp = await buildPresentation(req, presentable, ['email', 'phone_number', 'jti'], await window(), now);
         const [obj] = vp['verified-attributes'];
         expect(obj.payload).toBe(credential().payload);
         expect(obj.signatures[0].protected).toBe(credential().signatures[0].protected);
@@ -117,7 +127,7 @@ describe('the presentation', () => {
     it('binds the KB-JWT to the app, the nonce and exactly what is presented', async () => {
         (readCredential as jest.Mock).mockResolvedValue(JSON.stringify(credential()));
         const req = readPresentationRequest(request())!;
-        const vp = await buildPresentation(req, presentable, ['name', 'email'], window(), now);
+        const vp = await buildPresentation(req, presentable, ['name', 'email'], await window(), now);
         const [obj] = vp['verified-attributes'];
         const kb = (obj.signatures[0].header as { kb_jwt: string }).kb_jwt;
         const [h, p] = kb.split('.').slice(0, 2).map((x) => JSON.parse(Buffer.from(x, 'base64url').toString()));
@@ -133,9 +143,12 @@ describe('the presentation', () => {
     it('is signed only within the sign-in\'s own Face ID, and never with no claim', async () => {
         (readCredential as jest.Mock).mockResolvedValue(JSON.stringify(credential()));
         const req = readPresentationRequest(request())!;
-        await expect(buildPresentation(req, presentable, ['email'], { openedBy: 'pool' as never, at: now * 1000 }, now)).rejects.toThrow('own Face ID');
-        await expect(buildPresentation(req, presentable, ['email'], { openedBy: 'sign-in', at: (now - 31) * 1000 }, now)).rejects.toThrow('own Face ID');
-        await expect(buildPresentation(req, presentable, ['phone_number'], window(), now)).rejects.toThrow('at least one claim');
+        // A look-alike object is not a window, nor can one be made but by HolderWindow.open.
+        await expect(buildPresentation(req, presentable, ['email'], { openedBy: 'sign-in', at: now * 1000 } as never, now)).rejects.toThrow('own Face ID');
+        expect(() => new (HolderWindow as unknown as new (a: number, t: symbol) => HolderWindow)(now * 1000, Symbol('holder-window'))).toThrow('only by its sign-in');
+        // Older than 30 s.
+        await expect(buildPresentation(req, presentable, ['email'], await window(now - 31), now)).rejects.toThrow('own Face ID');
+        await expect(buildPresentation(req, presentable, ['phone_number'], await window(), now)).rejects.toThrow('at least one claim');
         expect(signWithHolderKey).not.toHaveBeenCalled();
     });
 });
@@ -167,5 +180,14 @@ describe('sending it', () => {
         fetchMock.mockResolvedValueOnce({ ok: false, status: 400 });
         await expect(postPresentation('tok', 's', { vpToken: {} as never, presented: { entry: entry('a', ''), claims: [] }, clientId: 'app-1' })).rejects.toThrow('refused');
         expect(assignToApp).not.toHaveBeenCalled();
+    });
+});
+
+describe('the sign-in\'s window', () => {
+    it('is opened by the sign-in\'s own Face ID, asking for the holder keys, and not when declined', async () => {
+        expect(await HolderWindow.open('Sign in', 'Cancel')).toBeInstanceOf(HolderWindow);
+        expect(freshBiometric).toHaveBeenLastCalledWith('Sign in', 'Cancel', true);
+        (freshBiometric as jest.Mock).mockResolvedValueOnce(false);
+        expect(await HolderWindow.open('Sign in', 'Cancel')).toBeNull();
     });
 });

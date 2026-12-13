@@ -272,6 +272,8 @@ export async function register(
          * the challenge the passkey signs, so it covers what the card showed.
          */
         deviceBinding?: string;
+        /** A sign-in that presents verifier credentials: f5=1 on complete. */
+        f5?: boolean;
     }
 ): Promise<{ sessionToken: string; host: string; rpId: string; credentialId: string; userHandle: string; userName: string; serverRpId: string; userId?: string; subject?: string; recoveryPhrase?: string; sessionRelay?: SessionRelayBinding }> {
     // Mirror of authenticate(): if the QR opted into session-relay we
@@ -406,6 +408,7 @@ export async function register(
     // 7. Complete registration — send standard WebAuthn credential response
     const credentialIdB64 = base64urlEncode(credentialIdBytes);
     let completePath = `/fido2/register/complete?challenge=${encodeURIComponent(options.challenge)}`;
+    if (opts?.f5) completePath += '&f5=1';
     if (relay && sessionRelay) {
         completePath +=
             `&session_id=${encodeURIComponent(relay.sessionId)}` +
@@ -462,6 +465,8 @@ export async function authenticate(
     sessionRelay?: { sdkPub: string; appHost: string; quoteHash: string; nonce: string },
     /** A device sign-in's binding (privasys-device-signin/v1): the challenge the passkey signs. */
     deviceBinding?: string,
+    /** A sign-in that presents verifier credentials: f5=1 on complete. */
+    f5?: boolean,
 ): Promise<{ sessionToken: string; host: string; rpId: string; userId?: string; subject?: string; sessionRelay?: SessionRelayBinding }> {
     // 0. Optional: bootstrap a browser→enclave session over the same
     //    RA-TLS connection. Wallet posts the SDK's ephemeral P-256
@@ -553,6 +558,7 @@ export async function authenticate(
     let completePath = `/fido2/authenticate/complete?challenge=${encodeURIComponent(options.challenge)}`;
     const authTag = await deviceTagAt(origin, await userIdOfCredential(credentialId));
     if (authTag) completePath += `&device_tag=${encodeURIComponent(authTag)}`;
+    if (f5) completePath += '&f5=1';
     if (relay && sessionRelay) {
         completePath +=
             `&session_id=${encodeURIComponent(relay.sessionId)}` +

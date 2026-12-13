@@ -93,6 +93,7 @@ import {
     signInGate,
 } from '@/services/connect-flow';
 import { answerSignInScreen, commitSignInConsent, rememberedConsent } from '@/services/sign-in-consent';
+import { preparePresentation, sendPresentation } from '@/services/sign-in-presentation';
 import { signsSilently } from '../../modules/native-keys/src/signing-window';
 import { readSignInPayload, type QRPayload, type SealedExtraApp } from '@/services/sign-in-payload';
 import { RequestRefused, resolveSignIn } from '@/services/sign-in-request';
@@ -1120,6 +1121,11 @@ function ConnectFlow() {
             // back in as the same identity instead of minting a new one.
             const idpBrokered = payload.origin === IDP_HOST;
             const handle = idpBrokered ? await handleForNewCredential(payload.rpId) : null;
+            // Verifier credentials the sign-in asks for (privasys.id's statement
+            // only): prepared, with the sign-in's own Face ID, before the passkey.
+            const presentation = payload.presentationRequest
+                ? await preparePresentation(payload.presentationRequest, t('connect.signInRequest'), t('common.cancel'))
+                : null;
             const registerOnce = () =>
                 fido2.register(
                     payload.origin,
@@ -1128,7 +1134,7 @@ function ConnectFlow() {
                     profileName(currentProfile),
                     handle ?? undefined,
                     sessionRelayArg,
-                    { clientPhrase: idpBrokered, deviceBinding: payload.deviceCard?.binding },
+                    { clientPhrase: idpBrokered, deviceBinding: payload.deviceCard?.binding, f5: !!presentation },
                 );
             let result: Awaited<ReturnType<typeof registerOnce>>;
             try {
@@ -1143,6 +1149,10 @@ function ConnectFlow() {
                 console.log('[CONNECT] identity exists — adding this phone by its key');
                 await enrolIdentity(handle, payload.rpId);
                 result = await registerOnce();
+            }
+            // privasys.id waits for the presentation or "none" on this session.
+            if (presentation && result.sessionToken) {
+                await sendPresentation(presentation, result.sessionToken, payload.sessionId, approvedAttrsRef.current);
             }
             if (idpBrokered && result.sessionToken) {
                 const id = result.userId || handle;
@@ -1209,6 +1219,11 @@ function ConnectFlow() {
             const att = attested.result;
             const sessionRelayArg = buildSessionRelayArg(payload, att);
 
+            // Verifier credentials the sign-in asks for (privasys.id's statement
+            // only): prepared, with the sign-in's own Face ID, before the passkey.
+            const presentation = payload.presentationRequest
+                ? await preparePresentation(payload.presentationRequest, t('connect.signInRequest'), t('common.cancel'))
+                : null;
             const result = await fido2.authenticate(
                 payload.origin,
                 keyAlias,
@@ -1218,7 +1233,12 @@ function ConnectFlow() {
                 sessionRelayArg,
                 // A device sign-in: the passkey signs over what its card showed.
                 payload.deviceCard?.binding,
+                !!presentation,
             );
+            // privasys.id waits for the presentation or "none" on this session.
+            if (presentation && result.sessionToken) {
+                await sendPresentation(presentation, result.sessionToken, payload.sessionId, approvedAttrsRef.current);
+            }
             // An identity made before recovery keys existed gets one at its next
             // sign-in, with the session this ceremony just opened.
             if (payload.origin === IDP_HOST && result.sessionToken && result.userId) {

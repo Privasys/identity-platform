@@ -102,9 +102,12 @@ export async function holderVerificationAvailable(): Promise<boolean> {
 
 /** A fresh biometric (or the phone's passcode where it has none), as vault
  *  approvals ask: the act is approved now, not by an unlock a minute ago. */
-export async function freshBiometric(prompt: string, cancel: string): Promise<boolean> {
+export async function freshBiometric(prompt: string, cancel: string, forHolderKeys = false): Promise<boolean> {
     const ok = await withPrompt(async () => {
-        if (Platform.OS === 'ios') return NativeKeys.authenticateForSigning(prompt);
+        if (Platform.OS === 'ios') {
+            // Only a sign-in presenting verifier credentials opens the holder keys' window.
+            return forHolderKeys ? NativeKeys.authenticateForSigning(prompt, false, true) : NativeKeys.authenticateForSigning(prompt);
+        }
         const r = await LocalAuthentication.authenticateAsync({
             promptMessage: prompt,
             biometricsSecurityLevel: 'strong',

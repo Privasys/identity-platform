@@ -22,43 +22,14 @@
 import { sha256 } from '@/services/crypto';
 import { base64urlToBytes, bytesToBase64url } from '@/utils/encoding';
 
+import { freshBiometric } from './biometrics';
 import { signWithHolderKey } from './credential-keys';
 import { assignToApp, listCredentials, readCredential, type CredentialEntry } from './credential-store';
 
 const QUERY_ID = 'verified-attributes';
-const FORMAT = 'dc+sd-jwt';
-const NONCE = /^[A-Za-z0-9_-]{43}$/;
-const CLAIM = /^[a-z][a-z0-9_]{0,63}$/;
 
-/** What privasys.id asks a sign-in to present. */
-export interface PresentationRequest {
-    clientId: string;
-    nonce: string;
-    /** The vct values the credential must have. */
-    vct: string[];
-    /** The claims the app asks for (top-level names). */
-    claims: string[];
-}
-
-/** Read privasys.id's presentation_request; null when it is absent or not the one shape this wallet presents. */
-export function readPresentationRequest(raw: unknown): PresentationRequest | null {
-    const r = raw as { client_id?: unknown; nonce?: unknown; dcql_query?: { credentials?: unknown; credential_sets?: unknown } } | null;
-    if (!r || typeof r.client_id !== 'string' || r.client_id === '' || typeof r.nonce !== 'string' || !NONCE.test(r.nonce)) return null;
-    const creds = r.dcql_query?.credentials;
-    if (!Array.isArray(creds) || creds.length !== 1 || r.dcql_query?.credential_sets !== undefined) return null;
-    const q = creds[0] as { id?: unknown; format?: unknown; meta?: { vct_values?: unknown }; claims?: unknown };
-    if (q.id !== QUERY_ID || q.format !== FORMAT) return null;
-    const vct = q.meta?.vct_values;
-    if (!Array.isArray(vct) || vct.length === 0 || vct.some((v) => typeof v !== 'string' || v === '')) return null;
-    if (!Array.isArray(q.claims) || q.claims.length === 0) return null;
-    const claims: string[] = [];
-    for (const c of q.claims) {
-        const path = (c as { path?: unknown })?.path;
-        if (!Array.isArray(path) || path.length !== 1 || typeof path[0] !== 'string' || !CLAIM.test(path[0])) return null;
-        if (!claims.includes(path[0])) claims.push(path[0]);
-    }
-    return { clientId: r.client_id, nonce: r.nonce, vct: vct as string[], claims };
-}
+export { readPresentationRequest, type PresentationRequest } from './presentation-request';
+import type { PresentationRequest } from './presentation-request';
 
 /** A credential object as the verifier issued it. */
 interface CredentialObject {
@@ -127,10 +98,29 @@ export async function findPresentable(req: PresentationRequest, nowSeconds = Mat
     return null;
 }
 
-/** Proof that the sign-in's own Face ID opened the holder keys' window, given by the sign-in flow only. */
-export interface HolderWindow {
-    readonly openedBy: 'sign-in';
-    readonly at: number;
+const WINDOW = Symbol('holder-window');
+
+/**
+ * Proof that a sign-in's own Face ID opened the holder keys' window. Only
+ * HolderWindow.open makes one (the constructor checks a module-private
+ * symbol), and it asks for that Face ID: on iOS with forHolderKeys, so the
+ * holder keys' 30 s context opens on it and the sign-in's passkey rides the
+ * same prompt; on Android a strong biometric, which opens the holder keys'
+ * own 30 s Keystore window. Nothing else in the app can claim one.
+ */
+export class HolderWindow {
+    readonly openedBy = 'sign-in' as const;
+    private constructor(
+        readonly at: number,
+        token: symbol,
+    ) {
+        if (token !== WINDOW) throw new Error('a holder window is opened only by its sign-in');
+    }
+
+    /** The sign-in's Face ID; null when the holder declines. */
+    static async open(prompt: string, cancel: string): Promise<HolderWindow | null> {
+        return (await freshBiometric(prompt, cancel, true)) ? new HolderWindow(Date.now(), WINDOW) : null;
+    }
 }
 
 /**
@@ -145,7 +135,7 @@ export async function buildPresentation(
     window: HolderWindow,
     nowSeconds = Math.floor(Date.now() / 1000),
 ): Promise<{ [QUERY_ID]: [CredentialObject] }> {
-    if (window.openedBy !== 'sign-in' || nowSeconds * 1000 - window.at > 30_000) {
+    if (!(window instanceof HolderWindow) || nowSeconds * 1000 - window.at > 30_000) {
         throw new Error('a presentation is signed only within its sign-in\'s own Face ID');
     }
     const names = chosen.filter((n) => req.claims.includes(n));

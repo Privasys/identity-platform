@@ -51,6 +51,30 @@ const refused = (reason: string) => expect.objectContaining({ name: 'RequestRefu
 
 beforeEach(() => jest.clearAllMocks());
 
+describe('verifier credentials to present', () => {
+    const pr = {
+        client_id: 'real-client',
+        nonce: 'n'.repeat(43),
+        dcql_query: { credentials: [{ id: 'verified-attributes', format: 'dc+sd-jwt', meta: { vct_values: ['v'] }, claims: [{ path: ['email'] }] }] },
+    };
+
+    it('are read from privasys.id\'s statement', async () => {
+        answer(200, stated({ presentation_request: pr }));
+        expect((await resolveSignIn(claims())).presentationRequest).toEqual({ clientId: 'real-client', nonce: 'n'.repeat(43), vct: ['v'], claims: ['email'] });
+    });
+
+    it('are never taken from the request\'s own claim', async () => {
+        answer(200, stated());
+        const r = await resolveSignIn(claims({ presentationRequest: { clientId: 'evil', nonce: 'x', vct: ['v'], claims: ['email'] }, presentation_request: pr } as object));
+        expect(r.presentationRequest).toBeUndefined();
+    });
+
+    it('are none when the statement\'s shape is not the one this wallet presents', async () => {
+        answer(200, stated({ presentation_request: { ...pr, nonce: 'short' } }));
+        expect((await resolveSignIn(claims())).presentationRequest).toBeUndefined();
+    });
+});
+
 describe('a device sign-in', () => {
     it('is one when privasys.id says so, or when the client is the Privasys CLI', async () => {
         answer(200, stated({ device: true, agent_name: '' }));

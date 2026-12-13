@@ -57,6 +57,12 @@ export interface QRPayload {
      * "\n" + platform + "\n" + startedFrom + "\n" + access)). privasys.id
      * recomputes it and refuses another. Only resolveSignIn sets it.
      */
+    /**
+     * Verifier credentials the sign-in asks to be presented (F5), as
+     * privasys.id states them in GET /session/request; never taken from a QR
+     * or a push. Only resolveSignIn sets it.
+     */
+    presentationRequest?: import('./presentation-request').PresentationRequest;
     deviceCard?: {
         /** The code the terminal shows, e.g. "B33D-PGJL". */
         userCode: string;

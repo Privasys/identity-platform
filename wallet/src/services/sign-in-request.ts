@@ -20,6 +20,7 @@ import { fetchAttributeApproval } from '@/services/attribute-approval-api';
 import { fetchDescriptor } from '@/services/descriptor';
 import { IDP_URL, isIdpHost } from '@/services/idp-host';
 import type { AttributeRequirements, QRPayload } from '@/services/sign-in-payload';
+import { readPresentationRequest } from '@/services/presentation-request';
 import type { DisclosureVoucher } from '@/services/kyc';
 
 const IDP_HOST = new URL(IDP_URL).host;
@@ -56,6 +57,12 @@ function deviceCardOf(s: StatedRequest): QRPayload['deviceCard'] {
         access: 'platform-account-api',
         binding: deviceBinding(s.client_name, code, platform, ip, s.access),
     };
+}
+
+/** The verifier credentials to present, from the statement, read strictly. */
+function presentationPart(s: StatedRequest): Pick<QRPayload, 'presentationRequest'> {
+    const req = s.presentation_request === undefined ? null : readPresentationRequest(s.presentation_request);
+    return req ? { presentationRequest: req } : {};
 }
 
 /** The device card as a payload part, read once. */
@@ -114,6 +121,8 @@ export interface StatedRequest {
     access?: string;
     /** Missing when the page's sign-in frame did not say (before SDK 1.4.0). */
     sealed?: { apps: string[]; sdk_pub?: string; spend?: { cap?: number } };
+    /** Verifier credentials to present (F5). */
+    presentation_request?: unknown;
 }
 
 /** Ask privasys.id for a request. Null when it does not know it. */
@@ -227,6 +236,8 @@ function asStated(s: StatedRequest, claimed: Partial<QRPayload>, relay: string):
         // in by device code (servers before the device facts say nothing).
         ...(s.device === true || s.client_id === CLI_CLIENT_ID ? { device: true } : {}),
         ...deviceCardPart(s),
+        // From privasys.id's statement only, never the QR's or a push's claim.
+        ...presentationPart(s),
         ...sealedPart(s, claimed),
     };
 }

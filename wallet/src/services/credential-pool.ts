@@ -18,7 +18,11 @@ import { setSourceProofListener } from './attribute-verifier';
 import { openStore } from './credential-store';
 import { requestCredentials } from './oid4vci';
 
-/** The https origin a source proof names as its issuer, or null. */
+/**
+ * The https origin a source proof names as its issuer, or null. Used ONLY as
+ * the aud value of the proofs: no network target is ever derived from it (the
+ * requests go to the configured verifier on its attested channel).
+ */
 export function issuerOf(sourceProof: unknown): string | null {
     const payload = (sourceProof as { payload?: unknown } | null)?.payload;
     if (typeof payload !== 'string') return null;

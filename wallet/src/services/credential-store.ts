@@ -240,6 +240,17 @@ export function markBound(id: string): Promise<void> {
     });
 }
 
+/** Give a pooled credential to an app and mark it bound (it was presented to that app and registered). */
+export function assignToApp(id: string, appId: string): Promise<void> {
+    return serial(async () => {
+        if (appId === '') throw new Error('an app is named');
+        const index = await readIndex();
+        const e = index.find((x) => x.id === id);
+        if (!e || (e.appId !== '' && e.appId !== appId)) throw new Error('the credential is another app\'s');
+        writeIndex(index.map((x) => (x.id === id ? { ...x, appId, bound: true } : x)));
+    });
+}
+
 /** Forget a credential: its index entry and its file. */
 export function removeCredential(id: string): Promise<void> {
     return serial(async () => {

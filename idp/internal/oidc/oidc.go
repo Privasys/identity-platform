@@ -1542,7 +1542,7 @@ func issueTokensForCode(w http.ResponseWriter, ac *AuthCode,
 	// The F5 presentation, in the token response only (not the ID token,
 	// userinfo or the access token); nothing keeps a copy.
 	if len(ac.VP) > 0 {
-		resp["vp_token"] = map[string]json.RawMessage{CredentialQueryID: ac.VP}
+		resp["vp_token"] = map[string][]json.RawMessage{CredentialQueryID: {ac.VP}}
 	}
 
 	// Issue refresh token if offline_access was requested.

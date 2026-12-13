@@ -293,10 +293,17 @@ func acceptPresentation(ctx context.Context, body presentationBody, client strin
 	if len(body.VPToken) != 1 {
 		return nil, errors.New("vp_token carries exactly one presentation")
 	}
-	raw, ok := body.VPToken[CredentialQueryID]
+	list, ok := body.VPToken[CredentialQueryID]
 	if !ok {
 		return nil, errors.New("vp_token answers another query")
 	}
+	// OpenID4VP 1.0: each query id maps to an array of presentations. This
+	// query asks for one credential, so the array holds exactly one.
+	var arr []json.RawMessage
+	if err := json.Unmarshal(list, &arr); err != nil || len(arr) != 1 {
+		return nil, errors.New("vp_token.verified-attributes is an array of exactly one presentation")
+	}
+	raw := arr[0]
 	if deviceTag == "" {
 		return nil, errors.New("the passkey of this sign-in names no device")
 	}

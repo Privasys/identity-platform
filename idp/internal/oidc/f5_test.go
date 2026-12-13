@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -93,7 +94,7 @@ func (r *f5Rig) post(bearer string, body any) int {
 }
 
 func vpBody(session string, raw []byte) map[string]any {
-	return map[string]any{"session_id": session, "vp_token": map[string]json.RawMessage{CredentialQueryID: raw}}
+	return map[string]any{"session_id": session, "vp_token": map[string][]json.RawMessage{CredentialQueryID: {raw}}}
 }
 
 func (r *f5Rig) present(c *f5test.Credential, h *f5test.Holder, s *AuthSession) []byte {
@@ -278,7 +279,7 @@ func TestTokenResponseCarriesThePresentationOnce(t *testing.T) {
 		t.Fatalf("token: %d %v", status, body)
 	}
 	vp, _ := body["vp_token"].(map[string]interface{})
-	if vp == nil || vp[CredentialQueryID] == nil {
+	if arr, _ := vp[CredentialQueryID].([]interface{}); vp == nil || len(arr) != 1 {
 		t.Fatalf("no vp_token in %v", body)
 	}
 	for _, k := range []string{"id_token", "access_token"} {
@@ -319,4 +320,24 @@ func mustB64Payload(t *testing.T, jwt string) []byte {
 		t.Fatal(err)
 	}
 	return b
+}
+
+// OpenID4VP 1.0: vp_token maps the query id to an array of presentations;
+// a bare object, an empty array or two presentations are refused.
+func TestVPTokenIsAnArrayOfOne(t *testing.T) {
+	r := newF5Rig(t)
+	h := f5test.ECHolder(t)
+	c := r.v.Issue(h, map[string]string{"email": "a@example.org"})
+	for i, shape := range []func(raw []byte) any{
+		func(raw []byte) any { return json.RawMessage(raw) },
+		func(raw []byte) any { return []json.RawMessage{} },
+		func(raw []byte) any { return []json.RawMessage{raw, raw} },
+	} {
+		id := fmt.Sprintf("s%d", i)
+		s := r.signIn(id, "app-1", "alice", "cred-alice")
+		body := map[string]any{"session_id": id, "vp_token": map[string]any{CredentialQueryID: shape(r.present(c, h, s))}}
+		if code := r.post("pws_alice", body); code != http.StatusForbidden {
+			t.Errorf("shape %d accepted: %d", i, code)
+		}
+	}
 }

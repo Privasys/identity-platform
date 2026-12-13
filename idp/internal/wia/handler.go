@@ -34,6 +34,7 @@ type Handler struct {
 	issuer  *tokens.Issuer // wallet-provider issuer (distinct from the OIDC issuer)
 	resolve WalletSessionResolver
 	policy  AttestPolicy
+	shadow  *Shadow
 	ttl     time.Duration
 	ch      *challengeStore
 }
@@ -44,6 +45,9 @@ type Config struct {
 	Resolver WalletSessionResolver
 	Policy   AttestPolicy
 	TTL      time.Duration
+	// Shadow, in soft mode, counts what strict mode would decide for each
+	// accepted enrolment. Nil counts nothing.
+	Shadow *Shadow
 }
 
 // New creates a WIA handler.
@@ -56,6 +60,7 @@ func New(cfg Config) *Handler {
 		issuer:  cfg.Issuer,
 		resolve: cfg.Resolver,
 		policy:  cfg.Policy,
+		shadow:  cfg.Shadow,
 		ttl:     ttl,
 		ch:      newChallengeStore(),
 	}
@@ -220,6 +225,10 @@ func (h *Handler) HandleEnrol(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeErr(w, http.StatusForbidden, "device attestation rejected: "+err.Error())
 		return
+	}
+	if !h.policy.StrictFor(req.Platform) {
+		h.shadow.Record(req.Platform, req.WalletVersion,
+			ShadowVerdict(req.Platform, req.Attestation, challengeBytes, holderRaw, holderPub, h.policy))
 	}
 
 	exp := time.Now().Add(h.ttl)

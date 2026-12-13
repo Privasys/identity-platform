@@ -191,8 +191,8 @@ func TestEnrolAndroidKeystoreSoft(t *testing.T) {
 	}
 	var out enrolResponse
 	json.Unmarshal(w.Body.Bytes(), &out)
-	if out.Level != "strongbox" {
-		t.Fatalf("level = %q, want strongbox", out.Level)
+	if out.Level != LevelUnverified {
+		t.Fatalf("level = %q, want %q: soft names no platform level", out.Level, LevelUnverified)
 	}
 	// The issued WIA verifies under the wallet-provider key and binds the holder.
 	parsed, err := jwt.Parse(out.WIA, func(*jwt.Token) (interface{}, error) { return iss.PublicKey(), nil })
@@ -317,8 +317,8 @@ func TestEnrolAppAttestSoft(t *testing.T) {
 	}
 	var out enrolResponse
 	json.Unmarshal(w.Body.Bytes(), &out)
-	if out.Level != "app-attest" {
-		t.Fatalf("level = %q, want app-attest", out.Level)
+	if out.Level != LevelUnverified {
+		t.Fatalf("level = %q, want %q: soft names no platform level", out.Level, LevelUnverified)
 	}
 	if _, err := jwt.Parse(out.WIA, func(*jwt.Token) (interface{}, error) { return iss.PublicKey(), nil }); err != nil {
 		t.Fatalf("WIA invalid: %v", err)

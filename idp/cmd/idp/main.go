@@ -281,13 +281,44 @@ func main() {
 		AppleTeamID:     cfg.AppleTeamID,
 		AppleBundleID:   cfg.AppleBundleID,
 		AppleRootPEM:    cfg.AppleAppAttestRoot,
-		AndroidPackage:  cfg.AndroidPackage,
-		AndroidRootPEM:  cfg.AndroidAttestRoot,
 		AndroidAllowTEE: cfg.AndroidAllowTEE,
 	}
+	for _, pl := range strings.Split(cfg.WIAStrictPlatforms, ",") {
+		switch pl = strings.TrimSpace(pl); pl {
+		case "":
+		case "ios", "android":
+			wiaPolicy.StrictPlatforms = append(wiaPolicy.StrictPlatforms, pl)
+		default:
+			log.Printf("WARNING: wia: IDP_WIA_STRICT_PLATFORMS names an unknown platform %q, ignored", pl)
+		}
+	}
+	// Google's attestation status list, for strict Android checks and for the
+	// shadow verdicts in soft mode. Refreshed hourly; past its maximum age every
+	// strict Android check fails closed.
+	googleStatus := &wia.GoogleStatus{Client: &http.Client{Timeout: 30 * time.Second}}
+	wiaPolicy.Revoked = googleStatus
+	go func() {
+		refresh := func() {
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			if err := googleStatus.Refresh(ctx); err != nil {
+				log.Printf("wia: Google attestation status list: %v", err)
+			}
+			if age, ok := googleStatus.Age(); !ok || age > wia.StatusAlertAge {
+				log.Printf("WARNING: wia: no recent copy of Google's attestation status list (age %s): strict Android checks fail past %s", age.Round(time.Minute), wia.StatusMaxAge)
+			}
+		}
+		refresh()
+		for range time.Tick(time.Hour) {
+			refresh()
+		}
+	}()
+	var wiaShadow *wia.Shadow
 	switch {
 	case !wiaPolicy.Strict():
-		log.Printf("WARNING: wia: device attestation is soft (IDP_WIA_ATTESTATION_MODE=soft): device evidence is not verified to the platform roots")
+		wiaShadow = wia.NewShadow()
+		go wiaShadow.Run(context.Background(), time.Hour)
+		log.Printf("WARNING: wia: device attestation is soft (IDP_WIA_ATTESTATION_MODE=soft) except for %v: other devices are not verified to the platform roots and get level %q", wiaPolicy.StrictPlatforms, wia.LevelUnverified)
 	case len(wiaPolicy.MissingForStrict()) > 0:
 		log.Printf("WARNING: wia: device attestation is strict and lacks %v: devices that need them are refused", wiaPolicy.MissingForStrict())
 	default:
@@ -298,6 +329,7 @@ func main() {
 		Resolver: fido2Handler.WalletSessionResolver(),
 		Policy:   wiaPolicy,
 		TTL:      time.Duration(cfg.WIATTLHours) * time.Hour,
+		Shadow:   wiaShadow,
 	})
 
 	// Disclosure-voucher minter: at attribute-request time the IdP reserves the

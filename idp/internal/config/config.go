@@ -66,12 +66,11 @@ type Config struct {
 	// verifier enclave requires. See attribute-billing-plan §3.
 	WIASigningKeyPath  string // wallet-provider signing key PEM (distinct from the OIDC key)
 	WIAAttestationMode string // "strict" (default) | "soft", which must be set by name
+	WIAStrictPlatforms string // in soft mode, platforms checked strictly anyway: "ios", "android", comma-separated
 	WIATTLHours        int    // WIA lifetime in hours (24–72)
 	AppleTeamID        string
 	AppleBundleID      string
 	AppleAppAttestRoot string // Apple App Attest Root CA (PEM or path); required for strict iOS
-	AndroidPackage     string
-	AndroidAttestRoot  string // Google hardware-attestation root (PEM or path); required for strict android
 	AndroidAllowTEE    bool   // when false, require StrongBox (reject plain TEE)
 
 	// AttributeVerifierJWKS pins the Privasys Attribute Verifier's signing
@@ -156,12 +155,11 @@ func Load() *Config {
 
 		WIASigningKeyPath:  envStr("IDP_WIA_SIGNING_KEY_FILE", "/data/wia-signing-key.pem"),
 		WIAAttestationMode: envStr("IDP_WIA_ATTESTATION_MODE", "strict"),
+		WIAStrictPlatforms: envStr("IDP_WIA_STRICT_PLATFORMS", ""),
 		WIATTLHours:        envInt("IDP_WIA_TTL_HOURS", 48),
 		AppleTeamID:        envStr("IDP_APPLE_TEAM_ID", ""),
 		AppleBundleID:      envStr("IDP_APPLE_BUNDLE_ID", ""),
 		AppleAppAttestRoot: envPEM("IDP_APPLE_APPATTEST_ROOT"),
-		AndroidPackage:     envStr("IDP_ANDROID_PACKAGE", ""),
-		AndroidAttestRoot:  envPEM("IDP_ANDROID_ATTEST_ROOT"),
 		AndroidAllowTEE:    envStr("IDP_WIA_ANDROID_ALLOW_TEE", "true") == "true",
 
 		AttributeVerifierJWKS: envStr("IDP_ATTRIBUTE_VERIFIER_JWKS", ""),

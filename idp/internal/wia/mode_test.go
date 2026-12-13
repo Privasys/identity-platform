@@ -46,13 +46,38 @@ func TestOnlySoftByNameIsSoft(t *testing.T) {
 }
 
 func TestMissingForStrictNamesWhatIsMissing(t *testing.T) {
-	got := AttestPolicy{AppleTeamID: "T", AndroidPackage: "p"}.MissingForStrict()
-	want := []string{"AppleRootPEM", "AppleBundleID", "AndroidRootPEM"}
+	got := AttestPolicy{AppleTeamID: "T"}.MissingForStrict()
+	want := []string{"AppleRootPEM", "AppleBundleID", "Revoked"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("missing = %v, want %v", got, want)
 	}
-	full := AttestPolicy{AppleRootPEM: "r", AppleTeamID: "T", AppleBundleID: "b", AndroidRootPEM: "r", AndroidPackage: "p"}
+	full := AttestPolicy{AppleRootPEM: "r", AppleTeamID: "T", AppleBundleID: "b", Revoked: &GoogleStatus{}}
 	if m := full.MissingForStrict(); len(m) != 0 {
 		t.Fatalf("missing = %v, want none", m)
+	}
+}
+
+// In soft mode a platform named in StrictPlatforms is checked strictly and
+// keeps its level; the others stay soft and unverified.
+func TestStrictPlatformsInSoftMode(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pubRaw := elliptic.Marshal(elliptic.P256(), key.X, key.Y)
+	challenge := []byte("challenge")
+	p := AttestPolicy{Mode: "soft", StrictPlatforms: []string{"ios"}, AndroidAllowTEE: true}
+	if !p.StrictFor("ios") || p.StrictFor("android") {
+		t.Fatal("StrictFor does not follow StrictPlatforms")
+	}
+	if _, err := ValidateDevice("ios", Attestation{AttObjectB64: "AQID"}, challenge, pubRaw, &key.PublicKey, p); err == nil {
+		t.Error("a strict iOS accepts bytes that are not an attestation object")
+	}
+	level, err := ValidateDevice("android", Attestation{IntegrityToken: "x"}, challenge, pubRaw, &key.PublicKey, p)
+	if err != nil || level != LevelUnverified {
+		t.Errorf("a soft Android: level %q, err %v", level, err)
+	}
+	if !(AttestPolicy{Mode: "strict"}).StrictFor("android") {
+		t.Error("strict mode is not strict for every platform")
 	}
 }

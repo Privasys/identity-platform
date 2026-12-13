@@ -72,6 +72,43 @@ public class NativeKeysModule: Module {
         return ctx
     }
 
+    // Holder keys of verifier credentials ("privasys.cred-holder." ids) never
+    // ride the shared window above: they sign on a context of their own whose
+    // reuse is capped at 30 seconds, kept here as well, so a presentation's
+    // signature is covered only by a Face ID given for it, at most 30 s
+    // earlier, and never by one given for anything else.
+    static let holderKeyPrefix = "privasys.cred-holder."
+    private static var holderContext = makeHolderContext()
+    private static var holderVerifiedAt: Date?
+    static let holderWindow: TimeInterval = 30
+
+    private static func makeHolderContext() -> LAContext {
+        let ctx = LAContext()
+        ctx.touchIDAuthenticationAllowableReuseDuration =
+            min(holderWindow, LATouchIDAuthenticationMaximumAllowableReuseDuration)
+        return ctx
+    }
+
+    /** A holder key's signature, on the holder context (see holderContext). */
+    private static func signWithHolderContext(tag: Data, data: Data) -> Data? {
+        if let at = holderVerifiedAt, !(0..<holderWindow).contains(Date().timeIntervalSince(at)) {
+            holderContext = makeHolderContext()
+            holderVerifiedAt = nil
+        }
+        if let sig = trySign(tag: tag, data: data, context: holderContext) {
+            if holderVerifiedAt == nil { holderVerifiedAt = Date() }
+            return sig
+        }
+        let fresh = makeHolderContext()
+        holderContext = fresh
+        holderVerifiedAt = nil
+        if let sig = trySign(tag: tag, data: data, context: fresh) {
+            holderVerifiedAt = Date()
+            return sig
+        }
+        return nil
+    }
+
     public func definition() -> ModuleDefinition {
         Name("NativeKeys")
 
@@ -145,6 +182,14 @@ public class NativeKeysModule: Module {
                 throw KeyOperationException("invalid base64url data")
             }
 
+            // A verifier credential's holder key: its own context, 30 s at most.
+            if keyId.hasPrefix(Self.holderKeyPrefix) {
+                if let sig = Self.signWithHolderContext(tag: tag, data: data) {
+                    return "{\"signature\":\"\(Self.base64urlEncode(sig))\"}"
+                }
+                throw KeyOperationException(Self.lastSignError)
+            }
+
             // Sign with the shared biometric context so a burst of signatures
             // in one ceremony rides a single Face ID (see signingContext).
             //
@@ -189,10 +234,22 @@ public class NativeKeysModule: Module {
         // when biometry is unavailable. With allowPasscode (the app lock) the
         // phone's passcode may stand in for a Face ID that does not recognise
         // the holder; a key bound to the biometric then still asks for it.
-        AsyncFunction("authenticateForSigning") { (reason: String, allowPasscode: Bool, promise: Promise) in
+        // With forHolderKeys (a sign-in that presents verifier credentials), the
+        // same fresh Face ID also opens the holder keys' context, for 30 s at
+        // most: the sign-in's own verification covers its presentation, in one
+        // prompt. Without it the holder keys' context is left as it is, so no
+        // other step-up (a vault approval, an app lock) ever covers them.
+        AsyncFunction("authenticateForSigning") { (reason: String, allowPasscode: Bool, forHolderKeys: Bool?, promise: Promise) in
             let ctx = Self.makeSigningContext()
             Self.signingContext = ctx
             Self.signingVerifiedAt = nil
+            // The holder keys share this one fresh context (one prompt), and
+            // the wallet's own 30 s window (holderVerifiedAt) ends their use of
+            // it, whatever the context's longer reuse would allow.
+            if forHolderKeys == true {
+                Self.holderContext = ctx
+                Self.holderVerifiedAt = nil
+            }
             // Biometrics when the phone has them; the device passcode otherwise
             // (the key itself is passcode-gated on such a phone, see generateKey).
             let policy: LAPolicy = Self.biometricsAvailable() && !allowPasscode
@@ -200,6 +257,7 @@ public class NativeKeysModule: Module {
                 : .deviceOwnerAuthentication
             ctx.evaluatePolicy(policy, localizedReason: reason) { success, _ in
                 if success && Self.signingContext === ctx { Self.signingVerifiedAt = Date() }
+                if success && forHolderKeys == true && Self.holderContext === ctx { Self.holderVerifiedAt = Date() }
                 promise.resolve(success)
             }
         }

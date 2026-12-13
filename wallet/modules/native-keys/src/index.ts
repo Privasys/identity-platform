@@ -255,9 +255,12 @@ function firstLine(textB64url: string): string | null {
  *
  * `allowPasscode` lets the phone's passcode stand in, for the app lock only.
  */
-export async function authenticateForSigning(reason: string, allowPasscode = false): Promise<boolean> {
+export async function authenticateForSigning(reason: string, allowPasscode = false, forHolderKeys = false): Promise<boolean> {
     if (!NativeKeys) throw new Error('NativeKeys is not available on web');
-    const ok: boolean = await NativeKeys.authenticateForSigning(reason, allowPasscode);
+    // forHolderKeys: a sign-in presenting verifier credentials. On iOS the same
+    // Face ID then covers its holder keys for 30 s at most; nothing else ever
+    // does. On Android the holder keys' own 30 s Keystore window applies.
+    const ok: boolean = await NativeKeys.authenticateForSigning(reason, allowPasscode, forHolderKeys);
     if (ok) markVerified();
     return ok;
 }

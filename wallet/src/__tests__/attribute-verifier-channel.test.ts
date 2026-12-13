@@ -30,7 +30,7 @@ jest.mock('../../modules/native-keys/src/index', () => ({
 }));
 jest.mock('../../modules/native-ratls/src/index', () => ({ post: (...a: unknown[]) => mockPost(...(a as [])) }));
 
-import { disclose, resetAttributeVerifier } from '@/services/attribute-verifier';
+import { disclose, proofMaterial, resetAttributeVerifier } from '@/services/attribute-verifier';
 
 const IMAGE_OID = '1.3.6.1.4.1.65230.4.2';
 const PROOF = `x.${Buffer.from(JSON.stringify({ jti: 'j1' })).toString('base64url')}.y`;
@@ -74,5 +74,13 @@ describe('attribute verifier channel', () => {
         mockInspect.mockResolvedValue(leaf('cc'));
         await expect(disclose(PROOF, 'rp', 'sub', 'n')).rejects.toThrow('not the published build');
         expect(mockPost).not.toHaveBeenCalled();
+    });
+});
+
+describe('a kept proof given back to the verifier', () => {
+    it('is a source proof\'s object, or an older compact proof\'s string', () => {
+        const obj = { payload: 'p', signatures: [{ protected: 'h', signature: 's' }] };
+        expect(proofMaterial(JSON.stringify(obj))).toEqual(obj);
+        expect(proofMaterial('a.b.c')).toBe('a.b.c');
     });
 });

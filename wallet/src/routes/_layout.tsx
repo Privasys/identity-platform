@@ -17,6 +17,7 @@ import { useDeviceUuid } from '@/hooks/useDeviceUuid';
 import { useExpoPushToken } from '@/hooks/useExpoPushToken';
 import { useUpdateGate } from '@/hooks/useUpdateGate';
 import { initI18n } from '@/i18n';
+import { startCredentialPool } from '@/services/credential-pool';
 import { useAuthStore } from '@/stores/auth';
 import { useConsentStore } from '@/stores/consent';
 import { useDependencyApprovalsStore } from '@/stores/dependency-approvals';

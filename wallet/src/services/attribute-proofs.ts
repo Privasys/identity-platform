@@ -21,7 +21,7 @@
 
 import { sha256 } from '@/services/crypto';
 
-import { attest, disclose, reverifiesProof, type AttestKind, type AttributeProof } from '@/services/attribute-verifier';
+import { attest, disclose, proofMaterial, reverifiesProof, type AttestKind, type AttributeProof } from '@/services/attribute-verifier';
 import { useProfileStore, type ProfileAttribute, type VerificationRecord } from '@/stores/profile';
 import { isDisclosableProof } from '@/services/attribute-verified';
 import { retireProofJti } from '@/services/retired-artefacts';
@@ -129,7 +129,7 @@ async function proofForThisDevice(key: string, value: string, record: Verificati
     const device = await thisDeviceBinding();
     if (record.proofDevice === device) return record.proof!;
     if (!record.proofSalt) throw new Error('attribute proof: no salt to rebind with');
-    const [rebound] = await attest('proof', { proof: record.proof }, record.proofSalt);
+    const [rebound] = await attest('proof', { proof: proofMaterial(record.proof!) }, record.proofSalt);
     if (!rebound) throw new Error('attribute proof: the verifier did not rebind it');
     const store = useProfileStore.getState();
     const attr = store.profile?.attributes.find((a) => a.key === key && a.value.toLowerCase() === value.toLowerCase());

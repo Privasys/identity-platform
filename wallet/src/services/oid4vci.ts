@@ -28,7 +28,7 @@ import { sha256 } from '@/services/crypto';
 import { derToRawEcdsa } from '@/services/encauth';
 import { base64urlToBytes, bytesToBase64url } from '@/utils/encoding';
 
-import { AttributeVerifierError, postToAttributeVerifier } from './attribute-verifier';
+import { AttributeVerifierError, canonicalJson, postToAttributeVerifier } from './attribute-verifier';
 import {
     deleteHolderKey,
     endHolderKeyWindow,
@@ -124,12 +124,17 @@ export function sourceJtiOf(sourceProof: unknown): string {
     throw new Error('the source proof discloses no jti');
 }
 
-/** The issuer-signed payload of an SD-JWT VC (its first part). */
-export function credentialPayload(credential: string): { cnf?: { jwk?: P256Jwk }; exp?: number } {
-    const jwt = credential.split('~')[0] ?? '';
-    const part = jwt.split('.')[1];
-    if (!part) throw new Error('not an SD-JWT');
-    return JSON.parse(new TextDecoder().decode(base64urlToBytes(part)));
+/**
+ * A credential as the verifier issues it: an SD-JWT VC in general JSON
+ * serialization ({payload, signatures: [ES256, ML-DSA-65]}), which a compact
+ * string cannot carry. Its issuer-signed payload, read.
+ */
+export function credentialPayload(credential: unknown): { cnf?: { jwk?: P256Jwk }; exp?: number } {
+    const c = credential as { payload?: unknown; signatures?: unknown } | null;
+    if (!c || typeof c.payload !== 'string' || !Array.isArray(c.signatures) || c.signatures.length === 0) {
+        throw new Error('not an SD-JWT VC in general JSON serialization');
+    }
+    return JSON.parse(new TextDecoder().decode(base64urlToBytes(c.payload)));
 }
 
 /** Why a credential request ended, as the card says it. */
@@ -254,7 +259,7 @@ async function keep(
     const byThumbprint = new Map(keys.map((k) => [k.thumbprint, k]));
     const matched: Array<{ key: HolderKey; credential: string; exp: number }> = [];
     for (const c of list) {
-        if (typeof c?.credential !== 'string') throw new IssuanceRefused('mismatch', 'a credential is missing');
+        if (!c?.credential || typeof c.credential !== 'object') throw new IssuanceRefused('mismatch', 'a credential is missing');
         let payload: ReturnType<typeof credentialPayload>;
         try {
             payload = credentialPayload(c.credential);
@@ -268,7 +273,8 @@ async function keep(
         if (!Number.isSafeInteger(payload.exp) || (payload.exp as number) <= nowSeconds) {
             throw new IssuanceRefused('mismatch', 'a credential has no future expiry');
         }
-        matched.push({ key, credential: c.credential, exp: payload.exp as number });
+        // Kept as its RFC 8785 form: the signed strings inside stay byte-exact.
+        matched.push({ key, credential: canonicalJson(c.credential), exp: payload.exp as number });
     }
     const kept: CredentialEntry[] = [];
     try {

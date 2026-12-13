@@ -20,7 +20,14 @@ jest.mock('../services/attribute-verifier', () => {
             this.body = body;
         }
     }
-    return { AttributeVerifierError, postToAttributeVerifier: jest.fn() };
+    // canonicalJson stands in for RFC 8785 here: sorted keys, no whitespace.
+    const canonicalJson = (v: unknown): string =>
+        Array.isArray(v)
+            ? `[${v.map(canonicalJson).join(',')}]`
+            : v && typeof v === 'object'
+              ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonicalJson((v as Record<string, unknown>)[k])}`).join(',')}}`
+              : JSON.stringify(v);
+    return { AttributeVerifierError, postToAttributeVerifier: jest.fn(), canonicalJson };
 });
 jest.mock('../services/credential-keys', () => {
     const actual = jest.requireActual('../services/credential-keys');
@@ -70,7 +77,14 @@ function key(n: number): HolderKey {
 }
 
 const b64json = (v: unknown) => bytesToBase64url(new TextEncoder().encode(JSON.stringify(v)));
-const credentialFor = (k: HolderKey, exp = 2_000_000_000) => `${b64json({ alg: 'ES256' })}.${b64json({ cnf: { jwk: k.jwk }, exp })}.sig~d1~`;
+/** A credential as the verifier issues it: general JSON serialization, two signatures. */
+const credentialFor = (k: HolderKey, exp = 2_000_000_000) => ({
+    payload: b64json({ cnf: { jwk: k.jwk }, exp, vct: 'https://vct.privasys.org/verified-attributes/v1' }),
+    signatures: [
+        { protected: b64json({ alg: 'ES256' }), header: { disclosures: ['d1'] }, signature: 'sig1' },
+        { protected: b64json({ alg: 'ML-DSA-65' }), signature: 'sig2' },
+    ],
+});
 const disclosure = (name: string, value: string) => b64json(['salt', name, value]);
 const SOURCE = { payload: 'p', signatures: [{ protected: 'h', header: { disclosures: [disclosure('email', 'a@b'), disclosure('jti', 'src-1')] }, signature: 's' }] };
 
@@ -107,9 +121,10 @@ describe('what the verifier and privasys.id compute', () => {
         expect(() => sourceJtiOf('compact.string.form')).toThrow('no jti');
     });
 
-    it('reads a credential\'s holder key and expiry from its issuer-signed part', () => {
+    it('reads a credential\'s holder key and expiry from its issuer-signed part, in general JSON only', () => {
         const k = key(9);
-        expect(credentialPayload(credentialFor(k, 123))).toEqual({ cnf: { jwk: k.jwk }, exp: 123 });
+        expect(credentialPayload(credentialFor(k, 123))).toMatchObject({ cnf: { jwk: k.jwk }, exp: 123 });
+        expect(() => credentialPayload('a.b.c~d~')).toThrow('general JSON');
     });
 });
 
@@ -164,6 +179,9 @@ describe('a credential request', () => {
         const stored = (putCredential as jest.Mock).mock.calls.map((c) => c[0]);
         expect(stored.map((e: { holderKey: string }) => e.holderKey).sort()).toEqual(made.map((k) => k.id).sort());
         expect(stored.every((e: { source: string; appId: string }) => e.source === 'src-1' && e.appId === '')).toBe(true);
+        // Each is kept as the object the verifier signed, every signed string unchanged.
+        const keptText = (putCredential as jest.Mock).mock.calls.map((c) => JSON.parse(c[1]));
+        for (const k of made) expect(keptText).toContainEqual(credentialFor(k));
         expect(deleteHolderKey).not.toHaveBeenCalled();
     });
 

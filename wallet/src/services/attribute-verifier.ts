@@ -56,8 +56,34 @@ export interface AttributeProof {
     source: string;
     /** Display data; the wallet composes the sentence (attributeSourceLabel). */
     label: Record<string, string | null> | null;
-    /** The JWS the verifier signed. */
+    /**
+     * The proof the verifier signed, as the wallet keeps it: a source proof
+     * (general JSON serialization, one per check) as its RFC 8785 canonical
+     * JSON; an older proof as its compact JWS, which the verifier now answers
+     * with "reverify". See proofMaterial for what is sent back.
+     */
     proof: string;
+}
+
+/**
+ * A stored proof as the verifier takes it back (a rebind): a source proof as
+ * its object, an older compact proof as its string (which the verifier answers
+ * with 409 "reverify", so the holder checks the source again).
+ */
+export function proofMaterial(stored: string): unknown {
+    if (!stored.startsWith('{')) return stored;
+    try {
+        return JSON.parse(stored);
+    } catch {
+        return stored;
+    }
+}
+
+/** The proof of a verifier's answer as the wallet keeps it (see AttributeProof.proof). */
+function keptProof(p: unknown): string {
+    if (typeof p === 'string') return p;
+    if (p && typeof p === 'object' && Array.isArray((p as { signatures?: unknown }).signatures)) return canonicalJson(p);
+    throw new AttributeVerifierError(0, 'attribute verifier: a proof of an unknown form');
 }
 
 export class AttributeVerifierError extends Error {
@@ -295,6 +321,12 @@ const pause = (n: number) => new Promise((r) => setTimeout(r, RETRY_PAUSE_MS[Mat
  * at most. The device key's own failure (a cancelled prompt) is never
  * retried.
  */
+/** Told of each new source proof (the credential pool fills from it). */
+let onSourceProof: ((proof: unknown) => void) | null = null;
+export function setSourceProofListener(listener: ((proof: unknown) => void) | null): void {
+    onSourceProof = listener;
+}
+
 export async function attest(
     kind: AttestKind,
     material: Record<string, unknown>,
@@ -326,7 +358,12 @@ export async function attest(
         };
         signed++;
         try {
-            return (await post<{ proofs: AttributeProof[] }>('/attest', body)).proofs ?? [];
+            const answer = (await post<{ proofs?: Array<Omit<AttributeProof, 'proof'> & { proof: unknown }> }>('/attest', body)).proofs ?? [];
+            const proofs = answer.map((p) => ({ ...p, proof: keptProof(p.proof) }));
+            // A source check: its credentials are filled from it, once per check.
+            const source = answer.find((p) => typeof p.proof === 'object')?.proof;
+            if (source) onSourceProof?.(source);
+            return proofs;
         } catch (e) {
             if (signed >= 2) throw e;
             await retry(e);

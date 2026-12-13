@@ -38,7 +38,9 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     # On workflow_run, only deploy if the upstream Build & Push IdP succeeded.
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    # Only a build of a pushed idp-v* tag deploys; a dry run (dispatched) of the
+    # build never does.
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push') }}
     steps:
       - uses: actions/checkout@v6
         with:

@@ -91,3 +91,33 @@ describe('deleting every holder key, natively', () => {
         expect(kt).toMatch(/private const val HOLDER_KEY_PREFIX = "privasys\.cred-holder\."/);
     });
 });
+
+describe('wiping the wallet', () => {
+    it('tries a deregistration first, then deletes every holder key, whatever privasys.id answers', async () => {
+        const { clearCredentialResetLocalState } = jest.requireActual('../services/credential-reset') as typeof import('../services/credential-reset');
+        for (const answer of [() => Promise.resolve({ status: 200 }), () => Promise.resolve({ status: 500 }), () => Promise.reject(new TypeError('Network request failed'))]) {
+            fetchMock.mockReset();
+            (NativeKeys.deleteAllHolderKeys as jest.Mock).mockClear();
+            fetchMock.mockImplementationOnce(answer);
+            await expect(clearCredentialResetLocalState()).resolves.toBeUndefined();
+            expect(fetchMock).toHaveBeenCalledWith('https://privasys.id/wallet/holder-keys/device', expect.objectContaining({ method: 'DELETE', signal: expect.anything() }));
+            expect(NativeKeys.deleteAllHolderKeys).toHaveBeenCalled();
+        }
+    });
+
+    it('waits for privasys.id no longer than the timeout', async () => {
+        jest.useFakeTimers();
+        try {
+            const { clearCredentialResetLocalState, WIPE_DEREGISTER_TIMEOUT_MS } = jest.requireActual('../services/credential-reset') as typeof import('../services/credential-reset');
+            fetchMock.mockImplementationOnce((_url: string, init: { signal: AbortSignal }) => new Promise((_resolve, reject) => {
+                init.signal.addEventListener('abort', () => reject(new Error('aborted')));
+            }));
+            const done = clearCredentialResetLocalState();
+            await jest.advanceTimersByTimeAsync(WIPE_DEREGISTER_TIMEOUT_MS);
+            await expect(done).resolves.toBeUndefined();
+            expect(NativeKeys.deleteAllHolderKeys).toHaveBeenCalled();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+});

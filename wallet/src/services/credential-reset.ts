@@ -66,12 +66,33 @@ export async function openStoreChecked(): Promise<'ready' | 'reset'> {
     return state;
 }
 
+/** How long a wipe gives privasys.id to deregister this device's keys, at most. */
+export const WIPE_DEREGISTER_TIMEOUT_MS = 3000;
+
 /**
- * Wiping the wallet: every holder key on this phone, and the owed flag (the
- * wipe ends this phone's wallet; its keys at privasys.id go when the device is
- * removed or the account is).
+ * Wiping the wallet: a best-effort deregistration of this device's keys at
+ * privasys.id when a wallet session exists (never longer than
+ * WIPE_DEREGISTER_TIMEOUT_MS, never failing the wipe), then every holder key
+ * on this phone and the owed flag. Keys a failed deregistration leaves at
+ * privasys.id go when the device is removed or the account is.
  */
 export async function clearCredentialResetLocalState(): Promise<void> {
+    const token = useAuthStore.getState().privasysId?.sessionToken;
+    if (token) {
+        const abort = new AbortController();
+        const timer = setTimeout(() => abort.abort(), WIPE_DEREGISTER_TIMEOUT_MS);
+        try {
+            await fetch(`${IDP_BASE_URL}/wallet/holder-keys/device`, {
+                method: 'DELETE',
+                headers: { Authorization: `Bearer wallet:${token}` },
+                signal: abort.signal,
+            });
+        } catch {
+            // Offline or too slow: the wipe goes on regardless.
+        } finally {
+            clearTimeout(timer);
+        }
+    }
     await NativeKeys.deleteAllHolderKeys().catch(() => 0);
     await SecureStore.deleteItemAsync(PENDING_KEY).catch(() => undefined);
 }

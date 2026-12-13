@@ -184,7 +184,7 @@ func checkVaultV2Fields(f vaultV2Fields, inBatch bool) (string, error) {
 		return "", errors.New("ttl_seconds on an entry is for delete_after only")
 	}
 	switch vaultbinding.BindingOp(f.Operation) {
-	case vaultbinding.BindPromote, vaultbinding.BindReshare, vaultbinding.BindRevokePending:
+	case vaultbinding.BindPromote, vaultbinding.BindReshare, vaultbinding.BindRevokePending, vaultbinding.BindRetireTee:
 		if !vaultHex64.MatchString(target) {
 			return "", fmt.Errorf("target (64 lowercase hex) required for %s", f.Operation)
 		}

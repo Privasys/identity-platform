@@ -113,6 +113,10 @@ const (
 	// and the CLI check it, never a vault: like an app's approvals, its text
 	// names no vault.
 	BindMemberDestroyed BindingOp = "member_destroyed"
+	// BindRetireTee retires one TEE profile of a key's policy: its target is
+	// the profile_binding_digest of the profile retired (64 hex, as for
+	// promote). One approval each: never in a batch.
+	BindRetireTee BindingOp = "retire_tee"
 )
 
 // IsApp reports whether op is an approval with no vaults named: an app's own,
@@ -125,7 +129,8 @@ func (o BindingOp) valid() bool {
 	switch o {
 	case BindCreate, BindPromote, BindExport, BindExportAssembled, BindIssuerCreate,
 		BindIssuerUpdate, BindIssuerDelete, BindUpdatePolicy, BindDelete, BindReshare, BindRevokePending,
-		BindDeleteAfter, BindUpdatePolicyFrom, BindAppPolicy, BindAppRecovery, BindMemberDestroyed:
+		BindDeleteAfter, BindUpdatePolicyFrom, BindAppPolicy, BindAppRecovery, BindMemberDestroyed,
+		BindRetireTee:
 		return true
 	}
 	return false

@@ -46,22 +46,17 @@ jobs:
           # so the deploy step sees the matching docker-compose contract.
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
+      # Every value arrives through env and is checked (latest or vX.Y.Z)
+      # before it reaches a shell; see .github/scripts/idp-deploy-version.sh.
       - name: Resolve version to deploy
         id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            VERSION="${{ inputs.version }}"
-          else
-            # Build & Push IdP only runs on idp-v* tags. The build workflow
-            # publishes images as ghcr.io/privasys/idp:<TAG without "idp-">
-            # so the image tag is e.g. "v0.2.4" (NOT "0.2.4"). Match that.
-            TAG="${{ github.event.workflow_run.head_branch }}"
-            VERSION="${TAG#idp-}"
-            if [ -z "$VERSION" ] || [ "$VERSION" = "$TAG" ]; then
-              echo "::error::Unable to derive IdP version from upstream tag '$TAG'"
-              exit 1
-            fi
-          fi
+          bash .github/scripts/idp-deploy-version.test.sh
+          VERSION=$(bash .github/scripts/idp-deploy-version.sh)
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Deploying IdP version: $VERSION"
 
@@ -74,6 +69,8 @@ jobs:
       - name: Setup gcloud CLI
         uses: google-github-actions/setup-gcloud@v3
 
+      # The remote script and its values go over stdin, never on a command
+      # line: the token is not visible in the process list here or on the VM.
       - name: Pull image and restart container on idp-fr-par-1
         env:
           VERSION: ${{ steps.meta.outputs.version }}
@@ -84,86 +81,25 @@ jobs:
           # SSH-via-IAP requires google-guest-agent to be running on the VM
           # (it propagates the ephemeral CI key from project metadata to
           # /home/runner/.ssh/authorized_keys). See publish-sdk.yaml.
+          # First contact from a fresh runner makes gcloud generate an SSH key
+          # and ask before doing so, reading the answer from stdin; with the
+          # script on stdin that prompt would swallow it. So set the key up with
+          # nothing on stdin and --quiet to accept, then stream.
           gcloud compute ssh idp-fr-par-1 \
             --project privasys-production \
             --zone europe-west9-a \
             --tunnel-through-iap \
-            --command "
-              set -e
-              IMAGE='ghcr.io/privasys/idp:${VERSION}'
-              echo \"Pulling \$IMAGE...\"
-              echo '${GHCR_TOKEN}' | sudo docker login ghcr.io -u '${GHCR_USER}' --password-stdin
-              sudo docker pull \"\$IMAGE\"
-
-              # Build the env set from two layers so a value can never be
-              # silently dropped and stay dropped:
-              #   1. BASE = the currently-running container's env, which keeps a
-              #      key set only on the container.
-              #   2. OVERLAY = /etc/privasys/idp.env, the on-disk secrets (OAuth
-              #      client IDs/secrets, mail config), so a value rotated in the
-              #      file takes effect on this deploy, and a key lost from the
-              #      container comes back.
-              # Each key is written once, with its last value: docker keeps every
-              # line it is given, so carrying the container's env forward would
-              # otherwise add copies on every deploy.
-              # A key is removed by deleting it from the file AND the running
-              # container's env; the warning below names the keys only the
-              # container holds, which would not survive losing the container.
-              ENV_KEYS='^(IDP_|VAULT_TOKEN=|GOOGLE_|GITHUB_|MICROSOFT_|LINKEDIN_|AZURE_)'
-              ENV_FILE=\$(mktemp)
-              ENV_LAYERS=\$(mktemp)
-              ENV_ONFILE=\$(mktemp)
-              if sudo docker inspect idp >/dev/null 2>&1; then
-                sudo docker inspect idp --format \
-                  '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null \
-                  | grep -E \"\$ENV_KEYS\" >> \"\$ENV_LAYERS\" || true
-              fi
-              if sudo test -r /etc/privasys/idp.env; then
-                # idp.env may have shell-style quoting; strip surrounding
-                # double quotes from values so docker --env-file accepts them.
-                sudo sed -E 's/^([A-Z_]+)=\"(.*)\"$/\1=\2/' /etc/privasys/idp.env \
-                  | grep -E \"\$ENV_KEYS\" > \"\$ENV_ONFILE\" || true
-                cat \"\$ENV_ONFILE\" >> \"\$ENV_LAYERS\"
-              fi
-              awk -F= '{ if (!(\$1 in seen)) { seen[\$1] = 1; order[++n] = \$1 } value[\$1] = \$0 } END { for (i = 1; i <= n; i++) print value[order[i]] }' \
-                \"\$ENV_LAYERS\" > \"\$ENV_FILE\"
-              ENV_FILEKEYS=\$(mktemp)
-              cut -d= -f1 \"\$ENV_ONFILE\" > \"\$ENV_FILEKEYS\"
-              ONLY_CONTAINER=\$(cut -d= -f1 \"\$ENV_FILE\" | grep -vxE 'IDP_PORT' \
-                | grep -vxFf \"\$ENV_FILEKEYS\" | paste -sd' ' - || true)
-              if [ -n \"\$ONLY_CONTAINER\" ]; then
-                echo \"::warning::Only in the running container, not in /etc/privasys/idp.env: \$ONLY_CONTAINER\"
-              fi
-              echo \"Prepared \$(wc -l < \"\$ENV_FILE\") env vars (running container + idp.env, one line per key).\"
-              rm -f \"\$ENV_LAYERS\" \"\$ENV_ONFILE\" \"\$ENV_FILEKEYS\"
-
-              # A new admin token would break the control planes and every other
-              # admin client, so refuse to deploy without one, before anything stops.
-              if ! grep -q '^IDP_ADMIN_TOKEN=.' \"\$ENV_FILE\"; then
-                rm -f \"\$ENV_FILE\"
-                echo '::error::IDP_ADMIN_TOKEN is in neither /etc/privasys/idp.env nor the running container.'
-                exit 1
-              fi
-
-              echo 'Stopping previous container (if any)...'
-              sudo docker stop idp 2>/dev/null || true
-              sudo docker rm   idp 2>/dev/null || true
-
-              echo 'Starting new container...'
-              sudo docker run -d \
-                --name idp \
-                --restart unless-stopped \
-                -p 127.0.0.1:8091:8091 \
-                --env-file \"\$ENV_FILE\" \
-                -e IDP_PORT=8091 \
-                -v idp-data:/data \
-                \"\$IMAGE\"
-
-              rm -f \"\$ENV_FILE\"
-
-              # Drop the local docker login credentials.
-              sudo docker logout ghcr.io >/dev/null 2>&1 || true
-            "
+            --quiet \
+            --command "true" < /dev/null
+          {
+            printf 'VERSION=%q\nGHCR_USER=%q\nGHCR_TOKEN=%q\n' "$VERSION" "$GHCR_USER" "$GHCR_TOKEN"
+            cat .github/scripts/idp-deploy-remote.sh
+          } | gcloud compute ssh idp-fr-par-1 \
+            --project privasys-production \
+            --zone europe-west9-a \
+            --tunnel-through-iap \
+            --quiet \
+            --command "bash -s"
 
       - name: Smoke test /healthz
         run: |

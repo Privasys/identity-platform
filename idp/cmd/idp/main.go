@@ -324,12 +324,17 @@ func main() {
 	default:
 		log.Printf("wia: device attestation is strict")
 	}
+	wiaKeys, err := wia.NewAttestedKeys(db.DB)
+	if err != nil {
+		log.Fatalf("wia: attested keys: %v", err)
+	}
 	wiaHandler := wia.New(wia.Config{
-		Issuer:   walletIssuer,
-		Resolver: fido2Handler.WalletSessionResolver(),
-		Policy:   wiaPolicy,
-		TTL:      time.Duration(cfg.WIATTLHours) * time.Hour,
-		Shadow:   wiaShadow,
+		Issuer:       walletIssuer,
+		Resolver:     fido2Handler.WalletSessionResolver(),
+		Policy:       wiaPolicy,
+		TTL:          time.Duration(cfg.WIATTLHours) * time.Hour,
+		Shadow:       wiaShadow,
+		AttestedKeys: wiaKeys,
 	})
 
 	// Disclosure-voucher minter: at attribute-request time the IdP reserves the

@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"log"
 	"net/http"
 	"strings"
 	"sync"
@@ -18,8 +19,9 @@ import (
 
 // WalletSessionResolver resolves an opaque `wallet:<token>` bearer to a user id
 // (the fido2 handler's resolver). Enrolment is gated to a signed-in wallet
-// session; the user id is used only for that gate — it is never placed in the
-// WIA, which identifies a wallet INSTANCE, not an account (§3.3).
+// session; the user id is used for that gate and to key the record of an
+// attested Android holder key (attested.go). It is never placed in the WIA,
+// which identifies a wallet INSTANCE, not an account (§3.3).
 type WalletSessionResolver func(token string) (string, bool)
 
 const (
@@ -35,6 +37,7 @@ type Handler struct {
 	resolve WalletSessionResolver
 	policy  AttestPolicy
 	shadow  *Shadow
+	keys    *AttestedKeys
 	ttl     time.Duration
 	ch      *challengeStore
 }
@@ -48,6 +51,9 @@ type Config struct {
 	// Shadow, in soft mode, counts what strict mode would decide for each
 	// accepted enrolment. Nil counts nothing.
 	Shadow *Shadow
+	// AttestedKeys records attested Android holder keys for renewal. Nil
+	// renews nothing: every enrolment then needs a fresh attestation.
+	AttestedKeys *AttestedKeys
 }
 
 // New creates a WIA handler.
@@ -61,6 +67,7 @@ func New(cfg Config) *Handler {
 		resolve: cfg.Resolver,
 		policy:  cfg.Policy,
 		shadow:  cfg.Shadow,
+		keys:    cfg.AttestedKeys,
 		ttl:     ttl,
 		ch:      newChallengeStore(),
 	}
@@ -166,7 +173,8 @@ type enrolResponse struct {
 // HandleEnrol (POST /wia/enrol) validates the device attestation + holder
 // proof-of-possession and issues a WIA bound to the holder key.
 func (h *Handler) HandleEnrol(w http.ResponseWriter, r *http.Request) {
-	if _, ok := h.authWallet(r); !ok {
+	userID, ok := h.authWallet(r)
+	if !ok {
 		writeErr(w, http.StatusUnauthorized, "a wallet session is required")
 		return
 	}
@@ -220,15 +228,54 @@ func (h *Handler) HandleEnrol(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// An Android holder key on record renews from its recorded chain, checked
+	// again in full against the challenge it was made for; the proof of
+	// possession above is over the new challenge. A chain with another leaf is
+	// a new attestation, against the new challenge.
+	att, devChallenge := req.Attestation, challengeBytes
+	var spki []byte
+	var renewal bool
+	if req.Platform == "android" && h.keys != nil {
+		if spki, err = SPKIHash(holderPub); err != nil {
+			writeErr(w, http.StatusBadRequest, "holder key cannot be encoded")
+			return
+		}
+		rec, err := h.keys.Get(userID, spki)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "attested key record unavailable")
+			return
+		}
+		if rec != nil && (len(att.ChainB64) == 0 || sameLeaf(att.ChainB64, rec.Chain)) {
+			att = Attestation{ChainB64: rec.Chain}
+			devChallenge = rec.Challenge
+			renewal = true
+		}
+	}
+
 	// Device attestation: genuine hardware + genuine app, bound to this holder key.
-	level, err := ValidateDevice(req.Platform, req.Attestation, challengeBytes, holderRaw, holderPub, h.policy)
+	level, err := ValidateDevice(req.Platform, att, devChallenge, holderRaw, holderPub, h.policy)
 	if err != nil {
 		writeErr(w, http.StatusForbidden, "device attestation rejected: "+err.Error())
 		return
 	}
-	if !h.policy.StrictFor(req.Platform) {
-		h.shadow.Record(req.Platform, req.WalletVersion,
-			ShadowVerdict(req.Platform, req.Attestation, challengeBytes, holderRaw, holderPub, h.policy))
+	strictOK := h.policy.StrictFor(req.Platform)
+	if !strictOK {
+		verdict := ShadowVerdict(req.Platform, att, devChallenge, holderRaw, holderPub, h.policy)
+		h.shadow.Record(req.Platform, req.WalletVersion, verdict)
+		strictOK = verdict == "ok"
+	}
+	// Record a key whose chain passed the strict checks, enforced or not, so
+	// renewals are checked from its record in either mode.
+	if spki != nil && strictOK && len(att.ChainB64) > 0 {
+		now := time.Now()
+		if renewal {
+			err = h.keys.Checked(userID, spki, now)
+		} else {
+			err = h.keys.Put(userID, spki, AttestedKey{Chain: att.ChainB64, Challenge: challengeBytes}, now)
+		}
+		if err != nil {
+			log.Printf("wia: attested key record: %v", err)
+		}
 	}
 
 	exp := time.Now().Add(h.ttl)

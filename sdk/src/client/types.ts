@@ -187,6 +187,41 @@ export interface AuthFrameConfig extends GateAppearance {
 }
 
 /**
+ * Why a channel stopped (its state is `signed-out`), and what brings it back.
+ *
+ * `needs: 'approval'`: the person is still signed in, but the wallet must
+ * approve the app again. `reason`: `workload-changed` (the app was updated),
+ * `enc-changed` (the platform under it changed), `voucher-expired`,
+ * `voucher-invalid`, `no-voucher`, or another the enclave gives.
+ *
+ * `needs: 'sign-in'`: the Privasys ID session ended. `reason`: `signed-out`,
+ * or `signed-in-again` (another sign-in replaced it, in another tab say).
+ *
+ * Either way {@link AuthFrame.reconnect} (or the ready-made
+ * {@link AuthFrame.reconnectPrompt}) brings the same channel back. Call it
+ * from a click: it can put a request on the person's phone.
+ */
+export interface ChannelEnd {
+    needs: 'approval' | 'sign-in';
+    reason: string;
+}
+
+/**
+ * `app(host, { silent: true })` would have to ask the wallet: the app needs
+ * the person's approval first. `reason` is null the first time, and says
+ * what changed otherwise (see {@link ChannelEnd}).
+ */
+export class ApprovalRequiredError extends Error {
+    readonly reason: string | null;
+    constructor(reason: string | null) {
+        // The message keeps its earlier form, which pages may already read.
+        super(reason ? `approval-required:${reason}` : 'approval-required');
+        this.name = 'ApprovalRequiredError';
+        this.reason = reason;
+    }
+}
+
+/**
  * A request on a sealed channel got an answer the app did not seal. It came
  * from something on the way, so it says nothing about the app or its data.
  */
@@ -273,9 +308,9 @@ export interface AppWebSocket {
 /**
  * How the page reaches one enclave app: sealed for a wallet session, direct
  * (HTTPS with an audience token) otherwise. `state` is `ok`, `reconnecting`
- * (the SDK is re-establishing it), or `signed-out` (it cannot continue: call
- * {@link AuthFrame.app} again, after {@link AuthFrame.connect} when the
- * session ended).
+ * (the SDK is re-establishing it on its own), or `signed-out` (it cannot
+ * continue without the person: {@link AppChannel.ended} says why, and
+ * {@link AuthFrame.reconnect} brings the same channel back).
  */
 export interface AppChannel {
     readonly transport: 'sealed' | 'direct';
@@ -298,5 +333,8 @@ export interface AppChannel {
      */
     webSocket(url: string | URL, opts?: ChannelWebSocketOptions): ChannelWebSocket;
     readonly state: 'ok' | 'reconnecting' | 'signed-out';
-    onState(cb: (state: 'ok' | 'reconnecting' | 'signed-out') => void): () => void;
+    /** Why the channel is `signed-out`, when it is; null otherwise. */
+    readonly ended: ChannelEnd | null;
+    /** Called on every change of state, with {@link ended} when it stopped. */
+    onState(cb: (state: 'ok' | 'reconnecting' | 'signed-out', ended: ChannelEnd | null) => void): () => void;
 }

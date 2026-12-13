@@ -12,7 +12,7 @@ import { DirectWebSocket, headerRecord, sendDirect } from '../direct-request';
 import { cloneableInit } from './session';
 import type { SessionFrame } from './session-frame';
 import { ChannelWebSocket, channelFetch, type ChannelWebSocketOptions } from './web-compat';
-import { RequestRefusedError, UnsealedAnswerError, type AppChannel, type AppResponse, type AppStreamResponse, type AppWebSocket } from './types';
+import { RequestRefusedError, UnsealedAnswerError, type AppChannel, type ChannelEnd, type AppResponse, type AppStreamResponse, type AppWebSocket } from './types';
 
 type ChannelState = AppChannel['state'];
 
@@ -28,7 +28,8 @@ interface Transport {
 export class Channel implements AppChannel {
     private impl: Transport | null = null;
     private _state: ChannelState = 'signed-out';
-    private readonly stateCbs = new Set<(s: ChannelState) => void>();
+    private _ended: ChannelEnd | null = null;
+    private readonly stateCbs = new Set<(s: ChannelState, ended: ChannelEnd | null) => void>();
     /** The audience of a direct channel, kept from the first app() that named it. */
     audience: string | undefined;
 
@@ -52,6 +53,10 @@ export class Channel implements AppChannel {
         return this._state;
     }
 
+    get ended(): ChannelEnd | null {
+        return this._ended;
+    }
+
     /** Whether the channel works as it is, over `kind`. */
     live(kind: 'sealed' | 'direct'): boolean {
         return !!this.impl && this.impl.kind === kind && this._state !== 'signed-out';
@@ -62,15 +67,18 @@ export class Channel implements AppChannel {
         this.setState('ok');
     }
 
-    setState(state: ChannelState): void {
-        if (state === this._state) return;
+    /** `ended` says why a `signed-out` channel stopped; any other state clears it. */
+    setState(state: ChannelState, ended?: ChannelEnd): void {
+        const why = state === 'signed-out' ? (ended ?? this._ended ?? { needs: 'sign-in', reason: 'signed-out' }) : null;
+        if (state === this._state && why?.reason === this._ended?.reason && why?.needs === this._ended?.needs) return;
         this._state = state;
+        this._ended = why;
         for (const cb of this.stateCbs) {
-            try { cb(state); } catch { /* isolate listener errors */ }
+            try { cb(state, why); } catch { /* isolate listener errors */ }
         }
     }
 
-    onState(cb: (state: ChannelState) => void): () => void {
+    onState(cb: (state: ChannelState, ended: ChannelEnd | null) => void): () => void {
         this.stateCbs.add(cb);
         return () => this.stateCbs.delete(cb);
     }

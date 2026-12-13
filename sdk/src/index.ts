@@ -2,7 +2,7 @@
 // Licensed under the GNU Affero General Public License v3.0.
 
 export { AuthFrame } from './client/auth-frame';
-export { ConnectError, InsufficientCreditsError, RequestRefusedError, UnsealedAnswerError } from './client/types';
+export { ApprovalRequiredError, ConnectError, InsufficientCreditsError, RequestRefusedError, UnsealedAnswerError } from './client/types';
 export type {
     AppChannel,
     AppResponse,
@@ -10,10 +10,12 @@ export type {
     AppWebSocket,
     AttributeDisclosure,
     AuthFrameConfig,
+    ChannelEnd,
     GateOutcome,
     Session,
 } from './client/types';
 export type { ChannelWebSocket, ChannelWebSocketOptions } from './client/web-compat';
+export type { ReconnectPromptOptions } from './client/reconnect-prompt';
 export type { GateChoice, GateControls, GateOptions, GateState } from './gate-headless';
 export type { AuthTheme } from './theme';
 export {

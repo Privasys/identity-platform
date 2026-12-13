@@ -27,7 +27,8 @@ import { Channel, SealedBridge, directTransport } from './app-channel';
 import { openGate, type GateResult, type GateRun } from './gate-frame';
 import { approvalReason, appHost, channelState, parseView, sessionOf, widenedBy, type SessionView } from './session';
 import { SessionFrame } from './session-frame';
-import { ConnectError, type AppChannel, type AuthFrameConfig, type HeadlessGate, type Session } from './types';
+import { ApprovalRequiredError, ConnectError, type AppChannel, type AuthFrameConfig, type ChannelEnd, type HeadlessGate, type Session } from './types';
+import { showReconnectPrompt, type ReconnectPromptOptions } from './reconnect-prompt';
 
 const DEFAULT_AUTH_ORIGIN = 'https://privasys.id';
 
@@ -258,6 +259,41 @@ export class AuthFrame {
         return result.idToken;
     }
 
+    /**
+     * Bring the channel to `host` back after it stopped (see
+     * {@link AppChannel.ended}): a sign-in in the gate when the Privasys ID
+     * session ended, then the wallet's approval of the app when it needs one
+     * (`onApproval` is called while it waits, with the reason). Resolves
+     * with the same channel the page already holds, so code that kept it
+     * carries on. Call it from a click: it can put a request on the person's
+     * phone, which must never happen while nobody is watching.
+     */
+    async reconnect(host: string, opts?: { onApproval?: (reason: string | null) => void }): Promise<AppChannel> {
+        this.alive();
+        if (!this.current) await this.connect();
+        return this.app(host, opts?.onApproval ? { onApproval: opts.onApproval } : undefined);
+    }
+
+    /**
+     * {@link reconnect}, with its own screen: a card in the gate's theme that
+     * says why the channel stopped, a Reconnect button, and what the person
+     * should do while the wallet is asked. Resolves with the channel once it
+     * works again; rejects with a {@link ConnectError} 'cancelled' when the
+     * person closes the card. Without `container` the card covers the page.
+     */
+    reconnectPrompt(host: string, opts?: ReconnectPromptOptions): Promise<AppChannel> {
+        this.alive();
+        const name = appHost(host);
+        const ended = this.channels.get(name)?.ended ?? (this.current ? null : { needs: 'sign-in', reason: 'signed-out' } as ChannelEnd);
+        return showReconnectPrompt({
+            appName: this.config.appName,
+            theme: this.config.theme,
+            ended,
+            reconnect: (onApproval) => this.reconnect(name, { onApproval }),
+            ...opts,
+        });
+    }
+
     /** Cancel the gate in progress, if any: connect() rejects with 'cancelled'. */
     cancel(): void {
         this.gate?.cancel();
@@ -318,7 +354,7 @@ export class AuthFrame {
         const after = view?.token ?? null;
         if (before === after && !first) return;
         if (before !== after) this.current = view ? sessionOf(view, this.current) : null;
-        if (!view) for (const ch of this.channels.values()) ch.setState('signed-out');
+        if (!view) for (const ch of this.channels.values()) ch.setState('signed-out', { needs: 'sign-in', reason: 'signed-out' });
         for (const cb of this.listeners) {
             try { cb(this.current); } catch { /* isolate listener errors */ }
         }
@@ -331,7 +367,7 @@ export class AuthFrame {
         }
         if (data.type === 'privasys:session:state') {
             const channel = this.channels.get(String(data.host));
-            if (channel?.transport === 'sealed') channel.setState(channelState(data.status));
+            if (channel?.transport === 'sealed') channel.setState(channelState(data.status), channelEnd(data.status, data.reason));
             return;
         }
         this.sealed.handle(data);
@@ -407,7 +443,7 @@ export class AuthFrame {
         if (r.error) {
             const reason = approvalReason(r.error, r.reason);
             if (reason === undefined) throw new Error(r.reason ? `${r.error}:${r.reason}` : r.error);
-            if (silent) throw new Error(reason ? `approval-required:${reason}` : 'approval-required');
+            if (silent) throw new ApprovalRequiredError(reason);
             onApproval?.(reason);
             const v = await this.frame.call(
                 { type: 'privasys:voucher-request', clientId: this.config.clientId, host, appName: this.config.appName },
@@ -442,3 +478,11 @@ export class AuthFrame {
 
 /** Live AuthFrame instances per identity provider and client; see the constructor. */
 const liveFrames = new Map<string, number>();
+
+/** Why a channel stopped, from the frame's report of a sealed session's status. */
+function channelEnd(status: unknown, reason: unknown): ChannelEnd | undefined {
+    const why = typeof reason === 'string' && reason ? reason : undefined;
+    if (status === 'reapproval-required') return { needs: 'approval', reason: why ?? 'approval-required' };
+    if (status === 'signed-out') return { needs: 'sign-in', reason: why ?? 'signed-out' };
+    return undefined;
+}

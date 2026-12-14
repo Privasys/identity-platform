@@ -71,6 +71,13 @@ let resolved: ResolvedDrive | null = null;
  *  known-good deployment and attestation still gates the connection.
  *  The management app id is NOT taken from here — it is read off the
  *  attested RA-TLS leaf (OID 4.1) in setup(). */
+/** Whether `host` is where the platform says Drive runs. A claim, not proof:
+ *  attestDrive() is what proves it. */
+export async function isDriveHost(host: string): Promise<boolean> {
+    if (isDemo()) return false;
+    return (await resolveDrive()).origin === host;
+}
+
 async function resolveDrive(force = false): Promise<ResolvedDrive> {
     if (resolved && !force) return resolved;
     try {

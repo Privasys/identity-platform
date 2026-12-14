@@ -16,10 +16,16 @@ jest.mock('../../modules/native-ratls/src/index', () => ({ makeRaTlsFetch: jest.
 // asks it to make sure an attestation is in place.
 jest.mock('@/services/wia', () => ({ ensureWia: jest.fn(async () => null) }));
 jest.mock('@/services/platform-token', () => ({
+    attestedDrive: jest.fn(async () => null),
     callWithHostKey: jest.fn(async (_host: string, call: (t: string) => Promise<Response>) => ({ res: await call('tok'), token: 'tok' })),
 }));
 // The instance proof signs with the biometric-gated device key; here it is a
 // recognisable stand-in so a test can see where it was, and was not, attached.
+// Drive's service loads its SDK on import; here Drive is at drive.apps.privasys.org.
+jest.mock('@/services/drive', () => ({
+    isDriveHost: jest.fn(async (host: string) => host === 'drive.apps.privasys.org'),
+    attestDrive: jest.fn(async () => undefined),
+}));
 jest.mock('@/services/wallet-call', () => ({
     walletCallHeaders: jest.fn(async (method: string, path: string) => ({
         'X-Privasys-Wallet-Proof': `proof:${method}:${path}`,
@@ -251,5 +257,46 @@ describe('the setup a request declares', () => {
         });
         expect(p.setup?.fields[0].kind).toBe('secret');
         expect(p.setup?.prerequisites).toEqual([]);
+    });
+});
+
+describe("A capability at Drive's host", () => {
+    const { attestDrive } = jest.requireMock('@/services/drive') as { attestDrive: jest.Mock };
+    const { attestedDrive, callWithHostKey } = jest.requireMock('@/services/platform-token') as {
+        attestedDrive: jest.Mock;
+        callWithHostKey: jest.Mock;
+    };
+    const mintAt = (resourceHost: string) =>
+        createCapability({ resourceHost, subjectAppId: '3f6d1a0e-0000-4000-8000-000000000001', pending: pending(), expiresUnix: 1_900_000_000 });
+
+    beforeEach(() => {
+        attestDrive.mockClear();
+        callWithHostKey.mockClear();
+        attestedDrive.mockResolvedValue(null);
+        answer(200, { capability_id: 'cap-d' });
+    });
+
+    it('attests Drive first when this wallet holds no record of it, so Drive is called with its own key', async () => {
+        await mintAt('drive.apps.privasys.org');
+        expect(attestDrive).toHaveBeenCalledTimes(1);
+        expect(attestDrive.mock.invocationCallOrder[0]).toBeLessThan(callWithHostKey.mock.invocationCallOrder[0]);
+    });
+
+    it('does not attest again when Drive is already attested at that host', async () => {
+        attestedDrive.mockResolvedValue({ host: 'drive.apps.privasys.org', appId: 'a' });
+        await mintAt('drive.apps.privasys.org');
+        expect(attestDrive).not.toHaveBeenCalled();
+    });
+
+    it('does not attest Drive for another service', async () => {
+        await mintAt('connector.apps.privasys.org');
+        expect(attestDrive).not.toHaveBeenCalled();
+        expect(callWithHostKey).toHaveBeenCalledTimes(1);
+    });
+
+    it('stops, with no call at all, when attesting Drive fails', async () => {
+        attestDrive.mockRejectedValueOnce(new Error('Drive enclave attestation failed'));
+        await expect(mintAt('drive.apps.privasys.org')).rejects.toThrow('attestation failed');
+        expect(callWithHostKey).not.toHaveBeenCalled();
     });
 });

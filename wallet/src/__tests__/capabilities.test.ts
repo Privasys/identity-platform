@@ -15,9 +15,14 @@ jest.mock('../../modules/native-ratls/src/index', () => ({ makeRaTlsFetch: jest.
 // The attestation service reaches for native modules on import; a mint only
 // asks it to make sure an attestation is in place.
 jest.mock('@/services/wia', () => ({ ensureWia: jest.fn(async () => null) }));
-jest.mock('@/services/platform-token', () => ({}));
+jest.mock('@/services/platform-token', () => ({ attestedDrive: jest.fn(async () => null) }));
 // The instance proof signs with the biometric-gated device key; here it is a
 // recognisable stand-in so a test can see where it was, and was not, attached.
+// Drive's service loads its SDK on import; here Drive is at drive.apps.privasys.org.
+jest.mock('@/services/drive', () => ({
+    isDriveHost: jest.fn(async (host: string) => host === 'drive.apps.privasys.org'),
+    attestDrive: jest.fn(async () => undefined),
+}));
 jest.mock('@/services/wallet-call', () => ({
     walletCallHeaders: jest.fn(async (method: string, path: string) => ({
         'X-Privasys-Wallet-Proof': `proof:${method}:${path}`,
@@ -174,5 +179,14 @@ describe('the permission vocabulary', () => {
     // new sentence about the holder's data.
     it('is exactly read, write and delete', () => {
         expect([...PERMISSIONS]).toEqual(['read', 'write', 'delete']);
+    });
+});
+
+describe("Looking at grants at Drive's host without the holder's act", () => {
+    it('asks for no key and attests nothing when Drive was never attested here', async () => {
+        const { listCapabilities, NoKeyError } = jest.requireActual('@/services/capabilities') as typeof import('@/services/capabilities');
+        const { attestDrive } = jest.requireMock('@/services/drive') as { attestDrive: jest.Mock };
+        await expect(listCapabilities('drive.apps.privasys.org', undefined, { interactive: false })).rejects.toBeInstanceOf(NoKeyError);
+        expect(attestDrive).not.toHaveBeenCalled();
     });
 });

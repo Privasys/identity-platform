@@ -15,8 +15,11 @@
 jest.mock('../../modules/native-ratls/src/index', () => ({ makeRaTlsFetch: jest.fn() }));
 // The attestation service reaches for native modules on import; a mint only
 // asks it to make sure an attestation is in place.
+// Drive's service loads its SDK on import; no host here is Drive's.
+jest.mock('@/services/drive', () => ({ isDriveHost: jest.fn(async () => false), attestDrive: jest.fn() }));
 jest.mock('@/services/wia', () => ({ ensureWia: jest.fn(async () => null) }));
 jest.mock('@/services/platform-token', () => ({
+    attestedDrive: jest.fn(async () => null),
     callWithHostKey: jest.fn(async (_host: string, call: (t: string) => Promise<Response>) => ({ res: await call('tok'), token: 'tok' })),
 }));
 jest.mock('@/services/wallet-call', () => ({

@@ -26,7 +26,8 @@ import {
     SetupSchemaError,
     type SetupRequirement,
 } from '@/services/capability-setup';
-import { callWithHostKey } from '@/services/platform-token';
+import { attestDrive, isDriveHost } from '@/services/drive';
+import { attestedDrive, callWithHostKey } from '@/services/platform-token';
 import type { DeclaredConnection } from '@/stores/capabilities';
 import { walletCallHeaders } from '@/services/wallet-call';
 import { ensureWia } from '@/services/wia';
@@ -426,7 +427,7 @@ async function callAsHolder(
     serviceUrl: string | undefined,
     init: { method: string; body?: string; headers?: Record<string, string> },
 ): Promise<Response> {
-    const called = await callWithHostKey(
+    const called = await callWithServiceKey(
         host,
         async (token, appId) =>
             makeRaTlsFetch({ enclaveHost: host, platformFetch: fetch, appId })(url, {
@@ -562,6 +563,25 @@ export function declaredConnection(src: Record<string, unknown> | undefined): De
 export class NoKeyError extends Error {}
 
 /**
+ * callWithHostKey, with Drive attested first when `host` is Drive's and this
+ * wallet holds no record of attesting it there (its key slots were cleared,
+ * or Drive was never opened). Drive refuses the platform key, so falling back
+ * to it could only fail. Attesting asks for no Face ID; without a holder's
+ * act (not interactive) there is no key yet.
+ */
+async function callWithServiceKey<R extends Response>(
+    host: string,
+    call: (token: string, appId?: string) => Promise<R>,
+    opts: { interactive: boolean },
+): Promise<{ res: R; token: string } | null> {
+    if ((await attestedDrive())?.host !== host && (await isDriveHost(host))) {
+        if (!opts.interactive) throw new NoKeyError('Drive has not been opened in this wallet yet');
+        await attestDrive();
+    }
+    return callWithHostKey(host, call, opts);
+}
+
+/**
  * What the resource service says the holder currently has with it.
  *
  * Returns null, distinctly from an empty list, when the service does not serve
@@ -584,7 +604,7 @@ export async function listCapabilities(
 ): Promise<HeldCapability[] | null> {
     // Bearer only, deliberately: this runs whenever a detail screen opens, and
     // a Face ID prompt to LOOK at your own grants would be hostile.
-    const called = await callWithHostKey(
+    const called = await callWithServiceKey(
         resourceHost,
         (token, appId) =>
             makeRaTlsFetch({ enclaveHost: resourceHost, platformFetch: fetch, appId })(capabilitiesUrl(resourceHost, serviceUrl), {

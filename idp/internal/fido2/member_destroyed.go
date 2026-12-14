@@ -125,8 +125,10 @@ func checkMemberDestroyedStatement(doc, groupID, memberID, target string, now in
 	if s.Evidence == "" || len(s.Evidence) > memberMaxEvidence || hasControl(s.Evidence, true) {
 		return errors.New("evidence must be text, at most 2000 bytes")
 	}
-	if len(s.Remaining) == 0 || len(s.Remaining) > memberMaxRemaining {
-		return errors.New("remaining must name the members left")
+	// The members left, as a list: empty when this was the group's last
+	// member, so that the group is retired in full. null is not a list.
+	if s.Remaining == nil || len(s.Remaining) > memberMaxRemaining {
+		return errors.New("remaining must list the members left")
 	}
 	seen := map[string]bool{ep: true}
 	names := map[string]bool{s.MemberName: true}

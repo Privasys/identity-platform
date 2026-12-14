@@ -121,7 +121,8 @@ func TestMemberDestroyedRefusals(t *testing.T) {
 		"extra field":         strings.Replace(good, `"v":1,`, `"v":1,"x":1,`, 1),
 		"field twice":         strings.Replace(good, `"v":1,`, `"v":1,"v":1,`, 1),
 		"field case":          strings.Replace(good, `"member_name"`, `"Member_Name"`, 1),
-		"no remaining":        strings.Replace(good, good[strings.Index(good, `"remaining"`):strings.Index(good, `"endpoint":"141`)], `"remaining":[],`, 1),
+		"null remaining":      mdLastStatement(good, `"remaining":null,`),
+		"remaining an object": mdLastStatement(good, `"remaining":{},`),
 		"remaining is itself": strings.Replace(good, "10.0.0.1:54304", "141.94.219.130:54304", 1),
 		"remaining twice":     strings.Replace(good, "10.0.0.2:54304", "10.0.0.1:54304", 1),
 		"no port":             strings.Replace(good, "141.94.219.130:54304", "141.94.219.130", 1),
@@ -134,5 +135,41 @@ func TestMemberDestroyedRefusals(t *testing.T) {
 		if _, err := checkVaultV2Fields(mdFields(doc), false); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+// mdLastStatement is doc with its remaining list replaced by remaining (the
+// whole `"remaining":...,` member).
+func mdLastStatement(doc, remaining string) string {
+	return strings.Replace(doc, doc[strings.Index(doc, `"remaining"`):strings.Index(doc, `"endpoint":"141`)], remaining, 1)
+}
+
+// The group's last member is stated with no members left, so that the group
+// is retired in full; the rest of the statement is checked as for any other.
+func TestMemberDestroyedLastMember(t *testing.T) {
+	now := time.Now().Unix()
+	for _, typ := range []string{memberDestroyedType, memberWithdrawnType} {
+		last := mdLastStatement(mdStatement(typ, "unknown", now), `"remaining":[],`)
+		if _, err := checkVaultV2Fields(mdFields(last), false); err != nil {
+			t.Fatalf("%s, last member: %v", typ, err)
+		}
+	}
+	last := mdLastStatement(mdStatement(memberDestroyedType, "unknown", now), `"remaining":[],`)
+	docs := map[string]string{
+		"stated 11 min ago": mdLastStatement(mdStatement(memberDestroyedType, "unknown", now-660), `"remaining":[],`),
+		"no port":           strings.Replace(last, "141.94.219.130:54304", "141.94.219.130", 1),
+		"empty evidence":    strings.Replace(last, "par-1 reinstalled with empty disks on 2026-12-05; the vault store is gone", "", 1),
+		"extra field":       strings.Replace(last, `"v":1,`, `"v":1,"x":1,`, 1),
+		"other type":        mdLastStatement(mdStatement("privasys-member-gone", "unknown", now), `"remaining":[],`),
+	}
+	for name, doc := range docs {
+		if _, err := checkVaultV2Fields(mdFields(doc), false); err == nil {
+			t.Errorf("last member, %s: accepted", name)
+		}
+	}
+	f := mdFields(last)
+	f.Target = strings.Repeat("0", 64)
+	if _, err := checkVaultV2Fields(f, false); err == nil {
+		t.Error("last member, other target: accepted")
 	}
 }

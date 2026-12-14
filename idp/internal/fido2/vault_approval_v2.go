@@ -325,8 +325,8 @@ func checkVaultV2Fields(f vaultV2Fields, inBatch bool) (string, error) {
 			return "", errors.New("target is not the digest of new_policy")
 		}
 	case vaultbinding.BindUpdatePolicyFrom:
-		// One approval each: what changes is shown against the policy it
-		// replaces, and that is read one key at a time.
+		// One approval each (a batch retiring a build passes it as one: see
+		// checkRetireBatch): what changes is shown against the policy it replaces.
 		if inBatch {
 			return "", errors.New("update_policy_from is one approval each")
 		}

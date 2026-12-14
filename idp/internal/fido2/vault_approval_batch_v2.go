@@ -22,8 +22,10 @@ package fido2
 //
 // A v2 batch may also retire one TEE profile from each of several keys (an old
 // build retired from all the keys of one app, in one tap). Such a batch holds
-// retire_tee and update_policy entries only (the update narrows a key whose
-// policy names the build by its measurement; the wallet checks it narrows),
+// retire_tee and update_policy_from entries only (the update narrows a key
+// whose policy names the build by its measurement, bound to the policy it
+// replaces; the wallet checks it narrows). update_policy_from is batched
+// nowhere else, and a plain update_policy never sits beside a retire_tee.
 // every handle belongs to the same app, apps.privasys.org/<app id>/..., and
 // each entry expires with the batch.
 
@@ -49,8 +51,15 @@ func validateVaultBatchV2(label string, entries []vaultBatchEntry, ids []vaultbi
 	seen := make(map[string]bool, len(out))
 	apps, documents, retires := 0, 0, 0
 	successors := map[string]bool{}
+	retireBatch := false
+	for _, e := range out {
+		if e.Operation == string(vaultbinding.BindRetireTee) {
+			retireBatch = true
+		}
+	}
 	for i := range out {
 		e := &out[i]
+		inBatch := true
 		if !utf8.ValidString(e.Handle) {
 			return nil, fmt.Errorf("entry %d: handle must be valid text", i)
 		}
@@ -63,6 +72,14 @@ func validateVaultBatchV2(label string, entries []vaultBatchEntry, ids []vaultbi
 		case vaultbinding.BindPromote, vaultbinding.BindUpdatePolicy, vaultbinding.BindRevokePending, vaultbinding.BindDeleteAfter:
 		case vaultbinding.BindRetireTee:
 			retires++
+		case vaultbinding.BindUpdatePolicyFrom:
+			// One approval each, except beside the retire_tee entries of the
+			// build it retires; checkRetireBatch checks the rest. Its fields
+			// are then checked as for one approval.
+			if !retireBatch {
+				return nil, fmt.Errorf("entry %d: update_policy_from is batched only beside retire_tee", i)
+			}
+			inBatch = false
 		case vaultbinding.BindAppPolicy:
 			apps++
 			if e.Document != nil {
@@ -73,7 +90,7 @@ func validateVaultBatchV2(label string, entries []vaultBatchEntry, ids []vaultbi
 		default:
 			return nil, fmt.Errorf("entry %d: operation %q cannot be batched", i, e.Operation)
 		}
-		target, err := checkVaultV2Fields(e.v2Fields(), true)
+		target, err := checkVaultV2Fields(e.v2Fields(), inBatch)
 		if err != nil {
 			return nil, fmt.Errorf("entry %d: %v", i, err)
 		}
@@ -146,14 +163,14 @@ func handleApp(handle string) string {
 }
 
 // checkRetireBatch checks a batch that retires TEE profiles: retire_tee and
-// update_policy entries only, on keys of one app.
+// update_policy_from entries only, on keys of one app.
 func checkRetireBatch(entries []vaultBatchEntry) error {
 	app := ""
 	for i, e := range entries {
 		switch vaultbinding.BindingOp(e.Operation) {
-		case vaultbinding.BindRetireTee, vaultbinding.BindUpdatePolicy:
+		case vaultbinding.BindRetireTee, vaultbinding.BindUpdatePolicyFrom:
 		default:
-			return fmt.Errorf("entry %d: a batch that retires TEE profiles holds retire_tee and update_policy entries only", i)
+			return fmt.Errorf("entry %d: a batch that retires TEE profiles holds retire_tee and update_policy_from entries only", i)
 		}
 		a := handleApp(e.Handle)
 		if a == "" {

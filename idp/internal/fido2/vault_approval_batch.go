@@ -107,6 +107,9 @@ type vaultBatchEntry struct {
 	Binding         *vaultBindingFields `json:"binding,omitempty"`
 	// An app_policy entry's document, exactly as signed (required, §16.5).
 	Document *string `json:"document,omitempty"`
+	// An update_policy_from entry's policy being replaced, as the vault's
+	// GetPolicy returns it (only in a batch that retires TEE profiles).
+	CurrentPolicy json.RawMessage `json:"current_policy,omitempty"`
 }
 
 // v2Fields is the entry as one v2 operation.
@@ -114,7 +117,7 @@ func (e vaultBatchEntry) v2Fields() vaultV2Fields {
 	return vaultV2Fields{
 		Operation: e.Operation, Handle: e.Handle, Target: e.Target, PolicyVersion: e.PolicyVersion,
 		Members: e.Members, IssuerIndex: e.IssuerIndex, NewPolicy: e.NewPolicy, TTLSeconds: e.TTLSeconds,
-		SuccessorHandle: e.SuccessorHandle, Document: e.Document,
+		SuccessorHandle: e.SuccessorHandle, Document: e.Document, CurrentPolicy: e.CurrentPolicy,
 	}
 }
 

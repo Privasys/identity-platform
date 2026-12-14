@@ -115,7 +115,7 @@ const (
 	BindMemberDestroyed BindingOp = "member_destroyed"
 	// BindRetireTee retires one TEE profile of a key's policy: its target is
 	// the profile_binding_digest of the profile retired (64 hex, as for
-	// promote). Alone, or in a batch of one app's retire_tee and update_policy entries.
+	// promote). Alone, or in a batch of one app's retire_tee and update_policy_from entries.
 	BindRetireTee BindingOp = "retire_tee"
 	// BindAvGenesis approves the attribute verifier's first creation of its
 	// vault keys on a group. The verifier checks it, never a vault, but its

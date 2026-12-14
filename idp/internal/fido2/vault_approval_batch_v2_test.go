@@ -214,8 +214,9 @@ func TestVaultBatchV2DeleteAfterCreatedSuccessor(t *testing.T) {
 }
 
 // An old build is retired from every key of its app in one tap: the data
-// key's policy narrowed (update_policy) and a TEE profile retired from each
-// other key (retire_tee), each entry expiring with the batch.
+// key's policy narrowed (update_policy_from, bound to the policy it replaces)
+// and a TEE profile retired from each other key (retire_tee), each entry
+// expiring with the batch.
 func TestVaultBatchV2RetireTee(t *testing.T) {
 	a := testVaultIdentity(t, 1)
 	ids := []vaultbinding.VaultIdentity{a}
@@ -225,9 +226,17 @@ func TestVaultBatchV2RetireTee(t *testing.T) {
 	retire := func(handle string) vaultBatchEntry {
 		return vaultBatchEntry{Operation: "retire_tee", Handle: handle, Target: profile, PolicyVersion: 3, Members: m}
 	}
+	current := json.RawMessage(`{"a":1,"b":2}`)
 	policy := json.RawMessage(`{"a":1}`)
 	pd, _ := vaultbinding.PolicyDigestJSON(policy)
-	narrow := vaultBatchEntry{Operation: "update_policy", Handle: app + "data", Target: pd, NewPolicy: policy, PolicyVersion: 2, Members: m}
+	cpd, _ := vaultbinding.PolicyDigestJSON(current)
+	fromTarget, err := vaultbinding.UpdatePolicyFromTarget(cpd, pd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	narrow := vaultBatchEntry{Operation: "update_policy_from", Handle: app + "data", Target: fromTarget,
+		CurrentPolicy: current, NewPolicy: policy, PolicyVersion: 2, Members: m}
+	plain := vaultBatchEntry{Operation: "update_policy", Handle: app + "data", Target: pd, NewPolicy: policy, PolicyVersion: 2, Members: m}
 	batch := []vaultBatchEntry{narrow}
 	for _, k := range []string{"f5/derive", "anchors/issuance-0", "anchors/issuance-1", "anchors/issuance-2"} {
 		batch = append(batch, retire(app+k))
@@ -243,6 +252,11 @@ func TestVaultBatchV2RetireTee(t *testing.T) {
 		if e.Binding == nil || e.Binding.Exp != 1300 {
 			t.Fatalf("%s: binding %+v", e.Handle, e.Binding)
 		}
+		// The update is bound to the policy it replaces, which the wallet is
+		// shown.
+		if e.Operation == "update_policy_from" && (e.Binding.Target != fromTarget || string(e.CurrentPolicy) != string(current)) {
+			t.Fatalf("update_policy_from: %+v", e)
+		}
 	}
 	if _, err := validateVaultBatchV2("L", []vaultBatchEntry{retire(app + "f5/derive")}, ids); err != nil {
 		t.Errorf("retire_tee alone in a batch: %v", err)
@@ -252,6 +266,7 @@ func TestVaultBatchV2RetireTee(t *testing.T) {
 	after, _ := vaultbinding.DeleteAfterTarget(app+"k2", hex64)
 	mixed := map[string]vaultBatchEntry{
 		"a promote":        {Operation: "promote", Handle: app + "k2", Target: hex64, Members: m},
+		"a plain update":   plain,
 		"a revoke_pending": {Operation: "revoke_pending", Handle: app + "k4", Target: hex64, Members: m},
 		"a delete_after":   {Operation: "delete_after", Handle: app + "k1", Target: after, Members: m},
 		"an app policy":    {Operation: "app_policy", Handle: "app:x:policy", Target: hex64},
@@ -281,9 +296,24 @@ func TestVaultBatchV2RetireTee(t *testing.T) {
 			t.Errorf("%s: accepted", name)
 		}
 	}
+	// update_policy_from is batched only beside a retire_tee.
+	promote := vaultBatchEntry{Operation: "promote", Handle: app + "k2", Target: hex64, Members: m}
+	for name, entries := range map[string][]vaultBatchEntry{
+		"update_policy_from alone":          {narrow},
+		"update_policy_from with a promote": {narrow, promote},
+		"a wrong update_policy_from beside a retire": {retire(app + "f5/derive"),
+			func() vaultBatchEntry { e := narrow; e.Target = pd; return e }()},
+		"current_policy on a retire_tee": {func() vaultBatchEntry { e := retire(app + "f5/derive"); e.CurrentPolicy = current; return e }()},
+	} {
+		if _, err := validateVaultBatchV2("L", entries, ids); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
 	// Without a retire_tee, the batch rules are as before: a policy update
 	// may sit beside a promote, on any key.
-	if _, err := validateVaultBatchV2("L", []vaultBatchEntry{notApp,
+	plainNoApp := plain
+	plainNoApp.Handle = "k3"
+	if _, err := validateVaultBatchV2("L", []vaultBatchEntry{plainNoApp,
 		{Operation: "promote", Handle: "k2", Target: hex64, Members: m}}, ids); err != nil {
 		t.Errorf("update_policy with a promote: %v", err)
 	}

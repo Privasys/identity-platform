@@ -160,6 +160,7 @@ func TestVaultBatchV2Refusals(t *testing.T) {
 		"an export":                        {{Operation: "export", Handle: "k1", Members: m}},
 		"a plain delete":                   {{Operation: "delete", Handle: "k1", Members: m}},
 		"a retire_tee":                     {{Operation: "retire_tee", Handle: "k1", Target: hex64, Members: m}},
+		"an av_genesis":                    {{Operation: "av_genesis", Handle: "k1", Target: hex64, Members: m}},
 		"a v1 app-policy":                  {{Operation: "app-policy", Handle: "app:x:policy", Target: hex64, Members: m}},
 		"a member with no identity":        {{Operation: "promote", Handle: "k2", Target: hex64, Members: []string{a.MemberID, b.MemberID}}},
 		"the same operation twice":         {promote, promote},

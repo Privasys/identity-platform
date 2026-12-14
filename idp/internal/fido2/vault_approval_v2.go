@@ -188,6 +188,22 @@ func checkVaultV2Fields(f vaultV2Fields, inBatch bool) (string, error) {
 		if !vaultHex64.MatchString(target) {
 			return "", fmt.Errorf("target (64 lowercase hex) required for %s", f.Operation)
 		}
+	case vaultbinding.BindAvGenesis:
+		// The verifier's genesis statement, by its digest. Nothing is
+		// replaced, so there is no policy version. One approval each.
+		if inBatch {
+			return "", errors.New("av_genesis is one approval each")
+		}
+		if !vaultHex64.MatchString(target) {
+			return "", fmt.Errorf("target (64 lowercase hex) required for %s", f.Operation)
+		}
+		if f.PolicyVersion != 0 {
+			return "", errors.New("policy_version must be 0 for av_genesis")
+		}
+		// The verifier accepts the owner's passkey token only.
+		if f.HolderID != "" || f.HolderHead != "" {
+			return "", errors.New("av_genesis is approved by the owner's passkey, not a holder")
+		}
 	case vaultbinding.BindExport, vaultbinding.BindDelete:
 		// A sealed export (a recipient digest as the target) arrives with the
 		// wallet copy; until then export goes to the caller and binds nothing.

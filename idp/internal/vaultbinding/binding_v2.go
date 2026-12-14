@@ -117,6 +117,13 @@ const (
 	// the profile_binding_digest of the profile retired (64 hex, as for
 	// promote). One approval each: never in a batch.
 	BindRetireTee BindingOp = "retire_tee"
+	// BindAvGenesis approves the attribute verifier's first creation of its
+	// vault keys on a group. The verifier checks it, never a vault, but its
+	// text names the group's vaults. The handle is the verifier's app id as
+	// its genesis statement writes it, and the target is the hex SHA-256 of
+	// "privasys-av-genesis/v1\n" and the statement's JCS form (64 hex).
+	// Policy version 0. One approval each: never in a batch.
+	BindAvGenesis BindingOp = "av_genesis"
 )
 
 // IsApp reports whether op is an approval with no vaults named: an app's own,
@@ -130,7 +137,7 @@ func (o BindingOp) valid() bool {
 	case BindCreate, BindPromote, BindExport, BindExportAssembled, BindIssuerCreate,
 		BindIssuerUpdate, BindIssuerDelete, BindUpdatePolicy, BindDelete, BindReshare, BindRevokePending,
 		BindDeleteAfter, BindUpdatePolicyFrom, BindAppPolicy, BindAppRecovery, BindMemberDestroyed,
-		BindRetireTee:
+		BindRetireTee, BindAvGenesis:
 		return true
 	}
 	return false

@@ -49,6 +49,11 @@ export class Channel implements AppChannel {
         return this.impl?.kind ?? 'sealed';
     }
 
+    /** The transport the channel has been opened over, or null before it ever was. */
+    get openedOver(): 'sealed' | 'direct' | null {
+        return this.impl?.kind ?? null;
+    }
+
     get state(): ChannelState {
         return this._state;
     }

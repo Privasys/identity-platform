@@ -263,16 +263,35 @@ export class AuthFrame {
     /**
      * Bring the channel to `host` back after it stopped (see
      * {@link AppChannel.ended}): a sign-in in the gate when the Privasys ID
-     * session ended, then the wallet's approval of the app when it needs one
-     * (`onApproval` is called while it waits, with the reason). Resolves
-     * with the same channel the page already holds, so code that kept it
-     * carries on. Call it from a click: it can put a request on the person's
-     * phone, which must never happen while nobody is watching.
+     * session ended (in `container` when given), then the wallet's approval
+     * of the app when it needs one (`onApproval` is called while it waits,
+     * with the reason). Call it from a click: it can put a request on the
+     * person's phone, which must never happen while nobody is watching.
+     *
+     * It resolves only with the same channel object the page already holds,
+     * so code that kept it carries on, and never with a weaker one: a channel
+     * that was sealed comes back sealed or not at all. A sign-in that could
+     * only reach the app directly (a passkey, say, where the wallet was used
+     * before) rejects with a {@link ConnectError} 'failed' and leaves the
+     * channel as it was, stopped.
      */
-    async reconnect(host: string, opts?: { onApproval?: (reason: string | null) => void }): Promise<AppChannel> {
+    async reconnect(host: string, opts?: { onApproval?: (reason: string | null) => void; container?: HTMLElement }): Promise<AppChannel> {
         this.alive();
-        if (!this.current) await this.connect();
-        return this.app(host, opts?.onApproval ? { onApproval: opts.onApproval } : undefined);
+        const name = appHost(host);
+        const before = this.channels.get(name);
+        const wasSealed = before?.openedOver === 'sealed';
+        if (!this.current) await this.connect(opts?.container ? { container: opts.container } : undefined);
+        // Checked before app(): it would otherwise swap the channel the page
+        // holds onto a direct transport.
+        if (wasSealed && this.current?.method !== 'wallet') {
+            throw new ConnectError('failed', `the channel to ${name} was sealed, and this sign-in can only reach it directly: sign in with the wallet to reconnect it`);
+        }
+        const channel = await this.app(name, opts?.onApproval ? { onApproval: opts.onApproval } : undefined);
+        if (before && channel !== before) throw new ConnectError('failed', `the channel to ${name} came back as another object`);
+        if (wasSealed && channel.transport !== 'sealed') {
+            throw new ConnectError('failed', `the channel to ${name} was sealed and would come back direct`);
+        }
+        return channel;
     }
 
     /**
@@ -290,7 +309,7 @@ export class AuthFrame {
             appName: this.config.appName,
             theme: this.config.theme,
             ended,
-            reconnect: (onApproval) => this.reconnect(name, { onApproval }),
+            reconnect: (onApproval) => this.reconnect(name, { onApproval, ...(opts?.signInContainer ? { container: opts.signInContainer } : {}) }),
             ...opts,
         });
     }

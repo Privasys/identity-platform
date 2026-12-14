@@ -16,6 +16,10 @@ import { ConnectError } from './types';
 export interface ReconnectPromptOptions {
     /** Draw the card in this element instead of over the whole page. */
     container?: HTMLElement;
+    /** Where the sign-in runs when the Privasys ID session ended (the
+     *  element your page mounts its gate in); by default the gate's own
+     *  presentation. */
+    signInContainer?: HTMLElement;
     /**
      * Texts, to translate or reword: `title`, `button`, `waiting` (while the
      * wallet is asked), `close`, and one per reason (`workload-changed`,

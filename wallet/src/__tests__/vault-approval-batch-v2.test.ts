@@ -3,8 +3,8 @@
 
 import { createHash } from 'crypto';
 
-import { computeVaultBatchId, verifyVaultBatch, VaultBatchRefused } from '@/services/vault-approval-batch';
-import { bindingVaultOp, deleteAfterTarget } from '@/services/vault-binding';
+import { computeVaultBatchId, describeVaultHandle, groupVaultBatch, teesRemovedOnly, verifyVaultBatch, VaultBatchRefused } from '@/services/vault-approval-batch';
+import { bindingVaultOp, deleteAfterTarget, updatePolicyFromTarget } from '@/services/vault-binding';
 import { policyDigest, type VaultIdentity } from '@/services/vault-identity';
 
 const BUILD = '47'.repeat(32);
@@ -115,5 +115,108 @@ describe('a batch of v2 entries', () => {
         const { binding: _drop, ...v1 } = entry('promote', 'apps/a/k', PROFILE);
         expect(refused([v1, promote])).toThrow(VaultBatchRefused);
         expect(refused([{ ...promote, binding: { ...promote.binding, holder_head: 'ab'.repeat(32) } }])).toThrow(VaultBatchRefused);
+    });
+});
+
+describe("The attribute verifier's release", () => {
+    const av = '304e0fe62f80473aa8c768916de8db65';
+    const keys = [
+        `apps.privasys.org/${av}/data/owner/mek/1`,
+        `apps.privasys.org/${av}/f5/derive`,
+        `apps.privasys.org/${av}/anchors/issuance-0011223344556677`,
+        `apps.privasys.org/${av}/anchors/revocation-0011223344556677`,
+        `apps.privasys.org/${av}/anchors/status-0011223344556677`,
+    ].sort();
+
+    it('is promoted onto its data key and its TEE-created keys on one card, all under the verifier', () => {
+        const ans = answer(keys.map((k) => entry('promote', k, PROFILE)));
+        const got = verifyVaultBatch(ans.batch_id, ans);
+        const groups = groupVaultBatch(got.entries);
+        expect(groups).toHaveLength(1);
+        expect(groups[0]).toMatchObject({ subject: 'app', id: av });
+        expect(got.entries.map((e) => describeVaultHandle(e.handle).kind)).toEqual(['anchor', 'anchor', 'anchor', 'data', 'derive']);
+        expect(describeVaultHandle(keys[0]).name).toBe('issuance-0011223344556677');
+    });
+
+    it('takes the previous release away with retire_tee entries on one card', () => {
+        const ans = answer(keys.map((k) => entry('retire_tee', k, PROFILE)));
+        const got = verifyVaultBatch(ans.batch_id, ans);
+        expect(got.entries.every((e) => e.operation === 'retire_tee')).toBe(true);
+        expect(got.entries[0].measurementDigest).toBe(PROFILE);
+    });
+});
+
+describe('A batch that retires access', () => {
+    const av = '304e0fe62f80473aa8c768916de8db65';
+    const other = 'ab'.repeat(16);
+    const tee = (n: number) => ({ Tee: { name: `build-${n}`, measurements: [String(n).repeat(64).slice(0, 64)], required_oids: [] } });
+    const current = { version: 1, principals: { owner: 'Owner', tees: [tee(1), tee(2), tee(3)] }, operations: [] };
+    const narrowed = { version: 1, principals: { owner: 'Owner', tees: [tee(2), tee(3)] }, operations: [] };
+    const rules = (handle: string, cur: unknown, next: unknown) =>
+        entry('update_policy_from', handle, updatePolicyFromTarget(policyDigest(cur), policyDigest(next)), { new_policy: next, current_policy: cur });
+    const anchors = ['issuance', 'receipts', 'status'].map((n) => `apps.privasys.org/${av}/anchors/${n}-0011223344556677`);
+    const retireCard = (narrow = rules(`apps.privasys.org/${av}/data/owner/mek/1`, current, narrowed)) =>
+        [narrow, ...[...anchors, `apps.privasys.org/${av}/f5/derive`].map((h) => entry('retire_tee', h, PROFILE))].sort(
+            (x, y) => (x.handle < y.handle ? -1 : x.handle > y.handle ? 1 : 0),
+        );
+
+    it("accepts the attribute verifier's retire card: one rules narrowing and four retire_tee", () => {
+        const ans = answer(retireCard());
+        const got = verifyVaultBatch(ans.batch_id, ans);
+        expect(got.entries.map((e) => e.operation).sort()).toEqual(['retire_tee', 'retire_tee', 'retire_tee', 'retire_tee', 'update_policy_from']);
+        expect(got.entries.find((e) => e.operation === 'update_policy_from')?.narrowing).toEqual({ removed: 1 });
+    });
+
+    it('refuses a promote beside it', () => {
+        const ans = answer([...retireCard(), entry('promote', `apps.privasys.org/${av}/zz`, PROFILE)]);
+        expect(() => verifyVaultBatch(ans.batch_id, ans)).toThrow(VaultBatchRefused);
+    });
+
+    it('refuses a rules change that adds, changes or keeps everything', () => {
+        const handle = `apps.privasys.org/${av}/data/owner/mek/1`;
+        const cases = [
+            { ...narrowed, principals: { owner: 'Owner', tees: [tee(2), tee(3), tee(4)] } },
+            { ...narrowed, operations: [{ ops: ['Export'], principals: ['Owner'] }] },
+            { ...narrowed, principals: { owner: 'Someone else', tees: [tee(2), tee(3)] } },
+            { ...narrowed, principals: { owner: 'Owner', tees: [tee(3), tee(2)] } },
+            { ...narrowed, principals: { owner: 'Owner', tees: [{ Tee: { ...tee(2).Tee, required_oids: [{ oid: 'x', value: 'y' }] } }, tee(3)] } },
+            current,
+        ];
+        for (const next of cases) {
+            const ans = answer(retireCard(rules(handle, current, next)));
+            expect(() => verifyVaultBatch(ans.batch_id, ans)).toThrow(VaultBatchRefused);
+        }
+    });
+
+    it("refuses another app's entry", () => {
+        const ans = answer(retireCard(rules(`apps.privasys.org/${other}/data/owner/mek/1`, current, narrowed)));
+        expect(() => verifyVaultBatch(ans.batch_id, ans)).toThrow(VaultBatchRefused);
+    });
+
+    it('never batches a rules change without retire_tee beside it', () => {
+        const ans = answer([rules(`apps.privasys.org/${av}/data/owner/mek/1`, current, narrowed)]);
+        expect(() => verifyVaultBatch(ans.batch_id, ans)).toThrow(VaultBatchRefused);
+    });
+});
+
+describe('A rules change that only takes builds away', () => {
+    const tee = (n: number) => ({ Tee: { name: `b${n}`, measurements: [String(n).repeat(64)] } });
+    const cur = { version: 1, principals: { owner: 'Owner', tees: [tee(1), tee(2), tee(3)] }, operations: [] };
+    const with_ = (tees: unknown[], extra: Record<string, unknown> = {}) => ({ ...cur, principals: { ...cur.principals, tees }, ...extra });
+
+    it('counts the builds removed', () => {
+        expect(teesRemovedOnly(cur, with_([tee(2), tee(3)]))).toBe(1);
+        expect(teesRemovedOnly(cur, with_([tee(3)]))).toBe(2);
+        expect(teesRemovedOnly(cur, with_([tee(1), tee(3)]))).toBe(1);
+    });
+
+    it('is not one that adds, reorders, edits, removes nothing or changes anything else', () => {
+        expect(teesRemovedOnly(cur, with_([tee(2), tee(3), tee(4)]))).toBeNull();
+        expect(teesRemovedOnly(cur, with_([tee(3), tee(2)]))).toBeNull();
+        expect(teesRemovedOnly(cur, with_([{ Tee: { ...tee(2).Tee, name: 'x' } }, tee(3)]))).toBeNull();
+        expect(teesRemovedOnly(cur, cur)).toBeNull();
+        expect(teesRemovedOnly(cur, with_([tee(2), tee(3)], { version: 2 }))).toBeNull();
+        expect(teesRemovedOnly(cur, { ...with_([tee(2), tee(3)]), principals: { owner: 'Other', tees: [tee(2), tee(3)] } })).toBeNull();
+        expect(teesRemovedOnly(cur, null)).toBeNull();
     });
 });

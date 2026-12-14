@@ -398,7 +398,9 @@ export function VaultApprovalCard({
                             ? t('vaultApprovals.policyDocument')
                             : isKeyRules || isKeyCreate
                               ? t('vaultApprovals.rulesFingerprint')
-                              : t('vaultApprovals.newMeasurement')}
+                              : s.operation === 'retire_tee'
+                                ? t('vaultApprovals.retiredMeasurement')
+                                : t('vaultApprovals.newMeasurement')}
                     </Text>
                     <Text style={styles.mono}>{shortHex(s.measurement, t)}</Text>
                 </RNView>

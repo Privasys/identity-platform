@@ -36,6 +36,7 @@ const COPY: Record<string, VaultApprovalCopy> = {
     delete_after: { title: 'vaultApprovals.approveOldKeyDelete', explain: 'vaultApprovals.explainOldKeyDelete' },
     // Its own text only: never another operation's.
     [AV_GENESIS_OP]: { title: 'vaultApprovals.approveAvGenesis', explain: 'vaultApprovals.explainAvGenesis' },
+    retire_tee: { title: 'vaultApprovals.approveRetireTee', explain: 'vaultApprovals.explainRetireTee' },
 };
 
 const GENERIC: VaultApprovalCopy = { title: 'vaultApprovals.approveOperation', explain: 'vaultApprovals.explainOther' };

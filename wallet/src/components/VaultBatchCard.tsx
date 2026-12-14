@@ -64,6 +64,8 @@ const KIND_KEY: Record<VaultBatchKeyKind, string> = {
     session: 'vaultApprovals.batchKindSession',
     data: 'vaultApprovals.batchKindData',
     policy: 'vaultApprovals.batchKindPolicy',
+    derive: 'vaultApprovals.batchKindDerive',
+    anchor: 'vaultApprovals.batchKindAnchor',
     other: 'vaultApprovals.batchKindOther',
 };
 
@@ -419,13 +421,22 @@ function GroupBlock({
                 </Text>
             ) : null}
             {group.entries.map((entry) => {
-                const kind = describeVaultHandle(entry.handle).kind;
+                const subject = describeVaultHandle(entry.handle);
+                const kind = subject.kind;
                 const digestLabel =
-                    kind === 'policy' ? t('vaultApprovals.policyDocument') : t('vaultApprovals.newMeasurement');
+                    kind === 'policy'
+                        ? t('vaultApprovals.policyDocument')
+                        : entry.operation === 'retire_tee'
+                          ? t('vaultApprovals.retiredMeasurement')
+                          : entry.operation === 'update_policy_from'
+                            ? t('vaultApprovals.rulesFingerprint')
+                            : t('vaultApprovals.newMeasurement');
                 return (
                     <RNView key={`${entry.operation} ${entry.handle}`} testID="vault-batch-entry">
                         <RNView style={extra.op}>
-                            <Text style={styles.lineLabel}>{t(KIND_KEY[kind])}</Text>
+                            <Text style={styles.lineLabel}>
+                                {subject.name ? `${t(KIND_KEY[kind])} · ${subject.name}` : t(KIND_KEY[kind])}
+                            </Text>
                             <Text style={styles.lineLabel}>
                                 {entry.operation === 'delete_after'
                                     ? t('vaultApprovals.batchDeleteOld')

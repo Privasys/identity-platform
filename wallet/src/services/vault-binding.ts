@@ -48,6 +48,8 @@ export const VAULT_OPS = [
     'update_policy_from',
     // The attribute verifier's first vault keys on a group (services/av-genesis).
     'av_genesis',
+    // One TEE profile of a key's policy removed: an older release's access.
+    'retire_tee',
 ] as const;
 export type VaultOp = (typeof VAULT_OPS)[number];
 

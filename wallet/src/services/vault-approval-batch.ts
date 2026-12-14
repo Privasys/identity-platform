@@ -26,7 +26,7 @@ import { sha256 } from '@/services/crypto';
 
 import { deleteAfterTarget } from './vault-binding';
 import { APPROVAL_MAX_SECONDS, verifyBoundEntry } from './vault-bound-check';
-import type { VaultIdentity } from './vault-identity';
+import { canonicalPolicy, type VaultIdentity } from './vault-identity';
 import { checkAppPolicyV2 } from './app-approval';
 import { bytesToBase64url as base64url, dashedUuid } from '@/utils/encoding';
 import { hasHiddenChars } from '@/utils/hidden-chars';
@@ -44,8 +44,10 @@ const MAX_HANDLE_BYTES = 512;
  *  approval each. A delete_after is the old key of a migrate or upgrade,
  *  accepted only beside its successor's promote. App policies, which the apps'
  *  enclaves check rather than a vault, are batched apart, under their own
- *  binding. */
-const BATCHABLE_V2 = new Set(['promote', 'revoke_pending', 'delete_after']);
+ *  binding. A retire_tee takes access away from one older release, and is
+ *  batched with the others it retires, beside update_policy_from entries
+ *  that only narrow a key's rules the same way (retiringBatch). */
+const BATCHABLE_V2 = new Set(['promote', 'revoke_pending', 'delete_after', 'retire_tee', 'update_policy_from']);
 /** A delete_after beside its successor's promote may outlive its batch by this
  *  much at most: it waits for the migrate or upgrade to succeed. */
 const DELETE_AFTER_MAX_SECONDS = 86400;
@@ -53,6 +55,7 @@ const DELETE_AFTER_MAX_SECONDS = 86400;
 const DIGEST_HEX = /^[0-9a-f]{64}$/;
 const BATCH_ID = /^[A-Za-z0-9_-]{43}$/;
 const APP_ID_HEX = /^[0-9a-f]{32}$/;
+const ANCHOR_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 
 export type VaultBatchRefusal =
@@ -77,7 +80,9 @@ export class VaultBatchRefused extends Error {
 }
 
 export interface VerifiedVaultBatchEntry {
-    operation: 'promote' | 'app_policy' | 'revoke_pending' | 'delete_after';
+    operation: 'promote' | 'app_policy' | 'revoke_pending' | 'delete_after' | 'retire_tee' | 'update_policy_from';
+    /** An update_policy_from in a retiring batch: how many builds it takes away, and nothing else. */
+    narrowing?: { removed: number };
     /** An app policy on the current text: its document, exactly as signed, which the check found to hash to what it binds. */
     document?: string;
     /** A binding v2 entry: when its own approval expires (a delete_after
@@ -220,6 +225,14 @@ function verifyV2Entry(
         throw new VaultBatchRefused('entry');
     }
     const successor = checked.successor;
+    // A change to a key's rules is batched only when it takes builds away
+    // and changes nothing else.
+    let narrowing: { removed: number } | undefined;
+    if (checked.op === 'update_policy_from') {
+        const removed = teesRemovedOnly(checked.currentPolicy, checked.newPolicy);
+        if (removed === null) throw new VaultBatchRefused('operation');
+        narrowing = { removed };
+    }
     const hint = ((e.context ?? {}) as Record<string, unknown>).version_id;
     return {
         builds: checked.builds,
@@ -232,6 +245,7 @@ function verifyV2Entry(
             policyVersion: e.policy_version,
             vaultOp,
             v2: { exp: checked.exp, ...(successor ? { successor } : {}) },
+            ...(narrowing ? { narrowing } : {}),
             ...(e.operation === 'promote' && typeof hint === 'string' && VERSION_ID.test(hint)
                 ? { versionIdHint: hint.toLowerCase() }
                 : {}),
@@ -319,6 +333,8 @@ export function verifyVaultBatch(requestedBatchId: string, answer: unknown): Ver
         if (order >= 0) throw new VaultBatchRefused('order');
     }
 
+    if (!retiringBatch(verified)) throw new VaultBatchRefused('operation');
+
     // The old key's delete is approved only beside the promote of its successor.
     for (const v of verified) {
         if (v.operation === 'delete_after' && !v.v2?.successor && !successors.has(v.measurementDigest)) {
@@ -357,7 +373,7 @@ export function verifyVaultBatch(requestedBatchId: string, answer: unknown): Ver
     };
 }
 
-export type VaultBatchKeyKind = 'storage' | 'registry' | 'host' | 'session' | 'data' | 'policy' | 'other';
+export type VaultBatchKeyKind = 'storage' | 'registry' | 'host' | 'session' | 'data' | 'policy' | 'derive' | 'anchor' | 'other';
 
 export interface VaultBatchSubject {
     kind: VaultBatchKeyKind;
@@ -365,6 +381,8 @@ export interface VaultBatchSubject {
     appId?: string;
     /** The machine a host key belongs to. It is not an app id. */
     enclaveId?: string;
+    /** An anchor key's own name, as its handle has it. */
+    name?: string;
 }
 
 /**
@@ -384,6 +402,9 @@ export function describeVaultHandle(handle: string): VaultBatchSubject {
     if (rest[0] === 'registry-cred' && rest.length === 2) return { kind: 'registry', appId: id };
     if (rest[0] === 'session-encpub' && rest.length === 3) return { kind: 'session', appId: id };
     if (rest[0] === 'data' && rest.length >= 2) return { kind: 'data', appId: id };
+    // The keys an app's enclave creates for itself (the attribute verifier's).
+    if (rest[0] === 'f5' && rest[1] === 'derive' && rest.length === 2) return { kind: 'derive', appId: id };
+    if (rest[0] === 'anchors' && rest.length === 2 && ANCHOR_NAME.test(rest[1])) return { kind: 'anchor', appId: id, name: rest[1] };
     return { kind: 'other' };
 }
 
@@ -448,3 +469,63 @@ export function reachedEndOfList(m: { offsetY: number; viewportHeight: number; c
 
 /** The name a batch's card registers under while it is on screen. */
 export const vaultBatchRouteName = (batchId: string) => `/vault-approvals?batch_id=${batchId}`;
+
+/**
+ * A batch's retiring rule. One that takes access away does nothing else: only
+ * retire_tee entries and update_policy_from entries that narrow a key's rules
+ * (at least one retire_tee), all for one app, so a promote never sits among a
+ * page of "removing access" lines. A rules change is never batched otherwise.
+ */
+export function retiringBatch(entries: readonly VerifiedVaultBatchEntry[]): boolean {
+    const retires = entries.filter((e) => e.operation === 'retire_tee').length;
+    const narrows = entries.filter((e) => e.operation === 'update_policy_from').length;
+    if (retires === 0) return narrows === 0;
+    if (retires + narrows !== entries.length) return false;
+    const apps = new Set(entries.map((e) => describeVaultHandle(e.handle).appId));
+    return apps.size === 1 && !apps.has(undefined);
+}
+
+/**
+ * How many builds a rules change takes away, when that is all it does: the
+ * new rules are the current ones with one or more entries of principals.tees
+ * removed, in the same order, and every other byte the same. Null for any
+ * other change, including one that removes nothing.
+ */
+export function teesRemovedOnly(current: unknown, next: unknown): number | null {
+    try {
+        if (!isPlainObject(current) || !isPlainObject(next)) return null;
+        const curPrincipals = current.principals;
+        const nextPrincipals = next.principals;
+        if (!isPlainObject(curPrincipals) || !isPlainObject(nextPrincipals)) return null;
+        const curTees = curPrincipals.tees;
+        const nextTees = nextPrincipals.tees;
+        if (!Array.isArray(curTees) || !Array.isArray(nextTees)) return null;
+        // Each kept build, in order, is one of the current ones, exactly.
+        const kept: unknown[] = [];
+        let i = 0;
+        for (const t of nextTees) {
+            const want = canonicalOf(t);
+            while (i < curTees.length && canonicalOf(curTees[i]) !== want) i++;
+            if (i === curTees.length) return null;
+            kept.push(curTees[i]);
+            i++;
+        }
+        const removed = curTees.length - nextTees.length;
+        if (removed < 1) return null;
+        // Everything else is unchanged: the current rules with those builds
+        // kept are, byte for byte, the new rules.
+        const expected = { ...current, principals: { ...curPrincipals, tees: kept } };
+        return canonicalPolicy(expected) === canonicalPolicy(next) ? removed : null;
+    } catch {
+        return null;
+    }
+}
+
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+    return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+/** One value's RFC 8785 form, through the policy canonicaliser. */
+function canonicalOf(v: unknown): string {
+    return canonicalPolicy({ v });
+}

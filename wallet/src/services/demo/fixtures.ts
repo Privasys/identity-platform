@@ -380,14 +380,14 @@ export function consentRecords(now: number): ConsentRecord[] {
     return [
         rec('demo-consent-1', DRIVE, 0.01, ['email'], [{ key: 'email', value: HOLDER_EMAIL }]),
         rec('demo-consent-2', BANK, 0.12, ['given_name_id', 'family_name_id', 'birthdate_id', 'email'], [
-            { key: 'given_name_id', proofOnly: true },
-            { key: 'family_name_id', proofOnly: true },
-            { key: 'birthdate_id', proofOnly: true },
+            { key: 'given_name_id', value: 'ALEX JAMIE' },
+            { key: 'family_name_id', value: 'MORGAN' },
+            { key: 'birthdate_id', value: '1991-06-14' },
             { key: 'email', value: HOLDER_EMAIL },
         ]),
         rec('demo-consent-3', REGISTER, 2, ['age_over_18', 'nationality_id', 'phone_number'], [
             { key: 'age_over_18', proofOnly: true },
-            { key: 'nationality_id', proofOnly: true },
+            { key: 'nationality_id', value: 'GBR' },
         ], ['phone_number']),
         rec('demo-consent-4', BANK, 30, ['email', 'phone_number'], [
             { key: 'email', value: HOLDER_EMAIL },

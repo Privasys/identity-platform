@@ -16,6 +16,7 @@ import {
     getProfileValue,
     govValueKey,
     isDerived,
+    revealsUnderlyingValue,
 } from '@/services/attributes';
 import { getDeviceAttribute } from '@/services/device-attributes';
 import { useConsentStore } from '@/stores/consent';
@@ -205,9 +206,9 @@ export function buildConsentPlan(
  * The value the relying party will actually receive for `key`, or undefined
  * when there is nothing honest to show.
  *
- * Undefined for: GOV attributes answered by an enclave-signed token (the
- * relying party may learn only a predicate such as "over 18", so printing the
- * date of birth would overstate what leaves the wallet), derived insights
+ * Undefined for: GOV attributes answered by an enclave-signed token that
+ * carries only a predicate such as "over 18" (printing the date of birth
+ * would overstate what leaves the wallet), derived insights
  * (computed in the enclave, never stored), device-sourced values (resolved
  * asynchronously at disclosure time), and the ceremonial presence key
  * (produced by the live check, not held).
@@ -219,6 +220,10 @@ export function buildConsentPlan(
  * suppress the value of every plain attribute the holder has. A self-asserted
  * email IS sent raw, and showing it is the entire point of the line that says
  * these exact values will be sent.
+ *
+ * A certified field (birthdate_id, given_name_id...) is also answered by a
+ * token, but the token's readable value IS the certified value
+ * (revealsUnderlyingValue): the row shows it, and never says "proof only".
  */
 export function previewValue(
     profile: UserProfile | null,
@@ -228,7 +233,7 @@ export function previewValue(
     if (!profile) return undefined;
     if (key === PRESENCE_KEY || isDerived(key) || ATTRIBUTE_MAP[key]?.deviceSourced) return undefined;
     if (gov) {
-        if (disclosesAsToken(key)) return undefined;
+        if (disclosesAsToken(key) && !revealsUnderlyingValue(key)) return undefined;
         const govKey = govValueKey(profile, key);
         return (govKey ? getProfileValue(profile, govKey) : undefined) || undefined;
     }

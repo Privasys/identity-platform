@@ -55,6 +55,11 @@ type vaultApprovalSummary struct {
 	// checked is the target.
 	Recovery *appRecovery `json:"recovery,omitempty"`
 
+	// Genesis is an av_genesis's statement as the caller sent it, a JSON
+	// object whose digest begin checked is the target. The wallet recomputes
+	// that digest from it.
+	Genesis json.RawMessage `json:"genesis,omitempty"`
+
 	// Advisory context (initiator-supplied; not cryptographically bound).
 	AppName string `json:"app_name,omitempty"`
 	Version string `json:"version,omitempty"`
@@ -121,6 +126,15 @@ func (s vaultApprovalSummary) withCurrentPolicy(current json.RawMessage) vaultAp
 func (s vaultApprovalSummary) withDocument(doc *string) vaultApprovalSummary {
 	if doc != nil {
 		s.Document = *doc
+	}
+	return s
+}
+
+// withGenesis carries an av_genesis's statement for the wallet; begin
+// checked that its digest is the target.
+func (s vaultApprovalSummary) withGenesis(g json.RawMessage) vaultApprovalSummary {
+	if hasJSON(g) {
+		s.Genesis = g
 	}
 	return s
 }

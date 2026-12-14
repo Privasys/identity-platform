@@ -327,6 +327,10 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 			// app_recovery (binding v2) only: what the recovery grants, for the
 			// wallet to show. Its digest must be the target.
 			Recovery *appRecovery `json:"recovery"`
+			// av_genesis only: the verifier's genesis statement, a JSON object,
+			// for the wallet to check and show. The SHA-256 of
+			// "privasys-av-genesis/v1\n" and its RFC 8785 form must be the target.
+			Genesis json.RawMessage `json:"genesis"`
 			// Advisory display context for the approver's wallet. Not part of the
 			// vault_op binding — the vault enforces only the operation tuple.
 			Context struct {
@@ -377,6 +381,7 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 			Members: req.Members, IssuerIndex: req.IssuerIndex, NewPolicy: req.NewPolicy,
 			SuccessorHandle: req.SuccessorHandle, CurrentPolicy: req.CurrentPolicy,
 			HolderID: req.HolderID, HolderHead: req.HolderHead, Document: req.Document, Recovery: req.Recovery,
+			Genesis: req.Genesis,
 		}
 		if err := checkHolderFields(req.HolderID, req.HolderHead); err != nil {
 			errorJSON(w, http.StatusBadRequest, err.Error())
@@ -507,7 +512,7 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 		}.withReshare(req.Operation, req.Context.TargetMrenclave, req.Context.TargetVaults,
 			req.Context.Threshold, req.Context.Helpers, req.Context.PublicKey).
 			withBindingV2(v2Binding, req.MemberIdentities, req.NewPolicy).withCurrentPolicy(req.CurrentPolicy).
-			withSuccessor(req.SuccessorHandle).withVaultRelease(req.Context.VaultRelease).withDocument(req.Document).withRecovery(req.Recovery), pendingExp)
+			withSuccessor(req.SuccessorHandle).withVaultRelease(req.Context.VaultRelease).withDocument(req.Document).withRecovery(req.Recovery).withGenesis(req.Genesis), pendingExp)
 		// Log the REQUEST as well as the completion. Only /complete used to
 		// log ("vault-approval issued"), which reads like a request being
 		// created — so an operator watching the log could not tell an

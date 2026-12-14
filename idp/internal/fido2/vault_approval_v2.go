@@ -118,6 +118,45 @@ type vaultV2Fields struct {
 	// Recovery, on an app_recovery, is what the recovery grants, carried for
 	// the wallet to show; its digest must be the target.
 	Recovery *appRecovery
+	// Genesis, on an av_genesis, is the verifier's genesis statement, carried
+	// for the wallet; its digest must be the target.
+	Genesis json.RawMessage
+}
+
+// avGenesisMaxBytes bounds a genesis statement carried for the wallet.
+const avGenesisMaxBytes = 16 << 10
+
+// hasJSON reports whether a raw JSON field was sent with a value: absent and
+// null are the same.
+func hasJSON(v json.RawMessage) bool {
+	return len(v) > 0 && string(v) != "null"
+}
+
+// checkAvGenesisStatement checks a genesis statement against its binding: a
+// JSON object of at most avGenesisMaxBytes, naming handle as its app_id,
+// whose digest SHA-256("privasys-av-genesis/v1\n" JCS(statement)) is target.
+// The verifier and the wallet check the rest of its content.
+func checkAvGenesisStatement(statement json.RawMessage, handle, target string) error {
+	if len(statement) > avGenesisMaxBytes {
+		return errors.New("genesis is too long")
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(statement, &fields); err != nil || fields == nil {
+		return errors.New("genesis must be a JSON object")
+	}
+	var appID string
+	if err := json.Unmarshal(fields["app_id"], &appID); err != nil || appID != handle {
+		return errors.New("genesis app_id is not the handle")
+	}
+	jcs, err := vaultbinding.CanonicalJSON(statement)
+	if err != nil {
+		return fmt.Errorf("genesis: %v", err)
+	}
+	sum := sha256.Sum256(append([]byte("privasys-av-genesis/v1\n"), jcs...))
+	if hex.EncodeToString(sum[:]) != target {
+		return errors.New("target is not the digest of genesis")
+	}
+	return nil
 }
 
 // checkHolderFields accepts both holder fields as lowercase hex digests, or
@@ -163,6 +202,9 @@ func checkVaultV2Fields(f vaultV2Fields, inBatch bool) (string, error) {
 	if f.Document != nil && f.Operation != string(vaultbinding.BindAppPolicy) && f.Operation != string(vaultbinding.BindMemberDestroyed) {
 		return "", errors.New("document is for app_policy and member_destroyed only")
 	}
+	if hasJSON(f.Genesis) && f.Operation != string(vaultbinding.BindAvGenesis) {
+		return "", errors.New("genesis is for av_genesis only")
+	}
 	if f.Recovery != nil && f.Operation != string(vaultbinding.BindAppRecovery) {
 		return "", errors.New("recovery is for app_recovery only")
 	}
@@ -203,6 +245,15 @@ func checkVaultV2Fields(f vaultV2Fields, inBatch bool) (string, error) {
 		// The verifier accepts the owner's passkey token only.
 		if f.HolderID != "" || f.HolderHead != "" {
 			return "", errors.New("av_genesis is approved by the owner's passkey, not a holder")
+		}
+		// The statement is required: the wallet shows what it creates and
+		// recomputes the target from it. Checked here too, so that a caller
+		// sending the wrong statement fails now, not on the phone.
+		if !hasJSON(f.Genesis) {
+			return "", errors.New("genesis (the verifier's genesis statement) required for av_genesis")
+		}
+		if err := checkAvGenesisStatement(f.Genesis, f.Handle, target); err != nil {
+			return "", err
 		}
 	case vaultbinding.BindExport, vaultbinding.BindDelete:
 		// A sealed export (a recipient digest as the target) arrives with the

@@ -252,6 +252,11 @@ export function waitForForeground(deadline: number): Promise<void> {
 }
 
 /**
+ * How long requestVoucherPush waits for the wallet's voucher.
+ */
+export const VOUCHER_WAIT_MS = 120_000;
+
+/**
  * Ask the holder's wallet, by push, to approve one more enclave host for the
  * current sign-in, and wait until the new voucher lands. Throws 'no-session',
  * 'no-push', 'timeout' or a transport message.
@@ -300,11 +305,14 @@ export async function requestVoucherPush(opts: { key: SessionKey; appName: strin
             // The identity provider session the voucher must land on.
             sid,
             clientId: opts.key.clientId,
+            // How long this waits for the voucher, so the wallet keeps the
+            // request that long. The broker dates it on its own clock.
+            expiresIn: VOUCHER_WAIT_MS / 1000,
         }),
     });
     if (!notifyResp.ok) throw new Error(`push failed: ${notifyResp.status}`);
 
-    const deadline = Date.now() + 120_000;
+    const deadline = Date.now() + VOUCHER_WAIT_MS;
     while (Date.now() < deadline) {
         await new Promise((r) => setTimeout(r, 2_500));
         const now = await stored().catch(() => null);

@@ -7,6 +7,14 @@ import { cleanDeviceLabel } from './session';
 
 const DEFAULT_TIMEOUT = 120_000;
 
+/** The push's expiresIn for a wait of timeoutMs: whole seconds, at most the
+ *  broker's 15 minutes. Undefined when the wait has no usable length, and the
+ *  wallet then uses its own default. */
+export function pushExpiresIn(timeoutMs: number): number | undefined {
+    if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) return undefined;
+    return Math.min(900, Math.ceil(timeoutMs / 1000));
+}
+
 /** A relay connection that was open and dropped. The wallet may still answer
  *  the identity provider directly. */
 export class RelayLostError extends Error {}
@@ -182,6 +190,10 @@ export class PrivasysAuth {
                 origin: this.config.idpOrigin ?? 'privasys.id',
                 brokerUrl: this.config.brokerUrl,
                 ...(this.config.clientId ? { clientId: this.config.clientId } : {}),
+                // How long this page waits for the answer, so the wallet
+                // keeps the request that long and no longer. The broker
+                // dates it on its own clock.
+                expiresIn: pushExpiresIn(this.config.timeout ?? DEFAULT_TIMEOUT),
                 // Pin for the relay-published descriptor: the wallet GETs
                 // /connect/<sessionId> and hash-verifies it, giving the push
                 // path the same attribute/voucher payload as a QR scan

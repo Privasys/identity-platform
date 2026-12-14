@@ -134,9 +134,10 @@ func hasJSON(v json.RawMessage) bool {
 
 // checkAvGenesisStatement checks a genesis statement against its binding: a
 // JSON object of at most avGenesisMaxBytes, naming handle as its app_id,
-// whose digest SHA-256("privasys-av-genesis/v1\n" JCS(statement)) is target.
-// The verifier and the wallet check the rest of its content.
-func checkAvGenesisStatement(statement json.RawMessage, handle, target string) error {
+// naming as its members exactly the binding's members, whose digest
+// SHA-256("privasys-av-genesis/v1\n" JCS(statement)) is target. The verifier
+// and the wallet check the rest of its content.
+func checkAvGenesisStatement(statement json.RawMessage, handle, target string, members []string) error {
 	if len(statement) > avGenesisMaxBytes {
 		return errors.New("genesis is too long")
 	}
@@ -148,6 +149,25 @@ func checkAvGenesisStatement(statement json.RawMessage, handle, target string) e
 	if err := json.Unmarshal(fields["app_id"], &appID); err != nil || appID != handle {
 		return errors.New("genesis app_id is not the handle")
 	}
+	// The vaults it creates keys on are the vaults the approval names: the
+	// same member ids, each once, none more.
+	var genesisMembers []struct {
+		MemberID string `json:"member_id"`
+	}
+	if err := json.Unmarshal(fields["members"], &genesisMembers); err != nil || len(genesisMembers) != len(members) {
+		return errors.New("genesis members are not the approval's members")
+	}
+	bound := make(map[string]bool, len(members))
+	for _, m := range members {
+		bound[m] = true
+	}
+	seen := make(map[string]bool, len(genesisMembers))
+	for _, m := range genesisMembers {
+		if !bound[m.MemberID] || seen[m.MemberID] {
+			return errors.New("genesis members are not the approval's members")
+		}
+		seen[m.MemberID] = true
+	}
 	jcs, err := vaultbinding.CanonicalJSON(statement)
 	if err != nil {
 		return fmt.Errorf("genesis: %v", err)
@@ -155,6 +175,19 @@ func checkAvGenesisStatement(statement json.RawMessage, handle, target string) e
 	sum := sha256.Sum256(append([]byte("privasys-av-genesis/v1\n"), jcs...))
 	if hex.EncodeToString(sum[:]) != target {
 		return errors.New("target is not the digest of genesis")
+	}
+	return nil
+}
+
+// checkAvGenesisLifetime refuses an approval that would expire after the
+// checked genesis statement it approves (its exp, Unix seconds), which the
+// verifier would refuse.
+func checkAvGenesisLifetime(statement json.RawMessage, approvalExp int64) error {
+	var g struct {
+		Exp *int64 `json:"exp"`
+	}
+	if err := json.Unmarshal(statement, &g); err != nil || g.Exp == nil || *g.Exp < approvalExp {
+		return errors.New("the approval would outlive the genesis")
 	}
 	return nil
 }
@@ -252,7 +285,7 @@ func checkVaultV2Fields(f vaultV2Fields, inBatch bool) (string, error) {
 		if !hasJSON(f.Genesis) {
 			return "", errors.New("genesis (the verifier's genesis statement) required for av_genesis")
 		}
-		if err := checkAvGenesisStatement(f.Genesis, f.Handle, target); err != nil {
+		if err := checkAvGenesisStatement(f.Genesis, f.Handle, target, f.Members); err != nil {
 			return "", err
 		}
 	case vaultbinding.BindExport, vaultbinding.BindDelete:

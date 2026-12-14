@@ -443,6 +443,14 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 				exp = now + held
 			}
 		}
+		// A genesis approval must not outlive the statement it approves: the
+		// verifier would refuse it.
+		if req.Operation == string(vaultbinding.BindAvGenesis) {
+			if err := checkAvGenesisLifetime(req.Genesis, exp); err != nil {
+				errorJSON(w, http.StatusBadRequest, err.Error())
+				return
+			}
+		}
 
 		nb := make([]byte, 16)
 		if _, err := rand.Read(nb); err != nil {

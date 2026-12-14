@@ -69,7 +69,8 @@ func TestAvGenesisBindingVector(t *testing.T) {
 // An av_genesis names its vaults, binds a 64-hex statement digest at policy
 // version 0, is the owner's passkey approval, and is one approval each.
 func TestAvGenesisFields(t *testing.T) {
-	m := []string{strings.Repeat("11", 32)}
+	// The binding's members are the statement's, in any order.
+	m := []string{strings.Repeat("33", 32), strings.Repeat("11", 32), strings.Repeat("22", 32)}
 	ok := vaultV2Fields{Operation: "av_genesis", Handle: avgAppID, Target: avgTarget, Members: m,
 		Genesis: json.RawMessage(avgStatement())}
 	if _, err := checkVaultV2Fields(ok, false); err != nil {
@@ -100,6 +101,12 @@ func TestAvGenesisFields(t *testing.T) {
 		"another app":    func(f *vaultV2Fields) { f.Handle = "00000000-2f80-473a-a8c7-68916de8db65" },
 		"a changed member": func(f *vaultV2Fields) {
 			f.Genesis = json.RawMessage(strings.Replace(avgStatement(), "198.51.100.1", "198.51.100.9", 1))
+		},
+		"a member fewer": func(f *vaultV2Fields) { f.Members = m[:2] },
+		"a member more":  func(f *vaultV2Fields) { f.Members = append(append([]string{}, m...), strings.Repeat("44", 32)) },
+		"another member": func(f *vaultV2Fields) { f.Members = []string{m[0], m[1], strings.Repeat("44", 32)} },
+		"a member twice in genesis": func(f *vaultV2Fields) {
+			f.Genesis = json.RawMessage(strings.Replace(avgStatement(), `"member_id":"`+strings.Repeat("22", 32), `"member_id":"`+strings.Repeat("11", 32), 1))
 		},
 		"too long": func(f *vaultV2Fields) {
 			f.Genesis = json.RawMessage(strings.TrimSuffix(avgStatement(), "}") + `,"pad":"` + strings.Repeat("x", 16<<10) + `"}`)
@@ -143,5 +150,19 @@ func TestGenesisReachesTheWalletSummary(t *testing.T) {
 	out, _ = json.Marshal(vaultApprovalSummary{Operation: "promote"}.withGenesis(nil))
 	if strings.Contains(string(out), "genesis") {
 		t.Fatalf("a summary without genesis: %s", out)
+	}
+}
+
+// An approval may not outlive the genesis it approves (the shared vector's
+// statement expires at 1797300600).
+func TestAvGenesisLifetime(t *testing.T) {
+	g := json.RawMessage(avgStatement())
+	for exp, ok := range map[int64]bool{1797300000: true, 1797300600: true, 1797300601: false} {
+		if err := checkAvGenesisLifetime(g, exp); (err == nil) != ok {
+			t.Errorf("approval exp %d: %v", exp, err)
+		}
+	}
+	if err := checkAvGenesisLifetime(json.RawMessage(`{"app_id":"x"}`), 1); err == nil {
+		t.Error("a genesis without exp: accepted")
 	}
 }

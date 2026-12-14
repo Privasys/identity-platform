@@ -12,38 +12,44 @@ import (
 	"github.com/Privasys/idp/internal/vaultbinding"
 )
 
-// The av_genesis vector the attribute verifier checks against: a genesis
-// statement, its target, the binding text and the vault_op.
+// The av_genesis vector shared with the attribute verifier
+// (container-app-attribute-verifier a1f391e, internal/vaultbind/genesis_test.go)
+// and the wallet: a genesis statement, its target, the binding text and the
+// vault_op.
 func TestAvGenesisBindingVector(t *testing.T) {
 	r := func(s string) string { return strings.Repeat(s, 32) }
 	const appID = "304e0fe6-2f80-473a-a8c7-68916de8db65"
-	stmt := `{"app_id":"` + appID + `","image_digest":"sha256:` + r("5a") + `","constellation_id":"c-test",` +
-		`"mrenclave":"` + r("6b") + `","n":4,"members":["` + r("11") + `","` + r("22") + `","` + r("33") + `","` + r("44") + `"],` +
-		`"handles":["apps.privasys.org/` + appID + `/f5/anchor","apps.privasys.org/` + appID + `/f5/derive"],` +
-		`"nonce":"c3RhdGVtZW50LW5vbmNlLTE","exp":1797300600}`
+	// The statement as the verifier writes it, already in JCS form.
+	stmt := `{"app_id":"` + appID + `","constellation_id":"c-test","exp":1797300600,` +
+		`"handles":["apps.privasys.org/304e0fe62f80473aa8c768916de8db65/anchors/issuance-0011223344556677",` +
+		`"apps.privasys.org/304e0fe62f80473aa8c768916de8db65/f5/derive"],"image_digest":"` + r("5a") + `",` +
+		`"members":[{"endpoint":"198.51.100.1:54330","member_id":"` + r("11") + `"},` +
+		`{"endpoint":"198.51.100.2:54330","member_id":"` + r("22") + `"},` +
+		`{"endpoint":"198.51.100.3:54330","member_id":"` + r("33") + `"}],` +
+		`"mrenclave":"` + r("6b") + `","n":3,"nonce":"c3RhdGVtZW50LW5vbmNlLWZvci10aGUtZ2VuZXNpcy0"}`
 	jcs, err := vaultbinding.CanonicalJSON([]byte(stmt))
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || string(jcs) != stmt {
+		t.Fatalf("the statement is not in JCS form: %v", err)
 	}
 	sum := sha256.Sum256(append([]byte("privasys-av-genesis/v1\n"), jcs...))
-	const target = "48fb69678efcf3bc2747467beeb1fe1d5986963db70f9ae878b782815d575e85"
+	const target = "7655a2f32c59fa4cec264f36e481695eaf2d883dcc7a139e47d28daf9d4070b3"
 	if got := hex.EncodeToString(sum[:]); got != target {
 		t.Fatalf("target %s", got)
 	}
 	b := vaultbinding.BindingV2{
-		Members: []string{r("44"), r("11"), r("33"), r("22")},
+		Members: []string{r("33"), r("11"), r("22")},
 		Op:      vaultbinding.BindAvGenesis, Handle: appID, Target: target,
 		Approver: vaultbinding.OidcApprover(0, "owner-sub-example"),
-		Nonce:    "AAECAwQFBgcICQoLDA0ODw", Exp: 1797300000,
+		Nonce:    "AAECAwQFBgcICQoLDA0ODw", Exp: 1797300300,
 	}
-	want := "privasys-vault-approval/v2\n4\n" + r("11") + "\n" + r("22") + "\n" + r("33") + "\n" + r("44") +
-		"\nav_genesis\n" + appID + "\n" + target + "\n0\noidc:0:owner-sub-example\n-\nAAECAwQFBgcICQoLDA0ODw\n1797300000"
+	want := "privasys-vault-approval/v2\n3\n" + r("11") + "\n" + r("22") + "\n" + r("33") +
+		"\nav_genesis\n" + appID + "\n" + target + "\n0\noidc:0:owner-sub-example\n-\nAAECAwQFBgcICQoLDA0ODw\n1797300300"
 	txt, err := b.Text()
 	if err != nil || txt != want {
 		t.Fatalf("text %q %v", txt, err)
 	}
 	op, err := b.VaultOp()
-	if err != nil || op != "acEXDDAnEgjc06dzQTW5JlTuX8F4nsjyT5QHO2v2g8E" {
+	if err != nil || op != "JV3fqds8xWNTOWqBkzpImMSzhsRw7aAMu61dQhZrI7o" {
 		t.Fatalf("vault_op %s %v", op, err)
 	}
 }

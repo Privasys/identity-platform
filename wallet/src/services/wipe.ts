@@ -78,6 +78,7 @@ import { useSessionsStore } from '@/stores/sessions';
 import { useSettingsStore } from '@/stores/settings';
 import { useTrustedAppsStore } from '@/stores/trusted-apps';
 import { useVaultApprovalsStore } from '@/stores/vaultApprovals';
+import { usePendingSignInsStore } from '@/stores/pendingSignIns';
 import { useAppMessagesStore } from '@/stores/app-messages';
 import { useCapabilityAsksStore } from '@/stores/capability-asks';
 import { useGuardianRequestsStore } from '@/stores/guardian-requests';
@@ -131,6 +132,7 @@ export async function wipeWallet(): Promise<void> {
     useCapabilitiesStore.getState().clearAll();
     useDriveNotificationsStore.getState().clearAll();
     useVaultApprovalsStore.getState().clearAll();
+    usePendingSignInsStore.getState().clearAll();
     useCapabilityAsksStore.getState().clearAll();
     useAppMessagesStore.getState().clearAll();
     useGuardianRequestsStore.getState().clearAll();

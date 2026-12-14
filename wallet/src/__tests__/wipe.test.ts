@@ -106,6 +106,13 @@ jest.mock('@/stores/vaultApprovals', () => {
     return { useVaultApprovalsStore: { getState: () => state } };
 });
 
+// Sign-ins kept for Access: in memory only. Stubbed, its expiry rule comes
+// from the notification service, which loads React Native.
+jest.mock('@/stores/pendingSignIns', () => {
+    const state = { pending: [] as unknown[], clearAll: jest.fn() };
+    return { usePendingSignInsStore: { getState: () => state } };
+});
+
 // Open access requests: in memory only, refilled from the IdP. Stubbed for the
 // same reason, its token helper pulls in the FIDO2 stack.
 jest.mock('@/stores/capability-asks', () => {
@@ -358,5 +365,16 @@ describe('the credential store', () => {
         await wipeWallet();
         expect(mockWipeStore).toHaveBeenCalledTimes(1);
         expect(mockClearHolderKeys).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('Sign-ins kept for Access', () => {
+    it('are cleared with the wallet, so no banner from before outlives it', async () => {
+        const { usePendingSignInsStore } = jest.requireMock('@/stores/pendingSignIns') as {
+            usePendingSignInsStore: { getState: () => { clearAll: jest.Mock } };
+        };
+        usePendingSignInsStore.getState().clearAll.mockClear();
+        await wipeWallet();
+        expect(usePendingSignInsStore.getState().clearAll).toHaveBeenCalledTimes(1);
     });
 });

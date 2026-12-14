@@ -120,6 +120,7 @@ jobs:
             index.html \
             privasys-auth-frame.iife.js privasys-auth-frame.iife.js.map \
             privasys-auth-client.iife.js privasys-auth-client.iife.js.map \
+            privasys-auth-client.d.ts \
           | gcloud compute ssh idp-fr-par-1 \
             --project privasys-production \
             --zone europe-west9-a \
@@ -143,7 +144,7 @@ jobs:
               DIR=/var/www/auth/v${MAJOR}
               TS=\$(date +%s)
               sudo mkdir -p \$DIR
-              for F in index.html privasys-auth-frame.iife.js privasys-auth-frame.iife.js.map privasys-auth-client.iife.js privasys-auth-client.iife.js.map; do
+              for F in index.html privasys-auth-frame.iife.js privasys-auth-frame.iife.js.map privasys-auth-client.iife.js privasys-auth-client.iife.js.map privasys-auth-client.d.ts; do
                 if [ -f \$DIR/\$F ]; then sudo cp \$DIR/\$F \$DIR/\$F.bak.\$TS; fi
                 sudo cp ~/sdk-bundles/\$F \$DIR/\$F
                 sudo chown root:root \$DIR/\$F
@@ -157,7 +158,7 @@ jobs:
       - name: Smoke test the hosted frame
         run: |
           MAJOR=$(node -p "require('./sdk/package.json').version.split('.')[0]")
-          for F in "" privasys-auth-frame.iife.js privasys-auth-client.iife.js; do
+          for F in "" privasys-auth-frame.iife.js privasys-auth-client.iife.js privasys-auth-client.d.ts; do
             STATUS=$(curl -sS -o /dev/null -w "%{http_code}" \
               "https://privasys.id/auth/v${MAJOR}/$F")
             echo "/auth/v${MAJOR}/$F: HTTP $STATUS"

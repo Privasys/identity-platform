@@ -49,6 +49,9 @@ privasys.id {
         header Content-Security-Policy "frame-ancestors *; script-src 'self'; object-src 'none'; base-uri 'none'"
         header Access-Control-Allow-Origin "*"
         header Cache-Control "no-cache"
+        # The client bundle's type file: text, not the video type a .ts extension maps to.
+        @dts path *.d.ts
+        header @dts Content-Type "text/plain; charset=utf-8"
         # The old frame at /auth/ (root) is retired: its file names go to /auth/v1/.
         @oldroot path /auth/index.html /auth/privasys-auth-frame.iife.js /auth/privasys-auth-frame.iife.js.map /auth/privasys-auth-client.iife.js /auth/privasys-auth-client.iife.js.map
         redir @oldroot /auth/v1/{http.request.uri.path.file} 302

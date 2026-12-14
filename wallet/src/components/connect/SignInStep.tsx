@@ -24,6 +24,7 @@ import { identifyingWarning } from '@/services/attributes';
 import { PRESENCE_KEY, type SignInConsentItem } from '@/services/sign-in-attributes';
 import type { QRPayload } from '@/services/sign-in-payload';
 import { appName } from '@/utils/app-name';
+import { appNameOrHost } from '@/utils/hidden-chars';
 
 export function SignInStep({
     qr,
@@ -49,7 +50,7 @@ export function SignInStep({
     const { t } = useTranslation();
     const p = usePalette();
     const stepUp = qr.mode === 'attribute-step-up';
-    const name = qr.appName || appName(qr.appHost ?? qr.rpId);
+    const name = appNameOrHost(qr.appName, qr.appHost ?? qr.rpId) || appName(qr.appHost ?? qr.rpId);
     const hasData = items.length > 0;
     // From the details that will be shared (the essential ones and those
     // switched on), as the holder toggles them, and only from the wallet's own

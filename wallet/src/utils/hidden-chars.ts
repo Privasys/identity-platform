@@ -74,3 +74,22 @@ export function escapeHiddenChars(s: string, keep: string = '\n'): string {
         )
         .join('');
 }
+
+/** Marks a name that is not shown as it was written. */
+export const HIDDEN_MARK = '⚠ ';
+
+/**
+ * An app's name as a consent or approval screen shows it: as it is, unless it
+ * holds a character that is not seen, which could make it read like another
+ * app's name. Then the host it was reached at, marked, takes its place.
+ * Undefined for no name.
+ */
+export function appNameOrHost(name: string | null | undefined, host: string): string | undefined {
+    if (!name) return undefined;
+    return hasHiddenChars(name) ? `${HIDDEN_MARK}${host}` : name;
+}
+
+/** A name with each character that is not seen written out, marked; as it is otherwise. */
+export function markedName(name: string): string {
+    return hasHiddenChars(name) ? `${HIDDEN_MARK}${escapeHiddenChars(name, '')}` : name;
+}

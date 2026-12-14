@@ -16,6 +16,7 @@
  */
 
 import { publicApiGet, type WorkloadRelease } from '@/services/release-provenance';
+import { appNameOrHost, markedName } from '@/utils/hidden-chars';
 
 /** Reproducible-build provenance the store publishes for an app. */
 export interface StoreReproducibility {
@@ -80,7 +81,15 @@ export async function fetchStoreListing(host: string): Promise<StoreListing | nu
     );
     // A listing with no name is indistinguishable from no listing for our
     // purposes, and treating it as one keeps the fallback path single.
-    return listing?.name ? listing : null;
+    if (!listing?.name) return null;
+    // A name holding characters that are not seen can read as another app's:
+    // the host it was reached at stands in for it, marked, wherever the
+    // listing is shown. The publisher's name is shown written out, marked.
+    return {
+        ...listing,
+        name: appNameOrHost(listing.name, host)!,
+        developer: listing.developer ? markedName(listing.developer) : listing.developer,
+    };
 }
 
 /**

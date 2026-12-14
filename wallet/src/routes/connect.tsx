@@ -38,6 +38,7 @@ import * as Crypto from 'expo-crypto';
 
 import { buildErrorReport } from '@/utils/logs';
 import { appName } from '@/utils/app-name';
+import { appNameOrHost } from '@/utils/hidden-chars';
 import { freshBiometric } from '@/services/biometrics';
 import { sendErrorReport, ReportSendError, REPORT_INBOX, type ReportFailure } from '@/services/error-report';
 
@@ -1427,7 +1428,7 @@ function ConnectFlow() {
                         // The IdP-supplied name, never appName(rpId): that is a
                         // DNS label, and "drive wants to connect" reads as a
                         // glitch. Undefined falls back to a generic noun.
-                        appName={qr.appName}
+                        appName={appNameOrHost(qr.appName, qr.appHost ?? qr.rpId)}
                         onDone={() => {
                             setSeenFirstConnect(true);
                             setStep('attestation');
@@ -1455,7 +1456,7 @@ function ConnectFlow() {
                         // Never appName(rpId): that is a DNS label, and putting
                         // it where a name goes dresses up a hostname fragment
                         // as something a publisher chose.
-                        displayName={listing?.name || qr.appName || undefined}
+                        displayName={listing?.name || appNameOrHost(qr.appName, qr.appHost ?? qr.rpId) || undefined}
                         listing={listing}
                         header={<RequestFacts qr={qr} />}
                         isChanged={step === 'attestation-changed'}
@@ -1472,7 +1473,7 @@ function ConnectFlow() {
                             published: d.provenance.published,
                         }))}
                         attributes={attributesGated && consentItems.length > 0 ? {
-                            appLabel: listing?.name || qr.appName || appName(qr.appHost ?? qr.rpId),
+                            appLabel: listing?.name || appNameOrHost(qr.appName, qr.appHost ?? qr.rpId) || appName(qr.appHost ?? qr.rpId),
                             items: consentItems.map((i) => ({
                                 key: i.key,
                                 label: i.label,
@@ -1495,7 +1496,7 @@ function ConnectFlow() {
                             onToggle: toggleConsentAttr,
                         } : undefined}
                         spend={qr.spend ? {
-                            appLabel: listing?.name || qr.appName || appName(qr.appHost ?? qr.rpId),
+                            appLabel: listing?.name || appNameOrHost(qr.appName, qr.appHost ?? qr.rpId) || appName(qr.appHost ?? qr.rpId),
                             enabled: spendOn,
                             cap: spendCap,
                             capLabel: spendCap
@@ -1566,7 +1567,7 @@ function ConnectFlow() {
                 {flowState.step === 'acquire-attributes' && qr && (
                     <AttributeAcquisitionStep
                         rpId={qr.rpId}
-                        appName={qr.appName}
+                        appName={appNameOrHost(qr.appName, qr.appHost ?? qr.rpId)}
                         privacyPolicyUrl={qr.privacyPolicyUrl}
                         missingAttributes={flowState.missing}
                         attributeRequirements={qr.attributeRequirements}

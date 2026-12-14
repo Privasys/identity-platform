@@ -26,7 +26,7 @@ import { signBoundApproval } from '@/services/fido2';
 import { sha256 } from '@/services/crypto';
 import { useAuthStore } from '@/stores/auth';
 import { bytesToBase64url, bytesToHex } from '@/utils/encoding';
-import { escapeHiddenChars, hasHiddenChars, withoutHiddenChars } from '@/utils/hidden-chars';
+import { HIDDEN_MARK, markedName, withoutHiddenChars } from '@/utils/hidden-chars';
 
 const IDP_BASE = process.env['EXPO_PUBLIC_IDP_URL'] || 'https://privasys.id';
 const IDP_ORIGIN = new URL(IDP_BASE).hostname;
@@ -145,8 +145,7 @@ export function exporterRole(audience: string, appId: string): string {
     return `${audience}:app:${appId}:exporter`;
 }
 
-/** Marks a name shown with its hidden characters written out. */
-export const HIDDEN_MARK = '⚠ ';
+export { HIDDEN_MARK };
 
 /**
  * A name as the card shows it (the app's, the person's): as it is, unless it
@@ -154,7 +153,7 @@ export const HIDDEN_MARK = '⚠ ';
  * name. Then each such character is written out, marked.
  */
 export function shownName(name: string): string {
-    return hasHiddenChars(name) ? `${HIDDEN_MARK}${escapeHiddenChars(name, '')}` : name;
+    return markedName(name);
 }
 
 /**

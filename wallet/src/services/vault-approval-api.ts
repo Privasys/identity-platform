@@ -73,6 +73,9 @@ export interface VaultApprovalSummary {
     // the caller sent it. Its digest is the target.
     recovery?: import('./vault-approval-v2').AppRecoveryFields;
     member_identities?: VaultIdentity[];
+    // The attribute verifier's genesis (av_genesis, services/av-genesis): the
+    // object the binding's target is the digest of.
+    genesis?: unknown;
     new_policy?: unknown;
     // update_policy_from: the rules in force, bound with the new ones.
     current_policy?: unknown;

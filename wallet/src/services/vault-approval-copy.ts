@@ -7,6 +7,7 @@
  * explanation for any operation it does not name.
  */
 
+import { AV_GENESIS_OP } from './av-genesis';
 import { APP_POLICY_V2, APP_RECOVERY_V2, MEMBER_DESTROYED_V2 } from './vault-approval-v2';
 
 export interface VaultApprovalCopy {
@@ -33,6 +34,8 @@ const COPY: Record<string, VaultApprovalCopy> = {
     create: { title: 'vaultApprovals.approveKeyCreate', explain: 'vaultApprovals.explainKeyCreate' },
     delete: { title: 'vaultApprovals.approveKeyDelete', explain: 'vaultApprovals.explainKeyDelete' },
     delete_after: { title: 'vaultApprovals.approveOldKeyDelete', explain: 'vaultApprovals.explainOldKeyDelete' },
+    // Its own text only: never another operation's.
+    [AV_GENESIS_OP]: { title: 'vaultApprovals.approveAvGenesis', explain: 'vaultApprovals.explainAvGenesis' },
 };
 
 const GENERIC: VaultApprovalCopy = { title: 'vaultApprovals.approveOperation', explain: 'vaultApprovals.explainOther' };

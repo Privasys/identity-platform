@@ -15,6 +15,7 @@
  * line, with this phone enrolled (services/holder-store).
  */
 
+import { avReleaseFor, type AvGenesis, type AvPlatform, type AvRelease } from './av-genesis';
 import { holderApprovalStands } from './holder-store';
 import type { BillingPlatform } from './platforms';
 import type { VaultApprovalRequest } from './vault-approval-api';
@@ -37,6 +38,8 @@ export type VaultCheck =
           /** The rules the approval installs, and the ones in force when it binds them too. */
           newPolicy?: unknown;
           currentPolicy?: unknown;
+          /** The attribute verifier's genesis: what it creates, and its published release. */
+          avGenesis?: { genesis: AvGenesis; platform: AvPlatform; release: AvRelease };
       }
     | Exclude<ReleaseVerdict, { kind: 'ok' }>
     /** A key renewal across platforms, or onto a dev build for vaults not shown to be on the test platform. */
@@ -68,8 +71,27 @@ export async function checkVaultRequest(
         identities: s.member_identities,
     });
     if (verdict.kind !== 'ok') return verdict;
+    let avGenesis: { genesis: AvGenesis; platform: AvPlatform; release: AvRelease } | undefined;
+    if (checked.avGenesis) {
+        const { genesis, platform } = checked.avGenesis;
+        // The verifier and its vaults on one platform: production's on a
+        // production release's build, the test platform's on a dev build
+        // its vaults were shown to run there.
+        const onTest = verdict.release.dev === true;
+        if (platform === 'test' ? !onTest : onTest || claimsTestPlatform(checked.billingIds)) return { kind: 'crossPlatform' };
+        let release: AvRelease | null;
+        try {
+            release = await avReleaseFor(genesis.image_digest, platform);
+        } catch (e) {
+            console.warn(`[vault-release] could not check: ${e instanceof Error ? e.message : 'error'}`);
+            return { kind: 'unreachable' };
+        }
+        if (!release) return { kind: 'unpublished', build: genesis.image_digest };
+        avGenesis = { genesis, platform, release };
+    }
     return {
         kind: 'ok',
+        ...(avGenesis ? { avGenesis } : {}),
         release: verdict.release,
         platform: verdict.platform,
         successor: checked.successor,

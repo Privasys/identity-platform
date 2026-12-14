@@ -40,6 +40,7 @@ export {
     type CheckedMemberStatement,
     type CheckedAppRecovery,
 } from './app-approval';
+import { AV_GENESIS_OP, checkAvGenesis, type AvGenesis, type AvPlatform } from './av-genesis';
 import type { VaultApprovalSummary } from './vault-approval-api';
 import { billingPlatform, type BillingPlatform } from './platforms';
 import { verifyDevGroup } from './vault-dev-check';
@@ -72,7 +73,11 @@ export type V2Summary = Pick<
     | 'current_policy'
     | 'successor_handle'
     | 'vault_release'
+    | 'genesis'
 >;
+
+/** A checked v2 approval; for the attribute verifier's genesis, the genesis it binds. */
+export type CheckedV2 = BoundApproval & { avGenesis?: { genesis: AvGenesis; platform: AvPlatform } };
 
 /** Whether an operation is an app's policy: approved for the app's enclave, which checks it, not a vault. */
 export const isAppPolicy = (operation: string): boolean => operation === APP_POLICY_V2;
@@ -112,7 +117,7 @@ export function checkAppApproval(
  * holder's approval passes this check too, with the holder it names; the
  * caller checks that holder is this phone's (services/holder-store).
  */
-export function checkV2(vaultOp: string, summary: V2Summary, nowSeconds: number): BoundApproval | null {
+export function checkV2(vaultOp: string, summary: V2Summary, nowSeconds: number): CheckedV2 | null {
     const checked = verifyBoundEntry(vaultOp, {
         operation: summary.operation,
         handle: summary.handle,
@@ -126,6 +131,14 @@ export function checkV2(vaultOp: string, summary: V2Summary, nowSeconds: number)
     }, { holder: true });
     if ('refused' in checked) return null;
     if (checked.exp <= nowSeconds) return null;
+    // The attribute verifier's genesis: bound by its target to the genesis
+    // relayed beside it, which must agree with the binding throughout.
+    if (checked.op === AV_GENESIS_OP) {
+        if (!summary.binding) return null;
+        const av = checkAvGenesis(checked, summary.binding, summary.genesis);
+        return av ? { ...checked, avGenesis: av } : null;
+    }
+    if (summary.genesis !== undefined && summary.genesis !== null) return null;
     if (checked.op === 'delete_after') {
         // Alone, the delete of an old key names the created key that replaces
         // it. That key exists already, so the approval waits for nothing and

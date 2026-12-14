@@ -19,6 +19,7 @@ import { Text, usePalette } from '@/components/Themed';
 import { vaultApprovalStyles } from '@/components/vault-approval-styles';
 import { VaultPolicyRows } from '@/components/VaultPolicyRows';
 import type { ReleaseProvenance } from '@/services/release-provenance';
+import { AV_GENESIS_OP } from '@/services/av-genesis';
 import type { VaultApprovalRequest } from '@/services/vault-approval-api';
 import { vaultApprovalCopy } from '@/services/vault-approval-copy';
 import { APP_RECOVERY_V2, checkMemberDestroyedV2, isAppPolicy, MEMBER_DESTROYED_V2 } from '@/services/vault-approval-v2';
@@ -115,7 +116,11 @@ export function VaultApprovalCard({
     // display context (the control plane, which the statement keeps out).
     const isDestroyed = s.operation === MEMBER_DESTROYED_V2;
     const statement = isDestroyed ? checkMemberDestroyedV2(req.vault_op, s, Math.floor(now / 1000)) : null;
-    const subject = isDestroyed ? (statement?.groupName ?? '') : s.app_name || shortHandle(s.handle);
+    const subject = isDestroyed
+        ? (statement?.groupName ?? '')
+        : s.operation === AV_GENESIS_OP
+          ? t('vaultApprovals.avGenesisSubject')
+          : s.app_name || shortHandle(s.handle);
     const baseCopy = vaultApprovalCopy(isDestroyed ? { operation: s.operation } : s);
     const copy = statement?.withdrawn
         ? { title: 'vaultApprovals.approveMemberWithdrawn', explain: 'vaultApprovals.explainMemberWithdrawn' }
@@ -129,6 +134,8 @@ export function VaultApprovalCard({
     const isKeyRules = s.operation === 'update_policy_from';
     const isKeyCreate = s.operation === 'create';
     const isOldKeyDelete = s.operation === 'delete_after';
+    // The attribute verifier's genesis: named by the wallet, never by the request.
+    const isAvGenesis = s.operation === AV_GENESIS_OP;
     // Who approves: this device as the key's holder (its own approval key), or
     // the account's sign-in. The two often arrive one after the other for the
     // same change, and must never look alike.
@@ -215,9 +222,11 @@ export function VaultApprovalCard({
                         {check.kind === 'mismatch'
                             ? t('vaultApprovals.reshareMismatch')
                             : check.kind === 'crossPlatform'
-                              ? t('vaultApprovals.reshareCrossPlatform')
+                              ? t(isAvGenesis ? 'vaultApprovals.avGenesisCrossPlatform' : 'vaultApprovals.reshareCrossPlatform')
                               : check.kind === 'unpublished'
-                                ? isReshare
+                                ? isAvGenesis
+                                    ? t('vaultApprovals.avGenesisUnpublished')
+                                    : isReshare
                                     ? t('vaultApprovals.reshareUnpublished')
                                     : t('vaultApprovals.vaultsUnpublished')
                                 : t('vaultApprovals.reshareUnreachable')}
@@ -228,6 +237,12 @@ export function VaultApprovalCard({
                         </Text>
                     ) : null}
                 </RNView>
+            ) : null}
+
+            {/* The attribute verifier's genesis: every value from the bound
+                genesis object, which the binding's target is the digest of. */}
+            {check?.kind === 'ok' && check.avGenesis ? (
+                <AvGenesisRows av={check.avGenesis} target={s.binding?.target ?? ''} styles={styles} />
             ) : null}
 
             {/* The delete of an old key: the key that replaces it, which the
@@ -458,4 +473,58 @@ function prettyDocument(doc: string): string {
     } catch {
         return doc;
     }
+}
+
+/** What an attribute verifier's genesis creates, and where. */
+function AvGenesisRows({
+    av,
+    target,
+    styles,
+}: {
+    av: NonNullable<Extract<VaultCheck, { kind: 'ok' }>['avGenesis']>;
+    target: string;
+    styles: ReturnType<typeof vaultApprovalStyles>;
+}) {
+    const { t } = useTranslation();
+    const g = av.genesis;
+    const handles = g.handles.join(', ');
+    return (
+        <RNView testID="vault-av-genesis">
+            <RNView style={styles.row}>
+                <Text style={styles.label}>{t('vaultApprovals.avGenesisApp')}</Text>
+                <Text style={styles.value}>
+                    {t(av.platform === 'production' ? 'vaultApprovals.avGenesisAppProduction' : 'vaultApprovals.avGenesisAppTest')}
+                </Text>
+            </RNView>
+            <ReleaseLinkRow
+                icon="shield-checkmark-outline"
+                label={t('vaultApprovals.avGenesisRelease')}
+                value={av.release.tag}
+                url={av.release.url}
+            />
+            <RNView style={styles.row}>
+                <Text style={styles.label}>{t('vaultApprovals.avGenesisGroup')}</Text>
+                <Text style={styles.value} selectable>{g.constellation_id}</Text>
+            </RNView>
+            <RNView style={styles.row}>
+                <Text style={styles.label}>{t('vaultApprovals.avGenesisVaults', { count: g.n })}</Text>
+                <RNView style={{ flexShrink: 1 }}>
+                    {g.members.map((m) => (
+                        <Text key={m.member_id} style={styles.value} selectable>
+                            {m.endpoint}
+                        </Text>
+                    ))}
+                </RNView>
+            </RNView>
+            <RNView style={styles.row}>
+                <Text style={styles.label}>{t('vaultApprovals.avGenesisKeys')}</Text>
+                <Text style={styles.value} selectable>{handles}</Text>
+            </RNView>
+            <Text style={styles.plain}>{t('vaultApprovals.avGenesisReset', { handles })}</Text>
+            <RNView style={styles.row}>
+                <Text style={styles.label}>{t('vaultApprovals.avGenesisDigest')}</Text>
+                <Text style={styles.value} selectable>{target.slice(0, 16)}</Text>
+            </RNView>
+        </RNView>
+    );
 }

@@ -46,6 +46,8 @@ export const VAULT_OPS = [
     'revoke_pending',
     'delete_after',
     'update_policy_from',
+    // The attribute verifier's first vault keys on a group (services/av-genesis).
+    'av_genesis',
 ] as const;
 export type VaultOp = (typeof VAULT_OPS)[number];
 

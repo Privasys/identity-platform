@@ -11,7 +11,9 @@ import (
 	"net"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gorilla/websocket"
 )
@@ -111,7 +113,16 @@ type notifyRequest struct {
 	// ride the descriptor; the wallet GETs /connect/<sessionId> and
 	// verifies it against this pin — same trust model as a QR scan.
 	DescriptorHash string `json:"descriptorHash,omitempty"`
+	// ExpiresIn: how many seconds from now the caller keeps waiting for the
+	// answer (1 to maxNotifyExpiresIn). The broker turns it into the push's
+	// expiresAt on its own clock, so a browser's wrong clock cannot move it,
+	// and gives it to the push service as the message's ttl.
+	ExpiresIn *int64 `json:"expiresIn,omitempty"`
 }
+
+// maxNotifyExpiresIn is the longest wait a push may announce: 15 minutes, the
+// most the wallet keeps a request open.
+const maxNotifyExpiresIn = 15 * 60
 
 // callerAddress is the address the proxy in front of the relay saw, for the
 // wallet to show: the last hop of X-Forwarded-For. What stands before it is
@@ -159,6 +170,10 @@ func HandleNotify(w http.ResponseWriter, r *http.Request, expoPushURL, expoAcces
 
 	if req.PushToken == "" || req.SessionID == "" || req.RpID == "" {
 		http.Error(w, `{"error":"pushToken, sessionId, and rpId are required"}`, http.StatusBadRequest)
+		return
+	}
+	if req.ExpiresIn != nil && (*req.ExpiresIn < 1 || *req.ExpiresIn > maxNotifyExpiresIn) {
+		http.Error(w, `{"error":"expiresIn must be 1 to 900 seconds"}`, http.StatusBadRequest)
 		return
 	}
 
@@ -214,6 +229,13 @@ func HandleNotify(w http.ResponseWriter, r *http.Request, expoPushURL, expoAcces
 	pushMsg := map[string]interface{}{
 		"to":   req.PushToken,
 		"data": pushData,
+	}
+	// When the caller stops waiting: the wallet keeps the request until
+	// then, and the push service drops a push it could not deliver in time.
+	// Push data values are strings.
+	if req.ExpiresIn != nil {
+		pushData["expiresAt"] = strconv.FormatInt(time.Now().Unix()+*req.ExpiresIn, 10)
+		pushMsg["ttl"] = *req.ExpiresIn
 	}
 
 	displayName := req.AppName

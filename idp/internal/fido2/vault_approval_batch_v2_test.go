@@ -304,6 +304,9 @@ func TestVaultBatchV2RetireTee(t *testing.T) {
 		"a wrong update_policy_from beside a retire": {retire(app + "f5/derive"),
 			func() vaultBatchEntry { e := narrow; e.Target = pd; return e }()},
 		"current_policy on a retire_tee": {func() vaultBatchEntry { e := retire(app + "f5/derive"); e.CurrentPolicy = current; return e }()},
+		// Checked as one approval, it still may not outlive the batch.
+		"update_policy_from held past the batch": {retire(app + "f5/derive"),
+			func() vaultBatchEntry { e := narrow; e.TTLSeconds = 3600; return e }()},
 	} {
 		if _, err := validateVaultBatchV2("L", entries, ids); err == nil {
 			t.Errorf("%s: accepted", name)

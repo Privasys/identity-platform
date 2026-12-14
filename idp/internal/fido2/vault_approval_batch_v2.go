@@ -19,11 +19,19 @@ package fido2
 // own text with no vaults named and its own document, possibly of different
 // apps. A batch is either about apps or about keys, never both, and an app's
 // recovery is never batched.
+//
+// A v2 batch may also retire one TEE profile from each of several keys (an old
+// build retired from all the keys of one app, in one tap). Such a batch holds
+// retire_tee and update_policy entries only (the update narrows a key whose
+// policy names the build by its measurement; the wallet checks it narrows),
+// every handle belongs to the same app, apps.privasys.org/<app id>/..., and
+// each entry expires with the batch.
 
 import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"unicode"
 	"unicode/utf8"
 
@@ -39,7 +47,7 @@ func validateVaultBatchV2(label string, entries []vaultBatchEntry, ids []vaultbi
 	out := make([]vaultBatchEntry, len(entries))
 	copy(out, entries)
 	seen := make(map[string]bool, len(out))
-	apps, documents := 0, 0
+	apps, documents, retires := 0, 0, 0
 	successors := map[string]bool{}
 	for i := range out {
 		e := &out[i]
@@ -53,6 +61,8 @@ func validateVaultBatchV2(label string, entries []vaultBatchEntry, ids []vaultbi
 		}
 		switch vaultbinding.BindingOp(e.Operation) {
 		case vaultbinding.BindPromote, vaultbinding.BindUpdatePolicy, vaultbinding.BindRevokePending, vaultbinding.BindDeleteAfter:
+		case vaultbinding.BindRetireTee:
+			retires++
 		case vaultbinding.BindAppPolicy:
 			apps++
 			if e.Document != nil {
@@ -98,6 +108,11 @@ func validateVaultBatchV2(label string, entries []vaultBatchEntry, ids []vaultbi
 	if apps != 0 && apps != len(out) {
 		return nil, errors.New("a batch is about apps or about keys: app_policy entries cannot sit beside vault operations")
 	}
+	if retires != 0 {
+		if err := checkRetireBatch(out); err != nil {
+			return nil, err
+		}
+	}
 	for i := range out {
 		if out[i].Operation == string(vaultbinding.BindDeleteAfter) && out[i].SuccessorHandle == "" && !successors[out[i].Target] {
 			return nil, fmt.Errorf("entry %d: delete_after needs successor_handle, or the promote of its successor in the same batch", i)
@@ -110,6 +125,47 @@ func validateVaultBatchV2(label string, entries []vaultBatchEntry, ids []vaultbi
 		return out[a].Operation < out[b].Operation
 	})
 	return out, nil
+}
+
+// appKeyPrefix begins the handle of every key an app owns:
+// apps.privasys.org/<app id>/<key>.
+const appKeyPrefix = "apps.privasys.org/"
+
+// handleApp is the app id of an app key's handle, or "" when the handle is
+// not one.
+func handleApp(handle string) string {
+	rest, ok := strings.CutPrefix(handle, appKeyPrefix)
+	if !ok {
+		return ""
+	}
+	app, key, ok := strings.Cut(rest, "/")
+	if !ok || app == "" || key == "" {
+		return ""
+	}
+	return app
+}
+
+// checkRetireBatch checks a batch that retires TEE profiles: retire_tee and
+// update_policy entries only, on keys of one app.
+func checkRetireBatch(entries []vaultBatchEntry) error {
+	app := ""
+	for i, e := range entries {
+		switch vaultbinding.BindingOp(e.Operation) {
+		case vaultbinding.BindRetireTee, vaultbinding.BindUpdatePolicy:
+		default:
+			return fmt.Errorf("entry %d: a batch that retires TEE profiles holds retire_tee and update_policy entries only", i)
+		}
+		a := handleApp(e.Handle)
+		if a == "" {
+			return fmt.Errorf("entry %d: a batch that retires TEE profiles names app keys only (%s<app id>/...)", i, appKeyPrefix)
+		}
+		if app == "" {
+			app = a
+		} else if a != app {
+			return fmt.Errorf("entry %d: a batch that retires TEE profiles names the keys of one app", i)
+		}
+	}
+	return nil
 }
 
 // bindVaultBatchV2 gives every entry its nonce, expiry and binding, and

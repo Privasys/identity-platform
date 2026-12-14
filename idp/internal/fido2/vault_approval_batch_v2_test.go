@@ -159,7 +159,6 @@ func TestVaultBatchV2Refusals(t *testing.T) {
 			{Operation: "delete_after", Handle: "k1", Target: strings.Repeat("cd", 32), Members: m}},
 		"an export":                        {{Operation: "export", Handle: "k1", Members: m}},
 		"a plain delete":                   {{Operation: "delete", Handle: "k1", Members: m}},
-		"a retire_tee":                     {{Operation: "retire_tee", Handle: "k1", Target: hex64, Members: m}},
 		"an av_genesis":                    {{Operation: "av_genesis", Handle: "k1", Target: hex64, Members: m}},
 		"a v1 app-policy":                  {{Operation: "app-policy", Handle: "app:x:policy", Target: hex64, Members: m}},
 		"a member with no identity":        {{Operation: "promote", Handle: "k2", Target: hex64, Members: []string{a.MemberID, b.MemberID}}},
@@ -211,5 +210,81 @@ func TestVaultBatchV2DeleteAfterCreatedSuccessor(t *testing.T) {
 		{Operation: "promote", Handle: "k2", Target: strings.Repeat("ab", 32), Members: m, SuccessorHandle: "k3"},
 	}, ids); err == nil {
 		t.Error("a successor on a promote: accepted")
+	}
+}
+
+// An old build is retired from every key of its app in one tap: the data
+// key's policy narrowed (update_policy) and a TEE profile retired from each
+// other key (retire_tee), each entry expiring with the batch.
+func TestVaultBatchV2RetireTee(t *testing.T) {
+	a := testVaultIdentity(t, 1)
+	ids := []vaultbinding.VaultIdentity{a}
+	m := []string{a.MemberID}
+	const app = "apps.privasys.org/304e0fe62f80473aa8c768916de8db65/"
+	profile := strings.Repeat("b1", 32)
+	retire := func(handle string) vaultBatchEntry {
+		return vaultBatchEntry{Operation: "retire_tee", Handle: handle, Target: profile, PolicyVersion: 3, Members: m}
+	}
+	policy := json.RawMessage(`{"a":1}`)
+	pd, _ := vaultbinding.PolicyDigestJSON(policy)
+	narrow := vaultBatchEntry{Operation: "update_policy", Handle: app + "data", Target: pd, NewPolicy: policy, PolicyVersion: 2, Members: m}
+	batch := []vaultBatchEntry{narrow}
+	for _, k := range []string{"f5/derive", "anchors/issuance-0", "anchors/issuance-1", "anchors/issuance-2"} {
+		batch = append(batch, retire(app+k))
+	}
+	entries, err := validateVaultBatchV2("Retire build", batch, ids)
+	if err != nil {
+		t.Fatalf("a retire batch: %v", err)
+	}
+	if _, _, err := bindVaultBatchV2("u", "Retire build", 1000, 1300, entries, testNonce()); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if e.Binding == nil || e.Binding.Exp != 1300 {
+			t.Fatalf("%s: binding %+v", e.Handle, e.Binding)
+		}
+	}
+	if _, err := validateVaultBatchV2("L", []vaultBatchEntry{retire(app + "f5/derive")}, ids); err != nil {
+		t.Errorf("retire_tee alone in a batch: %v", err)
+	}
+
+	hex64 := strings.Repeat("ab", 32)
+	after, _ := vaultbinding.DeleteAfterTarget(app+"k2", hex64)
+	mixed := map[string]vaultBatchEntry{
+		"a promote":        {Operation: "promote", Handle: app + "k2", Target: hex64, Members: m},
+		"a revoke_pending": {Operation: "revoke_pending", Handle: app + "k4", Target: hex64, Members: m},
+		"a delete_after":   {Operation: "delete_after", Handle: app + "k1", Target: after, Members: m},
+		"an app policy":    {Operation: "app_policy", Handle: "app:x:policy", Target: hex64},
+	}
+	for name, other := range mixed {
+		if _, err := validateVaultBatchV2("L", []vaultBatchEntry{retire(app + "f5/derive"), other}, ids); err == nil {
+			t.Errorf("retire_tee beside %s: accepted", name)
+		}
+	}
+	otherApp := narrow
+	otherApp.Handle = "apps.privasys.org/00000000000000000000000000000000/data"
+	notApp := narrow
+	notApp.Handle = "k3"
+	cross := map[string][]vaultBatchEntry{
+		"another app's key":        {retire(app + "f5/derive"), otherApp},
+		"a key of no app":          {retire(app + "f5/derive"), notApp},
+		"a retire of no app":       {retire("k1")},
+		"an empty app id":          {retire("apps.privasys.org//f5/derive")},
+		"an app id with no key":    {retire("apps.privasys.org/304e0fe62f80473aa8c768916de8db65")},
+		"another app's retire_tee": {retire(app + "f5/derive"), retire("apps.privasys.org/00000000000000000000000000000000/f5/derive")},
+		"a retire held past it":    {func() vaultBatchEntry { e := retire(app + "f5/derive"); e.TTLSeconds = 3600; return e }()},
+		"the same key twice":       {retire(app + "f5/derive"), retire(app + "f5/derive")},
+		"a retire with no profile": {func() vaultBatchEntry { e := retire(app + "f5/derive"); e.Target = ""; return e }()},
+	}
+	for name, entries := range cross {
+		if _, err := validateVaultBatchV2("L", entries, ids); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	// Without a retire_tee, the batch rules are as before: a policy update
+	// may sit beside a promote, on any key.
+	if _, err := validateVaultBatchV2("L", []vaultBatchEntry{notApp,
+		{Operation: "promote", Handle: "k2", Target: hex64, Members: m}}, ids); err != nil {
+		t.Errorf("update_policy with a promote: %v", err)
 	}
 }

@@ -145,3 +145,23 @@ test('WebSocket: a socket that never opens fails with error then close', async (
     assert.deepEqual(events, ['error', 'close:1006']);
     assert.equal(ws.readyState, ws.CLOSED);
 });
+
+test('WebSocket: sockets that keep failing to open are paced; one that opens resets it', async () => {
+    const { ch, sockets } = fakeChannel(() => ({ status: 200 }));
+    const closeAfter = async (): Promise<number> => {
+        const started = Date.now();
+        const ws = new ChannelWebSocket(ch, HOST, '/dead', { openTimeout: 10 });
+        await new Promise<void>((resolve) => { ws.onclose = () => resolve(); });
+        return Date.now() - started;
+    };
+    assert.ok(await closeAfter() < 200, 'the first failure is reported at once');
+    const second = await closeAfter();
+    assert.ok(second >= 450, `the second waits about half a second (${second} ms)`);
+    // A socket that opens clears the count.
+    const ok = new ChannelWebSocket(ch, HOST, '/live');
+    await tick();
+    sockets[sockets.length - 1].opened();
+    await tick();
+    assert.equal(ok.readyState, ok.OPEN);
+    assert.ok(await closeAfter() < 200, 'after an open, a failure is reported at once again');
+});

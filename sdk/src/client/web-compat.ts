@@ -62,6 +62,20 @@ export async function channelFetch(channel: AppChannel, host: string, input: Req
     return new Response(r.body, { status: r.status, headers: out });
 }
 
+/**
+ * Sockets that never opened in a row, per channel. A page that opens a new
+ * socket as soon as one closes would otherwise loop against a channel that
+ * cannot open any: the close of a socket that never opened is held back,
+ * 0.5 s after the first such failure, doubling up to a minute. A socket that
+ * opens resets it.
+ */
+const failedOpens = new WeakMap<AppChannel, number>();
+
+/** How long to hold back the close of a socket that never opened, after `n` such failures. */
+export function openFailurePause(n: number): number {
+    return n <= 0 ? 0 : Math.min(60_000, 500 * 2 ** Math.min(n - 1, 7));
+}
+
 /** How {@link ChannelWebSocket} hands messages to the page. */
 export interface ChannelWebSocketOptions {
     /**
@@ -108,9 +122,11 @@ export class ChannelWebSocket extends EventTarget {
     private readonly decoder = new TextDecoder();
     private timer: ReturnType<typeof setTimeout> | undefined;
     private unsubscribe: (() => void) | undefined;
+    private readonly channel: AppChannel;
 
     constructor(channel: AppChannel, host: string, url: string | URL, opts: ChannelWebSocketOptions = {}) {
         super();
+        this.channel = channel;
         const href = typeof url === 'string' ? url : url.href;
         const u = new URL(href.replace(/^ws(s?):/, 'http$1:'), `https://${host}/`);
         if (u.host !== host) {
@@ -144,6 +160,7 @@ export class ChannelWebSocket extends EventTarget {
             const s = ref.s;
             if (!s || s.done) return;
             clearTimeout(s.timer);
+            failedOpens.delete(s.channel);
             s.readyState = 1;
             s.fire(new Event('open'));
         }, (err: unknown) => ref.s?.finish(1006, String((err as Error)?.message ?? err), false, ref));
@@ -186,10 +203,19 @@ export class ChannelWebSocket extends EventTarget {
         try { this.unsubscribe?.(); } catch { /* ignore */ }
         this.socket = null;
         if (ref) ref.s = null;
-        queueMicrotask(() => {
+        const fire = (): void => {
             if (!opened && !wasClean) this.fire(new Event('error'));
             this.fire(new CloseEvent('close', { code, reason, wasClean }));
-        });
+        };
+        // A socket the page closed itself is reported at once; one that
+        // failed to open is paced (failedOpens).
+        const failedToOpen = !opened && ref !== null;
+        if (!failedToOpen) { queueMicrotask(fire); return; }
+        const n = (failedOpens.get(this.channel) ?? 0) + 1;
+        failedOpens.set(this.channel, n);
+        const pause = openFailurePause(n - 1);
+        if (pause > 0) setTimeout(fire, pause);
+        else queueMicrotask(fire);
     }
 
     private fire(ev: Event): void {

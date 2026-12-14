@@ -327,6 +327,6 @@ describe('the connect route', () => {
         expect(bodyOf('handleSignInApprove')).toMatch(/\banswerSignInScreen\(/);
         expect([...src.matchAll(/\bcommitSignInConsent\(/g)]).toHaveLength(1);
         expect(bodyOf('handleApprove')).toMatch(/\bcommitSignInConsent\(/);
-        expect(bodyOf('handleReject').replace(/\s+/g, ' ').trim()).toBe("{ router.replace('/(tabs)'); }");
+        expect(bodyOf('handleReject').replace(/\s+/g, ' ').trim()).toBe("{ if (pendingId) usePendingSignInsStore.getState().forget(pendingId); router.replace('/(tabs)'); }");
     });
 });

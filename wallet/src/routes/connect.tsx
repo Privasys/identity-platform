@@ -39,6 +39,7 @@ import * as Crypto from 'expo-crypto';
 import { buildErrorReport } from '@/utils/logs';
 import { appName } from '@/utils/app-name';
 import { appNameOrHost } from '@/utils/hidden-chars';
+import { usePendingSignInsStore } from '@/stores/pendingSignIns';
 import { freshBiometric } from '@/services/biometrics';
 import { sendErrorReport, ReportSendError, REPORT_INBOX, type ReportFailure } from '@/services/error-report';
 
@@ -163,6 +164,9 @@ export default function ConnectScreen() {
     return <ConnectFlow key={routeParams.payload ?? ''} />;
 }
 
+/** The steps a sign-in ends at. */
+const ENDED_STEPS = new Set<string>(['done', 'presence-failed', 'refused', 'error']);
+
 function ConnectFlow() {
     const router = useRouter();
     const { t } = useTranslation();
@@ -171,6 +175,7 @@ function ConnectFlow() {
     const params = useLocalSearchParams<{
         payload?: string; // JSON-encoded QRPayload
         source?: 'qr' | 'push'; // How the flow was initiated
+        pending?: string; // The kept sign-in this screen answers (stores/pendingSignIns)
     }>();
     const isFromPush = params.source === 'push';
     const pushToken = useExpoPushToken();
@@ -194,6 +199,13 @@ function ConnectFlow() {
     const step = flowState.step;
     const setStep = useCallback((next: PlainStep) => dispatch(flow.go(next)), []);
     const fail = useCallback((message: string) => dispatch(flow.fail(message)), []);
+
+    // A sign-in kept for Access is forgotten once it ends here: signed in,
+    // refused or failed. Leaving it for another screen keeps it.
+    const pendingId = params.pending;
+    useEffect(() => {
+        if (pendingId && ENDED_STEPS.has(step)) usePendingSignInsStore.getState().forget(pendingId);
+    }, [pendingId, step]);
 
     // Signed in: no page to say so. Home, with the message strip. Only while
     // this screen is the one in front: a notification may have opened another
@@ -1315,6 +1327,7 @@ function ConnectFlow() {
     };
 
     const handleReject = () => {
+        if (pendingId) usePendingSignInsStore.getState().forget(pendingId);
         router.replace('/(tabs)');
     };
 

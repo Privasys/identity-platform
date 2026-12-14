@@ -38,6 +38,7 @@ import { useCapabilityAsksStore } from '@/stores/capability-asks';
 import { useGuardianRequestsStore, waitingCount } from '@/stores/guardian-requests';
 import { useConsentStore } from '@/stores/consent';
 import { useDriveNotificationsStore } from '@/stores/drive-notifications';
+import { liveSignIns, usePendingSignInsStore } from '@/stores/pendingSignIns';
 import { useProfileStore } from '@/stores/profile';
 import { useServiceSessionsStore } from '@/stores/service-sessions';
 import { useSessionsStore } from '@/stores/sessions';
@@ -61,6 +62,7 @@ export default function AccessScreen() {
     const credentials = useAuthStore((s) => s.credentials);
     const recoveryPhraseSaved = useAuthStore((s) => s.recoveryPhraseSaved);
     const consentRecordCount = useConsentStore((s) => s.records.length);
+    const pendingSignIns = usePendingSignInsStore((s) => s.pending);
     const pendingApprovals = useVaultApprovalsStore((s) => s.pending);
     const pendingBatches = useVaultApprovalsStore((s) => s.batchIds.length);
     const approvalsWaiting = pendingApprovals.length + pendingBatches;
@@ -227,6 +229,30 @@ export default function AccessScreen() {
                         <Ionicons name="chevron-forward" size={18} color={p.infoText} />
                     </Pressable>
                 )}
+
+                {/* Sign-ins pushed to this phone and not finished: another
+                    request may have opened over one, and this is the way back
+                    to it rather than the notification. */}
+                {liveSignIns(pendingSignIns, now).map((s) => (
+                    <Pressable
+                        key={s.id}
+                        style={styles.banner}
+                        onPress={() =>
+                            router.push({ pathname: '/connect', params: { payload: s.payload, source: 'push', pending: s.id } })
+                        }
+                        accessibilityLabel={t('access.signInWaitingTitle', { app: s.appLabel })}
+                        testID="access-sign-in-waiting"
+                    >
+                        <RNView style={styles.bannerIcon}>
+                            <Ionicons name="log-in-outline" size={18} color={p.infoText} />
+                        </RNView>
+                        <RNView style={styles.bannerInfo}>
+                            <Text style={styles.bannerTitle}>{t('access.signInWaitingTitle', { app: s.appLabel })}</Text>
+                            <Text style={styles.bannerMeta}>{t('access.signInWaitingHint')}</Text>
+                        </RNView>
+                        <Ionicons name="chevron-forward" size={18} color={p.infoText} />
+                    </Pressable>
+                ))}
 
                 {approvalsWaiting > 0 && (
                     <Pressable

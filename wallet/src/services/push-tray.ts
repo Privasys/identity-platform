@@ -7,7 +7,9 @@ import { fileDriveNotification, isDriveShare } from './drive-share-push';
 import { isClosed, isStale } from './notification-dismiss';
 import { answerBindChallenge, carriesBindChallenge } from './push-bind';
 import { getNotifications } from './push-notifications';
+import { authRequestPayload } from './sign-in-push';
 import { useGuardianRequestsStore } from '../stores/guardian-requests';
+import { usePendingSignInsStore } from '../stores/pendingSignIns';
 import { useVaultApprovalsStore } from '../stores/vaultApprovals';
 
 /**
@@ -58,6 +60,10 @@ export async function sweepTray(): Promise<void> {
             }
             // A guardian's recovery request: Access shows it as waiting even
             // when the wallet was opened from its icon rather than the push.
+            // A sign-in never tapped: Access lists it, to open from there.
+            if (data?.type === 'auth-request' || data?.type === 'voucher-request') {
+                usePendingSignInsStore.getState().remember(data, authRequestPayload(data), n.date);
+            }
             if (data?.type === 'recovery-request') {
                 useGuardianRequestsStore.getState().remember();
             }

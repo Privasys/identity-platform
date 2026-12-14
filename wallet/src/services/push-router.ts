@@ -15,7 +15,6 @@ import { DELETION_PUSH_TYPES, handleDeletionPush } from './account-deletion-even
 import { APP_FORM_TYPE } from './app-form';
 import { APP_MESSAGE_TYPE, appMessageLink, readAppMessage } from './app-message';
 import { APPROVAL_TYPE } from './approval';
-import { DEFAULT_RELAY_HOST } from './descriptor';
 import { pullRelay } from './device-sync';
 import { driveRouteFor } from './drive-files';
 import { fileDriveNotification } from './drive-share-push';
@@ -24,96 +23,31 @@ import { openPushData } from './push-key';
 import { answerBindChallenge, carriesBindChallenge } from './push-bind';
 import { getNotifications, opensAtOnce } from './push-notifications';
 import { sweepTray } from './push-tray';
+import { authRequestPayload } from './sign-in-push';
 import { vaultBatchRouteName } from './vault-approval-batch';
 import { dismissAppMessage, isSettled, loadSettled, readMessage, useAppMessagesStore } from '../stores/app-messages';
 import { useAppLockStore } from '../stores/app-lock';
 import { useDriveNotificationsStore } from '../stores/drive-notifications';
 import { useGuardianRequestsStore } from '../stores/guardian-requests';
+import { usePendingSignInsStore } from '../stores/pendingSignIns';
 import { useVaultApprovalsStore } from '../stores/vaultApprovals';
 import { isRouteActive } from '../utils/active-route';
 
 type Data = Record<string, unknown>;
 type Handler = (data: Data, router: Router) => Promise<void> | void;
 
+export { authRequestPayload };
+
 const text = (v: unknown): string => (typeof v === 'string' ? v : '');
-
-/** Parse the broker's JSON-array-string host list ("[\"a\",\"b\"]") safely. */
-function parseHostList(v: unknown): string[] | undefined {
-    if (Array.isArray(v)) return v.filter((h): h is string => typeof h === 'string');
-    if (typeof v !== 'string' || !v) return undefined;
-    try {
-        const arr = JSON.parse(v);
-        return Array.isArray(arr) ? arr.filter((h): h is string => typeof h === 'string') : undefined;
-    } catch {
-        return undefined;
-    }
-}
-
-/** Relay host for a broker URL (`wss://relay.privasys.org/relay` → host). */
-function relayHostFrom(brokerUrl: unknown): string {
-    try {
-        return new URL(String(brokerUrl ?? '')).host || DEFAULT_RELAY_HOST;
-    } catch {
-        return DEFAULT_RELAY_HOST;
-    }
-}
-
-/**
- * The connect screen's payload from an auth-request or a voucher-request
- * notification, or null when it is neither or is missing what it needs.
- */
-export function authRequestPayload(data: Data): string | null {
-    // Voucher-only: extend a LIVE session to an additional enclave with one
-    // biometric, no sign-in ceremony. Needs the target host, the IdP session
-    // row (sid) the browser is polling and a throwaway sdkPub to read enc_pub.
-    if (data?.type === 'voucher-request') {
-        if (!data.appHost || !data.rpId || !data.sid || !data.sdkPub) return null;
-        return JSON.stringify({
-            mode: 'voucher-only',
-            appHost: data.appHost,
-            rpId: data.rpId,
-            sid: data.sid,
-            sdkPub: data.sdkPub,
-            clientId: data.clientId,
-        });
-    }
-    if (data?.type !== 'auth-request' || !data.origin || !data.sessionId || !data.rpId) {
-        return null;
-    }
-    return JSON.stringify({
-        origin: data.origin,
-        sessionId: data.sessionId,
-        rpId: data.rpId,
-        brokerUrl: data.brokerUrl,
-        // What is too long for a notification is at the relay: which
-        // attributes are asked for, and their vouchers.
-        descriptor:
-            typeof data.descriptorHash === 'string' && data.descriptorHash
-                ? { relayHost: relayHostFrom(data.brokerUrl), hash: data.descriptorHash }
-                : undefined,
-        // Session-relay fields. Only present when the requesting SDK
-        // opted into the sealed-session bootstrap. `appHost` is the
-        // attestation target: omitting it makes the wallet fall back
-        // to attesting `rpId` (typically the IdP at `privasys.id`,
-        // which has no enclave measurements), producing a bogus
-        // `Passkey (no enclave)` trust row.
-        mode: data.mode,
-        sdkPub: data.sdkPub,
-        appHost: data.appHost,
-        nonce: data.nonce,
-        expectedAppSni: data.expectedAppSni,
-        // Multi-app attestation: additional enclave hosts to voucher in the
-        // same ceremony. Expo push data values are strings, so the broker
-        // sends a JSON-array string; parse defensively.
-        extraAppHosts: parseHostList(data.extraAppHosts),
-    });
-}
 
 /** A sign-in, or a live session extended to another enclave. */
 function openConnect(data: Data, router: Router): void {
     const payload = authRequestPayload(data);
     if (!payload) return;
-    router.push({ pathname: '/connect', params: { payload, source: 'push' } });
+    // Kept until it ends, so Access can bring it back when another request
+    // opens over it.
+    const pending = usePendingSignInsStore.getState().remember(data, payload) ?? undefined;
+    router.push({ pathname: '/connect', params: { payload, source: 'push', ...(pending ? { pending } : {}) } });
 }
 
 /**

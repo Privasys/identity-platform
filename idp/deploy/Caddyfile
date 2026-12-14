@@ -49,6 +49,8 @@ privasys.id {
         header Content-Security-Policy "frame-ancestors *; script-src 'self'; object-src 'none'; base-uri 'none'"
         header Access-Control-Allow-Origin "*"
         header Cache-Control "no-cache"
+        # No browser guesses another type for anything here (the type file is text).
+        header X-Content-Type-Options "nosniff"
         # The client bundle's type file: text, not the video type a .ts extension maps to.
         @dts path *.d.ts
         header @dts Content-Type "text/plain; charset=utf-8"

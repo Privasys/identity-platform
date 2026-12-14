@@ -33,6 +33,7 @@ jest.mock('../services/notification-dismiss', () => ({
     DISMISS_TYPE: 'notification-dismiss',
     dismissHere: (k: string) => mockDismissHere(k),
     notificationAnswered: jest.fn(),
+    signInExpiresAt: (_d: unknown, at: number) => at + 300_000,
 }));
 jest.mock('../services/notify-seal', () => ({ openSealedNotification: jest.fn() }));
 const mockAnswer = jest.fn(async (_d: unknown) => true);

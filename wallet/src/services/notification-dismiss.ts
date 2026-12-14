@@ -53,6 +53,29 @@ const SHORT_LIVED = new Set([
 ]);
 export const STALE_AFTER_MS = 15 * 60 * 1000;
 
+/** A sign-in's lifetime when its push does not say: privasys.id's ceremony
+ *  and the relay's request details both last 5 minutes. */
+export const SIGN_IN_LIFETIME_MS = 5 * 60 * 1000;
+const SIGN_INS = new Set(['auth-request', 'voucher-request']);
+
+/**
+ * When a pushed sign-in expires, in milliseconds. The app that asked chose
+ * how long it waits, and its push says when that ends (`expiresAt`, Unix
+ * seconds). Without one, or with one that is not a time after the push and
+ * within STALE_AFTER_MS of it, the default lifetime from `at`.
+ */
+export function signInExpiresAt(data: Data, at: number): number {
+    const sent = millis(at);
+    const raw = data?.expiresAt;
+    const secs = typeof raw === 'number' ? raw : typeof raw === 'string' && /^\d{1,12}$/.test(raw) ? Number(raw) : NaN;
+    const exp = secs * 1000;
+    if (Number.isSafeInteger(secs) && exp > sent - CLOCK_SKEW_MS && exp <= sent + STALE_AFTER_MS) return exp;
+    return sent + SIGN_IN_LIFETIME_MS;
+}
+
+/** The difference allowed between the sender's clock and this phone's. */
+const CLOCK_SKEW_MS = 60 * 1000;
+
 type Data = Record<string, unknown> | undefined | null;
 
 /** The notifications module, loaded when first needed: never on the web, and
@@ -81,7 +104,9 @@ function millis(date: number): number {
 export function isStale(data: Data, date: number, now = Date.now()): boolean {
     const type = typeof data?.type === 'string' ? data.type : '';
     const at = millis(date);
-    return SHORT_LIVED.has(type) && at > 0 && now - at > STALE_AFTER_MS;
+    if (!SHORT_LIVED.has(type) || at <= 0) return false;
+    if (SIGN_INS.has(type)) return now > signInExpiresAt(data, at);
+    return now - at > STALE_AFTER_MS;
 }
 
 /**

@@ -15,7 +15,7 @@
 
 import { create } from 'zustand';
 
-import { STALE_AFTER_MS } from '@/services/notification-dismiss';
+import { signInExpiresAt } from '@/services/notification-dismiss';
 import { appName } from '@/utils/app-name';
 import { appNameOrHost } from '@/utils/hidden-chars';
 
@@ -30,6 +30,8 @@ export interface PendingSignIn {
     appLabel: string;
     /** When the push was sent or received, in milliseconds. */
     at: number;
+    /** When the sign-in expires, in milliseconds: as the app that asked chose. */
+    expiresAt: number;
 }
 
 interface PendingSignInsState {
@@ -53,7 +55,7 @@ export function signInRequestId(data: Data): string | null {
 
 /** The sign-ins still worth showing at `now`, newest first. */
 export function liveSignIns(pending: readonly PendingSignIn[], now = Date.now()): PendingSignIn[] {
-    return pending.filter((p) => now - p.at <= STALE_AFTER_MS).sort((a, b) => b.at - a.at);
+    return pending.filter((p) => now <= p.expiresAt).sort((a, b) => b.at - a.at);
 }
 
 export const usePendingSignInsStore = create<PendingSignInsState>((set) => ({
@@ -65,7 +67,10 @@ export const usePendingSignInsStore = create<PendingSignInsState>((set) => ({
         const host = text(data?.appHost) || text(data?.rpId);
         const appLabel = appNameOrHost(text(data?.appName), host) || appName(host);
         set((s) => ({
-            pending: [...s.pending.filter((p) => p.id !== id), { id, payload, appLabel, at: at < 1e12 ? at * 1000 : at }],
+            pending: [
+                ...s.pending.filter((p) => p.id !== id),
+                { id, payload, appLabel, at: at < 1e12 ? at * 1000 : at, expiresAt: signInExpiresAt(data, at) },
+            ],
         }));
         return id;
     },

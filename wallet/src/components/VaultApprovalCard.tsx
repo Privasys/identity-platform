@@ -345,7 +345,9 @@ export function VaultApprovalCard({
                         <Text style={styles.summaryText}>
                             {statement.withdrawn
                                 ? t('vaultApprovals.memberWithdrawnEffect', { member: statement.memberName, group: statement.groupName })
-                                : t('vaultApprovals.memberDestroyedEffect', {
+                                : statement.remaining.length === 0
+                                  ? t('vaultApprovals.memberNoneRemain')
+                                  : t('vaultApprovals.memberDestroyedEffect', {
                                       group: statement.groupName,
                                       members: statement.remaining.map((r) => r.name).join(', '),
                                   })}

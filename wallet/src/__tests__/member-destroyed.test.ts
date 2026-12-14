@@ -107,6 +107,14 @@ describe('member_destroyed', () => {
         expect(vaultApprovalCopy({ operation: 'member_destroyed' }).title).toBe('vaultApprovals.approveMemberDestroyed');
     });
 
+    it('reads the last member of a retired group, with none remaining', async () => {
+        const doc = statement().replace(/"remaining":\[[^\]]*\],/, '"remaining":[],');
+        const target = await sha256Hex(doc);
+        const checked = checkMemberDestroyedV2(opFor(target), summary(doc, target), NOW);
+        expect(checked).not.toBeNull();
+        expect(checked?.remaining).toEqual([]);
+    });
+
     it('reads a withdrawal as one', async () => {
         const doc = statement('privasys-member-destroyed-withdrawn');
         const target = await sha256Hex(doc);
@@ -122,7 +130,6 @@ describe('member_destroyed', () => {
             ['remaining is itself', statement().replace('10.0.0.1:54304', '141.94.219.130:54304')],
             ['remaining twice', statement().replace('10.0.0.2:54304', '10.0.0.1:54304')],
             ['remaining named twice', statement().replace('roubaix-54304', 'london-54304')],
-            ['no remaining', statement().replace(/"remaining":\[[^\]]*\],/, '"remaining":[],')],
             ['no port', statement().replace('141.94.219.130:54304', '141.94.219.130')],
             ['name with a newline', statement().replace('"paris-54304"', '"paris\\n54304"')],
             ['name with a direction mark', statement().replace('"paris-54304"', '"paris\\u202e54304"')],

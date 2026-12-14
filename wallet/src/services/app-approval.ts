@@ -196,7 +196,7 @@ export interface CheckedMemberStatement {
     memberName: string;
     endpoint: string;
     evidence: string;
-    /** The members the keys then move with. */
+    /** The members the keys then move with: none when this was the group's last member. */
     remaining: { name: string; endpoint: string }[];
     statedAt: number;
 }
@@ -231,7 +231,8 @@ export function parseMemberStatement(doc: string, groupId: string, memberId: str
     if (!own) return null;
     const evidence = s.evidence;
     if (typeof evidence !== 'string' || evidence === '' || evidence.length > 2000 || CONTROL.test(evidence.replace(/\n/g, ' '))) return null;
-    if (!Array.isArray(s.remaining) || s.remaining.length === 0 || s.remaining.length > 16) return null;
+    // Empty for the last member of a group that is retired entirely.
+    if (!Array.isArray(s.remaining) || s.remaining.length > 16) return null;
     const endpoints = new Set([own]);
     const names = new Set([s.member_name]);
     const remaining: { name: string; endpoint: string }[] = [];

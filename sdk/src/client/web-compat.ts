@@ -49,7 +49,8 @@ export async function channelFetch(channel: AppChannel, host: string, input: Req
     const body = hasBody ? new Uint8Array(await req.arrayBuffer()) : undefined;
     const headers: Record<string, string> = {};
     req.headers.forEach((v, k) => { headers[k] = v; });
-    const r = await channel.stream(req.method, path, body, { headers, signal: init?.signal ?? base?.signal });
+    const timeout = (init as { timeout?: number } | undefined)?.timeout;
+    const r = await channel.stream(req.method, path, body, { headers, signal: init?.signal ?? base?.signal, ...(timeout !== undefined ? { timeout } : {}) });
     const out = new Headers();
     for (const [k, v] of Object.entries(r.headers)) {
         try { out.set(k, v); } catch { /* a header fetch would not let a page see */ }

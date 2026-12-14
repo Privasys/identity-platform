@@ -8,7 +8,7 @@
  */
 
 export { AuthFrame } from './client/auth-frame';
-export { ApprovalRequiredError, ConnectError, InsufficientCreditsError, RequestRefusedError, UnsealedAnswerError } from './client/types';
+export { ApprovalRequiredError, ConnectError, DEFAULT_REQUEST_TIMEOUT, InsufficientCreditsError, RequestRefusedError, RequestTimeoutError, UnsealedAnswerError } from './client/types';
 export { SdkVersionError } from './frame-protocol';
 export { IdpGate } from './idp';
 
@@ -16,6 +16,7 @@ export { IdpGate } from './idp';
 // privasys-auth-client.d.ts, so a page that loads the bundle has them.
 export type {
     AppChannel,
+    AppRequestInit,
     AppResponse,
     AppStreamResponse,
     AppWebSocket,

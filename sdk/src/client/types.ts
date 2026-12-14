@@ -221,6 +221,30 @@ export class ApprovalRequiredError extends Error {
     }
 }
 
+/** How long a request waits for the app by default (ms): see {@link AppRequestInit}. */
+export const DEFAULT_REQUEST_TIMEOUT = 60_000;
+
+/**
+ * The options of a request: fetch's, and `timeout`, how long to wait for the
+ * app's answer in ms (for a stream, for its status and headers). Default
+ * {@link DEFAULT_REQUEST_TIMEOUT}; 0 waits for ever. Long uploads and
+ * downloads set more.
+ */
+export type AppRequestInit = RequestInit & { timeout?: number };
+
+/**
+ * The app did not answer within the request's `timeout`. The request may
+ * still have reached it and run: do not repeat a write without checking.
+ */
+export class RequestTimeoutError extends Error {
+    readonly timeout: number;
+    constructor(timeout: number, what: string) {
+        super(`${what}: no answer from the app within ${Math.round(timeout / 1000)} s; it may still have run`);
+        this.name = 'RequestTimeoutError';
+        this.timeout = timeout;
+    }
+}
+
 /**
  * A request on a sealed channel got an answer the app did not seal. It came
  * from something on the way, so it says nothing about the app or its data.
@@ -316,8 +340,8 @@ export interface AppChannel {
     readonly transport: 'sealed' | 'direct';
     /** `path` starts with "/" and may carry a query string; `body` is sent
      *  as is when bytes or a string, as JSON otherwise. */
-    request(method: string, path: string, body?: unknown, init?: RequestInit): Promise<AppResponse>;
-    stream(method: string, path: string, body?: unknown, init?: RequestInit): Promise<AppStreamResponse>;
+    request(method: string, path: string, body?: unknown, init?: AppRequestInit): Promise<AppResponse>;
+    stream(method: string, path: string, body?: unknown, init?: AppRequestInit): Promise<AppStreamResponse>;
     openWebSocket(path: string): Promise<AppWebSocket>;
     /**
      * The browser's `fetch`, to this app over this channel: same arguments,

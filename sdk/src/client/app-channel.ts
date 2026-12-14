@@ -12,7 +12,7 @@ import { DirectWebSocket, headerRecord, sendDirect } from '../direct-request';
 import { cloneableInit } from './session';
 import type { SessionFrame } from './session-frame';
 import { ChannelWebSocket, channelFetch, type ChannelWebSocketOptions } from './web-compat';
-import { RequestRefusedError, UnsealedAnswerError, type AppChannel, type ChannelEnd, type AppResponse, type AppStreamResponse, type AppWebSocket } from './types';
+import { DEFAULT_REQUEST_TIMEOUT, RequestRefusedError, RequestTimeoutError, UnsealedAnswerError, type AppChannel, type AppRequestInit, type ChannelEnd, type AppResponse, type AppStreamResponse, type AppWebSocket } from './types';
 
 type ChannelState = AppChannel['state'];
 
@@ -95,12 +95,14 @@ export class Channel implements AppChannel {
         return this.impl;
     }
 
-    async request(method: string, path: string, body?: unknown, init?: RequestInit): Promise<AppResponse> {
-        return this.current().request(method, path, body, init);
+    async request(method: string, path: string, body?: unknown, init?: AppRequestInit): Promise<AppResponse> {
+        const t = this.current();
+        return withDeadline(`${method} ${path}`, init, (i) => t.request(method, path, body, i));
     }
 
-    async stream(method: string, path: string, body?: unknown, init?: RequestInit): Promise<AppStreamResponse> {
-        return this.current().stream(method, path, body, init);
+    async stream(method: string, path: string, body?: unknown, init?: AppRequestInit): Promise<AppStreamResponse> {
+        const t = this.current();
+        return withDeadline(`${method} ${path}`, init, (i) => t.stream(method, path, body, i), true);
     }
 
     async openWebSocket(path: string): Promise<AppWebSocket> {
@@ -379,5 +381,35 @@ export class SealedBridge {
         this.streams.clear();
         for (const s of this.sockets.values()) s.closed({ code: 1006, reason: 'AuthFrame destroyed', wasClean: false });
         this.sockets.clear();
+    }
+}
+
+
+/**
+ * Run `send` with the request's deadline (AppRequestInit.timeout): past it
+ * the request is aborted and the call fails with a RequestTimeoutError. The
+ * caller's own signal still aborts it, for a stream also once its body is
+ * flowing (`streaming`). `timeout` is not passed on.
+ */
+async function withDeadline<T>(what: string, init: AppRequestInit | undefined, send: (init: RequestInit) => Promise<T>, streaming = false): Promise<T> {
+    const { timeout = DEFAULT_REQUEST_TIMEOUT, ...rest } = init ?? {};
+    if (!timeout || timeout === Infinity) return send(rest);
+    const ctl = new AbortController();
+    const outer = rest.signal;
+    const onAbort = (): void => ctl.abort(outer?.reason);
+    if (outer) {
+        if (outer.aborted) ctl.abort(outer.reason);
+        else outer.addEventListener('abort', onAbort, { once: true });
+    }
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; ctl.abort(); }, timeout);
+    try {
+        return await send({ ...rest, signal: ctl.signal });
+    } catch (e) {
+        if (timedOut) throw new RequestTimeoutError(timeout, what);
+        throw e;
+    } finally {
+        clearTimeout(timer);
+        if (!streaming) outer?.removeEventListener('abort', onAbort);
     }
 }

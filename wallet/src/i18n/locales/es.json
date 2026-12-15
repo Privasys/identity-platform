@@ -224,6 +224,7 @@
     "signInRequest": "Solicitud de inicio de sesión",
     "thisService": "Este servicio",
     "requestedByAgent": "Solicitado por «{{agent}}». Al aprobarlo, le permites actuar en tu nombre hasta que lo revoques en Ajustes.",
+    "insightsSee": "Ver el uso de {{app}} y volver a {{host}}",
     "deny": "Denegar",
     "authenticate": "Autenticación",
     "signInTo": "Iniciar sesión en {{host}}",

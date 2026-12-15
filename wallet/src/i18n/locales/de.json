@@ -224,6 +224,7 @@
     "signInRequest": "Anmeldeanforderung",
     "thisService": "Dieser Dienst",
     "requestedByAgent": "Angefordert von „{{agent}}“. Mit der Freigabe darf dieser Agent in Ihrem Namen handeln, bis Sie ihn in den Einstellungen widerrufen.",
+    "insightsSee": "Nutzung von {{app}} ansehen, zurück zu {{host}}",
     "deny": "Ablehnen",
     "authenticate": "Authentifizierung",
     "signInTo": "Bei {{host}} anmelden",

@@ -224,6 +224,7 @@
     "signInRequest": "Loginanmodning",
     "thisService": "Denne tjeneste",
     "requestedByAgent": "Anmodet af “{{agent}}”. Hvis du godkender, må den handle som dig, indtil du tilbagekalder den i Indstillinger.",
+    "insightsSee": "Se forbruget for {{app}} og vend tilbage til {{host}}",
     "deny": "Afvis",
     "authenticate": "Godkendelse",
     "signInTo": "Log ind på {{host}}",

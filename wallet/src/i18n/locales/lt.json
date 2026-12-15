@@ -260,6 +260,7 @@
     "signInRequest": "Prisijungimo prašymas",
     "thisService": "Ši paslauga",
     "requestedByAgent": "Paprašė „{{agent}}“. Patvirtinus jis galės veikti jūsų vardu, kol atšauksite prieigą skiltyje Nustatymai.",
+    "insightsSee": "Peržiūrėti {{app}} naudojimą ir grįžti į {{host}}",
     "deny": "Atmesti",
     "authenticate": "Autentifikuotis",
     "signInTo": "Prisijungti prie {{host}}",

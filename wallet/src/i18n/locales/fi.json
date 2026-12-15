@@ -224,6 +224,7 @@
     "signInRequest": "Kirjautumispyyntö",
     "thisService": "Tämä palvelu",
     "requestedByAgent": "Pyytäjä ”{{agent}}”. Hyväksymällä annat sen toimia puolestasi, kunnes peruutat sen Asetuksissa.",
+    "insightsSee": "Näytä sovelluksen {{app}} käyttö ja palaa osoitteeseen {{host}}",
     "deny": "Hylkää",
     "authenticate": "Tunnistautuminen",
     "signInTo": "Kirjaudu palveluun {{host}}",

@@ -224,6 +224,7 @@
     "signInRequest": "Žádost o přihlášení",
     "thisService": "Tato služba",
     "requestedByAgent": "Vyžádáno agentem „{{agent}}“. Schválením mu umožníte jednat vaším jménem, dokud jej neodvoláte v Nastavení.",
+    "insightsSee": "Zobrazit využití {{app}} a vrátit se na {{host}}",
     "deny": "Zamítnout",
     "authenticate": "Ověření",
     "signInTo": "Přihlásit se k {{host}}",

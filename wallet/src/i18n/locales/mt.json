@@ -260,6 +260,7 @@
     "signInRequest": "Talba għal login",
     "thisService": "Dan is-servizz",
     "requestedByAgent": "Mitlub minn „{{agent}}”. Jekk tapprova, jista' jaġixxi f'ismek sakemm tirrevokah fl-Issettjar.",
+    "insightsSee": "Ara l-użu ta' {{app}}, u erġa' lura għal {{host}}",
     "deny": "Ċaħad",
     "authenticate": "Awtentika",
     "signInTo": "Idħol fi {{host}}",

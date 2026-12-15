@@ -260,6 +260,7 @@
     "signInRequest": "Cerere de autentificare",
     "thisService": "Acest serviciu",
     "requestedByAgent": "Solicitat de „{{agent}}”. Dacă aprobi, poate acționa în numele tău până când îi revoci accesul din Setări.",
+    "insightsSee": "Vedeți utilizarea {{app}} și reveniți la {{host}}",
     "deny": "Refuză",
     "authenticate": "Autentifică-te",
     "signInTo": "Autentificare la {{host}}",

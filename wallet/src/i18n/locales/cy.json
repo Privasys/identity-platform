@@ -260,6 +260,7 @@
     "signInRequest": "Cais i fewngofnodi",
     "thisService": "Y gwasanaeth hwn",
     "requestedByAgent": "Gofynnwyd gan „{{agent}}”. Os byddwch yn cymeradwyo, caiff weithredu ar eich rhan nes i chi ei ddirymu yn y Gosodiadau.",
+    "insightsSee": "Gweld defnydd {{app}}, gan ddychwelyd i {{host}}",
     "deny": "Gwrthod",
     "authenticate": "Dilysu",
     "signInTo": "Mewngofnodi i {{host}}",

@@ -260,6 +260,7 @@
     "signInRequest": "Iarratas sínithe isteach",
     "thisService": "An tseirbhís seo",
     "requestedByAgent": "Iarrtha ag „{{agent}}”. Má cheadaíonn tú é, féadfaidh sé gníomhú i d'ainm go dtí go gcúlghairfidh tú é sna Socruithe.",
+    "insightsSee": "Féach úsáid {{app}}, ag filleadh ar {{host}}",
     "deny": "Diúltaigh",
     "authenticate": "Fíordheimhnigh",
     "signInTo": "Sínigh isteach in {{host}}",

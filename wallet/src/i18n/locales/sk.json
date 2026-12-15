@@ -260,6 +260,7 @@
     "signInRequest": "Žiadosť o prihlásenie",
     "thisService": "Táto služba",
     "requestedByAgent": "Požiadal o to „{{agent}}“. Ak to schválite, môže konať za vás, kým mu prístup nezrušíte v Nastaveniach.",
+    "insightsSee": "Zobraziť využitie {{app}} a vrátiť sa na {{host}}",
     "deny": "Zamietnuť",
     "authenticate": "Overiť",
     "signInTo": "Prihlásiť sa do {{host}}",

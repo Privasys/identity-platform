@@ -224,6 +224,7 @@
     "signInRequest": "Aanmeldverzoek",
     "thisService": "Deze dienst",
     "requestedByAgent": "Aangevraagd door “{{agent}}”. Met goedkeuring mag deze namens jou handelen totdat je hem intrekt in Instellingen.",
+    "insightsSee": "Gebruik van {{app}} bekijken en teruggaan naar {{host}}",
     "deny": "Weigeren",
     "authenticate": "Authenticatie",
     "signInTo": "Aanmelden bij {{host}}",

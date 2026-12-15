@@ -224,6 +224,7 @@
     "signInRequest": "Prośba o zalogowanie",
     "thisService": "Ta usługa",
     "requestedByAgent": "Zażądane przez „{{agent}}”. Zatwierdzenie pozwala mu działać w Twoim imieniu, dopóki nie cofniesz tego w Ustawieniach.",
+    "insightsSee": "Zobacz użycie {{app}} i wróć do {{host}}",
     "deny": "Odmów",
     "authenticate": "Uwierzytelnianie",
     "signInTo": "Zaloguj się do {{host}}",

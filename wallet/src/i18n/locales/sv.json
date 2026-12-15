@@ -224,6 +224,7 @@
     "signInRequest": "Inloggningsbegäran",
     "thisService": "Den här tjänsten",
     "requestedByAgent": "Begärt av ”{{agent}}”. Om du godkänner får den agera som du tills du återkallar den i Inställningar.",
+    "insightsSee": "Se användningen av {{app}} och gå tillbaka till {{host}}",
     "deny": "Neka",
     "authenticate": "Autentisering",
     "signInTo": "Logga in på {{host}}",

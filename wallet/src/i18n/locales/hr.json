@@ -260,6 +260,7 @@
     "signInRequest": "Zahtjev za prijavu",
     "thisService": "Ova usluga",
     "requestedByAgent": "Zatražio „{{agent}}”. Ako odobrite, može djelovati u vaše ime dok mu pristup ne opozovete u Postavkama.",
+    "insightsSee": "Pregled korištenja aplikacije {{app}}, s povratkom na {{host}}",
     "deny": "Odbij",
     "authenticate": "Autentificiraj",
     "signInTo": "Prijava na {{host}}",

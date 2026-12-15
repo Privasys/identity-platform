@@ -15,7 +15,7 @@ import type { AuthSession } from '../types';
 import { AuthUI, type AuthUIConfig, type SignInResult } from '../ui';
 import { DEVICE_POPUP_URL, deviceLabels, shown, askDevicePopup } from './device-popup';
 import { postToken } from './frame-key';
-import { type DeviceRequest, deviceGate, lookupDeviceRequest, operationGate, sanitiseOperation, waitAuthenticated } from './idp-approvals';
+import { type DeviceRequest, type SigninRequest, deviceGate, lookupDeviceRequest, lookupSigninRequest, operationGate, sanitiseOperation, sanitiseSigninRequest, signinAllowed, waitAuthenticated } from './idp-approvals';
 import { sessions } from './page-scope';
 import type { MessageContext } from './router';
 import { sanitisePitch, sanitiseApp, sanitiseLinkNonce, sanitiseDeviceUserCode, sanitiseAudience, sanitiseMethods, sanitisePresentation, sanitiseSpend } from './sanitise';
@@ -164,6 +164,8 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
         deviceSignIn?: unknown;
         /** Approve an operation someone started; sanitised below. */
         operationApproval?: unknown;
+        /** Run a sign-in the hosted page /signin opened; sanitised below. */
+        signinRequest?: unknown;
     } = data.config;
     const parentOrigin = e.origin;
     // What a sign-in that hands the page no session never takes.
@@ -231,6 +233,37 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
         }
         signInOnly();
     }
+    // A sign-in the identity provider's hosted page opened (/signin): the
+    // ceremony runs on that session, and only when this frame and the page
+    // embedding it are both https://privasys.id. Everything shown comes
+    // from the identity provider (the app's registered name and the host
+    // the sign-in returns to), never from the page. The code goes to the
+    // page, which reads it with its own cookie; this frame gets none.
+    let signin: SigninRequest | null = null;
+    if (config.signinRequest !== undefined) {
+        const signinSession = sanitiseSigninRequest(config.signinRequest);
+        if (!signinSession || linkNonce || device || deviceSignIn || !signinAllowed(parentOrigin, globalThis.location.origin)) {
+            window.parent.postMessage({ type: 'privasys:error', error: 'this sign-in cannot run on this page' }, parentOrigin);
+            return;
+        }
+        try {
+            signin = await lookupSigninRequest(globalThis.location.origin, signinSession);
+        } catch (err) {
+            window.parent.postMessage({ type: 'privasys:error', error: err instanceof Error ? err.message : 'This sign-in is not known here, or it is over' }, parentOrigin);
+            return;
+        }
+        config.methods = ['wallet', 'passkey'];
+        config.clientId = signin.clientId;
+        config.appName = signin.appName;
+        if (signin.brokerUrl) config.brokerUrl = signin.brokerUrl;
+        config.pitch = {
+            title: 'See usage',
+            description: 'Sign in to see the usage of ' + signin.appName + '. You return to ' + signin.returnHost + '.',
+        };
+        delete config.app;
+        delete config.providers;
+        signInOnly();
+    }
     // Every sign-in is for a client; only an operation approval, which
     // signs nobody in, has none.
     if (config.operationApproval === undefined && (typeof config.clientId !== 'string' || !config.clientId)) {
@@ -244,7 +277,7 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
         window.parent.postMessage({ type: 'privasys:error', error: 'Sign-in is unavailable right now. Try again in a moment.' }, parentOrigin);
         return;
     }
-    if (!device && !linkNonce && !deviceSignIn) {
+    if (!device && !linkNonce && !deviceSignIn && !signin) {
         const asked = sanitiseAudience(config.audience);
         if (asked && pageScope.platforms.includes(asked) && asked !== pageScope.platform) {
             window.parent.postMessage({ type: 'privasys:error', error: `audience ${asked} is not for a page on this platform` }, parentOrigin);
@@ -302,7 +335,7 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
     // provider's own pages only.
     if (config.operationApproval !== undefined) {
         const operation = sanitiseOperation(config.operationApproval);
-        if (!operation || linkNonce || device || deviceSignIn || !idpPage) {
+        if (!operation || linkNonce || device || deviceSignIn || signin || !idpPage) {
             window.parent.postMessage({ type: 'privasys:error', error: 'this approval cannot be shown on this page' }, parentOrigin);
             return;
         }
@@ -416,7 +449,7 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
         // the wallet's own verification. Withheld when the sign-in
         // approves enclave hosts: that needs the full wallet ceremony.
         const priorSession = sessions.get(initKey);
-        const stepUpEligible = !linkNonce && !device && !deviceSignIn && !!(priorSession?.token
+        const stepUpEligible = !linkNonce && !device && !deviceSignIn && !signin && !!(priorSession?.token
             && priorSession.clientId === clientId
             && !isTokenExpired(priorSession.token)
             && !apps.length);
@@ -440,7 +473,14 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
         // A device request already has its session at the identity
         // provider: the ceremony runs on that one, and no new request
         // is made.
-        const authData = device
+        const authData = signin
+            ? {
+                session_id: signin.sessionId,
+                poll_url: signin.pollUrl,
+                qr_payload: signin.qrPayload,
+                requested_attributes: undefined,
+            }
+            : device
             ? {
                 session_id: device.sessionId,
                 poll_url: `${idpBase}/session/status?session_id=${encodeURIComponent(device.sessionId)}`,
@@ -760,7 +800,13 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
         //    - Wallet (relay): call /session/complete to bridge.
         //    - Social: the popup callback already marked it complete, so
         //      call /session/complete to get the code (it's idempotent).
-        if (device) {
+        if (signin) {
+            // The identity provider marks the sign-in done when the passkey
+            // or the wallet's assertion reaches it; the code waits there for
+            // the page.
+            await waitAuthenticated(pollUrl);
+            code = '';
+        } else if (device) {
             // The wallet answered over the relay: hand what it shared
             // to the identity provider, which completes the request.
             // A wallet that answered the identity provider directly
@@ -790,6 +836,15 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
         } // end full ceremony (skipped when the step-up push completed)
 
         // 5. Exchange code for JWT tokens.
+        // A hosted sign-in is done: the page reads its code with its own
+        // cookie and goes to the app's callback. This frame redeems nothing.
+        if (signin) {
+            window.parent.postMessage(
+                { type: 'privasys:result', result: { approved: true, sessionToken: '', method: uiResult?.method ?? 'wallet', sessionId: oidcSessionId } },
+                parentOrigin,
+            );
+            return;
+        }
         // A device request is approved now. Its tokens go to the device
         // that asked, which redeems them itself: this page gets none.
         if (device) {

@@ -14,6 +14,10 @@
  *    token stays in the frame.
  *  - `operationApproval`: approve one operation someone started elsewhere,
  *    in the wallet or with a passkey the page runs itself.
+ *  - `signinRequest`: run the ceremony of a sign-in the identity provider's
+ *    hosted page (/signin) opened, named by its session id. The frame takes
+ *    it only from https://privasys.id itself and reads everything it shows
+ *    from the identity provider; the code goes to the page, never the frame.
  *
  * `run()` resolves with `approved: true`, or with `approved: false` and the
  * outcome when the person declined or the approval failed; the gate then
@@ -29,6 +33,7 @@ export type { GateAppearance, GateOutcome } from './client/types';
 export interface IdpGateConfig extends GateAppearance {
     deviceRequest?: { userCode: string };
     deviceSignIn?: { userCode: string; clientId: string; methods?: readonly ('wallet' | 'passkey' | 'social')[] };
+    signinRequest?: { sessionId: string };
     /**
      * The gate shows that the wallet was notified, the QR code that opens the
      * approval in the wallet (`walletLink`), and a passkey button that calls
@@ -51,8 +56,8 @@ export class IdpGate {
     private gate: GateRun | null = null;
 
     constructor(config: IdpGateConfig) {
-        const kinds = [config.deviceRequest, config.deviceSignIn, config.operationApproval].filter(Boolean).length;
-        if (kinds !== 1) throw new Error('IdpGate: give exactly one of deviceRequest, deviceSignIn, operationApproval');
+        const kinds = [config.deviceRequest, config.deviceSignIn, config.operationApproval, config.signinRequest].filter(Boolean).length;
+        if (kinds !== 1) throw new Error('IdpGate: give exactly one of deviceRequest, deviceSignIn, operationApproval, signinRequest');
         this.config = config;
     }
 
@@ -75,6 +80,7 @@ export class IdpGate {
                 ...(c.timeout ? { timeout: c.timeout } : {}),
                 ...(c.brokerUrl ? { brokerUrl: c.brokerUrl } : {}),
                 ...(c.deviceRequest ? { deviceRequest: { userCode: c.deviceRequest.userCode } } : {}),
+                ...(c.signinRequest ? { signinRequest: { sessionId: c.signinRequest.sessionId } } : {}),
                 ...(c.deviceSignIn ? {
                     deviceSignIn: { userCode: c.deviceSignIn.userCode },
                     clientId: c.deviceSignIn.clientId,

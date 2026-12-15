@@ -50,6 +50,65 @@ export async function lookupDeviceRequest(idpBase: string, userCode: string): Pr
     };
 }
 
+/** The identity provider's own origin: the only page a signinRequest runs on. */
+export const SIGNIN_PAGE_ORIGIN = 'https://privasys.id';
+
+/**
+ * Whether a signinRequest may run: the embedding page is exactly
+ * https://privasys.id and so is this frame. Any other window, including
+ * another page of another origin that embeds this frame, is refused.
+ */
+export function signinAllowed(parentOrigin: string, frameOrigin: string): boolean {
+    return parentOrigin === SIGNIN_PAGE_ORIGIN && frameOrigin === SIGNIN_PAGE_ORIGIN;
+}
+
+/** A session id as /signin makes it: 32 lowercase hex. */
+export function sanitiseSigninRequest(v: unknown): string | undefined {
+    const id = v && typeof v === 'object' ? (v as { sessionId?: unknown }).sessionId : undefined;
+    return typeof id === 'string' && /^[0-9a-f]{32}$/.test(id) ? id : undefined;
+}
+
+/** A sign-in the hosted page opened, as the identity provider states it. */
+export interface SigninRequest {
+    sessionId: string;
+    clientId: string;
+    appName: string;
+    returnHost: string;
+    qrPayload: string;
+    pollUrl: string;
+    brokerUrl?: string;
+}
+
+/**
+ * Reads a sign-in the hosted page opened. The identity provider answers only
+ * the browser that opened it (its cookie), and says everything shown: the
+ * app's registered name and the host the sign-in returns to.
+ */
+export async function lookupSigninRequest(idpBase: string, sessionId: string): Promise<SigninRequest> {
+    const resp = await fetch(`${idpBase}/signin/session?session_id=${encodeURIComponent(sessionId)}`, {
+        cache: 'no-store',
+        credentials: 'same-origin',
+    });
+    if (!resp.ok) throw new Error('This sign-in is not known here, or it is over');
+    const data = await resp.json();
+    const text = (v: unknown): string => (typeof v === 'string' ? v : '');
+    const decoded = b64urlJson(new URL(text(data.qr_payload)).searchParams.get('p') ?? '');
+    if (!decoded || text(decoded.sessionId) !== sessionId || text(data.session_id) !== sessionId) {
+        throw new Error('This sign-in cannot run here');
+    }
+    const pollUrl = text(data.poll_url);
+    if (!pollUrl.startsWith(`${idpBase}/signin/status?`)) throw new Error('This sign-in cannot run here');
+    return {
+        sessionId,
+        clientId: text(data.client_id),
+        appName: text(data.app_name),
+        returnHost: text(data.return_host),
+        qrPayload: text(data.qr_payload),
+        pollUrl,
+        ...(text(decoded.brokerUrl) ? { brokerUrl: text(decoded.brokerUrl) } : {}),
+    };
+}
+
 /** An operation to approve, as the page passed it. */
 export interface OperationRequest {
     walletLink: string;

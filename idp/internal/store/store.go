@@ -262,6 +262,16 @@ func migrate(db *sql.DB) error {
 			public_key BLOB NOT NULL,
 			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 		);
+
+		-- The usage-insights sign-in (clients/insights.go): for each app, the
+		-- name shown and the exact runtime callbacks its dashboard returns
+		-- to, as the control plane registers them.
+		CREATE TABLE IF NOT EXISTS insights_apps (
+			app_id        TEXT PRIMARY KEY,
+			app_name      TEXT NOT NULL,
+			redirect_uris TEXT NOT NULL DEFAULT '[]',
+			updated_at    DATETIME DEFAULT CURRENT_TIMESTAMP
+		);
 	`)
 	if err != nil {
 		return err

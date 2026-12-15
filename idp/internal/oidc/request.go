@@ -41,6 +41,9 @@ type RequestFacts struct {
 	// DeviceDisplay is what the wallet shows for a device request, and what
 	// its passkey challenge commits to (device_display.go).
 	DeviceDisplay *DeviceDisplay
+	// Insights is what the wallet shows for a usage-insights sign-in: the
+	// app's registered name and the host the sign-in returns to (signin.go).
+	Insights *InsightsDisplay
 }
 
 // SealedRequest is the attested apps a page asks the person to approve within
@@ -204,6 +207,11 @@ func HandleSessionRequest(reg *clients.Registry, ss *SessionStore) http.HandlerF
 		}
 		if s.Facts.Sealed != nil {
 			out["sealed"] = s.Facts.Sealed
+		}
+		// A usage-insights sign-in: "See usage of <app_name>, returning to
+		// <return_host>", from the app's registration.
+		if s.Facts.Insights != nil {
+			out["insights"] = s.Facts.Insights
 		}
 		// The F5 presentation request (f5.go), when the sign-in has one.
 		if pr := presentationRequest(&s); pr != nil {

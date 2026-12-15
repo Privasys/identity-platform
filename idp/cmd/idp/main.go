@@ -202,6 +202,10 @@ func main() {
 		[]string{cfg.IssuerURL + "/device"}, "", []string{"email", "name"}); err != nil {
 		log.Printf("warning: failed to ensure privasys-cli client: %v", err)
 	}
+	// The usage-insights sign-in (clients/insights.go, oidc/signin.go).
+	if err := clientReg.EnsureInsightsClient(); err != nil {
+		log.Printf("warning: failed to ensure %s client: %v", clients.InsightsClientID, err)
+	}
 
 	// FIDO2 handler.
 	fido2Handler, err := fido2.NewHandler(fido2.Config{
@@ -406,6 +410,11 @@ func main() {
 	// Verification page (privasys.id/device) + its JSON endpoints: consent
 	// lookup, approve (Bearer user token from the page's SDK login) and deny.
 	mux.HandleFunc("GET /device", oidc.HandleDevicePage())
+	// The usage-insights sign-in's hosted page and its two cookie-bound
+	// reads (oidc/signin.go).
+	mux.HandleFunc("GET /signin", oidc.HandleSignInPage(clientReg, sessionStore, cfg.IssuerURL))
+	mux.HandleFunc("GET /signin/session", oidc.HandleSignInSession(sessionStore, cfg.IssuerURL))
+	mux.HandleFunc("GET /signin/status", oidc.HandleSignInStatus(sessionStore))
 	mux.HandleFunc("GET /device/lookup", oidc.HandleDeviceLookup(deviceStore, sessionStore))
 	mux.HandleFunc("POST /device/approve", oidc.HandleDeviceApprove(issuer, deviceStore, sessionStore, codeStore))
 	mux.HandleFunc("POST /device/deny", oidc.HandleDeviceDeny(deviceStore))
@@ -520,6 +529,12 @@ func main() {
 	mux.HandleFunc("POST /clients/{id}/privacy-policy", clients.HandleSetPrivacyPolicy(clientReg, cfg.AdminToken))
 	// A tool client a person uses to reach any attested app (the explorer).
 	mux.HandleFunc("POST /clients/{id}/any-app", clients.HandleSetAnyAppAudience(clientReg, cfg.AdminToken))
+	// Each app's name and dashboard callbacks for the usage-insights sign-in,
+	// registered by the control plane (clients/insights.go).
+	insightsApp := clients.HandleInsightsApp(clientReg, cfg.AdminToken)
+	mux.HandleFunc("PUT /clients/privasys-insights/apps/{app_id}", insightsApp)
+	mux.HandleFunc("GET /clients/privasys-insights/apps/{app_id}", insightsApp)
+	mux.HandleFunc("DELETE /clients/privasys-insights/apps/{app_id}", insightsApp)
 	// Where an attested app is served, reported by its control plane: the
 	// client standing for the app accepts sign-ins from those pages.
 	mux.HandleFunc("POST /admin/apps/{app_id}/origins", clients.HandleSetAppOrigins(clientReg, cfg.AdminToken))
@@ -1067,7 +1082,9 @@ func main() {
 
 func corsMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == oidc.RequestPath {
+		// The hosted sign-in's page and reads are privasys.id's own: no other
+		// page may read them, cookie or not (oidc/signin.go).
+		if r.URL.Path == oidc.RequestPath || r.URL.Path == "/signin" || strings.HasPrefix(r.URL.Path, "/signin/") {
 			next.ServeHTTP(w, r)
 			return
 		}

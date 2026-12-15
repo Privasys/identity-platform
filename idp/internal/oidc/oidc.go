@@ -524,6 +524,12 @@ type AuthSession struct {
 
 	// F5 is the sign-in's presentation request (f5.go), nil when it has none.
 	F5 *F5Request
+
+	// SignInBinding, for a sign-in opened on the hosted page (signin.go), is
+	// the hash of the cookie of the browser that opened it: only that
+	// browser reads its state and its code. qrPayload is its wallet link.
+	SignInBinding string
+	qrPayload     string
 }
 
 // SessionStore manages pending authorization sessions.
@@ -824,6 +830,13 @@ func HandleAuthorize(reg *clients.Registry, sessionStore *SessionStore, issuerUR
 			errorResponse(w, http.StatusBadRequest, "invalid_client", "Unknown client_id")
 			return
 		}
+		// The usage-insights sign-in opens only on the hosted page, bound to
+		// the browser that opened it (signin.go), never here.
+		if clientID == clients.InsightsClientID {
+			errorResponse(w, http.StatusBadRequest, "unauthorized_client",
+				"This client signs in on /signin only")
+			return
+		}
 
 		// Validate redirect_uri when provided.
 		if redirectURI != "" && !client.ValidRedirectURI(redirectURI) {
@@ -1062,7 +1075,9 @@ func HandleSessionStatus(sessions *SessionStore) http.HandlerFunc {
 		resp := map[string]interface{}{
 			"authenticated": done,
 		}
-		if done {
+		// An insights sign-in's code goes only to the browser that opened
+		// it, through /signin/status (signin.go).
+		if done && session.ClientID != clients.InsightsClientID {
 			callbackURL := session.RedirectURI +
 				"?code=" + url.QueryEscape(session.AuthCode)
 			if session.State != "" {
@@ -1102,6 +1117,12 @@ func HandleSessionComplete(codes *CodeStore, sessions *SessionStore) http.Handle
 		session, ok := sessions.Get(req.SessionID)
 		if !ok {
 			errorResponse(w, http.StatusNotFound, "invalid_request", "Session not found or expired")
+			return
+		}
+		// An insights sign-in's code goes only to the browser that opened
+		// it, through /signin/status (signin.go).
+		if session.ClientID == clients.InsightsClientID {
+			errorResponse(w, http.StatusForbidden, "invalid_request", "This sign-in completes on its own page")
 			return
 		}
 
@@ -1347,6 +1368,13 @@ func handleAuthorizationCodeGrant(w http.ResponseWriter, r *http.Request,
 // frameKey is the key the sign-in's frame proved, empty for none.
 func issueTokensForCode(w http.ResponseWriter, ac *AuthCode,
 	reg *clients.Registry, issuer *tokens.Issuer, db *store.DB, sess *sessions.Store, frames *FrameKeys, frameKey string) {
+
+	// A usage-insights sign-in has tokens of its own kind (signin.go),
+	// whatever the client's registration says.
+	if ac.ClientID == clients.InsightsClientID {
+		issueInsightsTokens(w, ac, issuer)
+		return
+	}
 
 	// Resolve profile attributes from transient auth code data
 	// (wallet relay or social IdP). No profile data is stored server-side.

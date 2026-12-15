@@ -53,7 +53,7 @@ var recorded = []string{
 	"origins", "relays", "app_ids", "providers", "enabled", "jwks_uri", "url",
 	"mode", "sector", "platform", "subject", "billable", "billable_rp", "billing_account_id", "account_id", "rp_id",
 	"before", "keep", "apply",
-	"app_id", "type",
+	"app_id", "type", "app_name",
 }
 
 const (

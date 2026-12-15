@@ -44,6 +44,17 @@ async function sessionToken(): Promise<string> {
 }
 
 /**
+ * privasys.id no longer knows the cached session (it keeps wallet sessions in
+ * memory, so a restart ends them before their expiry): drop it, so the next
+ * request signs in again.
+ */
+function dropSession(): void {
+    const store = useAuthStore.getState();
+    const slot = store.privasysId;
+    if (slot?.sessionToken) store.setPrivasysId({ ...slot, sessionToken: '', sessionExpiresAt: 0 });
+}
+
+/**
  * privasys.id has no App Attest key that passed its full checks for this
  * wallet (none was ever recorded, or it is too old). A new wallet attestation
  * records one.
@@ -80,11 +91,20 @@ async function askKeyAttestation(keyHash: string, cNonce: string): Promise<strin
     const state = await AppAttest.getState(WIA_ATTEST_SCOPE);
     if (!state.supported || !state.keyId) throw new Error('this phone has no App Attest key for the wallet attestation');
     const assertion = await AppAttest.generateAssertion(base64Std(keyAttestationClientDataHash(keyHash, cNonce)), WIA_ATTEST_SCOPE);
-    const res = await fetch(`${IDP_BASE_URL}/wia/key-attestation`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer wallet:${await sessionToken()}` },
-        body: JSON.stringify({ key_id: state.keyId, assertion, key_hash: keyHash, c_nonce: cNonce }),
-    });
+    const body = JSON.stringify({ key_id: state.keyId, assertion, key_hash: keyHash, c_nonce: cNonce });
+    const send = async () =>
+        fetch(`${IDP_BASE_URL}/wia/key-attestation`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer wallet:${await sessionToken()}` },
+            body,
+        });
+    let res = await send();
+    if (res.status === 401) {
+        // A session privasys.id has forgotten: sign in again, once. The
+        // assertion is not spent, as the request was refused before it.
+        dropSession();
+        res = await send();
+    }
     if (!res.ok) {
         const reason = res.status === 403 ? await res.text().catch(() => '') : '';
         if (NO_RECORDED_KEY.test(reason)) throw new NoRecordedKey('key attestation refused (403): no recorded App Attest key');

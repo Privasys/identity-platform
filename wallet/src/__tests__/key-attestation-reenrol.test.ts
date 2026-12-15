@@ -11,10 +11,16 @@ jest.mock('../../modules/app-attest/src/index', () => ({
     getState: jest.fn(async () => ({ supported: true, keyId: 'k1' })),
     generateAssertion: jest.fn(async () => 'assertion'),
 }));
-jest.mock('@/stores/auth', () => ({
-    useAuthStore: { getState: () => ({ privasysId: { sessionToken: 'tok', sessionExpiresAt: Date.now() + 60_000 } }) },
-}));
-jest.mock('../services/privasys-id', () => ({ ensurePrivasysSession: jest.fn() }));
+jest.mock('@/stores/auth', () => {
+    const state: any = {
+        privasysId: { sessionToken: 'tok', sessionExpiresAt: Date.now() + 10 * 24 * 3600_000 },
+        setPrivasysId: (v: unknown) => {
+            state.privasysId = v;
+        },
+    };
+    return { mockAuthState: state, useAuthStore: { getState: () => state } };
+});
+jest.mock('../services/privasys-id', () => ({ ensurePrivasysSession: jest.fn(async () => ({ sessionToken: 'fresh', userId: 'u' })) }));
 jest.mock('../services/wia', () => ({ clearWia: jest.fn(async () => undefined), ensureWia: jest.fn(async () => 'new.wia.jwt') }));
 
 import { iosKeyAttestation } from '../services/key-attestation';
@@ -95,5 +101,30 @@ describe('Key attestation with no recorded App Attest key', () => {
         fetchMock.mockResolvedValueOnce(noKey).mockResolvedValueOnce(answer(200, { statement: 'a.b.c' }));
         await expect(iosKeyAttestation('h'.repeat(43), 'cn')).resolves.toBe('a.b.c');
         expect(ensureWia).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('A session privasys.id has forgotten', () => {
+    const { ensurePrivasysSession } = jest.requireMock('../services/privasys-id') as { ensurePrivasysSession: jest.Mock };
+    const { mockAuthState } = jest.requireMock('@/stores/auth') as { mockAuthState: any };
+    const bearer = (call: number) => (fetchMock.mock.calls[call][1] as { headers: Record<string, string> }).headers.Authorization;
+
+    beforeEach(() => {
+        ensurePrivasysSession.mockClear();
+        mockAuthState.privasysId = { sessionToken: 'tok', sessionExpiresAt: clock + 60_000 };
+    });
+
+    it('signs in again once on a 401 and asks with the new session', async () => {
+        fetchMock.mockResolvedValueOnce(answer(401, { error: 'a wallet session is required' })).mockResolvedValueOnce(answer(200, { statement: 'a.b.c' }));
+        await expect(iosKeyAttestation('h'.repeat(43), 'cn')).resolves.toBe('a.b.c');
+        expect(bearer(0)).toBe('Bearer wallet:tok');
+        expect(bearer(1)).toBe('Bearer wallet:fresh');
+        expect(ensurePrivasysSession).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not sign in again twice', async () => {
+        fetchMock.mockResolvedValue(answer(401, { error: 'a wallet session is required' }));
+        await expect(iosKeyAttestation('h'.repeat(43), 'cn')).rejects.toThrow('401');
+        expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 });

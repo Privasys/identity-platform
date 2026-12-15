@@ -128,3 +128,17 @@ describe('A session privasys.id has forgotten', () => {
         expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 });
+
+describe("privasys.id's reason for a 403", () => {
+    it('goes into the error, for the log', async () => {
+        fetchMock.mockResolvedValue(answer(403, { error: 'assertion counter did not advance' }));
+        await expect(iosKeyAttestation('h'.repeat(43), 'cn')).rejects.toThrow('key attestation refused (403): assertion counter did not advance');
+    });
+
+    it('is left out when it is not one of its plain sentences', async () => {
+        fetchMock.mockResolvedValue(answer(403, { error: 'x'.repeat(200) }));
+        await expect(iosKeyAttestation('h'.repeat(43), 'cn')).rejects.toThrow(/^key attestation refused \(403\)$/);
+        fetchMock.mockResolvedValue(answer(403, { error: 'eyJhbGciOi.<script>' }));
+        await expect(iosKeyAttestation('h'.repeat(43), 'cn')).rejects.toThrow(/^key attestation refused \(403\)$/);
+    });
+});

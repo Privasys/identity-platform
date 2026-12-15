@@ -87,6 +87,22 @@ export async function iosKeyAttestation(keyHash: string, cNonce: string): Promis
 
 class NoRecordedKey extends Error {}
 
+/**
+ * privasys.id's own reason for a 403, for the log: one of its fixed sentences
+ * (key-attestation.go), never anything the wallet sent. Letters, spaces and
+ * a few marks only, at most 120 characters.
+ */
+function refusalText(body: string): string {
+    let error: unknown;
+    try {
+        error = (JSON.parse(body) as { error?: unknown }).error;
+    } catch {
+        return '';
+    }
+    if (typeof error !== 'string' || !/^[A-Za-z0-9 ;:,.'()-]{1,120}$/.test(error)) return '';
+    return `: ${error}`;
+}
+
 async function askKeyAttestation(keyHash: string, cNonce: string): Promise<string> {
     const state = await AppAttest.getState(WIA_ATTEST_SCOPE);
     if (!state.supported || !state.keyId) throw new Error('this phone has no App Attest key for the wallet attestation');
@@ -108,7 +124,7 @@ async function askKeyAttestation(keyHash: string, cNonce: string): Promise<strin
     if (!res.ok) {
         const reason = res.status === 403 ? await res.text().catch(() => '') : '';
         if (NO_RECORDED_KEY.test(reason)) throw new NoRecordedKey('key attestation refused (403): no recorded App Attest key');
-        throw new Error(`key attestation refused (${res.status})`);
+        throw new Error(`key attestation refused (${res.status})${refusalText(reason)}`);
     }
     const out = (await res.json()) as { statement?: unknown };
     if (typeof out.statement !== 'string' || out.statement.split('.').length !== 3) throw new Error('no key attestation statement');

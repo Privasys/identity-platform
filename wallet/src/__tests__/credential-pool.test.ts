@@ -65,3 +65,11 @@ describe('the credential pool', () => {
         warn.mockRestore();
     });
 });
+
+describe('At start-up', () => {
+    it('the app starts the pool, so a source check fills it', () => {
+        // A source check, not a render: the layout pulls in the whole app.
+        const src = require('fs').readFileSync(require('path').join(__dirname, '../routes/_layout.tsx'), 'utf8') as string;
+        expect(src).toMatch(/^\s*startCredentialPool\(\);/m);
+    });
+});

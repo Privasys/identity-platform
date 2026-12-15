@@ -108,6 +108,8 @@ export default function RootLayout() {
         // The demo was seeded at load, and has no storage to read and no
         // other phones to sync with.
         if (isDemo()) return;
+        // Each verifier source check fills the credential pool from its proof.
+        startCredentialPool();
         Promise.all([
             useAuthStore.getState().hydrate(),
             useProfileStore.getState().hydrate(),

@@ -19,6 +19,7 @@ import { useAuthStore } from '@/stores/auth';
 
 import * as AppAttest from '../../modules/app-attest/src/index';
 import { ensurePrivasysSession } from './privasys-id';
+import { clearWia, ensureWia } from './wia';
 
 const IDP_BASE_URL = process.env['EXPO_PUBLIC_IDP_URL'] || 'https://privasys.id';
 const DOMAIN = 'privasys-key-attestation/v1';
@@ -42,8 +43,30 @@ async function sessionToken(): Promise<string> {
     return (await ensurePrivasysSession()).sessionToken;
 }
 
+/**
+ * privasys.id has no App Attest key that passed its full checks for this
+ * wallet (none was ever recorded, or it is too old). A new wallet attestation
+ * records one.
+ */
+const NO_RECORDED_KEY = /no strict-checked App Attest key|enrol again/;
+
 /** privasys.id's key attestation statement for a holder key (iOS). */
 export async function iosKeyAttestation(keyHash: string, cNonce: string): Promise<string> {
+    try {
+        return await askKeyAttestation(keyHash, cNonce);
+    } catch (e) {
+        if (!(e instanceof NoRecordedKey)) throw e;
+        // Once: a fresh wallet attestation (a new App Attest key, fully
+        // attested), then the same request with that key.
+        await clearWia();
+        if (!(await ensureWia())) throw new Error('key attestation refused (403): the wallet could not enrol again');
+        return askKeyAttestation(keyHash, cNonce);
+    }
+}
+
+class NoRecordedKey extends Error {}
+
+async function askKeyAttestation(keyHash: string, cNonce: string): Promise<string> {
     const state = await AppAttest.getState(WIA_ATTEST_SCOPE);
     if (!state.supported || !state.keyId) throw new Error('this phone has no App Attest key for the wallet attestation');
     const assertion = await AppAttest.generateAssertion(base64Std(keyAttestationClientDataHash(keyHash, cNonce)), WIA_ATTEST_SCOPE);
@@ -52,7 +75,11 @@ export async function iosKeyAttestation(keyHash: string, cNonce: string): Promis
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer wallet:${await sessionToken()}` },
         body: JSON.stringify({ key_id: state.keyId, assertion, key_hash: keyHash, c_nonce: cNonce }),
     });
-    if (!res.ok) throw new Error(`key attestation refused (${res.status})`);
+    if (!res.ok) {
+        const reason = res.status === 403 ? await res.text().catch(() => '') : '';
+        if (NO_RECORDED_KEY.test(reason)) throw new NoRecordedKey('key attestation refused (403): no recorded App Attest key');
+        throw new Error(`key attestation refused (${res.status})`);
+    }
     const out = (await res.json()) as { statement?: unknown };
     if (typeof out.statement !== 'string' || out.statement.split('.').length !== 3) throw new Error('no key attestation statement');
     return out.statement;

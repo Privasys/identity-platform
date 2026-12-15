@@ -221,3 +221,60 @@ func TestKeyAttestationClientDataVector(t *testing.T) {
 		t.Fatalf("clientDataHash %s", got)
 	}
 }
+
+// assertionWith makes an assertion whose authenticator data carries extra
+// bytes after the 37-byte header (iOS 27's extension data), signed in full
+// unless tamper changes them after signing.
+func assertionWith(t *testing.T, key *ecdsa.PrivateKey, counter uint32, flags byte, extra []byte, tamper bool, keyHash, cNonce string) string {
+	t.Helper()
+	rp := sha256.Sum256([]byte("TEAM123456.org.privasys.wallet"))
+	ad := append(append([]byte{}, rp[:]...), flags)
+	ad = binary.BigEndian.AppendUint32(ad, counter)
+	ad = append(ad, extra...)
+	cdh := sha256.Sum256(KeyAttestationClientData(keyHash, cNonce))
+	nonce := sha256.Sum256(append(append([]byte{}, ad...), cdh[:]...))
+	digest := sha256.Sum256(nonce[:])
+	sig, err := ecdsa.SignASN1(rand.Reader, key, digest[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tamper {
+		ad[len(ad)-1] ^= 0xFF
+	}
+	enc, _ := cbor.Marshal(appAssertion{Signature: sig, AuthenticatorData: ad})
+	return base64.StdEncoding.EncodeToString(enc)
+}
+
+// iOS 27 appends extension data after the header: accepted when signed,
+// refused when changed, and bounded.
+func TestKeyAttestationIOS27AuthenticatorData(t *testing.T) {
+	r := newIOSRig(t, "strict")
+	code, key, keyID := r.enrol("good", goodIOS())
+	if code != 200 {
+		t.Fatalf("enrol: %d", code)
+	}
+	ext := []byte{0xA1, 0x63, 'e', 'x', 't', 0x41, 0x01}
+	ask := func(a string) int {
+		c, _ := r.ask("good", keyAttestationRequest{KeyID: keyID, Assertion: a, KeyHash: testKeyHash, CNonce: "cn-1"})
+		return c
+	}
+	if c := ask(assertionWith(t, key, 1, 0xC0, ext, true, testKeyHash, "cn-1")); c != 403 {
+		t.Fatalf("changed extension data: %d", c)
+	}
+	if c := ask(assertionWith(t, key, 1, 0xC0, make([]byte, maxAssertionAuthData), false, testKeyHash, "cn-1")); c != 403 {
+		t.Fatalf("over the bound: %d", c)
+	}
+	if c := ask(assertionWith(t, key, 1, 0x41, ext, false, testKeyHash, "cn-1")); c != 403 {
+		t.Fatalf("extra bytes without ED: %d", c)
+	}
+	if c := ask(assertionWith(t, key, 1, 0xC0, nil, false, testKeyHash, "cn-1")); c != 403 {
+		t.Fatalf("ED without extra bytes: %d", c)
+	}
+	short, _ := cbor.Marshal(appAssertion{Signature: []byte{1}, AuthenticatorData: make([]byte, 36)})
+	if c := ask(base64.StdEncoding.EncodeToString(short)); c != 403 {
+		t.Fatalf("under the header: %d", c)
+	}
+	if c := ask(assertionWith(t, key, 1, 0xC0, ext, false, testKeyHash, "cn-1")); c != 200 {
+		t.Fatalf("signed extension data: %d", c)
+	}
+}

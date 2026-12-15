@@ -144,6 +144,10 @@ type keyAttestationRequest struct {
 	CNonce    string `json:"c_nonce"`
 }
 
+// maxAssertionAuthData bounds an assertion's authenticator data: the 37-byte
+// header and what iOS 27 appends after it.
+const maxAssertionAuthData = 4096
+
 type appAssertion struct {
 	Signature         []byte `cbor:"signature"`
 	AuthenticatorData []byte `cbor:"authenticatorData"`
@@ -231,8 +235,16 @@ func (h *Handler) keyAttestation(userID string, req keyAttestationRequest, now t
 		return "", http.StatusBadRequest, errors.New("assertion does not parse")
 	}
 	ad := a.AuthenticatorData
-	if len(ad) != 37 {
+	// rpIdHash (32) | flags (1) | counter (4), then, from iOS 27, extension
+	// data. The signature covers all of it (the nonce below), so what follows
+	// the header is accepted as signed and not read.
+	if len(ad) < 37 || len(ad) > maxAssertionAuthData {
 		return "", http.StatusForbidden, errors.New("assertion authenticator data has the wrong length")
+	}
+	// As WebAuthn has it: bytes after the header exactly when the extension
+	// data flag (ED, 0x80) is set.
+	if (ad[32]&0x80 != 0) != (len(ad) > 37) {
+		return "", http.StatusForbidden, errors.New("assertion authenticator data does not match its extension flag")
 	}
 	appID := sha256.Sum256([]byte(h.policy.AppleTeamID + "." + h.policy.AppleBundleID))
 	if !bytesEqual(ad[0:32], appID[:]) {

@@ -29,8 +29,9 @@ export default function LogsScreen() {
     const p = usePalette();
     const bandless = useBandless();
     const styles = useMemo(() => makeStyles(p), [p]);
-    const [refreshKey, setRefreshKey] = useState(0);
-    const entries = getLogs();
+    // In state, not read on each render: the React Compiler keeps a plain
+    // getLogs() call's first result, so a cleared log stayed on screen.
+    const [entries, setEntries] = useState(() => getLogs());
     const text = formatLogs(entries);
 
     const onCopy = useCallback(async () => {
@@ -67,7 +68,7 @@ export default function LogsScreen() {
                 style: 'destructive',
                 onPress: () => {
                     clearLogs();
-                    setRefreshKey((k) => k + 1);
+                    setEntries(getLogs());
                 },
             },
         ]);
@@ -103,7 +104,6 @@ export default function LogsScreen() {
             </RNView>
 
             <ScrollView
-                key={refreshKey}
                 style={styles.scroll}
                 contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}
             >

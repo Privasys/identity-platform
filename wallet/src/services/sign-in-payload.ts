@@ -63,6 +63,12 @@ export interface QRPayload {
      * or a push. Only resolveSignIn sets it.
      */
     presentationRequest?: import('./presentation-request').PresentationRequest;
+    /**
+     * An app's usage dashboard (client privasys-insights), as privasys.id
+     * states it: the app and the host the holder returns to. Only
+     * resolveSignIn sets it; the screen is always shown for it.
+     */
+    insightsCard?: { appId: string; appName: string; returnHost: string };
     deviceCard?: {
         /** The code the terminal shows, e.g. "B33D-PGJL". */
         userCode: string;

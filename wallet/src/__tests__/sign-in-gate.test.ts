@@ -183,7 +183,7 @@ describe('"Always share"', () => {
         const src = readFileSync(join(__dirname, '../routes/connect.tsx'), 'utf8');
         expect(src).toMatch(/const \[consentRemember, setConsentRemember\] = useState\(false\);/);
         expect(src).not.toMatch(/setConsentRemember\(true\)/);
-        expect(src).toMatch(/device: payload\.device === true,/);
+        expect(src).toMatch(/device: payload\.device === true(,| \|\| !!payload\.insightsCard,)/);
     });
 
     it('is never offered on a device sign-in\'s card', () => {

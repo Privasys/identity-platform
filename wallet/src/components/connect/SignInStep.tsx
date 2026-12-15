@@ -72,6 +72,16 @@ export function SignInStep({
                 contentTopInset={insets.top}
                 header={
                     <>
+                        {/* A usage dashboard: whose usage, and where it goes
+                            back to, as privasys.id's records name them. */}
+                        {qr.insightsCard ? (
+                            <Text style={[styles.insights, { color: p.textPrimary }]} testID="sign-in-insights">
+                                {t('connect.insightsSee', {
+                                    app: appNameOrHost(qr.insightsCard.appName, qr.insightsCard.returnHost),
+                                    host: qr.insightsCard.returnHost,
+                                })}
+                            </Text>
+                        ) : null}
                         {/* What privasys.id says of the request, or else the
                             host it connects to: never what it calls itself. */}
                         {qr.device ? (
@@ -150,6 +160,7 @@ export function SignInStep({
 
 const styles = StyleSheet.create({
     host: { fontSize: 17, fontWeight: '600', marginBottom: 16 },
+    insights: { fontSize: 16, fontWeight: '600', marginBottom: 12 },
     endpointRow: {
         flexDirection: 'row',
         alignItems: 'center',

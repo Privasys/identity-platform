@@ -27,6 +27,9 @@ const IDP_HOST = new URL(IDP_URL).host;
 
 /** The Privasys CLI's client id: it signs in by device code. */
 const CLI_CLIENT_ID = 'privasys-cli';
+/** The usage dashboard's client id: a passkey sign-in to see one app's usage. */
+const INSIGHTS_CLIENT_ID = 'privasys-insights';
+const APP_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** The accesses a device sign-in card knows how to say. Another is not shown. */
 const DEVICE_ACCESS = new Set(['platform-account-api']);
@@ -63,6 +66,33 @@ function deviceCardOf(s: StatedRequest): QRPayload['deviceCard'] {
 function presentationPart(s: StatedRequest): Pick<QRPayload, 'presentationRequest'> {
     const req = s.presentation_request === undefined ? null : readPresentationRequest(s.presentation_request);
     return req ? { presentationRequest: req } : {};
+}
+
+/**
+ * A usage dashboard sign-in's card, from privasys.id's statement only: the
+ * app and the host it returns to. It is a passkey sign-in and nothing else, so
+ * a statement that also asks for data, a sealed session or credentials, or
+ * whose page is not the return host, is refused rather than shown.
+ */
+function insightsPart(s: StatedRequest, claimed: Partial<QRPayload>): Pick<QRPayload, 'insightsCard'> {
+    const asked = s.client_id === INSIGHTS_CLIENT_ID || s.insights !== undefined;
+    if (!asked) return {};
+    const i = s.insights;
+    if (!i || s.client_id !== INSIGHTS_CLIENT_ID) throw new RequestRefused('untrusted', 'an insights request without its app');
+    const { app_id: appId, app_name: name, return_host: host } = i;
+    if (typeof appId !== 'string' || !APP_ID.test(appId)) throw new RequestRefused('untrusted', 'insights app id');
+    if (typeof name !== 'string' || name === '' || name.length > 128) throw new RequestRefused('untrusted', 'insights app name');
+    if (typeof host !== 'string' || !PLAIN_HOST.test(host)) throw new RequestRefused('untrusted', 'insights return host');
+    if (s.page !== `https://${host}`) throw new RequestRefused('untrusted', 'insights page is not its return host');
+    if (
+        (s.requested_attributes ?? []).length > 0 ||
+        s.presentation_request !== undefined ||
+        s.device === true ||
+        sealedPart(s, claimed).mode === 'session-relay'
+    ) {
+        throw new RequestRefused('untrusted', 'an insights request that asks for more than a sign-in');
+    }
+    return { insightsCard: { appId, appName: name, returnHost: host } };
 }
 
 /** The device card as a payload part, read once. */
@@ -123,6 +153,8 @@ export interface StatedRequest {
     sealed?: { apps: string[]; sdk_pub?: string; spend?: { cap?: number } };
     /** Verifier credentials to present (F5). */
     presentation_request?: unknown;
+    /** A usage dashboard sign-in: the app whose usage it shows, from privasys.id's records. */
+    insights?: { app_id?: unknown; app_name?: unknown; return_host?: unknown };
 }
 
 /** Ask privasys.id for a request. Null when it does not know it. */
@@ -236,6 +268,7 @@ function asStated(s: StatedRequest, claimed: Partial<QRPayload>, relay: string):
         // in by device code (servers before the device facts say nothing).
         ...(s.device === true || s.client_id === CLI_CLIENT_ID ? { device: true } : {}),
         ...deviceCardPart(s),
+        ...insightsPart(s, claimed),
         // From privasys.id's statement only, never the QR's or a push's claim.
         ...presentationPart(s),
         ...sealedPart(s, claimed),

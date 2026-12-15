@@ -339,3 +339,51 @@ describe('one more app for a live session', () => {
         await expect(resolveSignIn({ ...p, rpId: 'app.example' })).rejects.toEqual(refused('untrusted'));
     });
 });
+
+describe("A usage dashboard sign-in's card", () => {
+    const APP = '304e0fe6-2f80-473a-a8c7-68916de8db65';
+    const insights = (over: object = {}, i: object = {}) =>
+        stated({
+            client_id: 'privasys-insights',
+            client_name: 'Privasys Insights',
+            page: 'https://insights.privasys.org',
+            requested_attributes: [],
+            attribute_requirements: {},
+            insights: { app_id: APP, app_name: 'Privasys Drive', return_host: 'insights.privasys.org', ...i },
+            ...over,
+        });
+
+    it("is read from privasys.id's statement, never the code's claim", async () => {
+        answer(200, insights());
+        const r = await resolveSignIn(claims({ appName: 'Trusted Bank', insightsCard: { appId: 'x', appName: 'Evil', returnHost: 'evil.example' } } as object));
+        expect(r.insightsCard).toEqual({ appId: APP, appName: 'Privasys Drive', returnHost: 'insights.privasys.org' });
+    });
+
+    it('is absent for any other client', async () => {
+        answer(200, stated());
+        expect((await resolveSignIn(claims())).insightsCard).toBeUndefined();
+    });
+
+    it.each([
+        ['the insights client without its app', insights({ insights: undefined })],
+        ['an app for another client', stated({ insights: { app_id: APP, app_name: 'A', return_host: 'h.example' } })],
+        ['an app id that is not one', insights({}, { app_id: 'drive' })],
+        ['no app name', insights({}, { app_name: '' })],
+        ['a return host that is not plain', insights({ page: 'https://insights.privasys.org' }, { return_host: 'insights.privasys.org/x' })],
+        ['a page that is not the return host', insights({ page: 'https://other.example' })],
+        ['data asked for', insights({ requested_attributes: ['email'] })],
+        ['a sealed session', insights({ sealed: { apps: ['app.apps.privasys.org'] } })],
+        ['credentials to present', insights({ presentation_request: {} })],
+        ['a device sign-in too', insights({ device: true })],
+    ])('is refused with %s', async (_name, body) => {
+        answer(200, body);
+        await expect(resolveSignIn(claims())).rejects.toEqual(refused('untrusted'));
+    });
+});
+
+describe('The connect route', () => {
+    it('always shows the card of a usage dashboard sign-in, as a device one', () => {
+        const src = require('fs').readFileSync(require('path').join(__dirname, '../routes/connect.tsx'), 'utf8') as string;
+        expect(src).toMatch(/device: payload\.device === true \|\| !!payload\.insightsCard,/);
+    });
+});

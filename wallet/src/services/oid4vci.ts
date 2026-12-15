@@ -189,6 +189,11 @@ export async function requestCredentials(opts: {
     /** How many credentials, 1 to POOL_SIZE. */
     count?: number;
     nowSeconds?: () => number;
+    /**
+     * Run once the verifier has answered the nonce, before any key is made:
+     * nothing is done on this phone for a verifier that does not issue.
+     */
+    afterNonce?: () => Promise<void>;
 }): Promise<CredentialEntry[]> {
     const now = opts.nowSeconds ?? (() => Math.floor(Date.now() / 1000));
     const count = Math.min(Math.max(opts.count ?? POOL_SIZE, 1), POOL_SIZE);
@@ -204,7 +209,7 @@ export async function requestCredentials(opts: {
 }
 
 async function fill(
-    opts: { audience: string; sourceProof: unknown },
+    opts: { audience: string; sourceProof: unknown; afterNonce?: () => Promise<void> },
     now: () => number,
     count: number,
     sourceJti: string,
@@ -214,6 +219,7 @@ async function fill(
         try {
             const { c_nonce: cNonce } = await postToAttributeVerifier<{ c_nonce: string }>('/oid4vci/nonce', {});
             if (typeof cNonce !== 'string' || cNonce === '') throw new IssuanceRefused('failed', 'no c_nonce');
+            if (attempt === 0) await opts.afterNonce?.();
             for (let i = 0; i < count; i++) keys.push(await makeHolderKey(cNonce));
             const attestations: unknown[] = [];
             for (const k of keys) attestations.push(k.chain ?? (await iosKeyAttestation(k.thumbprint, cNonce)));

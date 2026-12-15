@@ -16,7 +16,7 @@ import { base64urlToBytes } from '@/utils/encoding';
 
 import { setSourceProofListener } from './attribute-verifier';
 import { openStoreChecked } from './credential-reset';
-import { requestCredentials } from './oid4vci';
+import { IssuanceRefused, requestCredentials } from './oid4vci';
 
 /**
  * The https origin a source proof names as its issuer, or null. Used ONLY as
@@ -38,6 +38,10 @@ export function issuerOf(sourceProof: unknown): string | null {
 
 let filling: Promise<void> | null = null;
 
+/** After a verifier answered that it does not issue, how long no fill is tried. */
+export const UNAVAILABLE_BACKOFF_MS = 60 * 60 * 1000;
+let unavailableUntil = 0;
+
 /** Fill the pool from a source proof. One fill at a time; a failure is logged, never thrown. */
 export function fillPoolFrom(sourceProof: unknown): Promise<void> {
     const audience = issuerOf(sourceProof);
@@ -46,11 +50,16 @@ export function fillPoolFrom(sourceProof: unknown): Promise<void> {
         return Promise.resolve();
     }
     const run = async () => {
+        // A verifier that does not issue yet (503 before its cut-off) is not
+        // asked again by every source check.
+        if (Date.now() < unavailableUntil) return;
         try {
-            await openStoreChecked();
-            const kept = await requestCredentials({ audience, sourceProof });
+            // The store is opened only once the verifier has answered the
+            // nonce: nothing is created or changed on this phone before.
+            const kept = await requestCredentials({ audience, sourceProof, afterNonce: async () => void (await openStoreChecked()) });
             console.log(`[credential-pool] ${kept.length} credentials kept`);
         } catch (e) {
+            if (e instanceof IssuanceRefused && e.reason === 'unavailable') unavailableUntil = Date.now() + UNAVAILABLE_BACKOFF_MS;
             console.warn(`[credential-pool] no credentials this time: ${e instanceof Error ? e.message : String(e)}`);
         }
     };

@@ -259,3 +259,28 @@ describe('a pool fill and the holder keys\' window', () => {
         expect(src).toMatch(/finally \{\s*await endHolderKeyWindow\(\);/);
     });
 });
+
+describe('Before the verifier answers its nonce', () => {
+    it('nothing is done on the phone: a 503 there runs no afterNonce and makes no key', async () => {
+        const afterNonce = jest.fn(async () => undefined);
+        (makeHolderKey as jest.Mock).mockClear();
+        post.mockImplementation(async () => {
+            throw new AttributeVerifierError(503, 'temporarily_unavailable', { error: 'temporarily_unavailable' });
+        });
+        await expect(requestCredentials({ audience: 'a', sourceProof: SOURCE, count: 1, afterNonce })).rejects.toMatchObject({ reason: 'unavailable' });
+        expect(afterNonce).not.toHaveBeenCalled();
+        expect(makeHolderKey).not.toHaveBeenCalled();
+    });
+
+    it('afterNonce runs once the nonce answered, before the first key', async () => {
+        const order: string[] = [];
+        const afterNonce = jest.fn(async () => void order.push('afterNonce'));
+        (makeHolderKey as jest.Mock).mockImplementationOnce(async () => {
+            order.push('key');
+            throw new Error('stop here');
+        });
+        post.mockImplementation(async (path: string) => (path === '/oid4vci/nonce' ? { c_nonce: 'cn' } : {}));
+        await expect(requestCredentials({ audience: 'a', sourceProof: SOURCE, count: 1, afterNonce })).rejects.toBeInstanceOf(IssuanceRefused);
+        expect(order).toEqual(['afterNonce', 'key']);
+    });
+});

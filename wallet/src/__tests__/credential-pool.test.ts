@@ -8,7 +8,22 @@
  * costs the holder nothing.
  */
 
-jest.mock('../services/oid4vci', () => ({ requestCredentials: jest.fn(async () => []) }));
+jest.mock('../services/oid4vci', () => {
+    class IssuanceRefused extends Error {
+        constructor(why: string, message: string) {
+            super(message);
+            Object.assign(this, { ['reason']: why });
+        }
+    }
+    // As the real one: the store is opened only once the nonce answered.
+    return {
+        IssuanceRefused,
+        requestCredentials: jest.fn(async (o: { afterNonce?: () => Promise<void> }) => {
+            await o.afterNonce?.();
+            return [];
+        }),
+    };
+});
 jest.mock('../services/credential-reset', () => ({ openStoreChecked: jest.fn(async () => 'ready') }));
 jest.mock('../services/attribute-verifier', () => ({ setSourceProofListener: jest.fn() }));
 jest.mock('@/services/wia', () => ({ ensureWia: jest.fn(), signForVerifier: jest.fn(), verifierDevicePublicKey: jest.fn() }));
@@ -20,7 +35,7 @@ jest.mock('@/services/attestation', () => ({ attestEnclave: jest.fn(), inspectAt
 import { setSourceProofListener } from '../services/attribute-verifier';
 import { fillPoolFrom, issuerOf, startCredentialPool } from '../services/credential-pool';
 import { openStoreChecked as openStore } from '../services/credential-reset';
-import { requestCredentials } from '../services/oid4vci';
+import { IssuanceRefused, requestCredentials } from '../services/oid4vci';
 import { bytesToBase64url } from '@/utils/encoding';
 
 const b64json = (v: unknown) => bytesToBase64url(new TextEncoder().encode(JSON.stringify(v)));
@@ -47,7 +62,7 @@ describe('the credential pool', () => {
         listener(p);
         await fillPoolFrom(p);
         expect(openStore).toHaveBeenCalled();
-        expect(requestCredentials).toHaveBeenCalledWith({ audience: 'https://av.example', sourceProof: p });
+        expect(requestCredentials).toHaveBeenCalledWith(expect.objectContaining({ audience: 'https://av.example', sourceProof: p }));
     });
 
     it('asks for nothing from a source proof without an https issuer', async () => {
@@ -62,6 +77,34 @@ describe('the credential pool', () => {
         (requestCredentials as jest.Mock).mockRejectedValueOnce(new Error('denied'));
         await expect(fillPoolFrom(source('https://av.example'))).resolves.toBeUndefined();
         expect(warn).toHaveBeenCalledWith(expect.stringMatching(/no credentials this time/));
+        warn.mockRestore();
+    });
+});
+
+describe('A verifier that does not issue yet (503 at its nonce)', () => {
+    it('leaves the phone untouched: the store is not opened, so no key is made', async () => {
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+        (requestCredentials as jest.Mock).mockRejectedValueOnce(new IssuanceRefused('unavailable', '503'));
+        await fillPoolFrom(source('https://av.example'));
+        expect(openStore).not.toHaveBeenCalled();
+        warn.mockRestore();
+    });
+
+    it('is not asked again by the next source check for an hour, and is after', async () => {
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+        // Past any back-off an earlier test left.
+        const t0 = Date.now() + 2 * 60 * 60 * 1000;
+        const now = jest.spyOn(Date, 'now').mockReturnValue(t0);
+        (requestCredentials as jest.Mock).mockRejectedValueOnce(new IssuanceRefused('unavailable', '503'));
+        await fillPoolFrom(source('https://av.example'));
+        (requestCredentials as jest.Mock).mockClear();
+        now.mockReturnValue(t0 + 59 * 60 * 1000);
+        await fillPoolFrom(source('https://av.example'));
+        expect(requestCredentials).not.toHaveBeenCalled();
+        now.mockReturnValue(t0 + 61 * 60 * 1000);
+        await fillPoolFrom(source('https://av.example'));
+        expect(requestCredentials).toHaveBeenCalledTimes(1);
+        now.mockRestore();
         warn.mockRestore();
     });
 });

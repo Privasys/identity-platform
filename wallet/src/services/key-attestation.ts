@@ -50,14 +50,24 @@ async function sessionToken(): Promise<string> {
  */
 const NO_RECORDED_KEY = /no strict-checked App Attest key|enrol again/;
 
+/** After one new enrolment, none again for this long, whatever privasys.id answers. */
+export const REENROL_PAUSE_MS = 10 * 60 * 1000;
+let lastReenrolAt = 0;
+
 /** privasys.id's key attestation statement for a holder key (iOS). */
 export async function iosKeyAttestation(keyHash: string, cNonce: string): Promise<string> {
     try {
         return await askKeyAttestation(keyHash, cNonce);
     } catch (e) {
         if (!(e instanceof NoRecordedKey)) throw e;
-        // Once: a fresh wallet attestation (a new App Attest key, fully
-        // attested), then the same request with that key.
+        // Once, and not again for REENROL_PAUSE_MS across calls: privasys.id
+        // can never set off a run of biometric prompts.
+        if (Date.now() - lastReenrolAt < REENROL_PAUSE_MS) {
+            throw new Error('key attestation refused (403): no recorded App Attest key, and the wallet enrolled again only minutes ago');
+        }
+        lastReenrolAt = Date.now();
+        // A fresh wallet attestation (a new App Attest key, fully attested),
+        // then the same request with that key.
         await clearWia();
         if (!(await ensureWia())) throw new Error('key attestation refused (403): the wallet could not enrol again');
         return askKeyAttestation(keyHash, cNonce);

@@ -29,11 +29,18 @@ const answer = (status: number, body: unknown) => ({
 const fetchMock = jest.fn();
 (global as any).fetch = fetchMock;
 
+// Each test an hour after the last, past any pause a test left.
+let clock = Date.now() + 60 * 60 * 1000;
+let nowSpy: jest.SpyInstance;
 beforeEach(() => {
+    clock += 60 * 60 * 1000;
+    nowSpy = jest.spyOn(Date, 'now').mockImplementation(() => clock);
     fetchMock.mockReset();
     (clearWia as jest.Mock).mockClear();
     (ensureWia as jest.Mock).mockClear();
 });
+
+afterEach(() => nowSpy.mockRestore());
 
 describe('Key attestation with no recorded App Attest key', () => {
     it('enrols once, then asks again and returns the statement', async () => {
@@ -73,5 +80,20 @@ describe('Key attestation with no recorded App Attest key', () => {
         fetchMock.mockResolvedValue(answer(503, { error: 'key attestation is not available' }));
         await expect(iosKeyAttestation('h'.repeat(43), 'cn')).rejects.toThrow('503');
         expect(ensureWia).not.toHaveBeenCalled();
+    });
+
+    it('does not enrol again within ten minutes, across calls, and does after', async () => {
+        const noKey = answer(403, { error: 'no strict-checked App Attest key on record for this wallet' });
+        fetchMock.mockResolvedValue(noKey);
+        await expect(iosKeyAttestation('h'.repeat(43), 'cn')).rejects.toThrow('403');
+        expect(ensureWia).toHaveBeenCalledTimes(1);
+        clock += 9 * 60 * 1000;
+        await expect(iosKeyAttestation('h'.repeat(43), 'cn')).rejects.toThrow('only minutes ago');
+        expect(ensureWia).toHaveBeenCalledTimes(1);
+        clock += 2 * 60 * 1000;
+        fetchMock.mockReset();
+        fetchMock.mockResolvedValueOnce(noKey).mockResolvedValueOnce(answer(200, { statement: 'a.b.c' }));
+        await expect(iosKeyAttestation('h'.repeat(43), 'cn')).resolves.toBe('a.b.c');
+        expect(ensureWia).toHaveBeenCalledTimes(2);
     });
 });

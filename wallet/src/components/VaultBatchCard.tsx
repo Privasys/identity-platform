@@ -65,7 +65,6 @@ const KIND_KEY: Record<VaultBatchKeyKind, string> = {
     data: 'vaultApprovals.batchKindData',
     policy: 'vaultApprovals.batchKindPolicy',
     derive: 'vaultApprovals.batchKindDerive',
-    anchor: 'vaultApprovals.batchKindAnchor',
     other: 'vaultApprovals.batchKindOther',
 };
 
@@ -421,8 +420,7 @@ function GroupBlock({
                 </Text>
             ) : null}
             {group.entries.map((entry) => {
-                const subject = describeVaultHandle(entry.handle);
-                const kind = subject.kind;
+                const kind = describeVaultHandle(entry.handle).kind;
                 const digestLabel =
                     kind === 'policy'
                         ? t('vaultApprovals.policyDocument')
@@ -434,9 +432,7 @@ function GroupBlock({
                 return (
                     <RNView key={`${entry.operation} ${entry.handle}`} testID="vault-batch-entry">
                         <RNView style={extra.op}>
-                            <Text style={styles.lineLabel}>
-                                {subject.name ? `${t(KIND_KEY[kind])} · ${subject.name}` : t(KIND_KEY[kind])}
-                            </Text>
+                            <Text style={styles.lineLabel}>{t(KIND_KEY[kind])}</Text>
                             <Text style={styles.lineLabel}>
                                 {entry.operation === 'delete_after'
                                     ? t('vaultApprovals.batchDeleteOld')

@@ -153,12 +153,11 @@ describe('describeVaultHandle', () => {
         [`apps.privasys.org/${app}/data/owner/mek/1`, { kind: 'data', appId: app }],
         [`apps.privasys.org/${app}/manager/data/v1`, { kind: 'host', enclaveId: app }],
         [`apps.privasys.org/${app}/f5/derive`, { kind: 'derive', appId: app }],
-        [`apps.privasys.org/${app}/anchors/issuance-0011223344556677`, { kind: 'anchor', appId: app, name: 'issuance-0011223344556677' }],
     ])('%s', (handle, want) => {
         expect(describeVaultHandle(handle)).toEqual(want);
     });
 
-    it.each(['app:drive:policy', 'apps.privasys.org/drive/storage-kek/v1', `example.org/${app}/storage-kek/v1`, `apps.privasys.org/${app}/new-kind/v1`, `apps.privasys.org/${app}/anchors/Bad Name`, `apps.privasys.org/${app}/f5/derive/x`])(
+    it.each(['app:drive:policy', 'apps.privasys.org/drive/storage-kek/v1', `example.org/${app}/storage-kek/v1`, `apps.privasys.org/${app}/new-kind/v1`, `apps.privasys.org/${app}/f5/derive/x`])(
         'names no app for %s',
         (handle) => {
             expect(describeVaultHandle(handle)).toEqual({ kind: 'other' });

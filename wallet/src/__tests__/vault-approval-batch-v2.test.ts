@@ -123,19 +123,15 @@ describe("The attribute verifier's release", () => {
     const keys = [
         `apps.privasys.org/${av}/data/owner/mek/1`,
         `apps.privasys.org/${av}/f5/derive`,
-        `apps.privasys.org/${av}/anchors/issuance-0011223344556677`,
-        `apps.privasys.org/${av}/anchors/revocation-0011223344556677`,
-        `apps.privasys.org/${av}/anchors/status-0011223344556677`,
     ].sort();
 
-    it('is promoted onto its data key and its TEE-created keys on one card, all under the verifier', () => {
+    it('is promoted onto its data key and its TEE-created key on one card, both under the verifier', () => {
         const ans = answer(keys.map((k) => entry('promote', k, PROFILE)));
         const got = verifyVaultBatch(ans.batch_id, ans);
         const groups = groupVaultBatch(got.entries);
         expect(groups).toHaveLength(1);
         expect(groups[0]).toMatchObject({ subject: 'app', id: av });
-        expect(got.entries.map((e) => describeVaultHandle(e.handle).kind)).toEqual(['anchor', 'anchor', 'anchor', 'data', 'derive']);
-        expect(describeVaultHandle(keys[0]).name).toBe('issuance-0011223344556677');
+        expect(got.entries.map((e) => describeVaultHandle(e.handle).kind)).toEqual(['data', 'derive']);
     });
 
     it('takes the previous release away with retire_tee entries on one card', () => {
@@ -154,16 +150,15 @@ describe('A batch that retires access', () => {
     const narrowed = { version: 1, principals: { owner: 'Owner', tees: [tee(2), tee(3)] }, operations: [] };
     const rules = (handle: string, cur: unknown, next: unknown) =>
         entry('update_policy_from', handle, updatePolicyFromTarget(policyDigest(cur), policyDigest(next)), { new_policy: next, current_policy: cur });
-    const anchors = ['issuance', 'receipts', 'status'].map((n) => `apps.privasys.org/${av}/anchors/${n}-0011223344556677`);
     const retireCard = (narrow = rules(`apps.privasys.org/${av}/data/owner/mek/1`, current, narrowed)) =>
-        [narrow, ...[...anchors, `apps.privasys.org/${av}/f5/derive`].map((h) => entry('retire_tee', h, PROFILE))].sort(
+        [narrow, entry('retire_tee', `apps.privasys.org/${av}/f5/derive`, PROFILE)].sort(
             (x, y) => (x.handle < y.handle ? -1 : x.handle > y.handle ? 1 : 0),
         );
 
-    it("accepts the attribute verifier's retire card: one rules narrowing and four retire_tee", () => {
+    it("accepts the attribute verifier's retire card: one rules narrowing and its key's retire_tee", () => {
         const ans = answer(retireCard());
         const got = verifyVaultBatch(ans.batch_id, ans);
-        expect(got.entries.map((e) => e.operation).sort()).toEqual(['retire_tee', 'retire_tee', 'retire_tee', 'retire_tee', 'update_policy_from']);
+        expect(got.entries.map((e) => e.operation).sort()).toEqual(['retire_tee', 'update_policy_from']);
         expect(got.entries.find((e) => e.operation === 'update_policy_from')?.narrowing).toEqual({ removed: 1 });
     });
 

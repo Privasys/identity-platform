@@ -55,7 +55,6 @@ const DELETE_AFTER_MAX_SECONDS = 86400;
 const DIGEST_HEX = /^[0-9a-f]{64}$/;
 const BATCH_ID = /^[A-Za-z0-9_-]{43}$/;
 const APP_ID_HEX = /^[0-9a-f]{32}$/;
-const ANCHOR_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 
 export type VaultBatchRefusal =
@@ -373,7 +372,7 @@ export function verifyVaultBatch(requestedBatchId: string, answer: unknown): Ver
     };
 }
 
-export type VaultBatchKeyKind = 'storage' | 'registry' | 'host' | 'session' | 'data' | 'policy' | 'derive' | 'anchor' | 'other';
+export type VaultBatchKeyKind = 'storage' | 'registry' | 'host' | 'session' | 'data' | 'policy' | 'derive' | 'other';
 
 export interface VaultBatchSubject {
     kind: VaultBatchKeyKind;
@@ -381,8 +380,6 @@ export interface VaultBatchSubject {
     appId?: string;
     /** The machine a host key belongs to. It is not an app id. */
     enclaveId?: string;
-    /** An anchor key's own name, as its handle has it. */
-    name?: string;
 }
 
 /**
@@ -402,9 +399,8 @@ export function describeVaultHandle(handle: string): VaultBatchSubject {
     if (rest[0] === 'registry-cred' && rest.length === 2) return { kind: 'registry', appId: id };
     if (rest[0] === 'session-encpub' && rest.length === 3) return { kind: 'session', appId: id };
     if (rest[0] === 'data' && rest.length >= 2) return { kind: 'data', appId: id };
-    // The keys an app's enclave creates for itself (the attribute verifier's).
+    // The key an app's enclave creates for itself (the attribute verifier's).
     if (rest[0] === 'f5' && rest[1] === 'derive' && rest.length === 2) return { kind: 'derive', appId: id };
-    if (rest[0] === 'anchors' && rest.length === 2 && ANCHOR_NAME.test(rest[1])) return { kind: 'anchor', appId: id, name: rest[1] };
     return { kind: 'other' };
 }
 

@@ -70,14 +70,17 @@ describe('the material', () => {
         expect(m.include_picture).toBe(false);
     });
 
-    it('sends the picture only when it was committed and fits the verifier’s bound', () => {
+    it('never sends the picture unless asked, and then only when committed and within the verifier’s bound', () => {
         const withPicture = { ...RECORD, fields: { ...RECORD.fields, picture_id: 'p'.repeat(10) }, salts: { ...RECORD.salts, picture_id: S('P') } };
-        const m = ivrAttestMaterial(withPicture);
+        expect(ivrAttestMaterial(withPicture).include_picture).toBe(false);
+        expect(ivrAttestMaterial(withPicture).fields.picture_id).toBeUndefined();
+        const m = ivrAttestMaterial(withPicture, { includePicture: true });
         expect(m.include_picture).toBe(true);
         expect(m.fields.picture_id).toEqual({ value: 'p'.repeat(10), salt: S('P') });
         const big = { ...withPicture, fields: { ...withPicture.fields, picture_id: 'p'.repeat((100 << 10) + 1) } };
-        expect(ivrAttestMaterial(big).include_picture).toBe(false);
-        expect(ivrAttestMaterial(big).fields.picture_id).toBeUndefined();
+        expect(ivrAttestMaterial(big, { includePicture: true }).include_picture).toBe(false);
+        expect(ivrAttestMaterial(big, { includePicture: true }).fields.picture_id).toBeUndefined();
+        expect(ivrAttestMaterial(RECORD, { includePicture: true }).include_picture).toBe(false);
     });
 });
 
@@ -94,6 +97,22 @@ describe('credentialsFromIdCheck', () => {
             expect(await credentialsFromIdCheck()).toBe(false);
         }
         expect(mockAttest).not.toHaveBeenCalled();
+    });
+
+    it('sends nothing for a receipt without its holder salt', async () => {
+        await saveKycRecord({ ...RECORD, holderSalt: undefined });
+        mockPastCutOff.mockResolvedValue(true);
+        expect(await credentialsFromIdCheck()).toBe(false);
+        expect(mockAttest).not.toHaveBeenCalled();
+    });
+
+    it('never sends the portrait by default, as after a new ID check, even when one was committed', async () => {
+        await saveKycRecord({ ...RECORD, fields: { ...RECORD.fields, picture_id: 'p'.repeat(10) }, salts: { ...RECORD.salts, picture_id: S('P') } });
+        mockPastCutOff.mockResolvedValue(true);
+        expect(await credentialsFromIdCheck()).toBe(true);
+        const material = (mockAttest.mock.calls[0] as unknown[])[1] as { fields: Record<string, unknown>; include_picture: boolean };
+        expect(material.include_picture).toBe(false);
+        expect(material.fields.picture_id).toBeUndefined();
     });
 
     it('after the cut-off, sends kind "ivr" with the ID check’s holder key and salt, in one call', async () => {

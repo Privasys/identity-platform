@@ -404,6 +404,19 @@ export function describeVaultHandle(handle: string): VaultBatchSubject {
     return { kind: 'other' };
 }
 
+/**
+ * Whether the initiator's display context names an app other than the one the
+ * signed handle belongs to. The context is advisory and never names the card's
+ * subject, but one that contradicts the handle is a request that misdescribes
+ * itself, and is not approved.
+ */
+export function namesAnotherApp(s: { handle: string; app_id?: unknown }): boolean {
+    if (typeof s.app_id !== 'string' || !s.app_id) return false;
+    const own = describeVaultHandle(s.handle).appId;
+    if (!own) return false;
+    return s.app_id.replace(/-/g, '').toLowerCase() !== own;
+}
+
 /** What one subject of a batch is: a host, an app, or a handle of a shape the
  *  wallet does not know (shown in full, alone). */
 export interface VaultBatchGroup {

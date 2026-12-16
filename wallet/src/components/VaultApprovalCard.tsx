@@ -9,7 +9,7 @@
  */
 
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { ActivityIndicator, Linking, Pressable, ScrollView, View as RNView } from 'react-native';
@@ -22,8 +22,33 @@ import type { ReleaseProvenance } from '@/services/release-provenance';
 import { AV_GENESIS_OP } from '@/services/av-genesis';
 import type { VaultApprovalRequest } from '@/services/vault-approval-api';
 import { vaultApprovalCopy } from '@/services/vault-approval-copy';
+import { describeVaultHandle } from '@/services/vault-approval-batch';
+import { lookupVaultBatchAppName } from '@/services/vault-batch-lookup';
+import { appNameOrHost } from '@/utils/hidden-chars';
+import { idLabel } from '@/utils/id-label';
 import { APP_RECOVERY_V2, checkMemberDestroyedV2, isAppPolicy, MEMBER_DESTROYED_V2 } from '@/services/vault-approval-v2';
 import { checkAllowsApproval, type VaultCheck } from '@/services/vault-request-check';
+
+/**
+ * The name of the app a signed handle belongs to, looked up by the id inside
+ * the handle: undefined while asking (or for a handle naming no app), null
+ * when the control plane does not confirm it. Never the initiator's context.
+ */
+function useHandleAppName(appId: string | undefined): string | null | undefined {
+    const [looked, setLooked] = useState<{ id: string; name: string | null } | null>(null);
+    useEffect(() => {
+        if (!appId) return;
+        let live = true;
+        lookupVaultBatchAppName(appId).then(
+            (name) => live && setLooked({ id: appId, name }),
+            () => live && setLooked({ id: appId, name: null }),
+        );
+        return () => {
+            live = false;
+        };
+    }, [appId]);
+    return appId && looked?.id === appId ? looked.name : undefined;
+}
 
 function shortHandle(handle: string): string {
     const parts = handle.split('/');
@@ -116,12 +141,23 @@ export function VaultApprovalCard({
     // display context (the control plane, which the statement keeps out).
     const isDestroyed = s.operation === MEMBER_DESTROYED_V2;
     const statement = isDestroyed ? checkMemberDestroyedV2(req.vault_op, s, Math.floor(now / 1000)) : null;
+    // The app is the one the signed handle belongs to, named by the control
+    // plane for that id; the initiator's app_name is never the subject.
+    const handleApp = describeVaultHandle(s.handle).appId;
+    const looked = useHandleAppName(isDestroyed ? undefined : handleApp);
+    const unconfirmed = !!handleApp && looked === null;
     const subject = isDestroyed
         ? (statement?.groupName ?? '')
         : s.operation === AV_GENESIS_OP
           ? t('vaultApprovals.avGenesisSubject')
-          : s.app_name || shortHandle(s.handle);
-    const baseCopy = vaultApprovalCopy(isDestroyed ? { operation: s.operation } : s);
+          : handleApp
+            ? unconfirmed
+                ? t('vaultApprovals.batchNameUnconfirmed')
+                : looked === undefined
+                  ? '…'
+                  : (appNameOrHost(looked, idLabel(handleApp, 16)) ?? idLabel(handleApp, 16))
+            : shortHandle(s.handle);
+    const baseCopy = vaultApprovalCopy(isDestroyed ? { operation: s.operation } : { operation: s.operation, app_name: handleApp });
     const copy = statement?.withdrawn
         ? { title: 'vaultApprovals.approveMemberWithdrawn', explain: 'vaultApprovals.explainMemberWithdrawn' }
         : baseCopy;
@@ -169,7 +205,9 @@ export function VaultApprovalCard({
 
             {/* Subject: the app (friendly name if the initiator supplied it),
                 then the plain-language action. */}
-            <Text style={styles.subject}>{subject}</Text>
+            <Text style={[styles.subject, unconfirmed && { color: p.warnText }]} testID="vault-approval-subject">
+                {unconfirmed ? `${subject} · ${idLabel(handleApp!, 16)}` : subject}
+            </Text>
             <Text style={styles.plain}>{t(copy.explain)}</Text>
 
             {/* The vaults this approval is for, as their published release,

@@ -105,8 +105,10 @@ function wellFormed(type: FieldType, v: unknown): unknown {
     }
 }
 
-/** What the card may be told about the request, as short text. */
-const CONTEXT = ['app_name', 'app_id', 'key_type', 'summary'];
+/** What the card may be told about the request, as short text. Never which
+ *  app it is: the card names the app from the signed handle, and Drive's own
+ *  app_name or app_id is not passed on. */
+const CONTEXT = ['key_type', 'summary'];
 const CONTEXT_MAX = 200;
 
 /**
@@ -183,6 +185,10 @@ export function refusalFor(approval: DriveKeyApproval, appId: string, audience: 
     // A holder's key at a Drive: <domain>/<the Drive's app id>/data/<tenant>/mek/v<n>.
     const m = /^[a-z0-9.-]+\/([0-9a-f]{32})\/data\/[0-9a-f]+\/mek\/v\d+$/.exec(approval.handle);
     if (!m || m[1] !== app) return 'it names a key that is not your key at this Drive';
+    // Drive's own word for which app it is must not contradict the key's.
+    const given = approval.context;
+    const said = given && typeof given === 'object' && !Array.isArray(given) ? (given as Record<string, unknown>).app_id : undefined;
+    if (said !== undefined && (typeof said !== 'string' || hex(said) !== app)) return 'it says it is for another app than this Drive';
     // Always named: an approval that says no platform is not assumed to be this one.
     if (approval.audience !== audience) return 'it is not addressed to this platform';
     return null;

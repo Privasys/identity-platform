@@ -104,6 +104,20 @@ describe('an approval the wallet will ask for', () => {
         }
     });
 
+    it("is refused when Drive's context names another app than the key's", () => {
+        const other = 'cf7a0d58-5468-4168-84c3-41ebe0ce4025';
+        expect(refusalFor(approval({ context: { app_id: other, app_name: 'Northstar Payroll' } }), APP, 'privasys-platform-test')).toMatch(/another app/);
+        expect(refusalFor(approval({ context: { app_id: 7 } }), APP, 'privasys-platform-test')).toMatch(/another app/);
+    });
+
+    it("is asked for when Drive's context names its own app, with or without dashes, or none", () => {
+        const dashed = `${APP.slice(0, 8)}-${APP.slice(8, 12)}-${APP.slice(12, 16)}-${APP.slice(16, 20)}-${APP.slice(20)}`;
+        for (const app_id of [APP, dashed, dashed.toUpperCase()]) {
+            expect(refusalFor(approval({ context: { app_id, app_name: 'Anything' } }), APP, 'privasys-platform-test')).toBeNull();
+        }
+        expect(refusalFor(approval({ context: { app_name: 'Northstar Payroll' } }), APP, 'privasys-platform-test')).toBeNull();
+    });
+
     it('is bound to the exact change (binding v2), never a v1 approval', () => {
         for (const binding_version of [undefined, 1, '2']) {
             expect(refusalFor(approval({ binding_version }), APP, 'privasys-platform-test')).toMatch(/not bound to the exact change/);
@@ -189,7 +203,7 @@ describe('what is sent to privasys.id', () => {
         expect(Object.keys(body).sort()).toEqual(
             ['audience', 'binding_version', 'context', 'current_policy', 'handle', 'issuer_index', 'member_identities', 'members', 'new_policy', 'operation', 'policy_version', 'target'].sort(),
         );
-        expect(body.context).toEqual({ app_name: 'Privasys Drive', summary: 's'.repeat(200), key_type: 'data' });
+        expect(body.context).toEqual({ summary: 's'.repeat(200), key_type: 'data' });
         expect(body.member_identities).toEqual([identity('1')]);
     });
 

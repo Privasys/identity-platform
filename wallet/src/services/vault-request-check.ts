@@ -23,6 +23,7 @@ import { checkAppApproval, checkV2, isAppApproval, releaseVerdict, type ReleaseV
 import { claimsTestPlatform, verifyDevGroup } from './vault-dev-check';
 import type { VaultIdentity } from './vault-identity';
 import { checkReshare, devVaultReleaseFor, vaultReleaseFor, type VaultRelease } from './vault-reshare';
+import { namesAnotherApp } from './vault-approval-batch';
 
 /** What the check says of a vault approval. */
 export type VaultCheck =
@@ -54,6 +55,7 @@ export async function checkVaultRequest(
     nowSeconds: number = Math.floor(Date.now() / 1000),
 ): Promise<VaultCheck> {
     const s = req.summary;
+    if (namesAnotherApp(s)) return { kind: 'mismatch' };
     if (s.operation === 'reshare') {
         const reshare = checkReshare(s);
         const bound = reshare ? checkV2(req.vault_op, s, nowSeconds) : null;

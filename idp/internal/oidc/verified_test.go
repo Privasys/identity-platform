@@ -113,3 +113,26 @@ func TestTokensCarryOnlyVerifiedValues(t *testing.T) {
 		}
 	}
 }
+
+// Only a proven claim verifies; an observed one is left out; an unknown
+// method refuses the presentation.
+func TestClaimStringsMethods(t *testing.T) {
+	got, err := claimStrings(map[string]any{
+		"email":        map[string]any{"value": "ann@example.com", "method": "proven", "source": "privasys_mail"},
+		"phone_number": map[string]any{"value": "+447700900000", "method": "observed", "source": "github"},
+		"address":      map[string]any{"value": map[string]any{"country": "GB"}, "method": "proven", "source": "card_bank"},
+	})
+	if err != nil || len(got) != 2 || got["email"] != "ann@example.com" || got["address"] != `{"country":"GB"}` {
+		t.Fatalf("%v %v", got, err)
+	}
+	for name, v := range map[string]any{
+		"an unknown method": map[string]any{"value": "x", "method": "trusted"},
+		"no method":         map[string]any{"value": "x"},
+		"no value":          map[string]any{"method": "proven"},
+		"a bare value":      "x",
+	} {
+		if _, err := claimStrings(map[string]any{"email": v}); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}

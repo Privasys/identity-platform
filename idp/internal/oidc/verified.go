@@ -99,14 +99,30 @@ func emailProof(ac *AuthCode, subject string) func(string) bool {
 
 // claimStrings renders a presentation's disclosed claims as attribute strings.
 // The verifier discloses each attribute as {"value", "method", "source"}
-// (container-app-attribute-verifier oid4vci.Attribute); the value is taken: a
+// (container-app-attribute-verifier oid4vci.Attribute). Only a "proven" claim
+// verifies anything: the verifier checked evidence, or read the provider's own
+// verified verdict. An "observed" one (seen, vouched for by nothing) is left
+// out, and any other method refuses the presentation. The value is taken: a
 // string as itself, anything else (an address object) in its JSON form.
+// The verifier's two methods (container-app-attribute-verifier proof.go).
+const (
+	methodProven   = "proven"
+	methodObserved = "observed"
+)
+
 func claimStrings(values map[string]any) (map[string]string, error) {
 	out := make(map[string]string, len(values))
 	for k, v := range values {
 		claim, ok := v.(map[string]any)
 		if !ok {
 			return nil, fmt.Errorf("f5: disclosed %s is not an attribute claim", k)
+		}
+		switch claim["method"] {
+		case methodProven:
+		case methodObserved:
+			continue
+		default:
+			return nil, fmt.Errorf("f5: disclosed %s has an unknown method", k)
 		}
 		val, ok := claim["value"]
 		if !ok || val == nil {

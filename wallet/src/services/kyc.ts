@@ -47,6 +47,7 @@ import * as SecureStore from '@/utils/storage';
 
 import * as NativeRaTls from '../../modules/native-ratls/src/index';
 import { walletCallHeaders } from './wallet-call';
+import { attest, verifierPastCutOff } from './attribute-verifier';
 import { ensureWia, lastWiaError, signForVerifier, verifierDevicePublicKey } from './wia';
 
 /** Hardware-bound holder key; the IVR binds to it and prove_* requests are
@@ -856,6 +857,58 @@ async function ivrForThisDevice(record: KycRecord): Promise<KycRecord> {
     const others = (await loadKycRecords()).filter((r) => r.jti !== record.jti && r.jti !== jti);
     await SecureStore.setItemAsync(KYC_STORE_KEY, JSON.stringify([rebound, ...others]));
     return rebound;
+}
+
+/** The receipt fields the attribute verifier proves (its sources/ivr.go),
+ *  by the identity verifier's names. picture_id goes only with the picture. */
+const IVR_PROVEN_FIELDS = [
+    'given_name', 'family_name', 'birthdate', 'nationality', 'document_number', 'document_type',
+    'sex', 'issuing_state', 'doc_expiry', 'place_of_birth', 'personal_number',
+];
+/** The attribute verifier's bound on picture_id (base64url text). */
+const IVR_MAX_PICTURE = 100 << 10;
+
+/**
+ * What the attribute verifier is sent for kind "ivr": the receipt, and each
+ * field it proves that the receipt committed to, its value byte for byte as
+ * the identity verifier returned it and its salt as stored. The presence
+ * commitment (picture_dg2) is never sent.
+ */
+export function ivrAttestMaterial(record: KycRecord): {
+    ivr: string;
+    fields: Record<string, { value: string; salt: string }>;
+    include_picture: boolean;
+} {
+    const fields: Record<string, { value: string; salt: string }> = {};
+    for (const name of IVR_PROVEN_FIELDS) {
+        const value = record.fields[name];
+        const salt = record.salts[name];
+        if (typeof value === 'string' && value !== '' && typeof salt === 'string' && salt) fields[name] = { value, salt };
+    }
+    const picture = record.fields.picture_id;
+    const pictureSalt = record.salts.picture_id;
+    const includePicture = typeof picture === 'string' && !!picture && !!pictureSalt && picture.length <= IVR_MAX_PICTURE;
+    if (includePicture) fields.picture_id = { value: picture, salt: pictureSalt };
+    return { ivr: record.ivr, fields, include_picture: includePicture };
+}
+
+/**
+ * Have the attribute verifier prove the ID check's details, so verifier
+ * credentials are issued for them (its source proof fills the pool, as for an
+ * email). The receipt is bound to this device first, with the identity
+ * verifier, when it came from another phone. One device signature, so one
+ * biometric at most, for every detail at once. Nothing is asked before the
+ * verifier's cut-off, where kind "ivr" is refused.
+ */
+export async function credentialsFromIdCheck(): Promise<boolean> {
+    const latest = await getLatestKycRecord();
+    if (!latest) return false;
+    if ((await verifierPastCutOff()) !== true) return false;
+    const record = await ivrForThisDevice(latest);
+    const material = ivrAttestMaterial(record);
+    if (Object.keys(material.fields).length === 0) throw new Error('ID check: no detail the verifier proves');
+    await attest('ivr', material, record.holderSalt!, { holder: 'identity' });
+    return true;
 }
 
 /** prove_age_over: signed "age_over_N = yes/no" without revealing the birth date. */

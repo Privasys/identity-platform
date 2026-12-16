@@ -45,7 +45,7 @@ const APP_NAME = process.env.EXPO_PUBLIC_ATTRIBUTE_VERIFIER_APP ?? 'privasys-att
 const IMAGE_OID = '1.3.6.1.4.1.65230.4.2';
 /** The device's hardware key: the one the WIA names. */
 
-export type AttestKind = 'oidc_id_token' | 'github' | 'mail_code' | 'card_check' | 'proof';
+export type AttestKind = 'oidc_id_token' | 'github' | 'mail_code' | 'card_check' | 'proof' | 'ivr';
 
 /** One signed proof, as the verifier returns it. */
 export interface AttributeProof {
@@ -179,8 +179,12 @@ export function newCommitment(): { salt: string; commitment: string } {
     return { salt: bytesToBase64url(salt), commitment: holderCommitment(publicKey, salt) };
 }
 
-function holderBlock(msg: Uint8Array, saltB64: string): { hk_pub: string; salt: string; sig: string } {
-    const { secretKey, publicKey } = deriveHolderKey(seed(), 'attribute');
+/** The holder key: 'attribute' for the verifier's own checks; 'identity' for
+ *  an ID receipt, whose holder commitment was made with the ID check's key. */
+type HolderPurpose = 'attribute' | 'identity';
+
+function holderBlock(msg: Uint8Array, saltB64: string, purpose: HolderPurpose = 'attribute'): { hk_pub: string; salt: string; sig: string } {
+    const { secretKey, publicKey } = deriveHolderKey(seed(), purpose);
     // noble hashes the message with SHA-256 first, and returns r||s.
     const sig = p256.sign(msg, secretKey);
     return { hk_pub: bytesToBase64url(publicKey), salt: saltB64, sig: bytesToBase64url(sig) };
@@ -350,7 +354,7 @@ export async function attest(
     kind: AttestKind,
     material: Record<string, unknown>,
     salt: string,
-    { attempts = 1 }: { attempts?: number } = {},
+    { attempts = 1, holder = 'attribute' }: { attempts?: number; holder?: HolderPurpose } = {},
 ): Promise<AttributeProof[]> {
     let signed = 0;
     for (let n = 1; ; n++) {
@@ -370,7 +374,7 @@ export async function attest(
         const body = {
             kind,
             material,
-            holder: holderBlock(msg, salt),
+            holder: holderBlock(msg, salt, holder),
             device: await deviceBlock(msg),
             wia: await wia(),
             challenge: ch,

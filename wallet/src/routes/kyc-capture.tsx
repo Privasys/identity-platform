@@ -35,7 +35,7 @@ import { placementFor, type ChipPosition } from '@/services/chip-placement';
 import { currentPlacement, refreshPlacement } from '@/services/chip-placement-remote';
 import { appIdFromOids } from '@/services/release-provenance';
 import {
-    applyGovAttributes, attestVerifier, getVerifierInfo, govAttributeCandidates, portraitDataUri, readDocumentMrz,
+    applyGovAttributes, attestVerifier, credentialsFromIdCheck, getVerifierInfo, govAttributeCandidates, portraitDataUri, readDocumentMrz,
     verifyIdentity, isRetryableCapture, type KycRecord, type VerifierAttestation,
 } from '@/services/kyc';
 import { notify, useNoticeStore } from '@/stores/notice';
@@ -702,6 +702,9 @@ export default function KycCaptureScreen() {
         setBusy(true);
         try {
             const result = await verifyIdentity(docRead, { liveImageBase64, docImage: docImage || undefined });
+            // The details the check proved, as verifier credentials too: in the
+            // background, and nothing before the verifier's cut-off.
+            void credentialsFromIdCheck().catch((e: any) => console.warn('[kyc] no verifier credentials this time:', e?.message ?? e));
             // Audit trail: the identity check is an authentication ceremony
             // against the verifier enclave — record what left the device and
             // the attestation the user approved before capture.

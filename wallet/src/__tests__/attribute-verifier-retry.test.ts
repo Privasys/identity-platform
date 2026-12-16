@@ -108,3 +108,25 @@ describe('attest retries', () => {
         expect(mockPost).toHaveBeenCalledTimes(1);
     });
 });
+
+describe('the holder key an attest names', () => {
+    const hkPubOf = () => JSON.parse(mockPost.mock.calls.find((c) => c[2] === '/attest')![3]).holder.hk_pub;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { deriveHolderKey } = require('@/services/holder-keys') as typeof import('@/services/holder-keys');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { bytesToBase64url } = require('@/utils/encoding') as typeof import('@/utils/encoding');
+    const keyOf = (purpose: 'attribute' | 'identity') => bytesToBase64url(deriveHolderKey('11'.repeat(32), purpose).publicKey);
+
+    it('is the attribute key by default', async () => {
+        verifier([ok({ challenge: 'c' })], [ok({ proofs: PROOFS })]);
+        await attest('mail_code', {}, SALT);
+        expect(hkPubOf()).toBe(keyOf('attribute'));
+    });
+
+    it('is the ID check’s key for an ID receipt', async () => {
+        verifier([ok({ challenge: 'c' })], [ok({ proofs: PROOFS })]);
+        await attest('ivr', {}, SALT, { holder: 'identity' });
+        expect(hkPubOf()).toBe(keyOf('identity'));
+        expect(keyOf('identity')).not.toBe(keyOf('attribute'));
+    });
+});

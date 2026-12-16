@@ -57,3 +57,17 @@ test('an answer marked as sealed that the keys do not open fails the call', asyn
     await assert.rejects(session.request('POST', '/x', {}), { name: 'OperationError' });
     await assert.rejects(session.stream('POST', '/x', {}), { name: 'OperationError' });
 });
+
+test('an answer to HEAD has no body to open: the app status only, and no crash', async () => {
+    const session = await sessionAnswering(() => new Response(null, {
+        status: 200,
+        headers: { 'Content-Type': 'application/privasys-sealed-stream+cbor', 'X-Privasys-Inner-Status': '404' },
+    }));
+    const r = await session.request('HEAD', '/x');
+    assert.deepEqual([r.status, r.sealed, r.body.byteLength], [404, true, 0]);
+    const s = await session.stream('HEAD', '/x');
+    assert.deepEqual([s.status, s.sealed], [404, true]);
+    assert.equal((await s.body.getReader().read()).done, true);
+    // Any other method still needs a body that opens.
+    await assert.rejects(session.stream('GET', '/x'));
+});

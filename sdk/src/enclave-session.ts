@@ -557,6 +557,12 @@ export class PrivasysSession {
             discard(resp);
             return { status: recoveryStatus(resp.status), sealed: false, body: new Uint8Array(0), headers: new Headers() };
         }
+        // An answer to HEAD has no body (fetch drops it), so nothing to open:
+        // only the app's status, which rides X-Privasys-Inner-Status.
+        if (upperMethod === 'HEAD') {
+            discard(resp);
+            return { status: parseInnerStatus(resp.headers, resp.status), sealed: true, body: new Uint8Array(0), headers: resp.headers };
+        }
         const respBody = new Uint8Array(await resp.arrayBuffer());
         if (respCT.startsWith(SEALED_STREAM_CONTENT_TYPE)) {
             // Drain the stream into a single Uint8Array so request() retains
@@ -788,6 +794,12 @@ export class PrivasysSession {
         if (!isSealedAnswer(respCT)) {
             discard(resp);
             return { status: recoveryStatus(resp.status), sealed: false, headers: new Headers(), body: streamOf() };
+        }
+        // An answer to HEAD has no body (fetch drops it), so nothing to open:
+        // only the app's status, which rides X-Privasys-Inner-Status.
+        if (upperMethod === 'HEAD') {
+            discard(resp);
+            return { status: parseInnerStatus(resp.headers, resp.status), sealed: true, headers: resp.headers, body: streamOf() };
         }
         if (!respCT.startsWith(SEALED_STREAM_CONTENT_TYPE)) {
             // The relay answered with a single envelope: a one-chunk stream.

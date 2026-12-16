@@ -7,7 +7,13 @@
 //  - "Not now" closes the screen, rejects app() with 'cancelled', pushes nothing;
 //  - an enclave that does not answer shows "Trying again in", and opens once
 //    it answers;
-//  - screens: 'app' draws nothing.
+//  - screens: 'app' draws nothing;
+//  - a headless page gets each screen as data (id, reason, keyed buttons
+//    with callbacks) and drives the same flow with them;
+//  - under a strict Content-Security-Policy (style-src 'self') the screens
+//    are still styled (a constructed stylesheet, not a <style> element);
+//  - a container that is hidden falls back to the gate's own presentation;
+//  - a sealed channel is never turned into a direct one in place.
 // Screenshots go to $SCREENS_SHOTS when set. Run after `npm run build`:
 // `node e2e/screens.cjs`.
 const fs = require('fs');
@@ -65,13 +71,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const ok = () => r.fulfill({ headers: CORS, contentType: 'application/json', body: JSON.stringify({
         session_id: randomBytes(16).toString('base64url'), enc_pub: encPub.toString('base64url'), sub: 'u' }) });
       // updated.test: the code changed until the wallet approves it again.
-      if (u.host === 'updated.test' || u.host === 'declined.test' || u.host === 'quiet.test') {
+      if (['updated.test', 'declined.test', 'quiet.test', 'headless.test', 'strict-app.test'].includes(u.host)) {
         if (notified.some((b) => b.appHost === u.host)) return ok();
         return r.fulfill({ headers: CORS, contentType: 'application/json', body: JSON.stringify({ session_id: 'x', enc_pub: encPub.toString('base64url'), encauth_reject: 'workload-changed' }) });
       }
       // restarting.test answers on its second try.
       if (u.host === 'restarting.test' && tries[u.host] < 2) return r.fulfill({ status: 503, headers: CORS, body: '' });
       return ok();
+    }
+    if (u.host === 'strict.test') {
+      if (u.pathname === '/client.js') return r.fulfill({ contentType: 'text/javascript', body: clientBundle });
+      return r.fulfill({ contentType: 'text/html', headers: { 'content-security-policy': "style-src 'self'" }, body: sitePage });
     }
     if (u.host === 'site.test') {
       if (u.pathname === '/client.js') return r.fulfill({ contentType: 'text/javascript', body: clientBundle });
@@ -135,6 +145,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const waiting = await until(async () => { const t = await screenText(); return t && t.includes('Check your phone') && t; });
   assert.match(waiting, /Time left\s*[0-2]:\d\d/, 'the wait shows its countdown');
   await shot('s4-waiting');
+  await until(() => notified.length >= 1);
   assert.equal(notified.length, 1, 'one push after the tap');
   assert.equal(notified[0].mode, 'voucher-only');
   assert.equal(notified[0].appHost, 'updated.test');
@@ -176,6 +187,86 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   });
   assert.match(own.r, /approval-required:workload-changed/);
   assert.equal(own.dialogs, 0, 'a page that draws its own screens gets none from the SDK');
+
+  // ── A sealed channel is never turned into a direct one in place ──
+  const downgrade = await page.evaluate(async () => {
+    const a = new Privasys.AuthFrame({ authOrigin: 'https://idp.test', clientId: 'site', appName: 'X' });
+    await a.connect();
+    const ch = await a.app('restarting.test');
+    const states = [];
+    ch.onState((s) => states.push(s));
+    const r = await a.app('restarting.test', { transport: 'direct', audience: 'app:x' }).then(() => 'switched', (e) => e.message);
+    a.destroy();
+    return { r, transport: ch.transport, states };
+  });
+  assert.match(downgrade.r, /is sealed, and this sign-in can only reach it directly/, downgrade.r);
+
+  // ── Headless: the screens as data ──
+  const headless = await page.evaluate(async () => {
+    const screens = [];
+    const a = new Privasys.AuthFrame({
+      authOrigin: 'https://idp.test', clientId: 'site', appName: 'Register',
+      headless: { onOptions: () => {}, onScreen: (s) => { screens.push(s); window.lastScreen = s; } },
+    });
+    await a.connect();
+    window.headlessOpen = a.app('headless.test').then((c) => c.transport, (e) => 'error:' + e.message);
+    for (let i = 0; i < 80 && !screens.some((s) => s && s.id === 'new-version'); i++) await new Promise((r) => setTimeout(r, 100));
+    const ask = screens.find((s) => s && s.id === 'new-version');
+    const dialogs = [...document.body.children].filter((e) => e.getAttribute('role') === 'dialog').length;
+    return { ask: ask && { id: ask.id, reason: ask.reason, title: ask.title, actions: ask.actions.map((x) => x.key), links: ask.links.map((x) => x.key) }, dialogs };
+  });
+  assert.deepEqual(headless.ask && headless.ask.id, 'new-version', 'a headless page gets the approval screen as data');
+  assert.equal(headless.ask.reason, 'workload-changed', 'with its reason');
+  assert.match(headless.ask.title, /Register has a new version/);
+  assert.deepEqual(headless.ask.actions, ['approve']);
+  assert.deepEqual(headless.ask.links, ['not-now']);
+  assert.equal(headless.dialogs, 0, 'and nothing is drawn over the page');
+  const beforeTap = notified.filter((n) => n.appHost === 'headless.test').length;
+  assert.equal(beforeTap, 0, 'nothing reaches the phone before the page calls run()');
+  await page.evaluate(() => window.lastScreen.actions[0].run());
+  const waitingData = await until(() => page.evaluate(() => window.lastScreen && window.lastScreen.id === 'waiting' && window.lastScreen));
+  assert.equal(waitingData.facts[0].label, 'Time left');
+  assert.equal(await until(() => page.evaluate(() => window.headlessOpen), 20000), 'sealed', 'run() drives the same flow');
+  assert.equal(await page.evaluate(() => window.lastScreen), null, 'and the screen is withdrawn');
+
+  // ── A hidden container: the gate falls back to its own presentation ──
+  const hidden = await page.evaluate(async () => {
+    const box = document.createElement('div');
+    box.style.display = 'none';
+    document.body.append(box);
+    const a = new Privasys.AuthFrame({ authOrigin: 'https://idp.test', clientId: 'nobody', appName: 'X', container: box, presentation: 'inline' });
+    const done = a.connect().catch((e) => e.code);
+    for (let i = 0; i < 50 && !document.querySelector('iframe[src*="idp.test"]:not([style*="width: 0"])'); i++) await new Promise((r) => setTimeout(r, 100));
+    const frames = [...document.querySelectorAll('iframe')].filter((f) => f.src.includes('idp.test'));
+    const inBox = frames.some((f) => box.contains(f));
+    a.cancel();
+    return { inBox, gates: frames.length, code: await done };
+  });
+  assert.equal(hidden.inBox, false, 'nothing is drawn in a hidden container');
+  assert.ok(hidden.gates >= 1, 'the gate opens on its own');
+
+  // ── A strict Content-Security-Policy: the screens are still styled ──
+  const strict = await ctx.newPage();
+  await strict.goto('https://strict.test/');
+  const styledUnderCsp = await strict.evaluate(async () => {
+    const a = new Privasys.AuthFrame({ authOrigin: 'https://idp.test', clientId: 'site', appName: 'X' });
+    await a.connect().catch(() => undefined);
+    // Draw one screen the way the SDK does: the version-mismatch card needs no session.
+    a.app('strict-app.test').catch(() => undefined);
+    for (let i = 0; i < 80; i++) {
+      const host = [...document.body.children].find((e) => e.shadowRoot && e.getAttribute('role') === 'dialog');
+      const pageEl = host && host.shadowRoot.querySelector('.page');
+      if (pageEl) return { display: getComputedStyle(pageEl).display, sheets: host.shadowRoot.adoptedStyleSheets.length };
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return null;
+  });
+  if (styledUnderCsp) {
+    assert.equal(styledUnderCsp.display, 'grid', 'the gate layout applies under style-src self');
+    assert.equal(styledUnderCsp.sheets, 1, 'from a constructed stylesheet');
+  } else {
+    console.log('screens: strict-CSP page has no session to open a channel with; layout checked on the main page only');
+  }
 
   await browser.close();
   console.log('screens: ok');

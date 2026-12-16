@@ -28,9 +28,9 @@ import { Channel, SealedBridge, directTransport } from './app-channel';
 import { openGate, type GateResult, type GateRun } from './gate-frame';
 import { approvalReason, appHost, channelState, parseView, sessionOf, widenedBy, type SessionView } from './session';
 import { SessionFrame } from './session-frame';
-import { ApprovalRequiredError, ConnectError, type AppChannel, type AuthFrameConfig, type ChannelEnd, type HeadlessGate, type Session } from './types';
+import { ApprovalRequiredError, ConnectError, InsufficientCreditsError, type AppChannel, type AuthFrameConfig, type ChannelEnd, type HeadlessGate, type Session } from './types';
 import { showReconnectPrompt, type ReconnectPromptOptions } from './reconnect-prompt';
-import { Screens, type ScreenView } from './screens';
+import { HeadlessScreens, Screens, drawable, type ScreenSurface, type ScreenView } from './screens';
 import { approvalScreen, clock, screenCopy, word } from './screen-copy';
 
 /** How long the wallet has to approve an app (the frame's own wait is 120 s). */
@@ -63,7 +63,7 @@ export class AuthFrame {
     private readonly approvedAtSignIn = new Map<string, number>();
     private destroyed = false;
     /** The SDK's own screens; null when the page draws its own. */
-    private readonly screens: Screens | null;
+    private readonly screens: ScreenSurface | null;
     /** Tries of a sign-in frame that did not load, for the retry's wait. */
     private loadTries = 0;
 
@@ -82,14 +82,21 @@ export class AuthFrame {
         this.config = rest;
         this.frame = new SessionFrame(this.authOrigin, this.framePath, (data) => this.onFrameEvent(data));
         this.sealed = new SealedBridge(this.frame);
-        this.screens = config.screens === 'app' || headless ? null : new Screens({
+        // A headless page gets the screens as data when it asks for them
+        // (onScreen); any other page gets them drawn, unless it draws its own.
+        this.screens = config.screens === 'app' ? null
+            : headless ? (headless.onScreen ? new HeadlessScreens({
+                onScreen: headless.onScreen,
+                ...(headless.onBanner ? { onBanner: headless.onBanner } : {}),
+            }) : null)
+            : new Screens({
             appName: config.app?.displayName || config.appName || config.clientId,
             ...(config.app ? { app: config.app } : {}),
             ...(config.theme ? { theme: config.theme } : {}),
             ...(config.legal === false ? { legal: false } : {}),
             ...(config.screenTexts ? { texts: config.screenTexts } : {}),
             // An inline gate's page keeps the screens in the same element.
-            container: () => (this.config.presentation === 'inline' && this.container?.isConnected ? this.container : null),
+            container: () => (this.config.presentation === 'inline' && drawable(this.container) ? this.container : null),
         });
         const key = `${this.authOrigin}|${config.clientId}`;
         const live = (liveFrames.get(key) ?? 0) + 1;
@@ -253,6 +260,11 @@ export class AuthFrame {
         if (session.method === 'wallet' && opts?.transport !== 'direct') {
             if (!channel.live('sealed')) await this.openSealed(channel, opts?.onApproval, opts?.silent === true);
             return channel;
+        }
+        // A channel the page holds as sealed stays sealed: the same object
+        // never carries its traffic over HTTPS instead.
+        if (channel.openedOver === 'sealed') {
+            throw new ConnectError('failed', `AuthFrame: the channel to ${name} is sealed, and this sign-in can only reach it directly: sign in with the wallet to reopen it`);
         }
         const audience = channel.audience;
         if (!audience) {
@@ -429,11 +441,26 @@ export class AuthFrame {
 
     /** Run the gate once; failures become {@link ConnectError}s. */
     private async ceremony(extra: Record<string, unknown>, modal = false): Promise<GateResult> {
+        try {
+            return await this.ceremonyOnce(extra, modal);
+        } catch (err) {
+            if (err instanceof InsufficientCreditsError && this.screens) {
+                const screens = this.screens;
+                screens.show({
+                    ...this.copy('no-credits'),
+                    actions: [{ key: 'close', label: this.w('close'), run: () => screens.hide() }],
+                }, () => screens.hide());
+            }
+            throw err;
+        }
+    }
+
+    private async ceremonyOnce(extra: Record<string, unknown>, modal: boolean): Promise<GateResult> {
         if (this.gate) throw new ConnectError('failed', 'AuthFrame: a sign-in is already in progress');
         const c = this.config;
-        // A container the page has since removed draws nothing: fall back to
-        // the configured presentation without it.
-        const container = modal || !this.container?.isConnected ? null : this.container;
+        // A container that cannot draw (removed from the page, or hidden)
+        // would show nothing: fall back to the gate's own presentation.
+        const container = modal || !drawable(this.container) ? null : this.container;
         const run = openGate({
             authOrigin: this.authOrigin,
             framePath: this.framePath,
@@ -560,7 +587,7 @@ export class AuthFrame {
      * outcome. Resolves once the wallet approved; rejects with a
      * {@link ConnectError} 'cancelled' when the person declines here.
      */
-    private askApproval(screens: Screens, host: string, reason: string | null): Promise<void> {
+    private askApproval(screens: ScreenSurface, host: string, reason: string | null): Promise<void> {
         const id = approvalScreen(reason);
         return new Promise<void>((resolve, reject) => {
             let attempt = 0;
@@ -580,8 +607,8 @@ export class AuthFrame {
                     screens.show({
                         ...this.copy('waiting'),
                         facts: [[this.w('time-left'), clock(deadline - Date.now())]],
-                        actions: [{ label: this.w('send-again'), run: ask }],
-                        links: [{ label: this.w('cancel'), run: cancel }],
+                        actions: [{ key: 'send-again', label: this.w('send-again'), run: ask }],
+                        links: [{ key: 'cancel', label: this.w('cancel'), run: cancel }],
                     }, cancel);
                 };
                 stop();
@@ -598,16 +625,16 @@ export class AuthFrame {
                     const unreachable = v.error === 'no-push' || v.error === 'no-session' || v.error.startsWith('push failed');
                     screens.show({
                         ...this.copy(unreachable ? 'unreachable' : 'not-approved'),
-                        actions: [{ label: this.w(unreachable ? 'try-again' : 'ask-again'), wallet: true, hint: this.w('approve-hint'), run: ask }],
-                        links: [{ label: this.w('close'), run: cancel }],
+                        actions: [{ key: unreachable ? 'try-again' : 'ask-again', label: this.w(unreachable ? 'try-again' : 'ask-again'), wallet: true, hint: this.w('approve-hint'), run: ask }],
+                        links: [{ key: 'close', label: this.w('close'), run: cancel }],
                     }, cancel);
                 }, () => {
                     if (my !== attempt) return;
                     stop();
                     screens.show({
                         ...this.copy('not-approved'),
-                        actions: [{ label: this.w('ask-again'), wallet: true, hint: this.w('approve-hint'), run: ask }],
-                        links: [{ label: this.w('close'), run: cancel }],
+                        actions: [{ key: 'ask-again', label: this.w('ask-again'), wallet: true, hint: this.w('approve-hint'), run: ask }],
+                        links: [{ key: 'close', label: this.w('close'), run: cancel }],
                     }, cancel);
                 });
             };
@@ -615,36 +642,38 @@ export class AuthFrame {
                 // Only a sign-in with the wallet asks for spending today.
                 screens.show({
                     ...this.copy('spend'),
-                    actions: [{ label: this.w('sign-in'), wallet: true, run: () => {
+                    reason,
+                    actions: [{ key: 'sign-in', label: this.w('sign-in'), wallet: true, run: () => {
                         attempt++;
                         screens.hide();
                         this.signInAgain().then(() => resolve(), reject);
                     } }],
-                    links: [{ label: this.w('not-now'), run: cancel }],
+                    links: [{ key: 'not-now', label: this.w('not-now'), run: cancel }],
                 }, cancel);
                 return;
             }
             screens.show({
                 ...this.copy(id),
-                actions: [{ label: this.w('approve'), hint: this.w('approve-hint'), wallet: true, run: ask }],
-                links: [{ label: this.w('not-now'), run: cancel }],
+                reason,
+                actions: [{ key: 'approve', label: this.w('approve'), hint: this.w('approve-hint'), wallet: true, run: ask }],
+                links: [{ key: 'not-now', label: this.w('not-now'), run: cancel }],
             }, cancel);
         });
     }
 
     /** The enclave limits how often a session reopens: wait it out, with a countdown. */
-    private waitBusy(screens: Screens, host: string): Promise<{ error?: string; reason?: string }> {
+    private waitBusy(screens: ScreenSurface, host: string): Promise<{ error?: string; reason?: string }> {
         return this.retryWithCountdown(screens, host, 'busy', () => 15_000, 'rate-limited', 8, false);
     }
 
     /** The enclave does not answer: try again with longer waits, and let the person try now. */
-    private waitUnreachable(screens: Screens, host: string): Promise<{ error?: string; reason?: string }> {
+    private waitUnreachable(screens: ScreenSurface, host: string): Promise<{ error?: string; reason?: string }> {
         return this.retryWithCountdown(screens, host, 'not-responding',
             (n) => UNREACHABLE_WAITS_MS[Math.min(n, UNREACHABLE_WAITS_MS.length - 1)], 'unavailable', Infinity, true);
     }
 
     private retryWithCountdown(
-        screens: Screens, host: string, id: string, waitFor: (n: number) => number,
+        screens: ScreenSurface, host: string, id: string, waitFor: (n: number) => number,
         while_: string, tries: number, tryNow: boolean,
     ): Promise<{ error?: string; reason?: string }> {
         return new Promise((resolve, reject) => {
@@ -681,8 +710,8 @@ export class AuthFrame {
                 const draw = (): void => {
                     screens.show({
                         ...this.copy(id, { time: clock(until - Date.now()) }),
-                        ...(tryNow ? { actions: [{ label: this.w('try-now'), run: attempt }] } : {}),
-                        links: [{ label: this.w('cancel'), run: cancel }],
+                        ...(tryNow ? { actions: [{ key: 'try-now', label: this.w('try-now'), run: attempt }] } : {}),
+                        links: [{ key: 'cancel', label: this.w('cancel'), run: cancel }],
                     }, cancel);
                 };
                 draw();
@@ -724,6 +753,7 @@ export class AuthFrame {
             // Not now: a reminder that leaves the page usable.
             if (channel.state === 'signed-out') {
                 screens.banner(this.w('banner-approval'), {
+                    key: 'banner-approve',
                     label: this.w('banner-approve'),
                     run: () => { screens.banner(null); void this.reconnectScreen(channel.host, channel.ended).catch(() => undefined); },
                 });
@@ -740,8 +770,8 @@ export class AuthFrame {
                 const cancel = (): void => { screens.hide(); reject(new ConnectError('cancelled', 'Reconnect closed')); };
                 screens.show({
                     ...this.copy(id),
-                    actions: [{ label: this.w(id === 'signed-out' ? 'sign-in' : 'reconnect'), wallet: true, run: () => { screens.hide(); resolve(); } }],
-                    links: [{ label: this.w('not-now'), run: cancel }],
+                    actions: [{ key: id === 'signed-out' ? 'sign-in' : 'reconnect', label: this.w(id === 'signed-out' ? 'sign-in' : 'reconnect'), wallet: true, run: () => { screens.hide(); resolve(); } }],
+                    links: [{ key: 'not-now', label: this.w('not-now'), run: cancel }],
                 }, cancel);
             });
         }
@@ -757,7 +787,7 @@ export class AuthFrame {
         if (err instanceof SdkVersionError) {
             screens.show({
                 ...this.copy('update-needed'),
-                actions: [{ label: this.w('reload'), run: () => location.reload() }],
+                actions: [{ key: 'reload', label: this.w('reload'), run: () => location.reload() }],
             });
             return;
         }
@@ -775,7 +805,7 @@ export class AuthFrame {
             if (Date.now() >= until) { again(); return; }
             screens.show({
                 ...this.copy('signin-unavailable', { time: clock(until - Date.now()) }),
-                actions: [{ label: this.w('try-now'), run: again }],
+                actions: [{ key: 'try-now', label: this.w('try-now'), run: again }],
             });
         };
         draw();

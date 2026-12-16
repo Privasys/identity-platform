@@ -102,6 +102,65 @@ export interface HeadlessGate {
     /** Where the started flow is: `push-waiting`, `qr-scanning` (show
      *  `qrSvg`), `authenticating`, `success`, `error` (show `error`). */
     onState?: (state: GateState) => void;
+    /**
+     * The SDK's screens around the sealed channels, as data, for a page that
+     * draws them with its own components (see {@link HeadlessScreen}).
+     * Called with the screen to show, again whenever it changes (a countdown
+     * every second), and with null when it goes. Without it a headless page
+     * gets no screens, and reads {@link AppChannel.ended} and the errors.
+     */
+    onScreen?: (screen: HeadlessScreen | null) => void;
+    /** The banner that leaves the page usable (a channel reconnecting on its
+     *  own, an approval put off with "Not now"), or null when it goes. */
+    onBanner?: (banner: HeadlessBanner | null) => void;
+}
+
+/**
+ * One of the SDK's screens, for a headless page to draw with its own
+ * components: the same words, buttons and flow as the SDK's own screens.
+ * Every text is plain text. Callbacks may be called more than once; a call
+ * on a screen that has gone does nothing.
+ */
+export interface HeadlessScreen {
+    /**
+     * Which screen: `new-version` (the app's code changed), `platform` (the
+     * platform under it changed), `expired`, `invalid`, `first` (approval
+     * needed, see `reason`), `spend`, `waiting` (on the phone),
+     * `not-approved`, `unreachable` (the wallet could not be reached),
+     * `restoring`, `busy`, `not-responding` (the enclave is restarting),
+     * `signed-out`, `signed-in-again`, `update-needed`,
+     * `signin-unavailable`, `no-credits`.
+     */
+    id: string;
+    /** For an approval screen, the enclave's reason: `workload-changed`,
+     *  `enc-changed`, `voucher-expired`, `voucher-invalid`, ..., or null. */
+    reason?: string | null;
+    /** The illustration that fits: `new-version`, `platform`, `phone`,
+     *  `secure-channel`, `files-locked`, `not-approved`, `wait`,
+     *  `session`, `update`, `share-more`. */
+    art: string;
+    /** The explanation (the left panel on laptops). */
+    title: string;
+    description: string;
+    bullets: string[];
+    /** The action side: the request line (after the app's name), the heading and a line under it. */
+    request: string;
+    heading: string;
+    text: string;
+    steps?: { label: string; state: 'done' | 'now' | 'todo' }[];
+    facts?: { label: string; value: string }[];
+    /** Buttons, the first the main one; `wallet` marks one that asks the wallet. */
+    actions: { key: string; label: string; hint?: string; wallet?: boolean; run: () => void }[];
+    /** Smaller links: Not now, Cancel, Close. */
+    links: { key: string; label: string; run: () => void }[];
+    /** For a Close in the page's own chrome, when the screen can be closed. */
+    close?: () => void;
+}
+
+/** The banner, for a headless page. */
+export interface HeadlessBanner {
+    text: string;
+    action?: { key: string; label: string; run: () => void };
 }
 
 /** How the gate looks: shared by {@link AuthFrameConfig} and the identity provider's own gate. */

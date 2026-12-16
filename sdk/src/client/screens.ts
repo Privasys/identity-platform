@@ -21,6 +21,7 @@ import {
 import { MODAL_CSS } from '../ui/styles';
 import { themeClasses, themeProperties, themeStylesheet, type AuthTheme } from '../theme';
 import { word, type ScreenCopy, type Texts } from './screen-copy';
+import type { HeadlessBanner, HeadlessScreen } from './types';
 
 const ILLUSTRATIONS: Record<string, string> = {
     'new-version': ICON_ILLUS_NEW_VERSION,
@@ -37,6 +38,8 @@ const ILLUSTRATIONS: Record<string, string> = {
 
 /** What the screens add to the gate's stylesheet. */
 const SCREEN_CSS = /* css */ `
+.page:focus { outline: none; }
+.footer .link-btn { font-size: inherit; }
 :host(.in-page) { position: relative; inset: auto; z-index: auto; overflow: visible; animation: none; opacity: 1; }
 :host(.in-page) .page { min-height: 0; grid-template-columns: 1fr; }
 :host(.in-page) .brand-panel { display: none; }
@@ -70,6 +73,8 @@ const SCREEN_CSS = /* css */ `
 `;
 
 export interface ScreenAction {
+    /** The word's key (approve, not-now, ...), for a headless page. */
+    key: string;
     label: string;
     hint?: string;
     /** Carries the Privasys mark (an action that asks the wallet). */
@@ -78,11 +83,14 @@ export interface ScreenAction {
 }
 
 export interface ScreenLink {
+    key: string;
     label: string;
     run: () => void;
 }
 
 export interface ScreenView extends ScreenCopy {
+    /** For an approval screen, the enclave's reason. */
+    reason?: string | null;
     steps?: [string, 'done' | 'now' | 'todo'][];
     facts?: [string, string][];
     actions?: ScreenAction[];
@@ -101,8 +109,81 @@ export interface ScreensOptions {
     container: () => HTMLElement | null;
 }
 
+/** Where the SDK's screens go: drawn on the page, or handed to a headless page. */
+export interface ScreenSurface {
+    readonly showing: boolean;
+    show(view: ScreenView, onClose?: () => void): void;
+    hide(): void;
+    banner(text: string | null, action?: ScreenLink): void;
+}
+
+/**
+ * A container the page gave that can draw: still in the page, and laid out
+ * (not hidden with display: none). Otherwise the gate's own presentation.
+ */
+export function drawable(el: HTMLElement | null | undefined): el is HTMLElement {
+    return !!el && el.isConnected && el.getClientRects().length > 0;
+}
+
+/**
+ * The screens handed to a headless page as data (HeadlessGate.onScreen):
+ * the same words, buttons and flow. A callback of a screen that has gone
+ * does nothing.
+ */
+export class HeadlessScreens implements ScreenSurface {
+    private current = 0;
+    private shown = false;
+
+    constructor(private readonly gate: {
+        onScreen: (s: HeadlessScreen | null) => void;
+        onBanner?: (b: HeadlessBanner | null) => void;
+    }) {}
+
+    get showing(): boolean {
+        return this.shown;
+    }
+
+    show(view: ScreenView, onClose?: () => void): void {
+        const my = ++this.current;
+        this.shown = true;
+        const live = (fn: () => void) => () => { if (my === this.current && this.shown) fn(); };
+        const screen: HeadlessScreen = {
+            id: view.id,
+            ...(view.reason !== undefined ? { reason: view.reason } : {}),
+            art: view.art,
+            title: view.title,
+            description: view.description,
+            bullets: [...view.bullets],
+            request: view.request,
+            heading: view.heading,
+            text: view.text,
+            ...(view.steps ? { steps: view.steps.map(([label, state]) => ({ label, state })) } : {}),
+            ...(view.facts ? { facts: view.facts.map(([label, value]) => ({ label, value })) } : {}),
+            actions: (view.actions ?? []).map((a) => ({
+                key: a.key, label: a.label, ...(a.hint ? { hint: a.hint } : {}), ...(a.wallet ? { wallet: true } : {}), run: live(a.run),
+            })),
+            links: (view.links ?? []).map((l) => ({ key: l.key, label: l.label, run: live(l.run) })),
+            ...(onClose ? { close: live(onClose) } : {}),
+        };
+        try { this.gate.onScreen(screen); } catch { /* the page's error is not the SDK's */ }
+    }
+
+    hide(): void {
+        if (!this.shown) return;
+        this.shown = false;
+        this.current++;
+        try { this.gate.onScreen(null); } catch { /* isolate */ }
+    }
+
+    banner(text: string | null, action?: ScreenLink): void {
+        try {
+            this.gate.onBanner?.(text ? { text, ...(action ? { action: { key: action.key, label: action.label, run: action.run } } : {}) } : null);
+        } catch { /* isolate */ }
+    }
+}
+
 /** One screen at a time, on the page; replaced by the next, removed by hide(). */
-export class Screens {
+export class Screens implements ScreenSurface {
     private host: HTMLElement | null = null;
     private root: ShadowRoot | null = null;
     private onClose: (() => void) | null = null;
@@ -120,7 +201,7 @@ export class Screens {
     show(view: ScreenView, onClose?: () => void): void {
         this.onClose = onClose ?? null;
         const container = this.o.container();
-        const inPage = !!container?.isConnected;
+        const inPage = drawable(container);
         if (!this.host || (inPage ? this.host.parentElement !== container : this.host.parentElement !== document.body)) {
             this.remove();
             this.host = document.createElement('div');
@@ -183,7 +264,7 @@ export class Screens {
         }
         const root = this.bannerHost.shadowRoot ?? this.bannerHost.attachShadow({ mode: 'open' });
         root.replaceChildren(
-            el('style', null, BANNER_CSS),
+            ...styled(root, BANNER_CSS),
             el('div', { className: 'bar' },
                 el('span', { className: 'dot' }),
                 el('span', { className: 'mark', trustedHtml: ICON_LOGO }),
@@ -204,7 +285,7 @@ export class Screens {
         const app = this.o.appName;
         const appDisplay = this.o.app?.displayName || app;
         const icon = Object.prototype.hasOwnProperty.call(ILLUSTRATIONS, v.art) ? ILLUSTRATIONS[v.art] : ICON_ILLUS_SECURE_CHANNEL;
-        const page = el('div', { className: 'page', tabindex: '-1', style: 'outline:none' },
+        const page = el('div', { className: 'page', tabindex: '-1' },
             inPage ? null : el('div', { className: 'gate-header' },
                 this.o.app?.logoUrl && /^https:\/\//.test(this.o.app.logoUrl)
                     ? el('img', { className: 'gate-header-applogo', src: this.o.app.logoUrl, alt: '' })
@@ -262,17 +343,40 @@ export class Screens {
             ),
             (this.o.legal === false || inPage) ? null : el('div', { className: 'footer' },
                 'By continuing, you agree to the ',
-                el('a', { href: 'https://privasys.org/legal/terms', target: '_blank', rel: 'noopener', className: 'link-btn', style: 'font-size:inherit' }, 'Terms of Service'),
+                el('a', { href: 'https://privasys.org/legal/terms', target: '_blank', rel: 'noopener', className: 'link-btn' }, 'Terms of Service'),
                 ' and ',
-                el('a', { href: 'https://privasys.org/legal/privacy', target: '_blank', rel: 'noopener', className: 'link-btn', style: 'font-size:inherit' }, 'Privacy Policy'),
+                el('a', { href: 'https://privasys.org/legal/privacy', target: '_blank', rel: 'noopener', className: 'link-btn' }, 'Privacy Policy'),
                 '.',
             ),
         );
         const css = MODAL_CSS + SCREEN_CSS + (this.o.theme ? themeStylesheet(this.o.theme) : '');
-        this.root!.replaceChildren(el('style', null, css), page);
+        this.root!.replaceChildren(...styled(this.root!, css), page);
         // Focus moves into the screen (a dialog), not onto a button.
         page.focus({ preventScroll: true });
     }
+}
+
+/**
+ * The stylesheet for a shadow root. A constructed sheet where the browser has
+ * them, which a page's Content-Security-Policy (style-src 'self') does not
+ * block; a <style> element otherwise.
+ */
+const sheets = new Map<string, CSSStyleSheet>();
+function styled(root: ShadowRoot, css: string): Node[] {
+    try {
+        if (typeof CSSStyleSheet !== 'undefined' && 'adoptedStyleSheets' in root && 'replaceSync' in CSSStyleSheet.prototype) {
+            let sheet = sheets.get(css);
+            if (!sheet) {
+                sheet = new CSSStyleSheet();
+                sheet.replaceSync(css);
+                if (sheets.size > 8) sheets.clear();
+                sheets.set(css, sheet);
+            }
+            root.adoptedStyleSheets = [sheet];
+            return [];
+        }
+    } catch { /* fall back to an element */ }
+    return [el('style', null, css)];
 }
 
 // The gate's pitch tick, as an own constant of this module.

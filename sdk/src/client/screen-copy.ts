@@ -14,6 +14,8 @@ export type ScreenArt =
     | 'not-approved' | 'wait' | 'session' | 'update' | 'share-more';
 
 export interface ScreenCopy {
+    /** Which screen (its key in the table), for a headless page. */
+    id: string;
     art: ScreenArt;
     /** Left panel (laptops): why this screen is shown. */
     title: string;
@@ -25,7 +27,7 @@ export interface ScreenCopy {
     text: string;
 }
 
-const C: Record<string, ScreenCopy> = {
+const C: Record<string, Omit<ScreenCopy, 'id'>> = {
     'new-version': {
         art: 'new-version',
         title: '{app} has a new version',
@@ -161,6 +163,15 @@ const C: Record<string, ScreenCopy> = {
         heading: 'Reload to continue',
         text: '',
     },
+    'no-credits': {
+        art: 'share-more',
+        title: '{app} can\u2019t ask for these details right now',
+        description: 'The details {app} asks for are paid for by {app}, and its account cannot cover them at the moment. Nothing was shared, and nothing was charged to you.',
+        bullets: ['You can try again later.', 'The people who run {app} can top up their account.'],
+        request: 'can\u2019t ask for these details right now',
+        heading: 'Not available right now',
+        text: 'Nothing was shared, and nothing was charged to you.',
+    },
     'signin-unavailable': {
         art: 'wait',
         title: 'Privasys ID can’t be reached right now',
@@ -206,10 +217,12 @@ function fill(s: string, app: string, extra?: Record<string, string>): string {
 
 /** The words of one screen, with the page's overrides. */
 export function screenCopy(id: string, app: string, texts?: Texts, extra?: Record<string, string>): ScreenCopy {
-    const base = C[id] ?? C['first'];
+    const known = Object.prototype.hasOwnProperty.call(C, id);
+    const base = known ? C[id] : C['first'];
     const o = (part: string): string | undefined => texts?.[`${id}.${part}`];
     const bullets = [0, 1, 2, 3, 4].map((i) => o(`bullet${i + 1}`) ?? base.bullets[i]).filter((b): b is string => !!b);
     return {
+        id: known ? id : 'first',
         art: base.art,
         title: fill(o('title') ?? base.title, app, extra),
         description: fill(o('description') ?? base.description, app, extra),

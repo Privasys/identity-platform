@@ -68,8 +68,18 @@ export class Channel implements AppChannel {
     }
 
     use(impl: Transport): void {
+        const changed = !!this.impl && this.impl.kind !== impl.kind;
         this.impl = impl;
-        this.setState('ok');
+        // A change of transport is always reported, even on a channel that
+        // was already 'ok': a page that holds the channel must hear it.
+        if (changed && this._state === 'ok') this.notify();
+        else this.setState('ok');
+    }
+
+    private notify(): void {
+        for (const cb of this.stateCbs) {
+            try { cb(this._state, this._ended); } catch { /* isolate listener errors */ }
+        }
     }
 
     /** `ended` says why a `signed-out` channel stopped; any other state clears it. */

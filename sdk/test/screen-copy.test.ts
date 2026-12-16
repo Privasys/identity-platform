@@ -49,3 +49,10 @@ test('no screen word uses an em dash', () => {
         assert.ok(!JSON.stringify(screenCopy(id, 'X')).includes('—'), id);
     }
 });
+
+test('a screen names itself, and an unknown one is the first approval', () => {
+    assert.equal(screenCopy('platform', 'X').id, 'platform');
+    assert.equal(screenCopy('no-credits', 'Drive').heading, 'Not available right now');
+    assert.match(screenCopy('no-credits', 'Drive').description, /nothing was charged to you/);
+    assert.equal(screenCopy('__proto__', 'X').id, 'first');
+});

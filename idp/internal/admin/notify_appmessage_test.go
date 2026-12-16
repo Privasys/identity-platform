@@ -35,18 +35,22 @@ func TestAnAppMessageWaitingOnTheHolderIsKeptEvenWithoutAPushTarget(t *testing.T
 		t.Fatalf("app messages: %v", err)
 	}
 
-	// No push target: 404 to the control plane, but the request is listed,
-	// with the host the platform named and no payload (nothing to seal to).
-	if code := relayMessage(t, db, msgs, `{"kind":"request","path":"/requests/1"}`); code != http.StatusNotFound {
-		t.Fatalf("request: %d, want 404 (no push target)", code)
+	// No push target: 200 "stored" to the control plane, as the request is
+	// listed, with the host the platform named and no payload (nothing to
+	// seal to).
+	if code := relayMessage(t, db, msgs, `{"kind":"request","path":"/requests/1"}`); code != http.StatusOK {
+		t.Fatalf("request: %d, want 200 (stored)", code)
 	}
 	got := msgs.ListFor("holder")
 	if len(got) != 1 || got[0].Kind != "request" || got[0].AppHost != "app.example.org" || got[0].Sealed != "" {
 		t.Fatalf("listed: %+v", got)
 	}
 
-	// A response does not wait on the holder: not listed.
-	relayMessage(t, db, msgs, `{"kind":"response"}`)
+	// A response does not wait on the holder: not listed, so nothing is
+	// kept and the app hears there was no push target.
+	if code := relayMessage(t, db, msgs, `{"kind":"response"}`); code != http.StatusNotFound {
+		t.Fatalf("response: %d, want 404 (no push target)", code)
+	}
 	if n := len(msgs.ListFor("holder")); n != 1 {
 		t.Fatalf("a response was listed: %d", n)
 	}
@@ -94,8 +98,8 @@ func TestAFormIsKeptWithWhatItsAnswerNeeds(t *testing.T) {
 	if code := relayFormTo(t, db, msgs, ""); code != http.StatusBadRequest {
 		t.Fatalf("no platform host: %d", code)
 	}
-	if code := relayFormTo(t, db, msgs, "app.apps.test.privasys.org"); code != http.StatusNotFound {
-		t.Fatalf("form: %d, want 404 (no push target)", code)
+	if code := relayFormTo(t, db, msgs, "app.apps.test.privasys.org"); code != http.StatusOK {
+		t.Fatalf("form: %d, want 200 (stored)", code)
 	}
 	got := msgs.ListFor("holder")
 	if len(got) != 1 {

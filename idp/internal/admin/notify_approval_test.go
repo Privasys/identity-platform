@@ -50,8 +50,8 @@ func TestAnApprovalIsKeptWithWhatItsAnswerNeeds(t *testing.T) {
 	if code := relayApprovalTo(t, db, msgs, presence, "app.apps.test.privasys.org"); code != http.StatusBadRequest {
 		t.Fatalf("gov-presence before it is built: %d", code)
 	}
-	if code := relayApprovalTo(t, db, msgs, relayApproval, "app.apps.test.privasys.org"); code != http.StatusNotFound {
-		t.Fatalf("approval: %d, want 404 (no push target)", code)
+	if code := relayApprovalTo(t, db, msgs, relayApproval, "app.apps.test.privasys.org"); code != http.StatusOK {
+		t.Fatalf("approval: %d, want 200 (stored)", code)
 	}
 	got := msgs.ListFor("holder")
 	if len(got) != 1 {

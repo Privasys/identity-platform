@@ -116,7 +116,12 @@ func notifyTitleBody(typ, appName string) (string, string) {
 // app_host is the app's verified host, named by the control plane (its live
 // custom domain, or its platform hostname), never by the app.
 //
-//	Response: 200 {"status":"sent"|"sent-unsealed"} | 404 no push target
+//	Response: 200 {"status":"sent"|"sent-unsealed"|"stored"|"muted"} |
+//	          404 no push target | 502 push delivery failed
+//
+// "stored": nothing was pushed, but the holder's wallet lists what was sent (a
+// request, an invitation, a form, an approval or an access request), so the
+// app must not treat it as lost. 404 and 502 mean nothing of it is kept.
 //
 // asks, when non-nil, remembers each capability request for the holder's
 // wallet to list, so an ask survives a push that never arrived or was swiped
@@ -238,7 +243,9 @@ func HandleNotify(db *store.DB, adminToken string, asks *capasks.Store, mutes *n
 		}
 		isCapReq := req.Type == "capability-request" &&
 			json.Unmarshal(req.Payload, &capReq) == nil && capReq.Nonce != "" && capReq.AppHost != ""
+		kept := false
 		if isCapReq && asks != nil {
+			kept = true
 			asks.Put(req.Sub, capReq.Nonce, capReq.AppHost, req.AppID, req.AppName)
 		}
 
@@ -288,8 +295,15 @@ func HandleNotify(db *store.DB, adminToken string, asks *capasks.Store, mutes *n
 				log.Printf("admin/notify: could not keep app message: %v", err)
 			}
 			messageID = id
+			kept = kept || id != ""
 		}
 
+		// Kept for the wallet to list, but not pushed: said as such, so the app
+		// neither drops what the holder can still answer nor sends it again.
+		if len(targets) == 0 && kept {
+			writeJSON(w, http.StatusOK, map[string]string{"status": "stored"})
+			return
+		}
 		if len(targets) == 0 {
 			writeError(w, http.StatusNotFound, "no push target for user")
 			return
@@ -373,6 +387,10 @@ func HandleNotify(db *store.DB, adminToken string, asks *capasks.Store, mutes *n
 				continue
 			}
 			delivered++
+		}
+		if delivered == 0 && kept {
+			writeJSON(w, http.StatusOK, map[string]string{"status": "stored"})
+			return
 		}
 		if delivered == 0 {
 			writeError(w, http.StatusBadGateway, "push delivery failed")

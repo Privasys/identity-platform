@@ -524,7 +524,7 @@ function AvGenesisRows({
                 <Text style={styles.label}>{t('vaultApprovals.avGenesisKeys')}</Text>
                 <Text style={styles.value} selectable>{handles}</Text>
             </RNView>
-            <Text style={styles.plain}>{t('vaultApprovals.avGenesisReset', { handles })}</Text>
+            <Text style={styles.plain}>{t('vaultApprovals.avGenesisNewKey')}</Text>
             <RNView style={styles.row}>
                 <Text style={styles.label}>{t('vaultApprovals.avGenesisDigest')}</Text>
                 <Text style={styles.value} selectable>{target.slice(0, 16)}</Text>

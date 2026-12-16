@@ -168,3 +168,44 @@ it('a refusal stays on screen once the message is gone, and one kept can be trie
     expect(now().message).toBeUndefined();
     expect(now().phase).toMatchObject({ kind: 'refused', reason: 'not-confirmed' });
 });
+
+it('a pushed copy with nothing to show is looked up in the list before it is called unreadable', async () => {
+    await act(async () => mounted.unmount());
+    const refresh = useAppMessagesStore.getState().refresh as jest.Mock;
+    refresh.mockClear();
+    let listIt!: () => void;
+    refresh.mockImplementationOnce(
+        () =>
+            new Promise<void>((resolve) => {
+                listIt = () => {
+                    useAppMessagesStore.setState({ messages: [message(FIRST)] });
+                    resolve();
+                };
+            }),
+    );
+    renders = [];
+    checks = [];
+    await list(message(undefined as unknown as ConfirmedItem));
+    await act(async () => {
+        mounted = create(createElement(Probe));
+    });
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(now().looking).toBe(true);
+    expect(now().item).toBeUndefined();
+    expect(checks).toHaveLength(0);
+    await act(async () => listIt());
+    expect(now().looking).toBe(false);
+    expect(now().item).toEqual(FIRST);
+    expect(checks).toHaveLength(1);
+});
+
+it('a copy that shows is not looked up again', async () => {
+    await act(async () => mounted.unmount());
+    const refresh = useAppMessagesStore.getState().refresh as jest.Mock;
+    refresh.mockClear();
+    await act(async () => {
+        mounted = create(createElement(Probe));
+    });
+    expect(refresh).not.toHaveBeenCalled();
+    expect(now().looking).toBe(false);
+});

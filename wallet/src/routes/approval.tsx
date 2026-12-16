@@ -53,7 +53,7 @@ export default function ApprovalScreen() {
     const router = useRouter();
     const { id } = useLocalSearchParams<{ id?: string }>();
     const [reviewing, setReviewing] = useState(false);
-    const { message, item: approval, app, phase, source, missing, retry, remove, answer } = useAnswerable({
+    const { message, item: approval, app, phase, source, missing, looking, retry, remove, answer } = useAnswerable({
         id,
         item: (m) => m.approval,
         confirm: (a, from) => confirmApprovalSource({ approval: a, ...from }),
@@ -135,9 +135,11 @@ export default function ApprovalScreen() {
                 <ActivityIndicator style={styles.spinner} color={p.textSecondary} />
             );
         }
+        if (!approval && looking) return <ActivityIndicator style={styles.spinner} color={p.textSecondary} />;
         if (!approval) {
-            // Sealed to no key this phone holds: it can never be answered here,
-            // so the holder can take it off Access, and off privasys.id.
+            // Nothing this phone can show, in the pushed copy or the listed
+            // one: it can never be answered here, so the holder can take it
+            // off Access, and off privasys.id.
             return (
                 <>
                     <Text style={styles.note}>{t('appForm.unreadable', { app })}</Text>

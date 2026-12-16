@@ -13,7 +13,7 @@
 
 import { create } from 'zustand';
 
-import { APP_FORM_TYPE, readFormPayload, type AppForm } from '@/services/app-form';
+import { APP_FORM_TYPE, checkForm, type AppForm } from '@/services/app-form';
 import { APPROVAL_TYPE, readApprovalPayload, type Approval } from '@/services/approval';
 import { appMessageLink, readAppMessage, APP_MESSAGE_TYPE, type AppMessageContent } from '@/services/app-message';
 import { isDemo } from '@/services/demo/gate';
@@ -93,17 +93,26 @@ export async function readMessage(r: ListedMessage): Promise<WaitingAppMessage |
         createdAt: typeof r.created_at === 'number' ? r.created_at : 0,
         expiresAt: typeof r.expires_at === 'number' ? r.expires_at : undefined,
     };
+    // Why one cannot be shown, in fixed words: never the app's text.
+    const unshown = (why: string) =>
+        console.warn(
+            `[APP-MESSAGE] ${type} ${r.id} cannot be shown: ${why}` +
+                ` (copies: ${r.sealed_v2 ? 'push key' : 'no push key'}, ${r.sealed ? 'identity key' : 'no identity key'})`,
+        );
     if (type === APPROVAL_TYPE) {
         const parsed = readApprovalPayload(payload);
         // As for a form: shown only when it is what the IdP will bind.
         const approval = parsed && (r.form_digest === undefined || r.form_digest === parsed.digest) ? parsed : undefined;
+        if (!approval) unshown(!payload ? 'nothing this phone could open' : !parsed ? 'not an approval' : 'digest differs');
         return { ...base, kind: 'request', presented: [], approval };
     }
     if (type === APP_FORM_TYPE) {
-        const parsed = readFormPayload(payload);
+        const checked = payload ? checkForm(payload.form) : 'nothing this phone could open';
+        const parsed = typeof checked === 'string' ? undefined : checked;
         // What the holder sees must be what the IdP will bind their answer
         // to: a form whose digest differs from the recorded one is not shown.
         const form = parsed && (r.form_digest === undefined || r.form_digest === parsed.digest) ? parsed : undefined;
+        if (!form) unshown(typeof checked === 'string' ? checked : 'digest differs');
         return {
             ...base,
             kind: kindHint === 'invitation' ? 'invitation' : 'request',

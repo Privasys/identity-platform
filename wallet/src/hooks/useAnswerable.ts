@@ -63,10 +63,14 @@ export function useAnswerable<T extends ConfirmedItem>(args: {
 
     // Opened from Access it is already listed; from a push it may not be yet,
     // so look once. Not once refused: one just removed must not be listed back.
+    // A pushed copy with nothing this phone can show is looked up too: the
+    // push may have come without its content (too large for a push), and the
+    // listed copy carries it.
+    const shown = !!message && !!item;
     useEffect(() => {
-        if (message || looked || phase.kind === 'refused') return;
+        if (shown || looked || phase.kind === 'refused') return;
         void refresh().finally(() => setLooked(true));
-    }, [message, looked, refresh, phase.kind]);
+    }, [shown, looked, refresh, phase.kind]);
 
     // Establish that the app sent it before anything can be answered. `content`
     // stands for the message, whose object is new after every refresh.
@@ -129,6 +133,8 @@ export function useAnswerable<T extends ConfirmedItem>(args: {
         source: phase.kind === 'ready' || phase.kind === 'busy' || phase.kind === 'failed' ? phase.source : undefined,
         /** The list was read and it is not there. */
         missing: !message && looked,
+        /** Shown nothing yet, and the list is still to be read for it. */
+        looking: !shown && !looked && phase.kind !== 'refused',
         retry: () => setState({ content: content ?? '', phase: CHECKING }),
         remove: () => {
             if (message) void dismiss(message.id);

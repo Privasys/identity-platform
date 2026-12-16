@@ -45,7 +45,7 @@ export default function AppFormScreen() {
     const router = useRouter();
     const { id } = useLocalSearchParams<{ id?: string }>();
     const [reviewing, setReviewing] = useState(false);
-    const { message, item: form, app, phase, source, missing, retry, remove, answer } = useAnswerable({
+    const { message, item: form, app, phase, source, missing, looking, retry, remove, answer } = useAnswerable({
         id,
         item: (m) => m.form,
         confirm: (f, from) => confirmFormSource({ form: f, ...from }),
@@ -118,9 +118,11 @@ export default function AppFormScreen() {
                 <ActivityIndicator style={styles.spinner} color={p.textSecondary} />
             );
         }
+        if (!form && looking) return <ActivityIndicator style={styles.spinner} color={p.textSecondary} />;
         if (!form) {
-            // Sealed to no key this phone holds: it can never be answered here,
-            // so the holder can take it off Access, and off privasys.id.
+            // Nothing this phone can show, in the pushed copy or the listed
+            // one: it can never be answered here, so the holder can take it
+            // off Access, and off privasys.id.
             return (
                 <>
                     <Text style={styles.note}>{t('appForm.unreadable', { app })}</Text>

@@ -83,45 +83,55 @@ export function onlyKeys(o: Record<string, unknown>, allowed: string[]): boolean
 /** Parse and check a form string, or null: a form the wallet would not draw
  *  is never shown, whatever the IdP accepted. */
 export function parseForm(form: unknown): AppForm | null {
-    if (typeof form !== 'string' || form === '' || new TextEncoder().encode(form).length > MAX_FORM_BYTES) return null;
+    const checked = checkForm(form);
+    return typeof checked === 'string' ? null : checked;
+}
+
+/** The form, or the rule it breaks: a fixed phrase, never the app's text, so
+ *  a log can say why a form was not shown. */
+export function checkForm(form: unknown): AppForm | string {
+    if (typeof form !== 'string' || form === '') return 'no form';
+    if (new TextEncoder().encode(form).length > MAX_FORM_BYTES) return 'form too long';
     let raw: Record<string, unknown>;
     try {
         raw = JSON.parse(form);
     } catch {
-        return null;
+        return 'not JSON';
     }
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-    if (!onlyKeys(raw, ['v', 'id', 'title', 'blocks', 'actions', 'callback', 'link'])) return null;
-    if (raw.v !== 1 || typeof raw.id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(raw.id)) return null;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return 'not an object';
+    if (!onlyKeys(raw, ['v', 'id', 'title', 'blocks', 'actions', 'callback', 'link'])) return 'unknown key';
+    if (raw.v !== 1) return 'version';
+    if (typeof raw.id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(raw.id)) return 'id';
     const title = cleanText(raw.title, 80, false);
-    if (!title) return null;
+    if (!title) return 'title';
 
     const blocks: FormBlock[] = [];
     const rawBlocks = raw.blocks ?? [];
-    if (!Array.isArray(rawBlocks) || rawBlocks.length > 12) return null;
+    if (!Array.isArray(rawBlocks) || rawBlocks.length > 12) return 'blocks';
     for (const b of rawBlocks as Record<string, unknown>[]) {
-        if (!b || typeof b !== 'object') return null;
+        if (!b || typeof b !== 'object') return 'block';
         switch (b.type) {
             case 'divider':
-                if (!onlyKeys(b, ['type'])) return null;
+                if (!onlyKeys(b, ['type'])) return 'divider block';
                 blocks.push({ type: 'divider' });
                 break;
             case 'text': {
                 const text = cleanText(b.text, 600, true);
-                if (!onlyKeys(b, ['type', 'text']) || !text) return null;
+                if (!onlyKeys(b, ['type', 'text']) || !text) return 'text block';
                 blocks.push({ type: 'text', text });
                 break;
             }
             case 'fields': {
                 if (!onlyKeys(b, ['type', 'items']) || !Array.isArray(b.items) || b.items.length === 0 || b.items.length > 8) {
-                    return null;
+                    return 'fields block';
                 }
                 const items: { label: string; value: string }[] = [];
                 for (const it of b.items as Record<string, unknown>[]) {
-                    if (!it || typeof it !== 'object' || !onlyKeys(it, ['label', 'value'])) return null;
+                    if (!it || typeof it !== 'object' || !onlyKeys(it, ['label', 'value'])) return 'field';
                     const label = cleanText(it.label, 40, false);
                     const value = cleanText(it.value, 200, false);
-                    if (!label || !value) return null;
+                    if (!label) return 'field label';
+                    if (!value) return 'field value';
                     items.push({ label, value });
                 }
                 blocks.push({ type: 'fields', items });
@@ -129,13 +139,13 @@ export function parseForm(form: unknown): AppForm | null {
             }
             case 'attributes': {
                 const v = b.values;
-                if (!onlyKeys(b, ['type', 'values']) || !v || typeof v !== 'object' || Array.isArray(v)) return null;
+                if (!onlyKeys(b, ['type', 'values']) || !v || typeof v !== 'object' || Array.isArray(v)) return 'attributes block';
                 const entries = Object.entries(v as Record<string, unknown>);
-                if (entries.length === 0 || entries.length > 12) return null;
+                if (entries.length === 0 || entries.length > 12) return 'attributes block';
                 const values: [string, string][] = [];
                 for (const [key, value] of entries) {
                     const clean = cleanText(value, 200, false);
-                    if (!/^[a-z][a-z0-9_]{0,63}$/.test(key) || !clean) return null;
+                    if (!/^[a-z][a-z0-9_]{0,63}$/.test(key) || !clean) return 'attribute';
                     // Only keys the wallet can label itself are shown.
                     if (CANONICAL_KEYS.has(key)) values.push([key, clean]);
                 }
@@ -143,24 +153,24 @@ export function parseForm(form: unknown): AppForm | null {
                 break;
             }
             default:
-                return null;
+                return 'block type';
         }
     }
 
-    if (!Array.isArray(raw.actions) || raw.actions.length === 0 || raw.actions.length > 3) return null;
+    if (!Array.isArray(raw.actions) || raw.actions.length === 0 || raw.actions.length > 3) return 'actions';
     const actions: { id: string; kind: FormActionKind }[] = [];
     const ids = new Set<string>();
     const kinds = new Set<string>();
     for (const a of raw.actions as Record<string, unknown>[]) {
-        if (!a || typeof a !== 'object' || !onlyKeys(a, ['id', 'kind'])) return null;
-        if (typeof a.id !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,31}$/.test(a.id) || ids.has(a.id)) return null;
-        if (!ACTION_KINDS.includes(a.kind as FormActionKind) || kinds.has(a.kind as string)) return null;
+        if (!a || typeof a !== 'object' || !onlyKeys(a, ['id', 'kind'])) return 'action';
+        if (typeof a.id !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,31}$/.test(a.id) || ids.has(a.id)) return 'action id';
+        if (!ACTION_KINDS.includes(a.kind as FormActionKind) || kinds.has(a.kind as string)) return 'action kind';
         ids.add(a.id);
         kinds.add(a.kind as string);
         actions.push({ id: a.id, kind: a.kind as FormActionKind });
     }
-    if (!isPath(raw.callback)) return null;
-    if (raw.link !== undefined && raw.link !== '' && !isPath(raw.link)) return null;
+    if (!isPath(raw.callback)) return 'callback';
+    if (raw.link !== undefined && raw.link !== '' && !isPath(raw.link)) return 'link';
 
     return {
         id: raw.id,
@@ -171,11 +181,6 @@ export function parseForm(form: unknown): AppForm | null {
         link: typeof raw.link === 'string' && raw.link ? raw.link : undefined,
         digest: formDigest(form),
     };
-}
-
-/** Read an app-form payload {kind, form}. */
-export function readFormPayload(payload: Record<string, unknown> | null | undefined): AppForm | null {
-    return payload ? parseForm(payload.form) : null;
 }
 
 /** Destructive actions are drawn as such, whatever the app would prefer. */

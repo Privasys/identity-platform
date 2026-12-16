@@ -5,6 +5,7 @@ jest.mock('../services/notify-seal', () => ({
     openSealedNotification: jest.fn(async (sealed: string, type: string) => {
         if (type !== 'app-form') return null;
         if (sealed === 'good') return { kind: 'request', form: GOOD };
+        if (sealed === 'long-text') return { kind: 'request', form: GOOD.replace('Ada opened your link.', 'x'.repeat(601)) };
         return null;
     }),
 }));
@@ -23,7 +24,7 @@ jest.mock('../../modules/native-ratls/src/index', () => ({ makeRaTlsFetch: jest.
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 
-import { formDigest, parseForm } from '../services/app-form';
+import { checkForm, formDigest, parseForm } from '../services/app-form';
 import { answerForm, AnswerError, confirmFormSource, hostIsApp, removedWhenRefused, type ConfirmedSource } from '../services/app-form-answer';
 import { attestEnclave, inspectAttestation } from '../services/attestation';
 import { makeRaTlsFetch } from '../../modules/native-ratls/src/index';
@@ -247,5 +248,60 @@ describe('removedWhenRefused', () => {
     });
     it.each(['unverified', 'unreachable'] as const)('keeps a form refused as %s, to try again', (reason) => {
         expect(removedWhenRefused(reason)).toBe(false);
+    });
+});
+
+describe('why a form is not shown', () => {
+    it.each([
+        ['not JSON', 'not json'],
+        ['text block', GOOD.replace('Ada opened your link.', 'x'.repeat(601))],
+        ['action kind', GOOD.replace('"kind":"deny"', '"kind":"wipe"')],
+        ['callback', GOOD.replace('"/api/answer"', '"//evil.example/x"')],
+        ['field value', GOOD.replace('Q3 report', 'Q3\\nreport')],
+    ])('names the rule: %s', (why, form) => {
+        expect(checkForm(form)).toBe(why);
+    });
+
+    it('a good form passes', () => {
+        expect(typeof checkForm(GOOD)).toBe('object');
+    });
+
+    describe('readMessage says why, in fixed words', () => {
+        let warn: jest.SpyInstance;
+        beforeEach(() => {
+            warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+        });
+        afterEach(() => warn.mockRestore());
+
+        it('a push that came without its content', async () => {
+            const m = await readMessage({ id: 'm9', type: 'app-form' });
+            expect(m?.form).toBeUndefined();
+            expect(warn).toHaveBeenCalledWith(
+                '[APP-MESSAGE] app-form m9 cannot be shown: nothing this phone could open (copies: no push key, no identity key)',
+            );
+        });
+
+        it('a form the wallet refuses, without the form text', async () => {
+            const m = await readMessage({ id: 'm8', type: 'app-form', sealed: 'long-text' });
+            expect(m?.form).toBeUndefined();
+            expect(warn).toHaveBeenCalledWith(
+                '[APP-MESSAGE] app-form m8 cannot be shown: text block (copies: no push key, identity key)',
+            );
+            expect(JSON.stringify(warn.mock.calls)).not.toContain('xxxx');
+        });
+
+        it('a form whose digest is not the recorded one', async () => {
+            const m = await readMessage({ id: 'm7', type: 'app-form', sealed: 'good', form_digest: 'ff' });
+            expect(m?.form).toBeUndefined();
+            expect(warn).toHaveBeenCalledWith(
+                '[APP-MESSAGE] app-form m7 cannot be shown: digest differs (copies: no push key, identity key)',
+            );
+        });
+
+        it('a form that shows logs nothing', async () => {
+            const m = await readMessage({ id: 'm6', type: 'app-form', sealed: 'good' });
+            expect(m?.form?.id).toBe('req_1');
+            expect(warn).not.toHaveBeenCalled();
+        });
     });
 });

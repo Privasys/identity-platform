@@ -417,6 +417,19 @@ export function namesAnotherApp(s: { handle: string; app_id?: unknown }): boolea
     return s.app_id.replace(/-/g, '').toLowerCase() !== own;
 }
 
+/**
+ * Which app's release a promote's card shows: the app the signed handle
+ * belongs to (dashed id), with the version the request names. Null for any
+ * other operation, a handle naming no app, or no version: the initiator's
+ * app_id is never used, so no release is shown beside a key it does not
+ * belong to.
+ */
+export function provenanceTarget(s: { operation: string; handle: string; version_id?: unknown }): { appId: string; versionId: string } | null {
+    if (s.operation !== 'promote' || typeof s.version_id !== 'string' || !s.version_id) return null;
+    const appId = describeVaultHandle(s.handle).appId;
+    return appId ? { appId: dashedAppId(appId), versionId: s.version_id } : null;
+}
+
 /** What one subject of a batch is: a host, an app, or a handle of a shape the
  *  wallet does not know (shown in full, alone). */
 export interface VaultBatchGroup {

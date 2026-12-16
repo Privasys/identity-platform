@@ -35,6 +35,7 @@ import {
     resolveApprovalCredential,
     type VaultApprovalRequest,
 } from '@/services/vault-approval-api';
+import { provenanceTarget } from '@/services/vault-approval-batch';
 import { vaultApprovalCopy } from '@/services/vault-approval-copy';
 import { forgetPublishedReleases } from '@/services/vault-reshare';
 import {
@@ -84,16 +85,11 @@ function VaultApprovalsScreen() {
     useEffect(() => {
         let cancelled = false;
         for (const req of pending) {
-            const s = req.summary;
-            if (
-                s.operation !== 'promote' ||
-                !s.app_id ||
-                !s.version_id ||
-                provenance[req.vault_op] !== undefined
-            ) {
-                continue;
-            }
-            void fetchReleaseProvenance(s.app_id, s.version_id).then((p) => {
+            // The app is the one the signed handle belongs to, never the
+            // initiator's app_id.
+            const target = provenanceTarget(req.summary);
+            if (!target || provenance[req.vault_op] !== undefined) continue;
+            void fetchReleaseProvenance(target.appId, target.versionId).then((p) => {
                 if (!cancelled && p) {
                     setProvenance((prev) => ({ ...prev, [req.vault_op]: p }));
                 }

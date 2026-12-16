@@ -18,6 +18,7 @@ import { useExpoPushToken } from '@/hooks/useExpoPushToken';
 import { useUpdateGate } from '@/hooks/useUpdateGate';
 import { initI18n } from '@/i18n';
 import { startCredentialPool } from '@/services/credential-pool';
+import { dropOldFormProofs } from '@/services/attribute-proofs';
 import { useAuthStore } from '@/stores/auth';
 import { useConsentStore } from '@/stores/consent';
 import { useDependencyApprovalsStore } from '@/stores/dependency-approvals';
@@ -148,6 +149,9 @@ export default function RootLayout() {
             void forgetRetiredSealKey().catch(() => undefined);
             // The passkey provider's root, from the seed, and the backed-up
             // website passkeys this device made since it last told the others.
+            // Proofs from before the verifier's cut-off, once it has passed:
+            // those details are offered their check again.
+            void dropOldFormProofs().catch((e: any) => console.warn('[attribute-proofs] old proofs:', e?.message ?? e));
             void installPasskeyRoot(useProfileStore.getState().profile?.pairwiseSeed)
                 .then(() => sendIfPasskeysChanged())
                 .catch((e: any) => console.warn('[website-passkeys] start-up:', e?.message ?? e));

@@ -94,7 +94,19 @@ export function isRetiredIvrRecord(r: Retired, record: { jti: string; ivr: strin
     return r.ivrJtis.includes(record.jti) || r.ivrs.includes(record.ivr);
 }
 
-/** Forget the list. Part of the wallet wipe. */
+const OLD_PROOFS_CHECKED_KEY = 'privasys.old-proofs-checked-at';
+
+/** When the verifier was last asked whether it passed its cut-off (ms), or 0. */
+export async function oldProofsCheckedAt(): Promise<number> {
+    return Number((await SecureStore.getItemAsync(OLD_PROOFS_CHECKED_KEY)) ?? 0) || 0;
+}
+
+export async function setOldProofsCheckedAt(ms: number): Promise<void> {
+    await SecureStore.setItemAsync(OLD_PROOFS_CHECKED_KEY, String(ms));
+}
+
+/** Forget the list, and when the verifier was last asked. Part of the wallet wipe. */
 export async function clearRetiredArtefacts(): Promise<void> {
     await SecureStore.deleteItemAsync(KEY);
+    await SecureStore.deleteItemAsync(OLD_PROOFS_CHECKED_KEY);
 }

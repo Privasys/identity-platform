@@ -21,10 +21,10 @@
 
 import { sha256 } from '@/services/crypto';
 
-import { attest, disclose, proofMaterial, reverifiesProof, type AttestKind, type AttributeProof } from '@/services/attribute-verifier';
+import { attest, disclose, proofMaterial, reverifiesProof, verifierPastCutOff, type AttestKind, type AttributeProof } from '@/services/attribute-verifier';
 import { useProfileStore, type ProfileAttribute, type VerificationRecord } from '@/stores/profile';
 import { isDisclosableProof } from '@/services/attribute-verified';
-import { retireProofJti } from '@/services/retired-artefacts';
+import { oldProofsCheckedAt, retireProofJti, setOldProofsCheckedAt } from '@/services/retired-artefacts';
 import { base64urlToBytes, bytesToBase64url } from '@/utils/encoding';
 import { verifierDevicePublicKey } from '@/services/wia';
 
@@ -172,6 +172,41 @@ export async function disclosureFor(key: string, value: string, clientId: string
         console.warn(`[attribute-proofs] ${key} not disclosed:`, e?.message ?? e);
         return undefined;
     }
+}
+
+/** A verifier proof in the form signed before the verifier's cut-off: a
+ *  compact JWS, where a proof since is the dual-signed JSON object. */
+export function isOldFormProof(v: VerificationRecord): boolean {
+    return isDisclosableProof(v) && !v.proof!.startsWith('{');
+}
+
+/** Before the cut-off, the verifier is asked again at most this often. */
+const OLD_PROOFS_CHECK_EVERY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Drop the proofs signed before the verifier's cut-off, once it has passed:
+ * they no longer rebind and no credentials are issued from them. Each such
+ * detail then shows as not verified and offers its usual check, which gives a
+ * proof in the new form. Before the cut-off nothing is dropped, since a check
+ * would only give an old-form proof again. The ID check's details are not
+ * verifier proofs and are never touched. Returns how many were dropped.
+ */
+export async function dropOldFormProofs(): Promise<number> {
+    const old = () =>
+        (useProfileStore.getState().profile?.attributes ?? []).flatMap((a) =>
+            (a.verifications ?? []).filter(isOldFormProof).map((v) => ({ key: a.key, value: a.value, proof: v.proof! })),
+        );
+    if (old().length === 0) return 0;
+    if (Date.now() - (await oldProofsCheckedAt()) < OLD_PROOFS_CHECK_EVERY_MS) return 0;
+    const past = await verifierPastCutOff();
+    if (past === null) return 0;
+    await setOldProofsCheckedAt(Date.now());
+    if (!past) return 0;
+    // Read again: the profile may have changed while the verifier was asked.
+    const found = old();
+    for (const p of found) retireProof(p.key, p.value, p.proof);
+    console.log(`[attribute-proofs] ${found.length} proofs from before the verifier's cut-off dropped; those details can be checked again`);
+    return found.length;
 }
 
 /** Drop one proof from an attribute's verification records. */

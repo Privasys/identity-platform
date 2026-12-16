@@ -271,6 +271,25 @@ async function post<T>(path: string, body: unknown): Promise<T> {
     return parsed as T;
 }
 
+/**
+ * Whether the verifier has passed its cut-off: its key set then lists the key
+ * it signed with before as retired, and a proof signed with that key no
+ * longer rebinds. Read on the attested channel; null when it cannot be read.
+ */
+export async function verifierPastCutOff(): Promise<boolean | null> {
+    try {
+        const v = await channel();
+        const res = await NativeRaTls.request('GET', v.host, v.port, '/jwks', '');
+        if (res.status !== 200) return null;
+        const keys = (JSON.parse(res.body) as { keys?: unknown })?.keys;
+        if (!Array.isArray(keys)) return null;
+        return keys.some((k) => (k as { status?: unknown } | null)?.status === 'retired');
+    } catch (e) {
+        console.warn('[attribute-verifier] could not read its key set:', e instanceof Error ? e.message : String(e));
+        return null;
+    }
+}
+
 /** A POST to the attribute verifier on its attested channel (the F5 issuance routes). */
 export function postToAttributeVerifier<T>(path: string, body: unknown): Promise<T> {
     return post<T>(path, body);

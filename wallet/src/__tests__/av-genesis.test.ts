@@ -59,7 +59,7 @@ function genesisOf(over: Partial<AvGenesis> = {}): AvGenesis {
             { member_id: a.member_id, endpoint: 'vault-a.example.org:8443' },
             { member_id: b.member_id, endpoint: 'vault-b.example.org:8443' },
         ],
-        handles: ['av/hmac', 'av/signing'],
+        handles: ['apps.privasys.org/01972fc623434aacbec9de1ba7699ba5/f5/derive'],
         nonce: 'N'.repeat(43),
         exp: NOW + 600,
         ...over,
@@ -113,7 +113,7 @@ describe('An av_genesis approval', () => {
         const { vaultOp, summary } = approval();
         const got = checkV2(vaultOp, summary, NOW);
         expect(got?.avGenesis?.platform).toBe('production');
-        expect(got?.avGenesis?.genesis.handles).toEqual(['av/hmac', 'av/signing']);
+        expect(got?.avGenesis?.genesis.handles).toEqual(['apps.privasys.org/01972fc623434aacbec9de1ba7699ba5/f5/derive']);
     });
 
     it('takes its target as hex SHA-256 of the domain line and the RFC 8785 form', () => {
@@ -124,7 +124,7 @@ describe('An av_genesis approval', () => {
 
     it('is refused when the relayed genesis is not the one bound', () => {
         const { vaultOp, summary } = approval();
-        summary.genesis = genesisOf({ handles: ['av/hmac', 'av/other'] });
+        summary.genesis = genesisOf({ handles: ['apps.privasys.org/01972fc623434aacbec9de1ba7699ba5/f5/other'] });
         expect(checkV2(vaultOp, summary, NOW)).toBeNull();
     });
 
@@ -185,7 +185,7 @@ describe('A genesis object', () => {
         const g = genesisOf();
         expect(readGenesis({ ...g, members: [...g.members].reverse() })).toBeNull();
         expect(readGenesis({ ...g, n: 3 })).toBeNull();
-        expect(readGenesis({ ...g, handles: ['av/signing', 'av/hmac'] })).toBeNull();
+        expect(readGenesis({ ...g, handles: ['apps.privasys.org/01972fc623434aacbec9de1ba7699ba5/f5/derive', 'apps.privasys.org/01972fc623434aacbec9de1ba7699ba5/data/x'] })).toBeNull();
     });
 
     it('needs a dashed lowercase app id and 64-hex digests', () => {
@@ -219,15 +219,12 @@ describe("The verifier's release", () => {
     });
 });
 
-describe('The shared av_genesis vector (attribute verifier a1f391e)', () => {
+describe('The shared av_genesis vector (attribute verifier 6d3e90f, CLI b99df72)', () => {
     const genesis = {
         app_id: '304e0fe6-2f80-473a-a8c7-68916de8db65',
         constellation_id: 'c-test',
         exp: 1797300600,
-        handles: [
-            'apps.privasys.org/304e0fe62f80473aa8c768916de8db65/anchors/issuance-0011223344556677',
-            'apps.privasys.org/304e0fe62f80473aa8c768916de8db65/f5/derive',
-        ],
+        handles: ['apps.privasys.org/304e0fe62f80473aa8c768916de8db65/f5/derive'],
         image_digest: '5a'.repeat(32),
         members: [
             { endpoint: '198.51.100.1:54330', member_id: '11'.repeat(32) },
@@ -242,7 +239,7 @@ describe('The shared av_genesis vector (attribute verifier a1f391e)', () => {
     it('reads, and gives the agreed target', () => {
         const g = readGenesis(genesis);
         expect(g).not.toBeNull();
-        expect(avGenesisTarget(g!)).toBe('7655a2f32c59fa4cec264f36e481695eaf2d883dcc7a139e47d28daf9d4070b3');
+        expect(avGenesisTarget(g!)).toBe('f25664d42c1600c63e306badc04eba6ffafe25c003068dbfb62ccdd456662065');
     });
 
     it('binds to the agreed vault_op', () => {
@@ -251,12 +248,12 @@ describe('The shared av_genesis vector (attribute verifier a1f391e)', () => {
                 members: genesis.members.map((m) => m.member_id),
                 op: 'av_genesis',
                 handle: genesis.app_id,
-                target: '7655a2f32c59fa4cec264f36e481695eaf2d883dcc7a139e47d28daf9d4070b3',
+                target: 'f25664d42c1600c63e306badc04eba6ffafe25c003068dbfb62ccdd456662065',
                 policyVersion: 0,
                 approver: 'oidc:0:owner-sub-example',
                 nonce: 'AAECAwQFBgcICQoLDA0ODw',
                 exp: 1797300300,
             }),
-        ).toBe('JV3fqds8xWNTOWqBkzpImMSzhsRw7aAMu61dQhZrI7o');
+        ).toBe('OxyKWTrZKIQnMsjXW6_s7c893QxGEGa-spJItkPt3iI');
     });
 });

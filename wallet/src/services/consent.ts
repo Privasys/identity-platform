@@ -16,7 +16,7 @@
 
 import * as Crypto from 'expo-crypto';
 
-import { isDerived, profileName, verifiedEmail } from '@/services/attributes';
+import { ATTRIBUTE_MAP, isDerived, profileName, verifiedEmail, verifiedValue } from '@/services/attributes';
 import {
     useConsentStore,
     type ConsentRecord,
@@ -126,7 +126,13 @@ export function getAttributeValues(
                 if (profile.did) values[key] = profile.did;
                 break;
             default: {
-                // Check extended attributes
+                // A detail that can be checked goes only once it has been,
+                // as on the sign-in path (see selfAssertedValue).
+                if (ATTRIBUTE_MAP[key]?.verifiable) {
+                    const checked = verifiedValue(profile, key);
+                    if (checked) values[key] = checked;
+                    break;
+                }
                 const attr = profile.attributes.find((a) => a.key === key);
                 if (attr) values[key] = attr.value;
             }

@@ -419,19 +419,25 @@ export function govValueKey(profile: UserProfile, key: string): string | undefin
  * birth, and this only answers what to send.
  */
 export function selfAssertedValue(profile: UserProfile, key: string): string | undefined {
-    // An address nobody has checked is not one the wallet hands over. Mail is
-    // how accounts are recovered and how people are reached, so an unchecked
-    // one is worth less than nothing to a relying party: it looks like a fact
-    // about the holder while being whatever they typed, including somebody
-    // else's address. This is the single resolver behind disclosure, the
-    // consent screen's preview and the "what is missing" check, so refusing
-    // here turns the whole flow into asking the holder to prove it first.
+    // A detail that can be checked (the canonical list's "verifiable": email,
+    // phone number, address, billing country) is handed over only once it has
+    // been: an unchecked one looks like a fact about the holder while being
+    // whatever they typed, including somebody else's. This is the single
+    // resolver behind disclosure, the consent screen's preview and the "what
+    // is missing" check, so refusing here turns the whole flow into asking the
+    // holder to prove it first.
     if (key === 'email') return verifiedEmail(profile);
+    if (ATTRIBUTE_MAP[key]?.verifiable) return verifiedValue(profile, key);
     const own = getProfileValue(profile, key);
     if (own) return own;
     const govKey = ATTRIBUTE_MAP[key]?.govKey;
     if (!govKey || getProfileAssurance(profile, govKey) !== 'gov') return undefined;
     return getProfileValue(profile, govKey);
+}
+
+/** The first value of `key` the wallet holds verified, or undefined. */
+export function verifiedValue(profile: UserProfile, key: string): string | undefined {
+    return profile.attributes.find((a) => a.key === key && isVerified(a) && a.value)?.value;
 }
 
 /**

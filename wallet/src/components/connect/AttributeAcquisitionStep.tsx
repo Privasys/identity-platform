@@ -48,6 +48,7 @@ import { assuranceFor, getRequiredMissing, isEssential } from '@/services/sign-i
 import type { AttributeRequirements } from '@/services/sign-in-payload';
 import { takeRecoveredPairwiseSeed } from '@/services/sovereign';
 import { isCodedAttribute } from '@/services/value-sets';
+import { useCardAddressCheck } from '@/hooks/useCardAddressCheck';
 import { useConsentStore } from '@/stores/consent';
 import { useProfileStore } from '@/stores/profile';
 import { appName } from '@/utils/app-name';
@@ -161,6 +162,10 @@ export function AttributeAcquisitionStep({
     const unverifiedEmail = stillMissing.includes('email')
         ? profile?.attributes.find((a) => a.key === 'email' && !isVerified(a) && a.value)?.value
         : undefined;
+    // An address or billing country is shared only once the holder's bank has
+    // confirmed it: the card check is the way to supply either.
+    const needsCardCheck = stillMissing.includes('address') || stillMissing.includes('billing_country');
+    const { start: startCardCheck, busy: checkingCard } = useCardAddressCheck();
 
     // Launch the KYC capture flow (NFC chip read + selfie → verifier enclave →
     // gov-assurance auto-fill). On return, the profile is updated and the gating
@@ -349,6 +354,32 @@ export function AttributeAcquisitionStep({
                                         <Text style={acqStyles.privacyNoticeText}>
                                             {t('connect.verifyEmailNotice')}
                                         </Text>
+                                    </RNView>
+                                    <RNView style={acqStyles.divider}>
+                                        <RNView style={acqStyles.dividerLine} />
+                                        <Text style={acqStyles.dividerText}>or</Text>
+                                        <RNView style={acqStyles.dividerLine} />
+                                    </RNView>
+                                </>
+                            )}
+                            {needsCardCheck && (
+                                <>
+                                    <Pressable
+                                        style={acqStyles.providerButton}
+                                        onPress={startCardCheck}
+                                        disabled={checkingCard || linkingProvider !== null}
+                                        testID="connect-card-check"
+                                    >
+                                        {checkingCard ? (
+                                            <ActivityIndicator size="small" color="#FFFFFF" />
+                                        ) : (
+                                            <Ionicons name="card-outline" size={20} color="#FFFFFF" />
+                                        )}
+                                        <Text style={acqStyles.providerButtonText}>{t('cardCheck.entry')}</Text>
+                                    </Pressable>
+                                    <RNView style={acqStyles.privacyNotice}>
+                                        <Ionicons name="lock-closed-outline" size={16} color={p.warnText} />
+                                        <Text style={acqStyles.privacyNoticeText}>{t('import.fromBankBody')}</Text>
                                     </RNView>
                                     <RNView style={acqStyles.divider}>
                                         <RNView style={acqStyles.dividerLine} />

@@ -49,7 +49,7 @@ func newF5Rig(t *testing.T) *f5Rig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	SetF5(&F5{Config: cfg, Statuses: present.NewStatuses(cfg, v.Server.Client()), Holders: hs})
+	SetF5(&F5{Config: cfg, Holders: hs})
 	t.Cleanup(func() { SetF5(nil) })
 	r := &f5Rig{t: t, v: v, ss: &SessionStore{sessions: map[string]*AuthSession{}}, hs: hs,
 		ses: map[string][2]string{
@@ -102,7 +102,7 @@ func (r *f5Rig) present(c *f5test.Credential, h *f5test.Holder, s *AuthSession) 
 }
 
 func (r *f5Rig) registered(tp string) bool {
-	_, err := r.hs.Accept(holders.Key{Thumbprint: tp, UserID: "probe", ClientID: "probe", JWK: "{}", StatusURI: "u", StatusIdx: 0, DeviceTag: "t"}, "")
+	_, err := r.hs.Accept(holders.Key{Thumbprint: tp, UserID: "probe", ClientID: "probe", JWK: "{}", DeviceTag: "t"}, "")
 	return err != nil // taken by someone already
 }
 
@@ -208,7 +208,7 @@ func TestNoneAndUnarmed(t *testing.T) {
 	}
 }
 
-func TestReplaceRevokesTheOldIndex(t *testing.T) {
+func TestReplaceRemovesTheOldKey(t *testing.T) {
 	r := newF5Rig(t)
 	h1, h2 := f5test.ECHolder(t), f5test.ECHolder(t)
 	c1 := r.v.Issue(h1, map[string]string{"email": "a@example.org"})
@@ -221,9 +221,10 @@ func TestReplaceRevokesTheOldIndex(t *testing.T) {
 	if code := r.post("pws_alice", body); code != 200 {
 		t.Fatalf("replace: %d", code)
 	}
-	rs, _ := r.hs.Pending(10)
-	if len(rs) != 1 || rs[0].StatusIdx != int64(c1.Idx) {
-		t.Fatalf("queued %+v", rs)
+	// The replaced key is refused from then on: that is its revocation.
+	s3 := r.signIn("s3", "app-1", "alice", "cred-alice")
+	if code := r.post("pws_alice", vpBody("s3", r.present(c1, h1, s3))); code != http.StatusForbidden {
+		t.Fatalf("the replaced key was accepted: %d", code)
 	}
 }
 
@@ -389,10 +390,6 @@ func TestRemoveThisDevicesHolderKeys(t *testing.T) {
 	}
 	if code, body := del("pws_alice"); code != 200 || body != `{"removed":0}` {
 		t.Fatalf("again: %d %s", code, body)
-	}
-	rs, _ := r.hs.Pending(10)
-	if len(rs) != 1 || rs[0].StatusIdx != int64(c1.Idx) {
-		t.Fatalf("queued %+v", rs)
 	}
 	// The removed key never comes back; the other phone's key still works.
 	s3 := r.signIn("s3", "app-1", "alice", "cred-alice")

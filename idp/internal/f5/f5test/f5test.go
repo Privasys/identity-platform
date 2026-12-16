@@ -2,8 +2,7 @@
 // Licensed under the GNU Affero General Public License v3.0.
 
 // Package f5test is a stand-in Attribute Verifier for tests: a dual-signing
-// issuer, a status list served over TLS, and holder keys that build
-// presentations. Tests only; nothing in the server imports it.
+// issuer and holder keys that build presentations. Tests only; nothing in the server imports it.
 package f5test
 
 import (
@@ -16,16 +15,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"sort"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/Privasys/idp/internal/f5/jose"
 	"github.com/Privasys/idp/internal/f5/sdjwt"
-	"github.com/Privasys/idp/internal/f5/statuslist"
 )
 
 // VCT and Typ match package present (not imported, to keep this package a
@@ -48,17 +43,10 @@ func (k *key) SignRaw(in []byte) ([]byte, error) { return k.sign(in) }
 // Verifier is the stand-in.
 type Verifier struct {
 	t      *testing.T
-	Server *httptest.Server
 	ES     *key
 	ML     *key
 	ecPriv *ecdsa.PrivateKey
 	mlPub  *mldsa.PublicKey
-
-	mu    sync.Mutex
-	List  *statuslist.List
-	Dev   bool // serve the list marked dev
-	Hits  int
-	Other *ecdsa.PrivateKey // when set, the list is signed by this key instead
 }
 
 // New starts a stand-in verifier.
@@ -75,54 +63,11 @@ func New(t *testing.T) *Verifier {
 	v := &Verifier{t: t, ecPriv: ek, mlPub: mk.PublicKey()}
 	v.ES = &key{"es-kid-1", jose.AlgES256, &ek.PublicKey, func(in []byte) ([]byte, error) { return jose.SignES256Raw(ek, in) }}
 	v.ML = &key{"ml-kid-1", jose.AlgMLDSA65, mk.PublicKey(), func(in []byte) ([]byte, error) { return mk.Sign(nil, in, nil) }}
-	v.Server = httptest.NewTLSServer(http.HandlerFunc(v.serve))
-	t.Cleanup(v.Server.Close)
-	l, err := statuslist.New(v.ListURI())
-	if err != nil {
-		t.Fatal(err)
-	}
-	v.List = l
 	return v
 }
 
 // Issuer is the stand-in's issuer origin.
-func (v *Verifier) Issuer() string { return v.Server.URL }
-
-// ListURI is its one status list.
-func (v *Verifier) ListURI() string { return v.Server.URL + "/status/i1/0" }
-
-func (v *Verifier) serve(w http.ResponseWriter, r *http.Request) {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	v.Hits++
-	if r.URL.Path != "/status/i1/0" {
-		http.NotFound(w, r)
-		return
-	}
-	var signer jose.RawSigner = v.ES
-	if v.Other != nil {
-		o := v.Other
-		signer = &key{v.ES.kid, jose.AlgES256, &o.PublicKey, func(in []byte) ([]byte, error) { return jose.SignES256Raw(o, in) }}
-	}
-	now := time.Now()
-	var tok string
-	var err error
-	if v.Dev {
-		var p statuslist.Payload
-		p.Sub, p.Iat, p.Exp, p.TTL, p.Dev = v.ListURI(), now.Unix(), now.Add(time.Hour).Unix(), 3600, true
-		p.StatusList.Bits = 1
-		p.StatusList.Lst, _ = statuslist.Encode(make([]byte, statuslist.Size/8))
-		tok, err = jose.SignCompact(signer, statuslist.Typ, p)
-	} else {
-		tok, err = v.List.Token(signer, now)
-	}
-	if err != nil {
-		http.Error(w, err.Error(), 500)
-		return
-	}
-	w.Header().Set("Content-Type", statuslist.MediaType)
-	w.Write([]byte(tok))
-}
+func (v *Verifier) Issuer() string { return "https://verifier.test" }
 
 // JWKS is the pair as the verifier publishes it.
 func (v *Verifier) JWKS() string {
@@ -169,17 +114,12 @@ func (h *Holder) Thumbprint() string {
 
 // Credential is one issued credential.
 type Credential struct {
-	G   *jose.General
-	Idx int
+	G *jose.General
 }
 
-// Issue issues a credential for h carrying attrs, with a fresh status index.
+// Issue issues a credential for h carrying attrs.
 func (v *Verifier) Issue(h *Holder, attrs map[string]string) *Credential {
 	v.t.Helper()
-	idx, err := v.List.Allocate()
-	if err != nil {
-		v.t.Fatal(err)
-	}
 	jwkRaw, _ := json.Marshal(h.JWK)
 	var jwk map[string]any
 	json.Unmarshal(jwkRaw, &jwk)
@@ -187,8 +127,7 @@ func (v *Verifier) Issue(h *Holder, attrs map[string]string) *Credential {
 	plain := map[string]any{
 		"iss": v.Issuer(), "vct": VCT,
 		"iat": now.Truncate(24 * time.Hour).Unix(), "exp": now.Add(365 * 24 * time.Hour).Unix(),
-		"cnf":    map[string]any{"jwk": jwk},
-		"status": map[string]any{"status_list": map[string]any{"idx": idx, "uri": v.ListURI()}},
+		"cnf": map[string]any{"jwk": jwk},
 	}
 	sel := map[string]any{}
 	for k, val := range attrs {
@@ -198,14 +137,7 @@ func (v *Verifier) Issue(h *Holder, attrs map[string]string) *Credential {
 	if err != nil {
 		v.t.Fatal(err)
 	}
-	return &Credential{G: g, Idx: idx}
-}
-
-// Revoke revokes c.
-func (v *Verifier) Revoke(c *Credential) {
-	if err := v.List.Revoke(c.Idx); err != nil {
-		v.t.Fatal(err)
-	}
+	return &Credential{G: g}
 }
 
 // KB is a KB-JWT's claims; Present fills sd_hash unless SDHash is set.

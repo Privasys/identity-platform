@@ -67,9 +67,8 @@ type F5Request struct {
 // F5 is the presentation path's configuration. Nil Config keeps it dormant:
 // no sign-in carries a presentation request.
 type F5 struct {
-	Config   *present.Config
-	Statuses *present.Statuses
-	Holders  *holders.Store
+	Config  *present.Config
+	Holders *holders.Store
 }
 
 var f5 *F5
@@ -307,9 +306,9 @@ func acceptPresentation(ctx context.Context, body presentationBody, client strin
 	if deviceTag == "" {
 		return nil, errors.New("the passkey of this sign-in names no device")
 	}
-	p, err := c.Config.Verify(ctx, raw, present.Expect{
+	p, err := c.Config.Verify(raw, present.Expect{
 		Aud: client, Nonce: req.Nonce, Requested: req.Requested, Now: time.Now(),
-	}, c.Statuses)
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -319,7 +318,7 @@ func acceptPresentation(ctx context.Context, body presentationBody, client strin
 	}
 	if _, err := c.Holders.Accept(holders.Key{
 		Thumbprint: p.Thumbprint, UserID: userID, ClientID: client, JWK: string(jwk),
-		StatusURI: p.StatusURI, StatusIdx: p.StatusIdx, DeviceTag: deviceTag,
+		DeviceTag: deviceTag,
 	}, body.Replaces); err != nil {
 		return nil, err
 	}
@@ -340,8 +339,8 @@ func (ss *SessionStore) f5Pending(sessionID string) bool {
 // holder key its own device registered, for every app, before it registers
 // any new one ("revoke before reissue"). The device is the one whose passkey
 // opened the wallet session; nothing in the request names it. The keys are
-// removed at once and their status indices queued for the verifier, which
-// acknowledges them later (Sender). Answers:
+// removed at once: their credentials are refused from then on, with no
+// verifier involved. Answers:
 //
 //	200 {"removed": n}  done (n may be 0: nothing was registered)
 //	401                  no wallet session

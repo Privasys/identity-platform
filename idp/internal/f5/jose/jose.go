@@ -196,8 +196,9 @@ func SignES256Raw(key *ecdsa.PrivateKey, msg []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Low-s only: (r, n-s) verifies as well, so a receipt could be altered
-	// after issue and hash to another log leaf. Emit the low form always.
+	// Low-s only: (r, n-s) verifies as well, so a signed artefact could be
+	// altered after issue, still verify, and hash to another value. Emit the
+	// low form always.
 	n := key.Curve.Params().N
 	if s.Cmp(new(big.Int).Rsh(n, 1)) > 0 {
 		s = new(big.Int).Sub(n, s)

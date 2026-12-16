@@ -24,29 +24,27 @@ func open(t *testing.T) *Store {
 	return s
 }
 
-func key(tp, user, client string, idx int64, tag string) Key {
-	return Key{Thumbprint: tp, UserID: user, ClientID: client, JWK: `{"kty":"EC"}`, StatusURI: "https://v/status/i1/0", StatusIdx: idx, DeviceTag: tag}
+func key(tp, user, client, tag string) Key {
+	return Key{Thumbprint: tp, UserID: user, ClientID: client, JWK: `{"kty":"EC"}`, DeviceTag: tag}
 }
 
-func pending(t *testing.T, s *Store) map[int64]bool {
-	rs, err := s.Pending(100)
-	if err != nil {
-		t.Fatal(err)
+// live reports whether the key is still accepted for its account and app.
+func live(t *testing.T, s *Store, k Key) bool {
+	t.Helper()
+	_, err := s.Accept(k, "")
+	if err != nil && !errors.Is(err, ErrRemoved) {
+		t.Fatalf("accept %s: %v", k.Thumbprint, err)
 	}
-	out := map[int64]bool{}
-	for _, r := range rs {
-		out[r.StatusIdx] = true
-	}
-	return out
+	return err == nil
 }
 
 func TestRegisterOnFirstUseThenAccept(t *testing.T) {
 	s := open(t)
-	reg, err := s.Accept(key("k1", "alice", "app", 1, "phoneA"), "")
+	reg, err := s.Accept(key("k1", "alice", "app", "phoneA"), "")
 	if err != nil || !reg {
 		t.Fatalf("first use: %v %v", reg, err)
 	}
-	reg, err = s.Accept(key("k1", "alice", "app", 1, "phoneA"), "")
+	reg, err = s.Accept(key("k1", "alice", "app", "phoneA"), "")
 	if err != nil || reg {
 		t.Fatalf("second use: %v %v", reg, err)
 	}
@@ -54,90 +52,70 @@ func TestRegisterOnFirstUseThenAccept(t *testing.T) {
 
 func TestKeyOfAnotherAccountRefused(t *testing.T) {
 	s := open(t)
-	if _, err := s.Accept(key("k1", "alice", "app", 1, "phoneA"), ""); err != nil {
+	if _, err := s.Accept(key("k1", "alice", "app", "phoneA"), ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Accept(key("k1", "bob", "app", 1, "phoneB"), ""); !errors.Is(err, ErrOtherAccount) {
+	if _, err := s.Accept(key("k1", "bob", "app", "phoneB"), ""); !errors.Is(err, ErrOtherAccount) {
 		t.Fatalf("another account: %v", err)
 	}
-	if _, err := s.Accept(key("k1", "alice", "app2", 1, "phoneA"), ""); !errors.Is(err, ErrOtherAccount) {
+	if _, err := s.Accept(key("k1", "alice", "app2", "phoneA"), ""); !errors.Is(err, ErrOtherAccount) {
 		t.Fatalf("another app: %v", err)
-	}
-	if _, err := s.Accept(key("k1", "alice", "app", 2, "phoneA"), ""); !errors.Is(err, ErrOtherAccount) {
-		t.Fatalf("another status entry: %v", err)
 	}
 }
 
 func TestTombstone(t *testing.T) {
 	s := open(t)
-	s.Accept(key("k1", "alice", "app", 1, "phoneA"), "")
+	s.Accept(key("k1", "alice", "app", "phoneA"), "")
 	if n, err := s.RemoveClient("alice", "app"); err != nil || n != 1 {
 		t.Fatalf("remove: %d %v", n, err)
 	}
 	for _, user := range []string{"alice", "bob"} {
-		if _, err := s.Accept(key("k1", user, "app", 1, "phoneA"), ""); err == nil {
+		if _, err := s.Accept(key("k1", user, "app", "phoneA"), ""); err == nil {
 			t.Fatalf("%s re-registered a removed key", user)
 		}
-	}
-	if !pending(t, s)[1] {
-		t.Fatal("removal did not queue the index")
 	}
 }
 
 func TestReplace(t *testing.T) {
 	s := open(t)
-	s.Accept(key("k1", "alice", "app", 1, "phoneA"), "")
-	s.Accept(key("kb", "bob", "app", 9, "phoneB"), "")
-	if _, err := s.Accept(key("k2", "alice", "app", 2, "phoneA"), "kb"); !errors.Is(err, ErrReplaces) {
+	s.Accept(key("k1", "alice", "app", "phoneA"), "")
+	s.Accept(key("kb", "bob", "app", "phoneB"), "")
+	if _, err := s.Accept(key("k2", "alice", "app", "phoneA"), "kb"); !errors.Is(err, ErrReplaces) {
 		t.Fatalf("replacing another account's key: %v", err)
 	}
-	if _, err := s.Accept(key("k2", "alice", "app", 2, "phoneA"), "k1"); err != nil {
+	if _, err := s.Accept(key("k2", "alice", "app", "phoneA"), "k1"); err != nil {
 		t.Fatal(err)
 	}
-	p := pending(t, s)
-	if !p[1] || p[9] || p[2] {
-		t.Fatalf("queue after replace: %v", p)
+	if live(t, s, key("k1", "alice", "app", "phoneA")) {
+		t.Fatal("the replaced key still works")
 	}
-	if _, err := s.Accept(key("k1", "alice", "app", 1, "phoneA"), ""); !errors.Is(err, ErrRemoved) {
-		t.Fatalf("the replaced key still works: %v", err)
+	if !live(t, s, key("kb", "bob", "app", "phoneB")) {
+		t.Fatal("another account's key was removed")
 	}
 }
 
 func TestRemoveDeviceOnlyThatDevice(t *testing.T) {
 	s := open(t)
-	s.Accept(key("a1", "alice", "app", 1, "phoneA"), "")
-	s.Accept(key("a2", "alice", "app2", 2, "phoneB"), "")
-	s.Accept(key("b1", "bob", "app", 3, "phoneA"), "") // another account, same tag text
+	s.Accept(key("a1", "alice", "app", "phoneA"), "")
+	s.Accept(key("a2", "alice", "app2", "phoneB"), "")
+	s.Accept(key("b1", "bob", "app", "phoneA"), "") // another account, same tag text
 	if n, err := s.RemoveDevice("alice", "phoneA"); err != nil || n != 1 {
 		t.Fatalf("remove device: %d %v", n, err)
 	}
-	p := pending(t, s)
-	if !p[1] || p[2] || p[3] {
-		t.Fatalf("queue: %v", p)
+	if live(t, s, key("a1", "alice", "app", "phoneA")) || !live(t, s, key("a2", "alice", "app2", "phoneB")) ||
+		!live(t, s, key("b1", "bob", "app", "phoneA")) {
+		t.Fatal("removed the wrong keys")
 	}
 }
 
-func TestQueueSentAndAbandon(t *testing.T) {
+func TestRemoveUserCountsLiveKeysOnce(t *testing.T) {
 	s := open(t)
-	s.Accept(key("a1", "alice", "app", 1, "phoneA"), "")
-	s.Accept(key("a2", "alice", "app", 2, "phoneA"), "")
-	s.RemoveUser("alice")
-	rs, _ := s.Pending(10)
-	if len(rs) != 2 {
-		t.Fatalf("pending %d", len(rs))
+	s.Accept(key("a1", "alice", "app", "phoneA"), "")
+	s.Accept(key("a2", "alice", "app2", "phoneA"), "")
+	if n, _ := s.RemoveUser("alice"); n != 2 {
+		t.Fatalf("removed %d", n)
 	}
-	s.Failed([]int64{rs[0].ID}, "503")
-	if rs2, _ := s.Pending(10); len(rs2) != 2 || rs2[0].Attempts != 1 {
-		t.Fatalf("a failed revocation must stay queued: %+v", rs2)
-	}
-	s.Sent([]int64{rs[0].ID})
-	s.Abandon([]int64{rs[1].ID}, "400")
-	if rs3, _ := s.Pending(10); len(rs3) != 0 {
-		t.Fatalf("still pending: %+v", rs3)
-	}
-	// Removing again queues nothing new.
-	s.RemoveUser("alice")
-	if rs4, _ := s.Pending(10); len(rs4) != 0 {
-		t.Fatalf("queued twice: %+v", rs4)
+	if n, _ := s.RemoveUser("alice"); n != 0 {
+		t.Fatalf("removed again %d", n)
 	}
 }

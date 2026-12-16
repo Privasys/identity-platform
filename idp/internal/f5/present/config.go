@@ -38,7 +38,7 @@ const TypCredential = "dc+sd-jwt"
 // Config is the pinned verifier.
 type Config struct {
 	// Issuer is the verifier's issuer origin; a credential's iss must equal
-	// it exactly, and status lists are fetched only under Issuer+"/status/".
+	// it exactly.
 	Issuer string
 	// ES256 and MLDSA are the pinned pair.
 	ES256 jose.PinnedKey
@@ -172,21 +172,4 @@ func (c *Config) policy() jose.GeneralPolicy {
 		Pair:   []jose.PinnedKey{c.ES256, c.MLDSA},
 		Verify: []string{c.ES256.Kid, c.MLDSA.Kid},
 	}
-}
-
-// statusPrefix is where this verifier's status lists live.
-func (c *Config) statusPrefix() string { return c.Issuer + "/status/" }
-
-// StatusURIAllowed reports whether uri is one of this verifier's production
-// status lists: <issuer>/status/<instance>/<n>, never under dev/.
-func (c *Config) StatusURIAllowed(uri string) bool {
-	rest, ok := strings.CutPrefix(uri, c.statusPrefix())
-	if !ok || rest == "" || strings.HasPrefix(rest, "dev/") {
-		return false
-	}
-	u, err := url.Parse(uri)
-	if err != nil || u.RawQuery != "" || u.Fragment != "" || u.User != nil || strings.Contains(rest, "..") {
-		return false
-	}
-	return true
 }

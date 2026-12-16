@@ -50,7 +50,6 @@ import (
 	"github.com/Privasys/idp/internal/exportrole"
 	"github.com/Privasys/idp/internal/f5/holders"
 	"github.com/Privasys/idp/internal/f5/present"
-	"github.com/Privasys/idp/internal/f5/revoke"
 	"github.com/Privasys/idp/internal/federation"
 	"github.com/Privasys/idp/internal/fido2"
 	"github.com/Privasys/idp/internal/framekey"
@@ -599,9 +598,9 @@ func main() {
 	// and our services, never for a page.
 	mux.HandleFunc("GET "+oidc.RequestPath, oidc.HandleSessionRequest(clientReg, sessionStore))
 
-	// F5 presentations (internal/f5, oidc/f5.go). The holder-key registry and
-	// the revocation key exist whether or not the path is on, so removals
-	// queue and the verifier can pin the key before the cut-off.
+	// F5 presentations (internal/f5, oidc/f5.go). The holder-key registry
+	// exists whether or not the path is on: removing a key revokes its
+	// credentials, with no verifier involved.
 	f5Config, err := present.Load(cfg.F5VerifierIssuer, cfg.F5VerifierJWKS, cfg.F5VerifierPins)
 	if err != nil {
 		log.Fatalf("f5: %v", err)
@@ -610,14 +609,8 @@ func main() {
 	if err != nil {
 		log.Fatalf("f5: holder keys: %v", err)
 	}
-	revocationKey, err := revoke.NewKey(issuer.DeriveSecret)
-	if err != nil {
-		log.Fatalf("f5: revocation key: %v", err)
-	}
-	mux.HandleFunc("GET /revocation/jwks", revocationKey.HandleJWKS)
 	if f5Config != nil {
-		oidc.SetF5(&oidc.F5{Config: f5Config, Statuses: present.NewStatuses(f5Config, nil), Holders: holderKeys})
-		go (&revoke.Sender{Key: revocationKey, Store: holderKeys, Verifier: f5Config.Issuer}).Run(context.Background(), 40*time.Second)
+		oidc.SetF5(&oidc.F5{Config: f5Config, Holders: holderKeys})
 		log.Printf("f5: presentations on, verifier %s (ES256 %s, ML-DSA-65 %s)", f5Config.Issuer, f5Config.ES256.Kid, f5Config.MLDSA.Kid)
 	} else {
 		log.Printf("f5: presentations off (no verifier pins)")

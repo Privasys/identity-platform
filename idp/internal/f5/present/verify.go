@@ -4,7 +4,6 @@
 package present
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -40,8 +39,6 @@ type Presentation struct {
 	// Thumbprint is the holder key's RFC 7638 thumbprint.
 	Thumbprint string
 	HolderJWK  jose.JWK
-	StatusURI  string
-	StatusIdx  int64
 	Disclosed  []string
 	Exp        time.Time
 }
@@ -49,11 +46,11 @@ type Presentation struct {
 // Verify checks a presentation: both issuer signatures under the pinned
 // pair, the disclosures against the _sd digests, iss, vct and exp, the
 // disclosed names against the request, the KB-JWT (typ kb+jwt, signed by
-// cnf.jwk with the algorithm its type fixes, aud, nonce, iat, sd_hash), and
-// the status list entry. Whether the holder key belongs to this account is
-// the caller's check.
-func (c *Config) Verify(ctx context.Context, raw []byte, want Expect, st *Statuses) (*Presentation, error) {
-	if c == nil || st == nil {
+// cnf.jwk with the algorithm its type fixes, aud, nonce, iat, sd_hash).
+// Whether the holder key is live and belongs to this account is the caller's
+// check (the registry): that is the revocation check.
+func (c *Config) Verify(raw []byte, want Expect) (*Presentation, error) {
+	if c == nil {
 		return nil, errors.New("f5: presentations are not accepted here yet")
 	}
 	if len(raw) == 0 || len(raw) > MaxPresentation {
@@ -63,7 +60,7 @@ func (c *Config) Verify(ctx context.Context, raw []byte, want Expect, st *Status
 		return nil, errors.New("f5: incomplete expectation")
 	}
 	cred, err := sdjwt.Verify(raw, c.policy(), sdjwt.Expect{
-		Iss: c.Issuer, Vct: VCT, Now: want.Now, Skew: time.Minute, Status: true,
+		Iss: c.Issuer, Vct: VCT, Now: want.Now, Skew: time.Minute,
 	})
 	if err != nil {
 		return nil, err
@@ -87,17 +84,6 @@ func (c *Config) Verify(ctx context.Context, raw []byte, want Expect, st *Status
 	if err != nil {
 		return nil, err
 	}
-	idx, uri, err := sdjwt.StatusRef(cred)
-	if err != nil {
-		return nil, err
-	}
-	ok, err := st.Valid(ctx, uri, idx)
-	if err != nil {
-		return nil, err
-	}
-	if !ok {
-		return nil, errors.New("f5: the credential is revoked")
-	}
 	exp, _ := cred.Claims["exp"].(interface{ Int64() (int64, error) })
 	var expAt time.Time
 	if exp != nil {
@@ -106,7 +92,7 @@ func (c *Config) Verify(ctx context.Context, raw []byte, want Expect, st *Status
 		}
 	}
 	return &Presentation{
-		Thumbprint: tp, HolderJWK: jwk, StatusURI: uri, StatusIdx: idx,
+		Thumbprint: tp, HolderJWK: jwk,
 		Disclosed: cred.Disclosed, Exp: expAt,
 	}, nil
 }

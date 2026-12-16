@@ -14,12 +14,12 @@ import (
 )
 
 // The av_genesis vector shared with the attribute verifier
-// (container-app-attribute-verifier a1f391e, internal/vaultbind/genesis_test.go)
+// (container-app-attribute-verifier 6d3e90f, internal/vaultbind/genesis_test.go)
 // and the wallet: a genesis statement, its target, the binding text and the
 // vault_op.
 const (
 	avgAppID  = "304e0fe6-2f80-473a-a8c7-68916de8db65"
-	avgTarget = "7655a2f32c59fa4cec264f36e481695eaf2d883dcc7a139e47d28daf9d4070b3"
+	avgTarget = "f25664d42c1600c63e306badc04eba6ffafe25c003068dbfb62ccdd456662065"
 )
 
 // avgStatement is the shared vector's statement as the verifier writes it,
@@ -27,8 +27,7 @@ const (
 func avgStatement() string {
 	r := func(s string) string { return strings.Repeat(s, 32) }
 	return `{"app_id":"` + avgAppID + `","constellation_id":"c-test","exp":1797300600,` +
-		`"handles":["apps.privasys.org/304e0fe62f80473aa8c768916de8db65/anchors/issuance-0011223344556677",` +
-		`"apps.privasys.org/304e0fe62f80473aa8c768916de8db65/f5/derive"],"image_digest":"` + r("5a") + `",` +
+		`"handles":["apps.privasys.org/304e0fe62f80473aa8c768916de8db65/f5/derive"],"image_digest":"` + r("5a") + `",` +
 		`"members":[{"endpoint":"198.51.100.1:54330","member_id":"` + r("11") + `"},` +
 		`{"endpoint":"198.51.100.2:54330","member_id":"` + r("22") + `"},` +
 		`{"endpoint":"198.51.100.3:54330","member_id":"` + r("33") + `"}],` +
@@ -61,7 +60,7 @@ func TestAvGenesisBindingVector(t *testing.T) {
 		t.Fatalf("text %q %v", txt, err)
 	}
 	op, err := b.VaultOp()
-	if err != nil || op != "JV3fqds8xWNTOWqBkzpImMSzhsRw7aAMu61dQhZrI7o" {
+	if err != nil || op != "OxyKWTrZKIQnMsjXW6_s7c893QxGEGa-spJItkPt3iI" {
 		t.Fatalf("vault_op %s %v", op, err)
 	}
 }

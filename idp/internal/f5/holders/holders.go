@@ -28,7 +28,7 @@ type Store struct {
 	now func() time.Time
 }
 
-// New creates the table if needed.
+// New creates the tables if needed.
 func New(db *sql.DB) (*Store, error) {
 	for _, q := range []string{
 		`CREATE TABLE IF NOT EXISTS holder_keys (
@@ -42,6 +42,17 @@ func New(db *sql.DB) (*Store, error) {
 		)`,
 		`CREATE INDEX IF NOT EXISTS holder_keys_user ON holder_keys (user_id, client_id)`,
 		`CREATE INDEX IF NOT EXISTS holder_keys_device ON holder_keys (user_id, device_tag)`,
+		// The audit of admin deregistrations: only ever added to.
+		`CREATE TABLE IF NOT EXISTS holder_key_deregistrations (
+			id         INTEGER PRIMARY KEY AUTOINCREMENT,
+			at         INTEGER NOT NULL,
+			admin      TEXT NOT NULL,
+			user_id    TEXT NOT NULL,
+			client_id  TEXT NOT NULL,
+			reason     TEXT NOT NULL,
+			address    TEXT NOT NULL,
+			removed    INTEGER NOT NULL
+		)`,
 	} {
 		if _, err := db.Exec(q); err != nil {
 			return nil, err
@@ -148,4 +159,55 @@ func (s *Store) remove(where string, args ...any) (int, error) {
 	}
 	n, _ := res.RowsAffected()
 	return int(n), nil
+}
+
+// Deregistration is one admin removal of an account's holder keys (the fraud
+// path, design f5-verifier-proofs section 7), as the audit keeps it.
+type Deregistration struct {
+	Admin    string // the platform admin's account
+	UserID   string // the account whose keys were removed
+	ClientID string // the one app, or "" for every app
+	Reason   string
+	Address  string // where the request came from
+	Removed  int
+}
+
+// Deregister removes the account's live keys, for one app or for every app,
+// and records it in the audit in the same transaction. The audit is only
+// ever added to: nothing in privasys.id updates or deletes its rows.
+func (s *Store) Deregister(d Deregistration) (int, error) {
+	if d.Admin == "" || d.UserID == "" || d.Reason == "" {
+		return 0, errors.New("holders: incomplete deregistration")
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	now := s.now().Unix()
+	where, args := `user_id = ?`, []any{d.UserID}
+	if d.ClientID != "" {
+		where, args = `user_id = ? AND client_id = ?`, []any{d.UserID, d.ClientID}
+	}
+	res, err := tx.Exec(`UPDATE holder_keys SET removed_at = ? WHERE removed_at IS NULL AND `+where, append([]any{now}, args...)...)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	if _, err := tx.Exec(`INSERT INTO holder_key_deregistrations (at, admin, user_id, client_id, reason, address, removed)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`, now, d.Admin, d.UserID, d.ClientID, d.Reason, d.Address, n); err != nil {
+		return 0, err
+	}
+	return int(n), tx.Commit()
+}
+
+// Live counts the account's live keys, for one app or for every app.
+func (s *Store) Live(userID, clientID string) (int, error) {
+	q, args := `SELECT count(*) FROM holder_keys WHERE removed_at IS NULL AND user_id = ?`, []any{userID}
+	if clientID != "" {
+		q, args = q+` AND client_id = ?`, append(args, clientID)
+	}
+	var n int
+	err := s.db.QueryRow(q, args...).Scan(&n)
+	return n, err
 }

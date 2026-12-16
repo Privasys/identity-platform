@@ -618,6 +618,11 @@ func main() {
 	mux.HandleFunc("POST /session/presentation", oidc.HandlePresentation(sessionStore, fido2Handler.WalletSessionEntry(), fido2Handler.DeviceTagOf()))
 	// A wallet that lost its credential store deregisters what its device registered.
 	mux.HandleFunc("DELETE /wallet/holder-keys/device", oidc.HandleRemoveDeviceHolderKeys(holderKeys, fido2Handler.WalletSessionEntry(), fido2Handler.DeviceTagOf()))
+	// The fraud path: a production platform admin removes an account's holder
+	// keys (every app, or one) with their own token and passkey, audited
+	// (fido2/holder_deregister.go).
+	mux.HandleFunc("POST /admin/holder-keys/deregister/begin", fido2Handler.HolderDeregisterBegin(issuer, holderKeys))
+	mux.HandleFunc("POST /admin/holder-keys/deregister/complete", fido2Handler.HolderDeregisterComplete(holderKeys))
 
 	// Session status — browser polls this to know when wallet approved.
 	mux.HandleFunc("GET /session/status", oidc.HandleSessionStatus(sessionStore))

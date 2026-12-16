@@ -402,6 +402,10 @@ type challengeEntry struct {
 	// vaultBatch is set when this challenge is a batch of vault operations
 	// (vault_approval_batch.go). Only the batch /complete accepts it.
 	vaultBatch *vaultBatchMeta
+	// holderDeregister is set when this challenge is a platform admin's
+	// removal of an account's holder keys (holder_deregister.go). Only its
+	// /complete accepts it.
+	holderDeregister *holderDeregisterMeta
 }
 
 // vaultApprovalMeta carries the operation-binding values fixed at begin time so

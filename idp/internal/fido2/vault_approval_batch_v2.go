@@ -120,6 +120,11 @@ func validateVaultBatchV2(label string, entries []vaultBatchEntry, ids []vaultbi
 		}
 		seen[key] = true
 		e.Nonce, e.VaultOp, e.Binding = "", "", nil
+		if err := checkContextAppID(e.Operation, e.Handle, e.Context.AppID); err != nil {
+			return nil, fmt.Errorf("entry %d: %v", i, err)
+		}
+		// Never the subject of an entry (vault_approval_context.go).
+		e.Context.AppName = ""
 		e.Context.Summary = clipSummary(e.Context.Summary)
 	}
 	if apps != 0 && apps != len(out) {

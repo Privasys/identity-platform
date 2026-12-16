@@ -61,7 +61,8 @@ type vaultApprovalSummary struct {
 	Genesis json.RawMessage `json:"genesis,omitempty"`
 
 	// Advisory context (initiator-supplied; not cryptographically bound).
-	AppName string `json:"app_name,omitempty"`
+	// No app_name: the app is the one the handle names
+	// (vault_approval_context.go).
 	Version string `json:"version,omitempty"`
 	Source  string `json:"source,omitempty"`
 	KeyType string `json:"key_type,omitempty"`
@@ -306,12 +307,9 @@ func (h *Handler) recordPendingAndPush(sub, vaultOp string, optionsJS json.RawMe
 // wallet routes it to the Vault approvals screen. Mirrors the recovery flow's
 // sendGuardianPush. Values in data must be strings (Expo constraint).
 func (h *Handler) sendVaultApprovalPush(userID, pushToken, vaultOp string, summary vaultApprovalSummary) {
-	// Prefer the friendly app name in the push body when the initiator supplied
-	// it; fall back to the truncated handle.
-	who := summary.AppName
-	if who == "" {
-		who = shortHandle(summary.Handle)
-	}
+	// What the handle names, never a name the initiator supplied
+	// (vault_approval_context.go).
+	who := shortHandle(summary.Handle)
 	body := ""
 	switch summary.Operation {
 	case "promote":

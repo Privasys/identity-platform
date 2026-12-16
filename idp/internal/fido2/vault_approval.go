@@ -412,6 +412,10 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 			errorJSON(w, http.StatusBadRequest, "successor_handle is for delete_after only")
 			return
 		}
+		if err := checkContextAppID(req.Operation, req.Handle, req.Context.AppID); err != nil {
+			errorJSON(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		if c := req.Context; req.Operation == "reshare" &&
 			!reshareContextFits(c.TargetMrenclave, c.TargetVaults, c.Threshold, c.Helpers, c.PublicKey) {
 			errorJSON(w, http.StatusBadRequest, "reshare context field too long")
@@ -510,7 +514,6 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 			Handle:        req.Handle,
 			Measurement:   req.MeasurementDigest,
 			PolicyVersion: req.PolicyVersion,
-			AppName:       req.Context.AppName,
 			Version:       req.Context.Version,
 			Source:        req.Context.Source,
 			KeyType:       req.Context.KeyType,

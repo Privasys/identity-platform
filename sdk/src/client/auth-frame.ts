@@ -30,6 +30,15 @@ import { approvalReason, appHost, channelState, parseView, sessionOf, widenedBy,
 import { SessionFrame } from './session-frame';
 import { ApprovalRequiredError, ConnectError, type AppChannel, type AuthFrameConfig, type ChannelEnd, type HeadlessGate, type Session } from './types';
 import { showReconnectPrompt, type ReconnectPromptOptions } from './reconnect-prompt';
+import { Screens, type ScreenView } from './screens';
+import { approvalScreen, clock, screenCopy, word } from './screen-copy';
+
+/** How long the wallet has to approve an app (the frame's own wait is 120 s). */
+const APPROVAL_WAIT_MS = 120_000;
+/** A restore that takes longer than this shows the "Connecting securely" screen. */
+const RESTORING_AFTER_MS = 800;
+/** Waits between tries of an enclave that does not answer. */
+const UNREACHABLE_WAITS_MS = [2_000, 4_000, 8_000, 15_000, 30_000];
 
 const DEFAULT_AUTH_ORIGIN = 'https://privasys.id';
 
@@ -53,6 +62,10 @@ export class AuthFrame {
      *  their vouchers may take to land. */
     private readonly approvedAtSignIn = new Map<string, number>();
     private destroyed = false;
+    /** The SDK's own screens; null when the page draws its own. */
+    private readonly screens: Screens | null;
+    /** Tries of a sign-in frame that did not load, for the retry's wait. */
+    private loadTries = 0;
 
     constructor(config: AuthFrameConfig) {
         if (!config || typeof config.clientId !== 'string' || !config.clientId) {
@@ -69,6 +82,15 @@ export class AuthFrame {
         this.config = rest;
         this.frame = new SessionFrame(this.authOrigin, this.framePath, (data) => this.onFrameEvent(data));
         this.sealed = new SealedBridge(this.frame);
+        this.screens = config.screens === 'app' || headless ? null : new Screens({
+            appName: config.app?.displayName || config.appName || config.clientId,
+            ...(config.app ? { app: config.app } : {}),
+            ...(config.theme ? { theme: config.theme } : {}),
+            ...(config.legal === false ? { legal: false } : {}),
+            ...(config.screenTexts ? { texts: config.screenTexts } : {}),
+            // An inline gate's page keeps the screens in the same element.
+            container: () => (this.config.presentation === 'inline' && this.container?.isConnected ? this.container : null),
+        });
         const key = `${this.authOrigin}|${config.clientId}`;
         const live = (liveFrames.get(key) ?? 0) + 1;
         liveFrames.set(key, live);
@@ -305,6 +327,8 @@ export class AuthFrame {
         this.alive();
         const name = appHost(host);
         const ended = this.channels.get(name)?.ended ?? (this.current ? null : { needs: 'sign-in', reason: 'signed-out' } as ChannelEnd);
+        // The SDK's screens, unless the page placed the card itself.
+        if (this.screens && !opts?.container) return this.reconnectScreen(name, ended, opts?.signInContainer);
         return showReconnectPrompt({
             appName: this.config.appName,
             theme: this.config.theme,
@@ -324,6 +348,8 @@ export class AuthFrame {
         if (this.destroyed) return;
         this.destroyed = true;
         this.gate?.cancel();
+        this.screens?.hide();
+        this.screens?.banner(null);
         this.sealed.close();
         this.frame.destroy();
         for (const ch of this.channels.values()) ch.setState('signed-out');
@@ -349,8 +375,13 @@ export class AuthFrame {
         const p = this.frame.call({ type: 'privasys:check-session', clientId: this.config.clientId }, 'privasys:session', 15_000)
             .then((r) => {
                 const view = parseView(r.session);
+                if (this.loadTries) this.screens?.hide();
+                this.loadTries = 0;
                 this.apply(view);
                 return view;
+            }, (err: unknown) => {
+                this.loadFailed(err);
+                throw err;
             })
             .finally(() => { if (this.loading === p) this.loading = null; });
         this.loading = p;
@@ -387,7 +418,10 @@ export class AuthFrame {
         }
         if (data.type === 'privasys:session:state') {
             const channel = this.channels.get(String(data.host));
-            if (channel?.transport === 'sealed') channel.setState(channelState(data.status), channelEnd(data.status, data.reason));
+            if (channel?.transport === 'sealed') {
+                channel.setState(channelState(data.status), channelEnd(data.status, data.reason));
+                this.channelChanged(channel);
+            }
             return;
         }
         this.sealed.handle(data);
@@ -454,27 +488,298 @@ export class AuthFrame {
         const host = channel.host;
         const waitMs = this.approvedAtSignIn.get(host) ?? 0;
         this.approvedAtSignIn.delete(host);
-        let r = await this.resume(host, { spend: !!this.config.spend, waitMs });
-        if (r.error === 'rate-limited') {
-            // The enclave budgets bootstraps per minute: wait it out once.
-            await new Promise((res) => setTimeout(res, 15_000));
-            r = await this.resume(host, { spend: !!this.config.spend, waitMs: 0 });
+        // The SDK's screens, unless the page asked to be told itself
+        // (onApproval) or nothing may be shown (silent).
+        const screens = !silent && !onApproval ? this.screens : null;
+        const restoring = screens ? setTimeout(() => {
+            if (!screens.showing) screens.show(this.restoringView());
+        }, RESTORING_AFTER_MS) : null;
+        try {
+            let r = await this.resume(host, { spend: !!this.config.spend, waitMs });
+            if (r.error === 'rate-limited') {
+                if (screens) {
+                    r = await this.waitBusy(screens, host);
+                } else {
+                    // The enclave budgets bootstraps per minute: wait it out once.
+                    await new Promise((res) => setTimeout(res, 15_000));
+                    r = await this.resume(host, { spend: !!this.config.spend, waitMs: 0 });
+                }
+            }
+            if (r.error === 'unavailable' && screens) r = await this.waitUnreachable(screens, host);
+            if (r.error) {
+                const reason = approvalReason(r.error, r.reason);
+                if (reason === undefined) throw new Error(r.reason ? `${r.error}:${r.reason}` : r.error);
+                if (silent) throw new ApprovalRequiredError(reason);
+                if (screens) {
+                    if (restoring) clearTimeout(restoring);
+                    await this.askApproval(screens, host, reason);
+                } else {
+                    onApproval?.(reason);
+                    const v = await this.frame.call(
+                        { type: 'privasys:voucher-request', clientId: this.config.clientId, host, appName: this.config.appName },
+                        'privasys:voucher-request:response',
+                        150_000,
+                    );
+                    if (typeof v.error === 'string') throw new Error(v.error);
+                }
+                r = await this.resume(host, { spend: false, waitMs: 0 });
+                if (r.error) throw new Error(r.reason ? `${r.error}:${r.reason}` : r.error);
+            }
+            channel.use(this.sealed.transport(host));
+            screens?.banner(null);
+        } finally {
+            if (restoring) clearTimeout(restoring);
+            screens?.hide();
         }
-        if (r.error) {
-            const reason = approvalReason(r.error, r.reason);
-            if (reason === undefined) throw new Error(r.reason ? `${r.error}:${r.reason}` : r.error);
-            if (silent) throw new ApprovalRequiredError(reason);
-            onApproval?.(reason);
-            const v = await this.frame.call(
-                { type: 'privasys:voucher-request', clientId: this.config.clientId, host, appName: this.config.appName },
-                'privasys:voucher-request:response',
-                150_000,
-            );
-            if (typeof v.error === 'string') throw new Error(v.error);
-            r = await this.resume(host, { spend: false, waitMs: 0 });
-            if (r.error) throw new Error(r.reason ? `${r.error}:${r.reason}` : r.error);
+    }
+
+    // ── the SDK's screens ───────────────────────────────────────────────
+
+    private copy(id: string, extra?: Record<string, string>) {
+        return screenCopy(id, this.screenAppName(), this.config.screenTexts, extra);
+    }
+
+    private w(key: string): string {
+        return word(key, this.screenAppName(), this.config.screenTexts);
+    }
+
+    private screenAppName(): string {
+        return this.config.app?.displayName || this.config.appName || this.config.clientId;
+    }
+
+    private restoringView(): ScreenView {
+        return {
+            ...this.copy('restoring'),
+            steps: [[this.w('step-signed-in'), 'done'], [this.w('step-checked'), 'now'], [this.w('step-channel'), 'todo']],
+        };
+    }
+
+    /**
+     * Ask the wallet to approve `host` again, the SDK's way: say why, ask
+     * only after the person's tap, show the wait with its countdown, and the
+     * outcome. Resolves once the wallet approved; rejects with a
+     * {@link ConnectError} 'cancelled' when the person declines here.
+     */
+    private askApproval(screens: Screens, host: string, reason: string | null): Promise<void> {
+        const id = approvalScreen(reason);
+        return new Promise<void>((resolve, reject) => {
+            let attempt = 0;
+            let ticker: ReturnType<typeof setInterval> | null = null;
+            const stop = (): void => { if (ticker) clearInterval(ticker); ticker = null; };
+            const cancel = (): void => {
+                attempt++;
+                stop();
+                screens.hide();
+                reject(new ConnectError('cancelled', 'The approval was not given'));
+            };
+            const ask = (): void => {
+                const my = ++attempt;
+                const deadline = Date.now() + APPROVAL_WAIT_MS;
+                const waiting = (): void => {
+                    if (my !== attempt) return;
+                    screens.show({
+                        ...this.copy('waiting'),
+                        facts: [[this.w('time-left'), clock(deadline - Date.now())]],
+                        actions: [{ label: this.w('send-again'), run: ask }],
+                        links: [{ label: this.w('cancel'), run: cancel }],
+                    }, cancel);
+                };
+                stop();
+                waiting();
+                ticker = setInterval(waiting, 1_000);
+                this.frame.call(
+                    { type: 'privasys:voucher-request', clientId: this.config.clientId, host, appName: this.config.appName },
+                    'privasys:voucher-request:response',
+                    APPROVAL_WAIT_MS + 30_000,
+                ).then((v) => {
+                    if (my !== attempt) return;
+                    stop();
+                    if (typeof v.error !== 'string') { resolve(); return; }
+                    const unreachable = v.error === 'no-push' || v.error === 'no-session' || v.error.startsWith('push failed');
+                    screens.show({
+                        ...this.copy(unreachable ? 'unreachable' : 'not-approved'),
+                        actions: [{ label: this.w(unreachable ? 'try-again' : 'ask-again'), wallet: true, hint: this.w('approve-hint'), run: ask }],
+                        links: [{ label: this.w('close'), run: cancel }],
+                    }, cancel);
+                }, () => {
+                    if (my !== attempt) return;
+                    stop();
+                    screens.show({
+                        ...this.copy('not-approved'),
+                        actions: [{ label: this.w('ask-again'), wallet: true, hint: this.w('approve-hint'), run: ask }],
+                        links: [{ label: this.w('close'), run: cancel }],
+                    }, cancel);
+                });
+            };
+            if (id === 'spend') {
+                // Only a sign-in with the wallet asks for spending today.
+                screens.show({
+                    ...this.copy('spend'),
+                    actions: [{ label: this.w('sign-in'), wallet: true, run: () => {
+                        attempt++;
+                        screens.hide();
+                        this.signInAgain().then(() => resolve(), reject);
+                    } }],
+                    links: [{ label: this.w('not-now'), run: cancel }],
+                }, cancel);
+                return;
+            }
+            screens.show({
+                ...this.copy(id),
+                actions: [{ label: this.w('approve'), hint: this.w('approve-hint'), wallet: true, run: ask }],
+                links: [{ label: this.w('not-now'), run: cancel }],
+            }, cancel);
+        });
+    }
+
+    /** The enclave limits how often a session reopens: wait it out, with a countdown. */
+    private waitBusy(screens: Screens, host: string): Promise<{ error?: string; reason?: string }> {
+        return this.retryWithCountdown(screens, host, 'busy', () => 15_000, 'rate-limited', 8, false);
+    }
+
+    /** The enclave does not answer: try again with longer waits, and let the person try now. */
+    private waitUnreachable(screens: Screens, host: string): Promise<{ error?: string; reason?: string }> {
+        return this.retryWithCountdown(screens, host, 'not-responding',
+            (n) => UNREACHABLE_WAITS_MS[Math.min(n, UNREACHABLE_WAITS_MS.length - 1)], 'unavailable', Infinity, true);
+    }
+
+    private retryWithCountdown(
+        screens: Screens, host: string, id: string, waitFor: (n: number) => number,
+        while_: string, tries: number, tryNow: boolean,
+    ): Promise<{ error?: string; reason?: string }> {
+        return new Promise((resolve, reject) => {
+            let n = 0;
+            let ticker: ReturnType<typeof setInterval> | null = null;
+            let timer: ReturnType<typeof setTimeout> | null = null;
+            let done = false;
+            const clear = (): void => {
+                if (ticker) clearInterval(ticker);
+                if (timer) clearTimeout(timer);
+                ticker = timer = null;
+            };
+            const cancel = (): void => {
+                if (done) return;
+                done = true;
+                clear();
+                screens.hide();
+                reject(new ConnectError('cancelled', `${host}: closed while waiting`));
+            };
+            const attempt = (): void => {
+                clear();
+                this.resume(host, { spend: !!this.config.spend, waitMs: 0 }).then((r) => {
+                    if (done) return;
+                    if (r.error !== while_ || ++n >= tries) { done = true; resolve(r); return; }
+                    wait();
+                }, (err: unknown) => {
+                    if (done) return;
+                    done = true;
+                    reject(err);
+                });
+            };
+            const wait = (): void => {
+                const until = Date.now() + waitFor(n);
+                const draw = (): void => {
+                    screens.show({
+                        ...this.copy(id, { time: clock(until - Date.now()) }),
+                        ...(tryNow ? { actions: [{ label: this.w('try-now'), run: attempt }] } : {}),
+                        links: [{ label: this.w('cancel'), run: cancel }],
+                    }, cancel);
+                };
+                draw();
+                ticker = setInterval(draw, 1_000);
+                timer = setTimeout(attempt, until - Date.now());
+            };
+            wait();
+        });
+    }
+
+    /** A sign-in with the gate, even when a session is stored (to ask the wallet again). */
+    private async signInAgain(): Promise<void> {
+        const result = await this.ceremony({});
+        if (!result.accessToken) throw new ConnectError('failed', 'The sign-in returned no session');
+        for (const host of result.apps?.hosts ?? []) this.approvedAtSignIn.set(host, result.apps!.waitMs);
+        this.apply({
+            token: result.accessToken,
+            method: result.method ?? 'passkey',
+            requestedAttributes: [...(this.config.attributes ?? [])],
+            scope: this.scopeString(),
+        });
+        await this.frame.call({ type: 'privasys:check-session', clientId: this.config.clientId }, 'privasys:session', 15_000)
+            .catch(() => undefined);
+    }
+
+    /**
+     * A sealed channel changed state on its own (the frame's report). With
+     * the SDK's screens: a banner while it reconnects, and the card that
+     * explains why when it stopped. Nothing reaches the phone without a tap.
+     */
+    private channelChanged(channel: Channel): void {
+        const screens = this.screens;
+        if (!screens || this.destroyed) return;
+        if (channel.state === 'reconnecting') { screens.banner(this.w('banner')); return; }
+        if (channel.state === 'ok') { screens.banner(null); return; }
+        if (channel.state !== 'signed-out' || !channel.ended || screens.showing || this.gate) return;
+        screens.banner(null);
+        void this.reconnectScreen(channel.host, channel.ended).catch(() => {
+            // Not now: a reminder that leaves the page usable.
+            if (channel.state === 'signed-out') {
+                screens.banner(this.w('banner-approval'), {
+                    label: this.w('banner-approve'),
+                    run: () => { screens.banner(null); void this.reconnectScreen(channel.host, channel.ended).catch(() => undefined); },
+                });
+            }
+        });
+    }
+
+    /** The SDK's own reconnect: the card for why the channel stopped, then the gate or the wallet. */
+    private async reconnectScreen(host: string, ended: ChannelEnd | null, signInContainer?: HTMLElement): Promise<AppChannel> {
+        const screens = this.screens!;
+        if (ended?.needs === 'sign-in' || !this.current) {
+            const id = ended?.reason === 'signed-in-again' ? 'signed-in-again' : 'signed-out';
+            await new Promise<void>((resolve, reject) => {
+                const cancel = (): void => { screens.hide(); reject(new ConnectError('cancelled', 'Reconnect closed')); };
+                screens.show({
+                    ...this.copy(id),
+                    actions: [{ label: this.w(id === 'signed-out' ? 'sign-in' : 'reconnect'), wallet: true, run: () => { screens.hide(); resolve(); } }],
+                    links: [{ label: this.w('not-now'), run: cancel }],
+                }, cancel);
+            });
         }
-        channel.use(this.sealed.transport(host));
+        // reconnect() runs the gate when the session ended, then app(), whose
+        // screens ask the wallet only after the person's tap.
+        return this.reconnect(host, signInContainer ? { container: signInContainer } : undefined);
+    }
+
+    /** The sign-in frame failed to load: say so, and try again by itself. */
+    private loadFailed(err: unknown): void {
+        const screens = this.screens;
+        if (!screens || this.destroyed) return;
+        if (err instanceof SdkVersionError) {
+            screens.show({
+                ...this.copy('update-needed'),
+                actions: [{ label: this.w('reload'), run: () => location.reload() }],
+            });
+            return;
+        }
+        const msg = err instanceof Error ? err.message : String(err);
+        if (!/did not load/.test(msg)) return;
+        const wait = UNREACHABLE_WAITS_MS[Math.min(this.loadTries++, UNREACHABLE_WAITS_MS.length - 1)];
+        const until = Date.now() + wait;
+        let ticker: ReturnType<typeof setInterval> | null = null;
+        const again = (): void => {
+            if (ticker) clearInterval(ticker);
+            ticker = null;
+            if (!this.destroyed) void this.load().catch(() => undefined);
+        };
+        const draw = (): void => {
+            if (Date.now() >= until) { again(); return; }
+            screens.show({
+                ...this.copy('signin-unavailable', { time: clock(until - Date.now()) }),
+                actions: [{ label: this.w('try-now'), run: again }],
+            });
+        };
+        draw();
+        ticker = setInterval(draw, 1_000);
     }
 
     private async resume(host: string, opts: { spend: boolean; waitMs: number }): Promise<{ error?: string; reason?: string }> {

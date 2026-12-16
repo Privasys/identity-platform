@@ -184,6 +184,24 @@ export interface AuthFrameConfig extends GateAppearance {
     billingGrant?: string;
     /** Your privacy policy, shown when attributes are shared. */
     privacyPolicyUrl?: string;
+    /**
+     * Who draws the screens around the sealed channels: `'sdk'` (the
+     * default) shows the SDK's own, in the gate's layout: the approval of an
+     * updated app or platform, waiting on the phone, a busy or restarting
+     * enclave, a session that ended, a page that needs an update, a sign-in
+     * that cannot be reached. `'app'` leaves them to the page, which then
+     * reads {@link AppChannel.ended}, `onApproval` and the errors. A
+     * `headless` gate implies `'app'`, and so does an `onApproval` given to
+     * app() or reconnect(), for that call.
+     */
+    screens?: 'sdk' | 'app';
+    /**
+     * Words of the SDK's screens, to reword or translate, keyed
+     * `<screen>.<part>` (`new-version.heading`, `waiting.text`, ...) or by a
+     * button's key (`approve`, `not-now`, `cancel`, ...). `{app}` is the
+     * app's name. Plain text only.
+     */
+    screenTexts?: Partial<Record<string, string>>;
 }
 
 /**

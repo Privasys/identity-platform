@@ -1,0 +1,51 @@
+// The words of the SDK's screens: which screen a reason gets, the app's name,
+// a page's overrides, and the countdown. Runs under `node --test`.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { approvalScreen, clock, screenCopy, word } from '../src/client/screen-copy';
+
+test('each reason the enclave gives has its own screen', () => {
+    assert.equal(approvalScreen('workload-changed'), 'new-version');
+    assert.equal(approvalScreen('enc-changed'), 'platform');
+    assert.equal(approvalScreen('voucher-expired'), 'expired');
+    assert.equal(approvalScreen('voucher-invalid'), 'invalid');
+    assert.equal(approvalScreen('rejected'), 'invalid');
+    assert.equal(approvalScreen('spend-consent-required'), 'spend');
+    assert.equal(approvalScreen(null), 'first');
+    assert.equal(approvalScreen('no-voucher'), 'first');
+    assert.equal(approvalScreen('something-new'), 'first');
+});
+
+test('the app is named, and a page rewords any part', () => {
+    const c = screenCopy('new-version', 'Privasys Drive');
+    assert.equal(c.title, 'Privasys Drive has a new version');
+    assert.equal(c.art, 'new-version');
+    assert.ok(c.bullets.length >= 2);
+    assert.ok(!JSON.stringify(c).includes('{app}'), 'no placeholder left');
+    const fr = screenCopy('new-version', 'Drive', { 'new-version.heading': 'Approuver {app}', 'new-version.bullet1': 'Vos données restent scellées.' });
+    assert.equal(fr.heading, 'Approuver Drive');
+    assert.equal(fr.bullets[0], 'Vos données restent scellées.');
+    assert.equal(word('approve', 'Drive'), 'Approve in Privasys Wallet');
+    assert.equal(word('approve', 'Drive', { approve: 'Approuver' }), 'Approuver');
+});
+
+test('an unknown screen falls back to the first approval, never to nothing', () => {
+    assert.equal(screenCopy('no-such-screen', 'X').heading, 'Approve X');
+});
+
+test('every screen fills its countdown', () => {
+    assert.equal(screenCopy('busy', 'X', undefined, { time: '0:42' }).heading, 'Opening in 0:42');
+    assert.equal(clock(42_000), '0:42');
+    assert.equal(clock(120_000), '2:00');
+    assert.equal(clock(-5), '0:00');
+    assert.equal(clock(1), '0:01');
+});
+
+test('no screen word uses an em dash', () => {
+    for (const id of ['new-version', 'platform', 'expired', 'invalid', 'first', 'spend', 'waiting', 'not-approved', 'unreachable',
+        'restoring', 'busy', 'not-responding', 'signed-out', 'signed-in-again', 'update-needed', 'signin-unavailable']) {
+        assert.ok(!JSON.stringify(screenCopy(id, 'X')).includes('—'), id);
+    }
+});

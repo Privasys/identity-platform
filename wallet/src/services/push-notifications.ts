@@ -51,7 +51,6 @@ export async function getNotifications() {
                 const data = notification?.request?.content?.data as Record<string, unknown> | undefined;
                 const quiet = opensAtOnce(data);
                 return {
-                    shouldShowAlert: !quiet,
                     shouldPlaySound: !quiet,
                     shouldSetBadge: !quiet,
                     shouldShowBanner: !quiet,

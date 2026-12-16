@@ -319,6 +319,10 @@ type AuthCode struct {
 	// presentation, handed over in the token response only.
 	F5Session string
 	VP        json.RawMessage
+	// VPValues are the accepted presentation's disclosed claims: the only
+	// source, beside the provider and the AV email proof, of a verifiable
+	// attribute's value (verified.go).
+	VPValues map[string]string
 
 	// ACRValues carries the relying party's requested authentication
 	// context classes ("wallet", "gov-fresh") from /authorize. The
@@ -338,6 +342,10 @@ type AuthCode struct {
 	// carried in-memory through the auth code, embedded in the JWT, then GC'd.
 	// Never persisted to any database. Keyed by OIDC claim name (e.g. "email", "name").
 	Attributes map[string]string
+
+	// ProviderEmail is the address the sign-in's provider asserted, the only
+	// one EmailVerified vouches for (verified.go).
+	ProviderEmail string
 
 	// EmailVerified says the provider that supplied Attributes["email"] proved
 	// it. A wallet's address is proved by its receipt instead.
@@ -1271,12 +1279,12 @@ func handleDeviceCodeGrant(w http.ResponseWriter, r *http.Request,
 	// A sign-in whose wallet said it will present yields tokens only with the
 	// presentation (or the wallet's "none"), never without it (f5.go).
 	if ac.F5Session != "" {
-		vp, ok := authSessions.takeF5(r.Context(), ac.F5Session, f5Wait)
+		vp, values, ok := authSessions.takeF5(r.Context(), ac.F5Session, f5Wait)
 		if !ok {
 			errorResponse(w, http.StatusBadRequest, "invalid_grant", "the sign-in's presentation was refused or did not arrive")
 			return
 		}
-		ac.VP = vp
+		ac.VP, ac.VPValues = vp, values
 	}
 
 	// Single-use: drop the device authorization now that it is redeemed.
@@ -1349,12 +1357,12 @@ func handleAuthorizationCodeGrant(w http.ResponseWriter, r *http.Request,
 	// A sign-in whose wallet said it will present yields tokens only with the
 	// presentation (or the wallet's "none"), never without it (f5.go).
 	if ac.F5Session != "" {
-		vp, ok := authSessions.takeF5(r.Context(), ac.F5Session, f5Wait)
+		vp, values, ok := authSessions.takeF5(r.Context(), ac.F5Session, f5Wait)
 		if !ok {
 			errorResponse(w, http.StatusBadRequest, "invalid_grant", "the sign-in's presentation was refused or did not arrive")
 			return
 		}
-		ac.VP = vp
+		ac.VP, ac.VPValues = vp, values
 	}
 
 	issueTokensForCode(w, ac, reg, issuer, db, sess, frames, frames.keyForCode(ac, jkt))
@@ -1378,10 +1386,9 @@ func issueTokensForCode(w http.ResponseWriter, ac *AuthCode,
 
 	// Resolve profile attributes from transient auth code data
 	// (wallet relay or social IdP). No profile data is stored server-side.
-	attrs := ac.Attributes
-	if attrs == nil {
-		attrs = make(map[string]string)
-	}
+	// A verifiable attribute the presentation disclosed takes the place of
+	// the wallet's plain value (verified.go).
+	attrs := withPresented(ac.Attributes, ac.VPValues, ac.ClientID)
 
 	// Filter attributes to only those the relying party asked for.
 	filteredAttrs := filterAttributesRequested(attrs, ac.Scope, ac.NamedAttributes)
@@ -1416,6 +1423,8 @@ func issueTokensForCode(w http.ResponseWriter, ac *AuthCode,
 		restricted[presenceAttribute] = v
 	}
 	filteredAttrs = restricted
+	// A verifiable attribute this sign-in did not verify is left out.
+	releaseVerifiable(filteredAttrs, ac, emailProof(ac, subject))
 
 	// Get user roles, filtered to the requested audience namespace.
 	// The access token audience is the resource-server trust domain
@@ -1498,18 +1507,15 @@ func issueTokensForCode(w http.ResponseWriter, ac *AuthCode,
 		}
 	}
 
-	// Whether the address was ever checked, rather than merely typed: the
+	// email_verified: whether the address was checked, rather than merely typed: the
 	// sign-in's provider said so, or the Attribute Verifier proved it (from
 	// the provider's own signed ID token at import, or by a code it mailed
 	// itself). The wallet hands over a fresh disclosure made for this
 	// sign-in, under a reserved key that filterAttributesRequested drops; this
 	// server checks only the verifier's signature, never the evidence behind it.
-	emailVerified := false
-	if addr := filteredAttrs["email"]; addr != "" {
-		emailVerified = ac.EmailVerified ||
-			tokens.AttributeDisclosureProves(attrs[emailProofAttribute],
-				tokens.DisclosureFor{Audience: ac.ClientID, Subject: subject, Nonce: ac.SessionID}, "email", addr)
-	}
+	// Only a verified address is released (releaseVerifiable above), so one
+	// that is present is verified.
+	emailVerified := filteredAttrs["email"] != ""
 
 	idToken, err := issuer.IssueIDToken(tokens.IDTokenClaims{
 		Subject:          subject,

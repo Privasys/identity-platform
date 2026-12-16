@@ -291,7 +291,7 @@ func HandleDisclosureResult(reg *clients.Registry, sessionStore *SessionStore, c
 		}
 		// The same narrowing the token endpoint applies: what was asked for,
 		// within the client's whitelist.
-		attrs := filterAttributesRequested(ac.Attributes, "openid", entry.named)
+		attrs := filterAttributesRequested(withPresented(ac.Attributes, ac.VPValues, DisclosureClientID), "openid", entry.named)
 		out := map[string]string{}
 		if client, err := reg.Get(DisclosureClientID); err == nil {
 			for _, key := range client.RequiredAttributes {
@@ -300,6 +300,8 @@ func HandleDisclosureResult(reg *clients.Registry, sessionStore *SessionStore, c
 				}
 			}
 		}
+		// A verifiable attribute this sign-in did not verify is left out.
+		releaseVerifiable(out, ac, emailProof(ac, entry.appSub))
 		now := time.Now()
 		tok, err := issuer.IssueDisclosure(tokens.DisclosureClaims{
 			Subject: entry.appSub, AppID: entry.appID, Attributes: out, Purpose: entry.purpose,

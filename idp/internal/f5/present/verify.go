@@ -40,7 +40,9 @@ type Presentation struct {
 	Thumbprint string
 	HolderJWK  jose.JWK
 	Disclosed  []string
-	Exp        time.Time
+	// Values are the disclosed claims' values, as the credential carries them.
+	Values map[string]any
+	Exp    time.Time
 }
 
 // Verify checks a presentation: both issuer signatures under the pinned
@@ -91,8 +93,12 @@ func (c *Config) Verify(raw []byte, want Expect) (*Presentation, error) {
 			expAt = time.Unix(n, 0)
 		}
 	}
+	values := make(map[string]any, len(cred.Disclosed))
+	for _, name := range cred.Disclosed {
+		values[name] = cred.Claims[name]
+	}
 	return &Presentation{
 		Thumbprint: tp, HolderJWK: jwk,
-		Disclosed: cred.Disclosed, Exp: expAt,
+		Disclosed: cred.Disclosed, Values: values, Exp: expAt,
 	}, nil
 }

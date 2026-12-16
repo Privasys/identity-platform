@@ -62,6 +62,9 @@ type F5Request struct {
 	CredentialID string
 	State        f5State
 	VP           json.RawMessage
+	// Values are the presentation's disclosed claims, as strings (an object
+	// such as address in its JSON form): what this sign-in verified.
+	Values map[string]string
 }
 
 // F5 is the presentation path's configuration. Nil Config keeps it dormant:
@@ -166,47 +169,47 @@ func (ss *SessionStore) claimF5(sessionID, userID, credentialID string) (client 
 	return s.ClientID, *s.F5, nil
 }
 
-func (ss *SessionStore) finishF5(sessionID string, state f5State, vp json.RawMessage) {
+func (ss *SessionStore) finishF5(sessionID string, state f5State, vp json.RawMessage, values map[string]string) {
 	ss.mu.Lock()
 	defer ss.mu.Unlock()
 	if s, ok := ss.sessions[sessionID]; ok && s.F5 != nil && s.F5.State == f5Checking {
-		s.F5.State, s.F5.VP = state, vp
+		s.F5.State, s.F5.VP, s.F5.Values = state, vp, values
 	}
 }
 
 // takeF5 waits for an armed sign-in's presentation and hands it over once:
 // the copy is dropped from the session. ok is false when no tokens may be
 // issued (refused, never arrived, or the sign-in is gone).
-func (ss *SessionStore) takeF5(ctx context.Context, sessionID string, wait time.Duration) (vp json.RawMessage, ok bool) {
+func (ss *SessionStore) takeF5(ctx context.Context, sessionID string, wait time.Duration) (vp json.RawMessage, values map[string]string, ok bool) {
 	deadline := time.Now().Add(wait)
 	for {
 		ss.mu.Lock()
 		s, found := ss.sessions[sessionID]
 		if !found || s.F5 == nil {
 			ss.mu.Unlock()
-			return nil, false
+			return nil, nil, false
 		}
 		switch s.F5.State {
 		case f5Presented:
-			vp = s.F5.VP
-			s.F5.VP = nil
+			vp, values = s.F5.VP, s.F5.Values
+			s.F5.VP, s.F5.Values = nil, nil
 			s.F5.State = f5None // delivered; a second redemption gets nothing
 			ss.mu.Unlock()
-			return vp, true
+			return vp, values, true
 		case f5None:
 			ss.mu.Unlock()
-			return nil, true
+			return nil, nil, true
 		case f5Failed:
 			ss.mu.Unlock()
-			return nil, false
+			return nil, nil, false
 		}
 		ss.mu.Unlock()
 		if time.Now().After(deadline) {
-			return nil, false
+			return nil, nil, false
 		}
 		select {
 		case <-ctx.Done():
-			return nil, false
+			return nil, nil, false
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
@@ -263,18 +266,18 @@ func HandlePresentation(ss *SessionStore, entry WalletSessionEntry, tagOf Device
 			return
 		}
 		if body.None {
-			ss.finishF5(body.SessionID, f5None, nil)
+			ss.finishF5(body.SessionID, f5None, nil, nil)
 			writePresentation(w, "none")
 			return
 		}
-		vp, err := acceptPresentation(r.Context(), body, client, req, userID, tagOf(userID, credID))
+		vp, values, err := acceptPresentation(r.Context(), body, client, req, userID, tagOf(userID, credID))
 		if err != nil {
-			ss.finishF5(body.SessionID, f5Failed, nil)
+			ss.finishF5(body.SessionID, f5Failed, nil, nil)
 			log.Printf("f5: presentation refused for client %s: %v", client, err)
 			errorResponse(w, http.StatusForbidden, "invalid_presentation", err.Error())
 			return
 		}
-		ss.finishF5(body.SessionID, f5Presented, vp)
+		ss.finishF5(body.SessionID, f5Presented, vp, values)
 		writePresentation(w, "accepted")
 	}
 }
@@ -284,45 +287,51 @@ func writePresentation(w http.ResponseWriter, status string) {
 	json.NewEncoder(w).Encode(map[string]string{"status": status})
 }
 
-func acceptPresentation(ctx context.Context, body presentationBody, client string, req F5Request, userID, deviceTag string) (json.RawMessage, error) {
+func acceptPresentation(ctx context.Context, body presentationBody, client string, req F5Request, userID, deviceTag string) (json.RawMessage, map[string]string, error) {
 	c := f5
 	if c == nil {
-		return nil, errors.New("presentations are not accepted")
+		return nil, nil, errors.New("presentations are not accepted")
 	}
 	if len(body.VPToken) != 1 {
-		return nil, errors.New("vp_token carries exactly one presentation")
+		return nil, nil, errors.New("vp_token carries exactly one presentation")
 	}
 	list, ok := body.VPToken[CredentialQueryID]
 	if !ok {
-		return nil, errors.New("vp_token answers another query")
+		return nil, nil, errors.New("vp_token answers another query")
 	}
 	// OpenID4VP 1.0: each query id maps to an array of presentations. This
 	// query asks for one credential, so the array holds exactly one.
 	var arr []json.RawMessage
 	if err := json.Unmarshal(list, &arr); err != nil || len(arr) != 1 {
-		return nil, errors.New("vp_token.verified-attributes is an array of exactly one presentation")
+		return nil, nil, errors.New("vp_token.verified-attributes is an array of exactly one presentation")
 	}
 	raw := arr[0]
 	if deviceTag == "" {
-		return nil, errors.New("the passkey of this sign-in names no device")
+		return nil, nil, errors.New("the passkey of this sign-in names no device")
 	}
 	p, err := c.Config.Verify(raw, present.Expect{
 		Aud: client, Nonce: req.Nonce, Requested: req.Requested, Now: time.Now(),
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	// Read before the holder key is registered: a presentation whose claims
+	// are not attribute claims registers nothing.
+	values, err := claimStrings(p.Values)
+	if err != nil {
+		return nil, nil, err
 	}
 	jwk, err := json.Marshal(p.HolderJWK)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if _, err := c.Holders.Accept(holders.Key{
 		Thumbprint: p.Thumbprint, UserID: userID, ClientID: client, JWK: string(jwk),
 		DeviceTag: deviceTag,
 	}, body.Replaces); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return raw, nil
+	return raw, values, nil
 }
 
 // f5Pending reports, under the store's lock, whether the sign-in is waiting

@@ -115,11 +115,15 @@ func TestPresentationAcceptedAndDeliveredOnce(t *testing.T) {
 	if code := r.post("pws_alice", vpBody("s1", raw)); code != 200 {
 		t.Fatalf("presentation: %d", code)
 	}
-	vp, ok := r.ss.takeF5(context.Background(), "s1", time.Second)
+	vp, values, ok := r.ss.takeF5(context.Background(), "s1", time.Second)
 	if !ok || string(vp) != string(raw) {
 		t.Fatalf("delivery: ok=%v", ok)
 	}
-	if vp2, ok := r.ss.takeF5(context.Background(), "s1", time.Second); !ok || vp2 != nil {
+	// The disclosed value is what the sign-in verified (verified.go).
+	if len(values) != 1 || values["email"] != "a@example.org" {
+		t.Fatalf("disclosed values: %v", values)
+	}
+	if vp2, _, ok := r.ss.takeF5(context.Background(), "s1", time.Second); !ok || vp2 != nil {
 		t.Fatal("the presentation was kept after delivery")
 	}
 	// Reuse of the nonce: a second presentation on the same sign-in.
@@ -141,7 +145,7 @@ func TestAnotherTransactionsNonceRegistersNothing(t *testing.T) {
 	if r.registered(h.Thumbprint()) {
 		t.Fatal("a refused presentation registered its key")
 	}
-	if _, ok := r.ss.takeF5(context.Background(), "s2", 100*time.Millisecond); ok {
+	if _, _, ok := r.ss.takeF5(context.Background(), "s2", 100*time.Millisecond); ok {
 		t.Fatal("a refused sign-in yields tokens")
 	}
 	_ = s2
@@ -184,12 +188,12 @@ func TestNoneAndUnarmed(t *testing.T) {
 	if code := r.post("pws_alice", map[string]any{"session_id": "s1", "none": true}); code != 200 {
 		t.Fatalf("none: %d", code)
 	}
-	if vp, ok := r.ss.takeF5(context.Background(), "s1", time.Second); !ok || vp != nil {
+	if vp, _, ok := r.ss.takeF5(context.Background(), "s1", time.Second); !ok || vp != nil {
 		t.Fatal("none must give tokens without a presentation")
 	}
 	// Never arrives: no tokens.
 	r.signIn("s2", "app-1", "alice", "cred-alice")
-	if _, ok := r.ss.takeF5(context.Background(), "s2", 200*time.Millisecond); ok {
+	if _, _, ok := r.ss.takeF5(context.Background(), "s2", 200*time.Millisecond); ok {
 		t.Fatal("a sign-in whose presentation never arrived yields tokens")
 	}
 	if !r.ss.f5Pending("s2") {

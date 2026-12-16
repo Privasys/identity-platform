@@ -600,6 +600,7 @@ func (h *Handler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 		AuthTime:            time.Now(),
 		Attributes:          attrs,
 		EmailVerified:       emailVerified,
+		ProviderEmail:       attrs["email"],
 	})
 	h.sessions.Complete(entry.sessionID, userID, authCode)
 

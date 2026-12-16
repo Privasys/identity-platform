@@ -20,6 +20,7 @@ import (
 
 // An address is verified by a disclosure made for this sign-in: for its
 // client, for the person as that client knows them, and for its session.
+// One that is not is left out.
 func TestAnAddressIsVerifiedByThisSignInsDisclosure(t *testing.T) {
 	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err := tokens.SetAttributeVerifierJWKS(fmt.Sprintf(`{"keys":[{"kty":"EC","crv":"P-256","kid":"av1","x":"%s","y":"%s"}]}`,
@@ -64,9 +65,12 @@ func TestAnAddressIsVerifiedByThisSignInsDisclosure(t *testing.T) {
 			if status != http.StatusOK {
 				t.Fatalf("%s: %d %v", name, status, body)
 			}
+			// An address the disclosure does not prove is not released at all
+			// (verified.go): a verifiable attribute only ever reaches the app
+			// verified.
 			claims := claimsOf(t, body["id_token"].(string))
-			if claims["email"] != "ann@example.com" {
-				t.Fatalf("%s: the address is missing: %v", name, claims)
+			if _, has := claims["email"]; has != c.want || (c.want && claims["email"] != "ann@example.com") {
+				t.Fatalf("sector %q, %s: email %v, want released=%t", sector, name, claims["email"], c.want)
 			}
 			if got, _ := claims["email_verified"].(bool); got != c.want {
 				t.Errorf("sector %q, %s: email_verified %t, want %t", sector, name, got, c.want)

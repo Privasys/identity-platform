@@ -106,6 +106,53 @@ func MLHolder(t *testing.T) *Holder {
 		func(in []byte) ([]byte, error) { return k.Sign(nil, in, nil) }}
 }
 
+// MLHolderFromSeed makes the ML-DSA-65 holder key of a fixed 32-byte seed
+// (FIPS 204 ξ), so a test pins one public key.
+func MLHolderFromSeed(t *testing.T, seed []byte) *Holder {
+	t.Helper()
+	k, err := mldsa.NewPrivateKey(mldsa.MLDSA65(), seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &Holder{jose.JWK{Kty: "AKP", Alg: jose.AlgMLDSA65, Pub: jose.B64(k.PublicKey().Bytes())}, jose.AlgMLDSA65,
+		func(in []byte) ([]byte, error) { return k.Sign(nil, in, nil) }}
+}
+
+// KBJWT returns a presentation's KB-JWT.
+func KBJWT(t *testing.T, raw []byte) string {
+	t.Helper()
+	var g map[string]any
+	if err := json.Unmarshal(raw, &g); err != nil {
+		t.Fatal(err)
+	}
+	sigs, _ := g["signatures"].([]any)
+	first, _ := sigs[0].(map[string]any)
+	hdr, _ := first["header"].(map[string]any)
+	kb, _ := hdr["kb_jwt"].(string)
+	if kb == "" {
+		t.Fatal("f5test: the presentation has no kb_jwt")
+	}
+	return kb
+}
+
+// WithKBJWT returns the presentation with its KB-JWT replaced by kb.
+func WithKBJWT(t *testing.T, raw []byte, kb string) []byte {
+	t.Helper()
+	var g map[string]any
+	if err := json.Unmarshal(raw, &g); err != nil {
+		t.Fatal(err)
+	}
+	sigs, _ := g["signatures"].([]any)
+	first, _ := sigs[0].(map[string]any)
+	hdr, _ := first["header"].(map[string]any)
+	hdr["kb_jwt"] = kb
+	out, err := json.Marshal(g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
 // Thumbprint is the holder key's RFC 7638 thumbprint.
 func (h *Holder) Thumbprint() string {
 	tp, _ := h.JWK.Thumbprint()

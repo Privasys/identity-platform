@@ -80,7 +80,7 @@ const C: Record<string, Omit<ScreenCopy, 'id'>> = {
         bullets: ['You choose the monthly limit.', 'Change or stop it at any time in your wallet.', 'You only pay for what you use.'],
         request: 'asks to use your credits',
         heading: 'Allow spending',
-        text: 'Sign in again with your Privasys Wallet to set a limit.',
+        text: 'Set a monthly limit in your Privasys Wallet.',
     },
     waiting: {
         art: 'phone',

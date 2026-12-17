@@ -13,7 +13,11 @@
 //  - under a strict Content-Security-Policy (style-src 'self') the screens
 //    are still styled (a constructed stylesheet, not a <style> element);
 //  - a container that is hidden falls back to the gate's own presentation;
-//  - a sealed channel is never turned into a direct one in place.
+//  - a sealed channel is never turned into a direct one in place;
+//  - the frame names the page it serves when it uses a voucher (origin) and in
+//    the wallet's push (site), as pinned, never as the page says;
+//  - an app that asks to spend gets the consent with the approval (spend in
+//    the push), and opens once the wallet has given it.
 // Screenshots go to $SCREENS_SHOTS when set. Run after `npm run build`:
 // `node e2e/screens.cjs`.
 const fs = require('fs');
@@ -46,6 +50,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const notified = [];
   const tries = {};
+  const uses = [];
+  const consents = [];
   await ctx.route('https://**/*', async (r) => {
     const req = r.request();
     const u = new URL(req.url());
@@ -55,15 +61,23 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       if (u.pathname === '/auth/v1/privasys-auth-frame.iife.js') return r.fulfill({ contentType: 'text/javascript', body: frameBundle });
       if (u.pathname === '/wallet/platforms') return r.fulfill({ contentType: 'application/json', body: '{"platforms":[{"audience":"privasys-platform"}]}' });
       if (u.pathname === '/session/client-origin') return r.fulfill({ contentType: 'application/json', body: '{"allowed":true}' });
+      if (u.pathname === '/spend/consents') {
+        return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ consents }) });
+      }
       if (u.pathname === '/sessions/sid-1/encauth/use') {
-        const { host } = JSON.parse(req.postData());
+        const body = JSON.parse(req.postData());
+        uses.push(body);
+        const { host } = body;
         const round = notified.filter((b) => b.appHost === host).length;
         return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ v: 1, payload: voucher(round), hw_sig: '', idp_sig: '' }) });
       }
       return r.fulfill({ contentType: 'application/json', body: '{}' });
     }
     if (u.host === 'broker.test' && u.pathname === '/notify') {
-      notified.push(JSON.parse(req.postData() || '{}'));
+      const n = JSON.parse(req.postData() || '{}');
+      notified.push(n);
+      // The wallet of this test gives the consent it is asked for.
+      if (n.spend) consents.push({ app_host: n.appHost });
       return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: '{}' });
     }
     if (u.pathname === '/__privasys/session-bootstrap') {
@@ -71,6 +85,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const ok = () => r.fulfill({ headers: CORS, contentType: 'application/json', body: JSON.stringify({
         session_id: randomBytes(16).toString('base64url'), enc_pub: encPub.toString('base64url'), sub: 'u' }) });
       // updated.test: the code changed until the wallet approves it again.
+      if (u.host === 'spender.test') return ok();
       if (['updated.test', 'declined.test', 'quiet.test', 'headless.test', 'strict-app.test'].includes(u.host)) {
         if (notified.some((b) => b.appHost === u.host)) return ok();
         return r.fulfill({ headers: CORS, contentType: 'application/json', body: JSON.stringify({ session_id: 'x', enc_pub: encPub.toString('base64url'), encauth_reject: 'workload-changed' }) });
@@ -153,6 +168,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.equal(transport, 'sealed', 'the channel opens once the wallet approved');
   assert.equal(await screenText(), null, 'and the screen is gone');
 
+  // ── The frame names the page it serves ──
+  assert.ok(uses.length > 0, 'the frame used a voucher');
+  assert.ok(uses.every((b) => b.origin === 'https://site.test'), 'with the page it serves as origin: ' + JSON.stringify(uses.map((b) => b.origin)));
+  assert.equal(notified[0].site, 'https://site.test', 'and names it in the push as site');
+  assert.equal(notified[0].origin, 'idp.test', 'origin stays the frame\'s own host, for the wallet');
+  assert.equal(notified[0].spend, undefined, 'and asks no spending consent when none is needed');
+
   // ── Not now ──
   await page.evaluate(() => { window.declined = window.auth.app('declined.test').then(() => 'opened', (e) => e.code + ':' + e.message); });
   await until(async () => (await screenText())?.includes('Not now'));
@@ -187,6 +209,24 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   });
   assert.match(own.r, /approval-required:workload-changed/);
   assert.equal(own.dialogs, 0, 'a page that draws its own screens gets none from the SDK');
+
+  // ── An app that asks to spend: the consent rides the approval ──
+  const spend = await page.evaluate(async () => {
+    const a = new Privasys.AuthFrame({ authOrigin: 'https://idp.test', clientId: 'site', appName: 'Spender', spend: { cap: 5000000 } });
+    await a.connect();
+    window.spendOpen = a.app('spender.test').then((c) => c.transport, (e) => 'error:' + e.message);
+    window.spendFrame = a;
+  });
+  void spend;
+  const spendCard = await until(async () => { const t = await screenText(); return t && t.includes('Allow spending') && t; });
+  assert.match(spendCard, /Let Spender use your credits/);
+  assert.equal(notified.filter((n) => n.appHost === 'spender.test').length, 0, 'nothing before the tap');
+  await click('Approve in Privasys Wallet');
+  await until(() => notified.some((n) => n.appHost === 'spender.test'));
+  const spendPush = notified.find((n) => n.appHost === 'spender.test');
+  assert.deepEqual(spendPush.spend, { cap: 5000000 }, 'the push asks the consent with the page\'s cap');
+  assert.equal(await until(() => page.evaluate(() => window.spendOpen), 20000), 'sealed', 'and the channel opens once it is given');
+  await page.evaluate(() => window.spendFrame.destroy());
 
   // ── A sealed channel is never turned into a direct one in place ──
   const downgrade = await page.evaluate(async () => {

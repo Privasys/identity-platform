@@ -17,6 +17,7 @@ import { postWithProof } from './frame-key';
 import { sessions, sessionForPage } from './page-scope';
 import { needsRenewal, onWatchedSessionChange, renewIfNeeded, renewSession, watches } from './renewal';
 import type { MessageContext } from './router';
+import { servedPageOrigin } from './served-page';
 import { tokenSid } from './tokens';
 
 /** A sealed session this frame holds, and the sign-in it was made under. */
@@ -139,7 +140,9 @@ async function useVoucher(
         `${globalThis.location.origin}/sessions/${encodeURIComponent(sid)}/encauth/use`,
         {
             headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ host, sdk_pub: base64UrlEncode(sdkPub) }),
+            // The page this frame serves, as pinned (router.ts): privasys.id
+            // checks it is one of the client's and names it in the statement.
+            body: JSON.stringify({ host, sdk_pub: base64UrlEncode(sdkPub), ...(servedPageOrigin() ? { origin: servedPageOrigin() } : {}) }),
         },
         { accessToken: token, sdkPub },
     );
@@ -261,7 +264,7 @@ export const VOUCHER_WAIT_MS = 120_000;
  * current sign-in, and wait until the new voucher lands. Throws 'no-session',
  * 'no-push', 'timeout' or a transport message.
  */
-export async function requestVoucherPush(opts: { key: SessionKey; appName: string; host: string }): Promise<void> {
+export async function requestVoucherPush(opts: { key: SessionKey; appName: string; host: string; spendCap?: number }): Promise<void> {
     const session = sessions.get(opts.key);
     if (!session?.token) throw new Error('no-session');
     if (!session.pushToken || !session.brokerUrl) throw new Error('no-push');
@@ -301,6 +304,13 @@ export async function requestVoucherPush(opts: { key: SessionKey; appName: strin
             brokerUrl: session.brokerUrl,
             mode: 'voucher-only',
             appHost: opts.host,
+            // The page that asks, for the card's "Asked from" (display only;
+            // origin above stays this frame's host, for the wallet's FIDO2).
+            ...(servedPageOrigin() ? { site: servedPageOrigin() } : {}),
+            // The app also asks to spend the holder's credits: the card adds
+            // the consent, always for appHost, with the wallet's own reading
+            // of the app's identity.
+            ...(opts.spendCap !== undefined ? { spend: opts.spendCap > 0 ? { cap: opts.spendCap } : {} } : {}),
             sdkPub: sdkPubB64,
             // The identity provider session the voucher must land on.
             sid,
@@ -334,6 +344,16 @@ export async function generateSdkKeyPair(): Promise<{ keyPair: CryptoKeyPair; sd
     return { keyPair, sdkPub: raw, sdkPubB64: base64UrlEncode(raw) };
 }
 
+/** A spending consent a page asks for with the approval: `true` (the
+ *  wallet's suggested limit) or a cap in whole credits; anything else asks none. */
+function spendCapOf(raw: unknown): { spendCap?: number } {
+    if (raw === true) return { spendCap: 0 };
+    const cap = (raw as { cap?: unknown } | null)?.cap;
+    if (typeof cap === 'number' && Number.isSafeInteger(cap) && cap > 0 && cap <= 1e12) return { spendCap: cap };
+    if (raw && typeof raw === 'object') return { spendCap: 0 };
+    return {};
+}
+
 // One tap in the wallet approves one more host for the session; the page
 // then resumes the host's sealed session.
 export async function onVoucherRequest({ e, data, key }: MessageContext): Promise<void> {
@@ -344,7 +364,7 @@ export async function onVoucherRequest({ e, data, key }: MessageContext): Promis
     try {
         if (!host) throw new Error('host required');
         if (!key || !(await sessionForPage(key, e.origin))) throw new Error('no-session');
-        await requestVoucherPush({ key, appName: String(data.appName || ''), host });
+        await requestVoucherPush({ key, appName: String(data.appName || ''), host, ...spendCapOf(data.spend) });
         reply({ ok: true });
     } catch (err) {
         reply({ error: (err as Error).message });

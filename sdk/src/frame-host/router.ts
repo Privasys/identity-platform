@@ -11,23 +11,10 @@ import type { PlatformScope, SessionKey } from '../session';
 import { loadPlatforms, messageKey } from './page-scope';
 import { onInit, onGateStart } from './ceremony';
 import { onCheckSession, onRenewSession, onClearSession, onGetTokenForAudience } from './renewal';
+import { fromServedPage } from './served-page';
 import { onVoucherRequest, onSessionRequest, onSessionResume, onSessionStreamCancel, onSessionStreamRequest, onSessionWsOpen, onSessionWsSend, onSessionWsClose } from './sealed-bridge';
 
-// The origin of the page this frame serves, fixed by its first message. A
-// frame never changes pages without being reloaded.
-let servedOrigin: string | null = null;
-
-/**
- * Whether a message comes from the page this frame serves. Only that page may
- * drive the frame: any other window that can reach it (another frame on the
- * same page, through `parent.frames`) could otherwise act on the person's
- * session. The popups this frame opens answer on listeners of their own.
- */
-export function fromServedPage(e: MessageEvent): boolean {
-    if (window.parent === window || e.source !== window.parent) return false;
-    if (servedOrigin === null) servedOrigin = e.origin;
-    return e.origin === servedOrigin;
-}
+export { fromServedPage, servedPageOrigin } from './served-page';
 
 /** What every handler is given about the message it handles. */
 export interface MessageContext {

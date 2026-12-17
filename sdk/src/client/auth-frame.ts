@@ -537,9 +537,18 @@ export class AuthFrame {
                 const reason = approvalReason(r.error, r.reason);
                 if (reason === undefined) throw new Error(r.reason ? `${r.error}:${r.reason}` : r.error);
                 if (silent) throw new ApprovalRequiredError(reason);
+                const spending = reason === 'spend-consent-required';
                 if (screens) {
                     if (restoring) clearTimeout(restoring);
                     await this.askApproval(screens, host, reason);
+                    // A wallet too old to add the consent approved the app
+                    // alone: a sign-in with the wallet asks for it.
+                    if (spending) {
+                        r = await this.resume(host, { spend: true, waitMs: 0 });
+                        if (r.error === 'rejected' && r.reason === 'spend-consent-required') {
+                            await this.askApproval(screens, host, reason, { signIn: true });
+                        }
+                    }
                 } else {
                     onApproval?.(reason);
                     const v = await this.frame.call(
@@ -549,7 +558,7 @@ export class AuthFrame {
                     );
                     if (typeof v.error === 'string') throw new Error(v.error);
                 }
-                r = await this.resume(host, { spend: false, waitMs: 0 });
+                r = await this.resume(host, { spend: spending, waitMs: 0 });
                 if (r.error) throw new Error(r.reason ? `${r.error}:${r.reason}` : r.error);
             }
             channel.use(this.sealed.transport(host));
@@ -587,8 +596,12 @@ export class AuthFrame {
      * outcome. Resolves once the wallet approved; rejects with a
      * {@link ConnectError} 'cancelled' when the person declines here.
      */
-    private askApproval(screens: ScreenSurface, host: string, reason: string | null): Promise<void> {
+    private askApproval(screens: ScreenSurface, host: string, reason: string | null, opts?: { signIn?: boolean }): Promise<void> {
         const id = approvalScreen(reason);
+        // The consent to spend rides the approval (the wallet asks for it with
+        // the app's identity as it resolves it): the page's cap, or the
+        // wallet's suggestion.
+        const spend = id === 'spend' ? { spend: this.config.spend?.cap ? { cap: this.config.spend.cap } : true } : {};
         return new Promise<void>((resolve, reject) => {
             let attempt = 0;
             let ticker: ReturnType<typeof setInterval> | null = null;
@@ -615,7 +628,7 @@ export class AuthFrame {
                 waiting();
                 ticker = setInterval(waiting, 1_000);
                 this.frame.call(
-                    { type: 'privasys:voucher-request', clientId: this.config.clientId, host, appName: this.config.appName },
+                    { type: 'privasys:voucher-request', clientId: this.config.clientId, host, appName: this.config.appName, ...spend },
                     'privasys:voucher-request:response',
                     APPROVAL_WAIT_MS + 30_000,
                 ).then((v) => {
@@ -638,8 +651,9 @@ export class AuthFrame {
                     }, cancel);
                 });
             };
-            if (id === 'spend') {
-                // Only a sign-in with the wallet asks for spending today.
+            if (id === 'spend' && opts?.signIn) {
+                // The wallet could not add the consent to the approval: a
+                // sign-in with the wallet asks for it.
                 screens.show({
                     ...this.copy('spend'),
                     reason,

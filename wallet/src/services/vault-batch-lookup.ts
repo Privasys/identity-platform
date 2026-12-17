@@ -19,9 +19,14 @@ import { dashedAppId } from './vault-approval-batch';
  */
 export async function lookupVaultBatchAppName(appIdHex: string): Promise<string | null> {
     const id = dashedAppId(appIdHex);
-    const app = await resolveApp(id).catch(() => null);
-    if (!app || app.app_id?.toLowerCase() !== id) return null;
-    return app.display_name || app.name || null;
+    const nameOf = (a: { app_id?: string; name?: string; display_name?: string } | null) =>
+        a && a.app_id?.toLowerCase() === id ? a.display_name || a.name || null : null;
+    // The control plane's name lookup: it answers for an app not deployed yet,
+    // which an approval of its first version always is.
+    const named = await publicApiGet<{ app_id?: string; name?: string; display_name?: string }>(`/api/v1/apps/${id}/name`).catch(() => null);
+    if (nameOf(named)) return nameOf(named);
+    // A control plane without it: resolve, which answers once the app is deployed.
+    return nameOf(await resolveApp(id).catch(() => null));
 }
 
 /** A host as the control plane names it to anyone holding its id. */

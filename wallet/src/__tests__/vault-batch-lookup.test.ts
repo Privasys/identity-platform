@@ -12,6 +12,24 @@ const hex = '0123456789abcdef0123456789abcdef';
 const dashed = '01234567-89ab-cdef-0123-456789abcdef';
 
 describe('lookupVaultBatchAppName', () => {
+    beforeEach(() => {
+        (publicApiGet as jest.Mock).mockReset();
+        (publicApiGet as jest.Mock).mockResolvedValue(null);
+    });
+
+    it('names an app not deployed yet, from the name lookup by its full id', async () => {
+        (publicApiGet as jest.Mock).mockResolvedValue({ app_id: dashed, name: 'rt', display_name: 'New app', deployed: false });
+        await expect(lookupVaultBatchAppName(hex)).resolves.toBe('New app');
+        expect(publicApiGet).toHaveBeenCalledWith(`/api/v1/apps/${dashed}/name`);
+        expect(resolveApp).not.toHaveBeenCalled();
+    });
+
+    it('ignores a name lookup about another app, and does not take it from resolve either', async () => {
+        (publicApiGet as jest.Mock).mockResolvedValue({ app_id: 'ffffffff-89ab-cdef-0123-456789abcdef', display_name: 'Other' });
+        (resolveApp as jest.Mock).mockResolvedValue({ app_id: 'ffffffff-89ab-cdef-0123-456789abcdef', display_name: 'Other' });
+        await expect(lookupVaultBatchAppName(hex)).resolves.toBeNull();
+    });
+
     it('names the app the handle identifies', async () => {
         (resolveApp as jest.Mock).mockResolvedValue({ app_id: dashed, name: 'drive', display_name: 'Drive' });
         await expect(lookupVaultBatchAppName(hex)).resolves.toBe('Drive');

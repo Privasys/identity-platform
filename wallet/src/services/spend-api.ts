@@ -20,6 +20,20 @@ const IDP_BASE = process.env['EXPO_PUBLIC_IDP_URL'] || 'https://privasys.id';
 /** 1 credit = £0.000001 (pricing-plan §4.1). */
 export const CREDITS_PER_GBP = 1_000_000;
 
+/** The monthly cap the card starts at when an app asks to spend: £5 in
+ *  credits. Also the most it starts at: an app may ask for less, and only the
+ *  holder raises it. */
+export const DEFAULT_SPEND_CAP = 5 * CREDITS_PER_GBP;
+
+/** Where the cap starts on the card, from what the app asked: its cap when
+ *  lower than the default, the default otherwise. A request never starts the
+ *  card above it, so a quick tap cannot consent to a cap nobody chose. */
+export function startingSpendCap(ask?: { cap?: number }): number {
+    const cap = ask?.cap;
+    if (typeof cap !== 'number' || !Number.isFinite(cap)) return DEFAULT_SPEND_CAP;
+    return Math.min(Math.max(0, Math.floor(cap)), DEFAULT_SPEND_CAP);
+}
+
 export interface SpendConsent {
     /** Undashed hex app id (OID 3.6), or an OIDC client id for non-enclave apps. */
     app_id: string;

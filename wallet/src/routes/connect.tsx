@@ -70,7 +70,7 @@ import {
     syncIdentityIndex,
 } from '@/services/identities';
 import { issueEncAuthForSignIn, NotThisSession } from '@/services/encauth';
-import { CREDITS_PER_GBP, formatCap, grantSpendConsent } from '@/services/spend-api';
+import { CREDITS_PER_GBP, formatCap, grantSpendConsent, startingSpendCap } from '@/services/spend-api';
 import { bindSpendConsent } from '@/services/spend-binding';
 import * as fido2 from '@/services/fido2';
 import { attributeLabel, profileName } from '@/services/attributes';
@@ -138,10 +138,6 @@ function deriveQuoteHash(att: AttestationResult): string {
     ];
     return bytesToHex(sha256(new TextEncoder().encode(fields.join(':'))));
 }
-
-/** Monthly spending cap offered when an app asks to spend without naming
- *  one: £5 in credits (1 credit = £0.000001). */
-const DEFAULT_SPEND_CAP = 5 * CREDITS_PER_GBP;
 
 /** How long after the QR was read the sign-in it carries can still finish:
  *  privasys.id keeps an authorize session for five minutes. */
@@ -249,7 +245,7 @@ function ConnectFlow() {
     useEffect(() => {
         if (qr?.spend) {
             setSpendOn(true);
-            setSpendCap(Math.max(0, Math.floor(qr.spend.cap ?? DEFAULT_SPEND_CAP)));
+            setSpendCap(startingSpendCap(qr.spend));
         } else {
             setSpendOn(false);
         }

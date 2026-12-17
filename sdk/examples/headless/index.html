@@ -49,6 +49,12 @@
   .inset { margin: 0 0 30px; padding: 15px; border-left: 10px solid var(--border); }
   .error-summary { margin: 0 0 30px; padding: 15px; border: 5px solid var(--error); }
   .error-summary h2 { font-size: 24px; margin: 0 0 15px; }
+  .banner { margin: 0 0 30px; padding: 15px; border: 5px solid var(--link); }
+  .banner p { margin: 0; }
+  .summary { margin: 0 0 20px; }
+  .summary div { display: flex; gap: 20px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .summary dt { font-weight: 700; min-width: 30%; }
+  .summary dd { margin: 0; }
   .qr { display: block; width: 240px; height: 240px; margin: 0 0 20px; background: #fff; padding: 10px; }
   [hidden] { display: none !important; }
 </style>
@@ -57,6 +63,13 @@
 </head>
 <body>
 <main>
+  <!-- The SDK's banner, while a channel reconnects or an approval waits. -->
+  <div id="banner" class="banner" role="status" hidden><p id="banner-text"></p></div>
+
+  <!-- The SDK's screens around the sealed channel, drawn by this page. -->
+  <section id="screen" aria-live="polite" hidden></section>
+
+  <div id="signin">
   <h1>Sign in to Example Service</h1>
 
   <div id="error" class="error-summary" role="alert" tabindex="-1" hidden>
@@ -75,7 +88,8 @@
     <p><button type="button" id="cancel" class="link-button">Cancel</button></p>
   </div>
 
-  <div id="done" hidden><p>You are signed in.</p></div>
+  <div id="done" hidden><p id="done-text">You are signed in.</p></div>
+  </div>
 </main>
 
 <script>
@@ -87,6 +101,9 @@ const CONFIG = {
   appName: 'example-service',
   clientId: 'YOUR_CLIENT_ID',
   scope: ['openid', 'email', 'profile', 'offline_access'],
+  // An enclave app to open a sealed channel to after the sign-in, such as
+  // 'my-app.apps.privasys.org'; empty for a sign-in only.
+  appHost: '',
 };
 
 const $ = (id) => document.getElementById(id);
@@ -152,6 +169,68 @@ function drawState(s) {
   $('use-qr').hidden = s.state !== 'push-waiting';
 }
 
+// The SDK's screens, as data: an app update to approve in the wallet, a session
+// that ended, an enclave that is restarting. The SDK runs the flow and asks the
+// wallet only when the person presses an action; this page only draws.
+let shownScreen = '';
+function drawScreen(screen) {
+  const box = $('screen');
+  $('signin').hidden = !!screen;
+  box.hidden = !screen;
+  if (!screen) { box.replaceChildren(); shownScreen = ''; return; }
+  const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
+  const h1 = el('h1', screen.heading || screen.title);
+  h1.tabIndex = -1;
+  const parts = [h1];
+  if (screen.text) parts.push(el('p', screen.text));
+  if (screen.description) parts.push(el('p', screen.description, 'hint'));
+  if (screen.bullets.length) {
+    const ul = el('ul');
+    for (const b of screen.bullets) ul.append(el('li', b));
+    parts.push(ul);
+  }
+  if (screen.steps?.length) {
+    const ol = el('ol');
+    for (const st of screen.steps) ol.append(el('li', st.state === 'done' ? st.label + ' (done)' : st.label, st.state === 'now' ? '' : 'hint'));
+    parts.push(ol);
+  }
+  if (screen.facts?.length) {
+    const dl = el('dl', '', 'summary');
+    for (const f of screen.facts) { const row = el('div'); row.append(el('dt', f.label), el('dd', f.value)); dl.append(row); }
+    parts.push(dl);
+  }
+  screen.actions.forEach((a, i) => {
+    parts.push(button(a.label, i === 0, a.run));
+    if (a.hint) parts.push(el('p', a.hint, 'hint'));
+  });
+  for (const l of screen.links) {
+    const b = el('button', l.label, 'link-button');
+    b.type = 'button';
+    b.addEventListener('click', l.run);
+    const para = el('p');
+    para.append(b);
+    parts.push(para);
+  }
+  box.replaceChildren(...parts);
+  // Called again on every countdown tick: move the focus only for a new screen.
+  if (shownScreen !== screen.id) { shownScreen = screen.id; h1.focus(); }
+}
+
+function drawBanner(banner) {
+  $('banner').hidden = !banner;
+  if (!banner) return;
+  const p = $('banner-text');
+  p.replaceChildren(banner.text);
+  if (banner.action) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'link-button';
+    b.textContent = banner.action.label;
+    b.addEventListener('click', banner.action.run);
+    p.append(' ', b);
+  }
+}
+
 $('use-qr').addEventListener('click', () => gate?.start({ method: 'wallet', qr: true }));
 $('cancel').addEventListener('click', () => gate?.cancel());
 
@@ -162,6 +241,9 @@ window.addEventListener('DOMContentLoaded', async () => {
       // Called again for every new attempt, after a cancel or an error.
       onOptions: (options, controls) => { gate = controls; drawOptions(options); },
       onState: drawState,
+      // Without onScreen, a headless page shows no screens around its channels.
+      onScreen: drawScreen,
+      onBanner: drawBanner,
     },
   });
   for (;;) {
@@ -174,6 +256,18 @@ window.addEventListener('DOMContentLoaded', async () => {
       // https://privasys.id/.well-known/jwks.json; frame.token() gives the
       // current one after a renewal.
       void session.token;
+      if (CONFIG.appHost) {
+        // The sealed channel. If the app needs the person's approval, the
+        // screens above explain it and ask the wallet after their tap.
+        try {
+          const api = await frame.app(CONFIG.appHost);
+          $('done-text').textContent = 'You are signed in, and connected to ' + CONFIG.appHost + ' over a sealed channel.';
+          void api; // api.request('GET', '/api/v1/me'), api.fetch, api.webSocket
+        } catch (err) {
+          // "Not now" on a screen, or a channel that could not open.
+          $('done-text').textContent = 'You are signed in, but not connected to ' + CONFIG.appHost + '. Reload the page to try again.';
+        }
+      }
       return;
     } catch (err) {
       // A cancel or a failed attempt: offer the options again.

@@ -326,7 +326,55 @@ function resolveVoucherOnly(p: QRPayload): QRPayload {
         appHost: p.appHost,
         sdkPub: p.sdkPub,
         clientId: p.clientId,
+        site: siteHost(p.site),
+        spend: spendAsk(p.spend),
     };
+}
+
+/** The host of an https page origin, or undefined for anything else. */
+export function siteHost(v: unknown): string | undefined {
+    if (typeof v !== 'string') return undefined;
+    const m = /^https:\/\/([^/?#@]+)\/?$/i.exec(v.trim());
+    const host = m?.[1].toLowerCase();
+    return host && PLAIN_HOST.test(host) ? host : undefined;
+}
+
+/**
+ * The spending a voucher-only push asks for, `{ cap }` in credits, as an object
+ * or a JSON string (push data values may be strings). A cap that is not a
+ * whole non-negative number is left out, and the card offers its default. It is
+ * only where the card starts: the holder sets the cap, and the consent goes to
+ * the app the wallet attested, never one the push names.
+ */
+export function spendAsk(v: unknown): { cap?: number } | undefined {
+    let o: unknown = v;
+    if (typeof o === 'string') {
+        try {
+            o = JSON.parse(o);
+        } catch {
+            return undefined;
+        }
+    }
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return undefined;
+    const raw = (o as { cap?: unknown }).cap;
+    const cap = typeof raw === 'string' && /^[0-9]+$/.test(raw) ? Number(raw) : raw;
+    return typeof cap === 'number' && Number.isSafeInteger(cap) && cap >= 0 ? { cap } : {};
+}
+
+/**
+ * The page a voucher-only request came from, when it is not the app's own:
+ * the card says so. Display only.
+ */
+export function askedFrom(qr: QRPayload): string | undefined {
+    return qr.mode === 'voucher-only' && qr.site && qr.site !== qr.appHost?.toLowerCase() ? qr.site : undefined;
+}
+
+/**
+ * Whether a voucher-only request must show its card even for an app the wallet
+ * already trusts: it asks to spend, or it came from another site's page.
+ */
+export function voucherCardNeeded(qr: QRPayload): boolean {
+    return qr.mode === 'voucher-only' && (!!qr.spend || !!askedFrom(qr));
 }
 
 /** An app with passkeys of its own: nothing it says about who is asking counts. */

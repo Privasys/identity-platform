@@ -125,6 +125,13 @@ export interface QRPayload {
      *  the IdP after a successful sign-in, keyed by the app's ATTESTED id
      *  (OID 3.6), never by anything in this payload. */
     spend?: { cap?: number };
+    /**
+     * A voucher-only request: the host of the page that asked, as the
+     * privasys.id frame names it (the push's `site`). Shown on the card when it
+     * is not the app's own host, and trusted for nothing else: the enclave
+     * trusts privasys.id's statement, not this. Only resolveSignIn sets it.
+     */
+    site?: string;
 }
 
 /**

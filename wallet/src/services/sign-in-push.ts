@@ -48,6 +48,9 @@ export function authRequestPayload(data: Data): string | null {
             sid: data.sid,
             sdkPub: data.sdkPub,
             clientId: data.clientId,
+            // As sent: resolveSignIn keeps only what it can read.
+            site: data.site,
+            spend: data.spend,
         });
     }
     if (data?.type !== 'auth-request' || !data.origin || !data.sessionId || !data.rpId) {

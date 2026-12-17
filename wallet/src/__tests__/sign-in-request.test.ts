@@ -12,7 +12,7 @@ const mockApproval = jest.fn();
 jest.mock('@/services/attribute-approval-api', () => ({ fetchAttributeApproval: (a: string) => mockApproval(a) }));
 
 import type { QRPayload } from '@/services/sign-in-payload';
-import { deviceBinding, resolveSignIn } from '@/services/sign-in-request';
+import { askedFrom, deviceBinding, resolveSignIn, siteHost, spendAsk, voucherCardNeeded } from '@/services/sign-in-request';
 
 const RELAY = 'wss://relay.privasys.org/relay';
 const stated = (over: object = {}) => ({
@@ -337,6 +337,46 @@ describe('one more app for a live session', () => {
 
     it('is refused anywhere else', async () => {
         await expect(resolveSignIn({ ...p, rpId: 'app.example' })).rejects.toEqual(refused('untrusted'));
+    });
+
+    it('keeps the host of the page that asked, and the spending it asks for', async () => {
+        const r = await resolveSignIn({ ...p, site: 'https://Developer.Privasys.org', spend: '{"cap":"5000000"}' } as unknown as QRPayload);
+        expect(r.site).toBe('developer.privasys.org');
+        expect(r.spend).toEqual({ cap: 5000000 });
+        expect(askedFrom(r)).toBe('developer.privasys.org');
+        expect(voucherCardNeeded(r)).toBe(true);
+    });
+
+    it('says nothing of a page on the app itself, and shows no card for it', async () => {
+        const r = await resolveSignIn({ ...p, site: 'https://a.example' } as unknown as QRPayload);
+        expect(askedFrom(r)).toBeUndefined();
+        expect(voucherCardNeeded(r)).toBe(false);
+        expect(r.spend).toBeUndefined();
+    });
+});
+
+describe('what a voucher-only push says of itself', () => {
+    it('names a page only as an https origin', () => {
+        expect(siteHost('https://developer.privasys.org/')).toBe('developer.privasys.org');
+        expect(siteHost('https://localhost:5173')).toBe('localhost:5173');
+        for (const v of ['http://a.example', 'https://a.example/path', 'https://u@a.example', 'https://a b', 'a.example', 7, undefined]) {
+            expect(siteHost(v)).toBeUndefined();
+        }
+    });
+
+    it('asks to spend with a whole cap, or the default', () => {
+        expect(spendAsk({ cap: 7 })).toEqual({ cap: 7 });
+        expect(spendAsk('{}')).toEqual({});
+        expect(spendAsk({ cap: -1 })).toEqual({});
+        expect(spendAsk({ cap: 1.5 })).toEqual({});
+        expect(spendAsk({ cap: '1e9' })).toEqual({});
+        for (const v of [undefined, null, 'not json', '[1]', 3]) expect(spendAsk(v)).toBeUndefined();
+    });
+
+    it('is shown only on a voucher-only request', () => {
+        const q = { mode: 'session-relay', appHost: 'a.example', site: 'b.example', spend: {} } as unknown as QRPayload;
+        expect(askedFrom(q)).toBeUndefined();
+        expect(voucherCardNeeded(q)).toBe(false);
     });
 });
 

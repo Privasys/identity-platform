@@ -98,7 +98,7 @@ import { answerSignInScreen, commitSignInConsent, rememberedConsent } from '@/se
 import { preparePresentation, sendPresentation } from '@/services/sign-in-presentation';
 import { signsSilently } from '../../modules/native-keys/src/signing-window';
 import { readSignInPayload, type QRPayload, type SealedExtraApp } from '@/services/sign-in-payload';
-import { RequestRefused, resolveSignIn } from '@/services/sign-in-request';
+import { RequestRefused, resolveSignIn, voucherCardNeeded } from '@/services/sign-in-request';
 import {
     finishSignIn,
     recordCeremonyTrace,
@@ -429,6 +429,12 @@ function ConnectFlow() {
                     // for a voucher that never arrives, and a change that moves
                     // only the RTMRs keeps cachedMatch true.
                     if (payload.mode === 'voucher-only') {
+                        // Asking to spend, or asked from another site's page:
+                        // the card says so, even for an app already trusted.
+                        if (voucherCardNeeded(payload)) {
+                            setStep('attestation');
+                            return;
+                        }
                         await gateThen(payload, attested.result, () => doVoucherOnly(payload, attested.result));
                         return;
                     }
@@ -880,6 +886,10 @@ function ConnectFlow() {
             if (!auth.sessionToken) {
                 throw new Error('authentication did not return a session');
             }
+            // The spending the card carried, before the voucher: the page's
+            // resume then finds both. For the app attested here, the voucher's
+            // own, never one the push names.
+            await grantVoucherSpend(payload, credential.keyAlias, auth.sessionToken, att);
             // 2. Bootstrap the enclave to read its enc_pub (throwaway sdkPub).
             const bs = await fido2.bootstrapHost(payload.appHost, payload.sdkPub);
             // 3. Sign + upload the voucher for this host.
@@ -1031,6 +1041,33 @@ function ConnectFlow() {
                 (c) => console.log(`[CONNECT] spend consent recorded for ${appId.substring(0, 8)}… (cap ${c.cap})`),
                 (err) => console.warn('[CONNECT] spend consent failed (the app cannot spend until allowed):', err),
             );
+    };
+
+    /** The spend consent of a voucher-only card, with the cap the holder set
+     *  on it. Logged, never thrown: the app is still approved, and cannot
+     *  spend until the holder allows it. */
+    const grantVoucherSpend = async (
+        payload: QRPayload,
+        keyAlias: string,
+        walletSessionToken: string,
+        att: AttestationResult,
+    ): Promise<void> => {
+        if (!payload.spend || !spendOn) return;
+        const appId = appIdFromOids(att.custom_oids);
+        if (!appId) {
+            console.warn('[CONNECT] spend consent skipped: the attested certificate carries no app id');
+            return;
+        }
+        try {
+            const binding = await bindSpendConsent(keyAlias, appId, spendCap);
+            const c = await grantSpendConsent(walletSessionToken, appId, spendCap, {
+                appHost: payload.appHost,
+                appName: storeNameRef.current ?? undefined,
+            }, binding);
+            console.log(`[CONNECT] spend consent recorded for ${appId.substring(0, 8)}… (cap ${c.cap})`);
+        } catch (err) {
+            console.warn('[CONNECT] spend consent failed (the app cannot spend until allowed):', err);
+        }
     };
 
     /** Full attestation (inspect + attestation-server verify) of an additional

@@ -12,15 +12,19 @@ import { useTranslation } from 'react-i18next';
 
 import { Text, usePalette } from '@/components/Themed';
 import type { QRPayload } from '@/services/sign-in-payload';
+import { askedFrom } from '@/services/sign-in-request';
 import { browserName } from '@/utils/browser-name';
 
 export function RequestFacts({ qr }: { qr: QRPayload }) {
     const { t } = useTranslation();
     const p = usePalette();
-    if (!qr.facts) return null;
-    const { page, userAgent, address } = qr.facts;
+    const site = askedFrom(qr);
+    if (!qr.facts && !site) return null;
+    const { page, userAgent, address } = qr.facts ?? { page: '', userAgent: '', address: '' };
     const b = browserName(userAgent);
-    const rows: [string, string][] = [
+    // One more app for a live session: only the page that asked, when it is
+    // not the app's own. The frame names it; nothing here relies on it.
+    const rows: [string, string][] = !qr.facts ? [[t('connect.requestPage'), site!]] : [
         [t('connect.requestService'), qr.appName ?? ''],
         [t('connect.requestPage'), page || t('connect.noPageNamed')],
         [t('connect.requestBrowser'), b ? t('connect.browserOn', b) : t('connect.unknownBrowser')],

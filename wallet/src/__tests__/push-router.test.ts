@@ -120,6 +120,11 @@ describe('a sign-in request', () => {
         expect(JSON.parse(payload)).toMatchObject({ sessionId: 's', rpId: 'app.example', extraAppHosts: ['b.example'] });
     });
 
+    it('passes on the page and the spending a voucher request names, for resolveSignIn to read', () => {
+        const json = authRequestPayload({ type: 'voucher-request', appHost: 'h', rpId: 'r', sid: 's', sdkPub: 'k', site: 'https://d.example', spend: '{"cap":5}' });
+        expect(JSON.parse(json!)).toMatchObject({ mode: 'voucher-only', site: 'https://d.example', spend: '{"cap":5}' });
+    });
+
     it('missing what it needs opens nothing', () => {
         expect(authRequestPayload({ type: 'auth-request', origin: 'o', rpId: 'r' })).toBeNull();
         expect(authRequestPayload({ type: 'voucher-request', appHost: 'h', rpId: 'r', sid: 's' })).toBeNull();

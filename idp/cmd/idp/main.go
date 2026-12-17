@@ -573,6 +573,22 @@ func main() {
 	// Enclave Vault promote step-up (the vault promote-step-up design): a fresh WebAuthn
 	// assertion bound to a specific promote, exchanged for an operation-bound
 	// access token (aud = the vault audience).
+	// An approval a page asks for through the SDK is held to that page and its
+	// client (internal/fido2/vault_approval_page.go).
+	fido2Handler.SetPageApprovalResolvers(fido2.PageApprovalResolvers{
+		ClientOf: func(sid string) (string, bool) {
+			s, err := sessionsStore.Get(sid)
+			if err != nil || s == nil {
+				return "", false
+			}
+			return s.ClientID, true
+		},
+		OriginOK: func(clientID, origin string) bool {
+			c, err := clientReg.Get(clientID)
+			return err == nil && c.AcceptsOrigin(origin)
+		},
+		AppsOf: clientReg.AppIDsOf,
+	})
 	mux.HandleFunc("POST /fido2/vault-approval/begin",
 		fido2Handler.VaultApprovalBegin(issuer, "privasys-platform"))
 	mux.HandleFunc("POST /fido2/vault-approval/complete",

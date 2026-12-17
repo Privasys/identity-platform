@@ -111,6 +111,13 @@ type Handler struct {
 	// display digest (SetDeviceDigest).
 	deviceDigestOf       func(sessionID string) (string, bool)
 	deviceDigestRequired bool
+	// ownOrigins are privasys.id's own origins (the RP origins), for an
+	// approval the sign-in frame asks for on a page's behalf.
+	ownOrigins []string
+	// pageApproval and pageInFlight hold such approvals to their page
+	// (vault_approval_page.go).
+	pageApproval *PageApprovalResolvers
+	pageInFlight pageApprovals
 }
 
 // SetSubjectResolver wires the per-sector subject lookup.
@@ -353,6 +360,7 @@ func NewHandler(cfg Config) (*Handler, error) {
 	}
 
 	return &Handler{
+		ownOrigins:     cfg.RPOrigins,
 		webAuthn:       w,
 		db:             cfg.DB,
 		challenges:     newChallengeStore(),

@@ -333,6 +333,13 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 			Genesis json.RawMessage `json:"genesis"`
 			// Advisory display context for the approver's wallet. Not part of the
 			// vault_op binding — the vault enforces only the operation tuple.
+			// Page is set by privasys.id's own sign-in frame when a page asks
+			// for this approval through the SDK (AuthFrame.approve): the page
+			// it serves. The approval is then held to that page and its client
+			// (vault_approval_page.go).
+			Page *struct {
+				Origin string `json:"origin"`
+			} `json:"page"`
 			Context struct {
 				AppName string `json:"app_name"`
 				Version string `json:"version"`
@@ -412,6 +419,20 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 			errorJSON(w, http.StatusBadRequest, "successor_handle is for delete_after only")
 			return
 		}
+		pageSID := ""
+		if req.Page != nil {
+			claims, err := bearerClaims(r, iss)
+			if err != nil {
+				errorJSON(w, http.StatusUnauthorized, "unauthorized")
+				return
+			}
+			sid, code, err := h.checkPageApproval(r, claims, req.Page.Origin, req.Operation, req.Handle)
+			if err != nil {
+				errorJSON(w, code, err.Error())
+				return
+			}
+			pageSID = sid
+		}
 		if err := checkContextAppID(req.Operation, req.Handle, req.Context.AppID); err != nil {
 			errorJSON(w, http.StatusBadRequest, err.Error())
 			return
@@ -452,6 +473,14 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 		if req.Operation == string(vaultbinding.BindAvGenesis) {
 			if err := checkAvGenesisLifetime(req.Genesis, exp); err != nil {
 				errorJSON(w, http.StatusBadRequest, err.Error())
+				return
+			}
+		}
+
+		// One page approval at a time per session, for as long as this one lives.
+		if pageSID != "" {
+			if err := h.claimPageApproval(pageSID, time.Unix(pendingExp, 0)); err != nil {
+				errorJSON(w, http.StatusConflict, err.Error())
 				return
 			}
 		}

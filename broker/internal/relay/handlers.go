@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"io"
 	"log"
-	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -79,6 +78,9 @@ type notifyRequest struct {
 	PushToken string `json:"pushToken"`
 	SessionID string `json:"sessionId"`
 	RpID      string `json:"rpId"`
+	// AppName is the name the page chose. It is accepted from older frames
+	// and never forwarded: a push service would read it, and a lock screen
+	// would show a name nobody checked.
 	AppName   string `json:"appName,omitempty"`
 	Origin    string `json:"origin"`
 	BrokerURL string `json:"brokerUrl"`
@@ -154,24 +156,6 @@ func siteOrigin(s string) string {
 // most the wallet keeps a request open.
 const maxNotifyExpiresIn = 15 * 60
 
-// callerAddress is the address the proxy in front of the relay saw, for the
-// wallet to show: the last hop of X-Forwarded-For. What stands before it is
-// whatever the caller sent. "" when it is no address.
-func callerAddress(r *http.Request) string {
-	hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
-	addr := strings.TrimSpace(hops[len(hops)-1])
-	if addr == "" {
-		addr = r.RemoteAddr
-		if host, _, err := net.SplitHostPort(addr); err == nil {
-			addr = host
-		}
-	}
-	if ip := net.ParseIP(addr); ip != nil {
-		return ip.String()
-	}
-	return ""
-}
-
 // HandleNotify sends a push notification to the wallet via Expo push service.
 func HandleNotify(w http.ResponseWriter, r *http.Request, expoPushURL, expoAccessToken string) {
 	origin := r.Header.Get("Origin")
@@ -222,16 +206,16 @@ func HandleNotify(w http.ResponseWriter, r *http.Request, expoPushURL, expoAcces
 	if req.Mode == "voucher-only" {
 		pushType = "voucher-request"
 	}
-	// Build Expo push message
+	// Build Expo push message. Push data passes through Expo and then Apple
+	// or Google unsealed, so it carries nothing about the person or their
+	// browser: the wallet shows the browser and its address from
+	// privasys.id's /session/request, never from a push.
 	pushData := map[string]string{
 		"type":      pushType,
 		"sessionId": req.SessionID,
 		"rpId":      req.RpID,
-		"appName":   req.AppName,
 		"origin":    req.Origin,
 		"brokerUrl": req.BrokerURL,
-		"userAgent": r.Header.Get("User-Agent"),
-		"clientIP":  callerAddress(r),
 	}
 	// Forward session-relay fields verbatim when present so the wallet
 	// can attest the appHost and bootstrap the sealed-CBOR session
@@ -287,19 +271,16 @@ func HandleNotify(w http.ResponseWriter, r *http.Request, expoPushURL, expoAcces
 		pushMsg["ttl"] = *req.ExpiresIn
 	}
 
-	displayName := req.AppName
-	if displayName == "" {
-		displayName = req.RpID
-	}
+	// The visible text is fixed: it names no app, because the name would
+	// come from the request, which nobody checked, and the push services
+	// would read it. The wallet shows the request once opened.
 	pushMsg["sound"] = "default"
 	if req.Mode == "voucher-only" {
-		// Incremental session extension: no sign-in ceremony, one
-		// biometric approval to voucher an additional enclave host.
 		pushMsg["title"] = "Approval request"
-		pushMsg["body"] = displayName + " wants to add a secure back-end to your session"
+		pushMsg["body"] = "Open Privasys Wallet to review this request."
 	} else {
 		pushMsg["title"] = "Sign-in request"
-		pushMsg["body"] = displayName + " wants to sign you in"
+		pushMsg["body"] = "Open Privasys Wallet to review this sign-in."
 	}
 
 	pushBody, _ := json.Marshal(pushMsg)

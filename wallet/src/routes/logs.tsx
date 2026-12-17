@@ -10,6 +10,7 @@
 
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Clipboard from 'expo-clipboard';
+import Constants from 'expo-constants';
 import * as FileSystem from 'expo-file-system/legacy';
 import { useRouter } from 'expo-router';
 import * as Sharing from 'expo-sharing';
@@ -22,6 +23,10 @@ import { buildLogExport, clearLogs, formatLogs, getLogs } from '@/utils/logs';
 import { MONO } from '@/constants/fonts';
 import { useBandless } from '@/components/pane';
 import { SubPageHeader } from '@/components/SubPageHeader';
+import { makeInteropVector, showsInteropVector } from '@/services/interop-vector';
+
+/** Preview and development builds only: never in a store build. */
+const TEST_BUILD = showsInteropVector(((Constants.expoConfig?.extra ?? {}) as Record<string, string | undefined>).STAGE);
 
 export default function LogsScreen() {
     const router = useRouter();
@@ -57,6 +62,18 @@ export default function LogsScreen() {
             }
         } catch (e: any) {
             Alert.alert('Export failed', e?.message ?? String(e));
+        }
+    }, []);
+
+    // A test fixture for privasys.id's ML-DSA checks, copied to the clipboard
+    // (too long for a log line). Test builds only; English, as the rest here.
+    const onInterop = useCallback(async () => {
+        try {
+            const v = await makeInteropVector();
+            await Clipboard.setStringAsync(JSON.stringify(v));
+            Alert.alert('Copied', 'The ML-DSA test vector is on the clipboard.');
+        } catch (e) {
+            Alert.alert('No test vector', e instanceof Error ? e.message : String(e));
         }
     }, []);
 
@@ -97,6 +114,12 @@ export default function LogsScreen() {
                     <Ionicons name="share-outline" size={16} color={p.textPrimary} />
                     <Text style={styles.actionText}>Export</Text>
                 </Pressable>
+                {TEST_BUILD && (
+                    <Pressable style={styles.actionButton} onPress={onInterop}>
+                        <Ionicons name="key-outline" size={16} color={p.textPrimary} />
+                        <Text style={styles.actionText}>ML-DSA</Text>
+                    </Pressable>
+                )}
                 <Pressable style={[styles.actionButton, styles.actionButtonDanger]} onPress={onClear}>
                     <Ionicons name="trash-outline" size={16} color={p.danger} />
                     <Text style={[styles.actionText, styles.actionTextDanger]}>Clear</Text>

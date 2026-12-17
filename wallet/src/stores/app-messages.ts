@@ -46,6 +46,8 @@ export interface WaitingAppMessage extends AppMessageContent {
     createdAt: number;
     /** When it stops waiting (seconds); an approval waits minutes. */
     expiresAt?: number;
+    /** The digest privasys.id recorded for a listed form or approval. */
+    recordedDigest?: string;
 }
 
 export interface ListedMessage {
@@ -92,6 +94,7 @@ export async function readMessage(r: ListedMessage): Promise<WaitingAppMessage |
         platformHost: typeof r.app_platform_host === 'string' ? r.app_platform_host : undefined,
         createdAt: typeof r.created_at === 'number' ? r.created_at : 0,
         expiresAt: typeof r.expires_at === 'number' ? r.expires_at : undefined,
+        recordedDigest: typeof r.form_digest === 'string' ? r.form_digest : undefined,
     };
     // Why one cannot be shown, in fixed words: never the app's text.
     const unshown = (why: string) =>
@@ -175,11 +178,37 @@ async function listQuery(): Promise<string> {
         const { mainAccountUserId, myDeviceTag } = require('@/services/devices') as typeof import('@/services/devices');
         /* eslint-enable @typescript-eslint/no-require-imports */
         const account = getPrivasysAccount();
-        if (!account?.userId) return '';
+        if (!account?.userId) {
+            console.warn('[APP-MESSAGE] listing without a device tag: no privasys.id account on this phone');
+            return '';
+        }
         return `?device_tag=${encodeURIComponent(await myDeviceTag(mainAccountUserId(account.userId)))}`;
-    } catch {
+    } catch (e) {
+        console.warn('[APP-MESSAGE] listing without a device tag:', e instanceof Error ? e.message : String(e));
         return '';
     }
+}
+
+/** Whether a form or an approval carries what its screen shows. */
+function readable(m: WaitingAppMessage): boolean {
+    return m.type === APP_FORM_TYPE ? !!m.form : m.type === APPROVAL_TYPE ? !!m.approval : true;
+}
+
+/**
+ * The list as read, except that a form or an approval this phone already
+ * opened (from its push) is not replaced by a listed copy it cannot open: the
+ * screen showing it would otherwise go blank. Kept only when it is the same
+ * message as listed: same id and type, and the digest privasys.id recorded
+ * for it, which a push does not carry.
+ */
+export function keepReadable(listed: WaitingAppMessage[], held: WaitingAppMessage[]): WaitingAppMessage[] {
+    return listed.map((m) => {
+        if (readable(m) || !m.recordedDigest) return m;
+        const mine = held.find(
+            (h) => h.id === m.id && h.type === m.type && readable(h) && (h.form?.digest ?? h.approval?.digest) === m.recordedDigest,
+        );
+        return mine ? { ...mine, recordedDigest: m.recordedDigest, expiresAt: m.expiresAt ?? mine.expiresAt } : m;
+    });
 }
 
 const loadList = oneLoadAtATime(async (interactive) => {
@@ -202,7 +231,8 @@ const loadList = oneLoadAtATime(async (interactive) => {
         }
         await loadSettled();
         const listed = await readListed(await res.json(), Math.floor(Date.now() / 1000));
-        set({ messages: listed.filter((m) => !isSettled(m.id)), loadFailed: false });
+        const held = useAppMessagesStore.getState().messages;
+        set({ messages: keepReadable(listed, held).filter((m) => !isSettled(m.id)), loadFailed: false });
     } catch (e) {
         console.warn('[APP-MESSAGE] could not list waiting messages', e);
         set({ loadFailed: true });

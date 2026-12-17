@@ -10,6 +10,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -118,6 +119,35 @@ type notifyRequest struct {
 	// expiresAt on its own clock, so a browser's wrong clock cannot move it,
 	// and gives it to the push service as the message's ttl.
 	ExpiresIn *int64 `json:"expiresIn,omitempty"`
+	// Site: on the voucher-only path, the page that asks (an https origin),
+	// as the sign-in frame pinned it, for the card's "Asked from". Display
+	// only.
+	Site string `json:"site,omitempty"`
+	// Spend: on the voucher-only path, the app also asks to spend the
+	// holder's credits: {"cap": <whole credits>} or {} for the wallet's own
+	// suggestion. The wallet shows the consent for appHost only.
+	Spend *notifySpend `json:"spend,omitempty"`
+}
+
+// notifySpend is the spending consent a voucher-only request asks for.
+type notifySpend struct {
+	Cap *int64 `json:"cap,omitempty"`
+}
+
+// maxSpendCap bounds a cap in whole credits (1 credit = £0.000001): £1,000,000.
+const maxSpendCap = 1_000_000_000_000
+
+// siteOrigin is an https origin and nothing more (no path, query or
+// credentials), at most 200 characters; "" when it is not one.
+func siteOrigin(s string) string {
+	if s == "" || len(s) > 200 {
+		return ""
+	}
+	u, err := url.Parse(s)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
+		return ""
+	}
+	return "https://" + strings.ToLower(u.Host)
 }
 
 // maxNotifyExpiresIn is the longest wait a push may announce: 15 minutes, the
@@ -170,6 +200,14 @@ func HandleNotify(w http.ResponseWriter, r *http.Request, expoPushURL, expoAcces
 
 	if req.PushToken == "" || req.SessionID == "" || req.RpID == "" {
 		http.Error(w, `{"error":"pushToken, sessionId, and rpId are required"}`, http.StatusBadRequest)
+		return
+	}
+	if req.Site != "" && siteOrigin(req.Site) == "" {
+		http.Error(w, `{"error":"site must be an https origin"}`, http.StatusBadRequest)
+		return
+	}
+	if req.Spend != nil && (req.Mode != "voucher-only" || (req.Spend.Cap != nil && (*req.Spend.Cap < 1 || *req.Spend.Cap > maxSpendCap))) {
+		http.Error(w, `{"error":"spend is a voucher-only request's, with a cap of 1 to 10^12 credits"}`, http.StatusBadRequest)
 		return
 	}
 	if req.ExpiresIn != nil && (*req.ExpiresIn < 1 || *req.ExpiresIn > maxNotifyExpiresIn) {
@@ -225,6 +263,17 @@ func HandleNotify(w http.ResponseWriter, r *http.Request, expoPushURL, expoAcces
 	}
 	if req.Sid != "" {
 		pushData["sid"] = req.Sid
+	}
+	if req.Mode == "voucher-only" {
+		if site := siteOrigin(req.Site); site != "" {
+			pushData["site"] = site
+		}
+		// Push data values are strings: the consent as a JSON string.
+		if req.Spend != nil {
+			if enc, err := json.Marshal(req.Spend); err == nil {
+				pushData["spend"] = string(enc)
+			}
+		}
 	}
 	pushMsg := map[string]interface{}{
 		"to":   req.PushToken,

@@ -27,6 +27,7 @@ import java.security.PrivateKey
 import java.security.Signature
 import java.security.interfaces.ECPublicKey
 import java.security.spec.ECGenParameterSpec
+import java.security.spec.NamedParameterSpec
 import org.json.JSONArray
 import org.json.JSONObject
 import org.privasys.wallet.passkey.PasskeyRecord
@@ -70,6 +71,18 @@ class NativeKeysModule : Module() {
 
         // An attested key's attestation challenge: KeyMint takes at most 128 bytes.
         private const val MAX_CHALLENGE_BYTES = 128
+
+        // ML-DSA in the Keystore: Android 17, API 37.
+        private const val ANDROID_17 = 37
+        private const val ML_DSA = "ML-DSA"
+        private const val ML_DSA_65_PUBLIC_KEY_BYTES = 1952
+        // The SubjectPublicKeyInfo header of an ML-DSA-65 key (RFC 9881):
+        // SEQUENCE, SEQUENCE { OID 2.16.840.1.101.3.4.3.18 }, BIT STRING.
+        private val ML_DSA_65_SPKI_PREFIX = byteArrayOf(
+            0x30, 0x82.toByte(), 0x07, 0xb2.toByte(), 0x30, 0x0b, 0x06, 0x09,
+            0x60, 0x86.toByte(), 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x12,
+            0x03, 0x82.toByte(), 0x07, 0xa1.toByte(), 0x00
+        )
     }
 
     override fun definition() = ModuleDefinition {
@@ -144,6 +157,31 @@ class NativeKeysModule : Module() {
 
         AsyncFunction("signAttested") { keyId: String, dataBase64url: String ->
             runBlocking(Dispatchers.IO) { signWithAlias(aliasFor(keyId, KIND_ATTESTED), dataBase64url) }
+        }
+
+        // ML-DSA-65 holder keys: Android 17 (API 37) and later, on hardware
+        // whose Keystore has them. Whether the phone is recent enough; the
+        // key itself may still be refused, and the wallet then makes a P-256 one.
+        AsyncFunction("mlDsaHolderKeysAvailable") {
+            Build.VERSION.SDK_INT >= ANDROID_17
+        }
+
+        AsyncFunction("generateAttestedMlDsaKey") { keyId: String, challengeBase64url: String, authSeconds: Int ->
+            runBlocking(Dispatchers.IO) { generateAttestedMlDsaKeyImpl(keyId, challengeBase64url, authSeconds) }
+        }
+
+        // An ML-DSA-65 signature (FIPS 204, empty context) with an attested
+        // holder key: {"signature": base64url, raw}.
+        AsyncFunction("signAttestedMlDsa") { keyId: String, dataBase64url: String ->
+            runBlocking(Dispatchers.IO) {
+                require(keyId.startsWith(HOLDER_KEY_PREFIX)) { "not a holder key id" }
+                val entry = keyStore.getEntry(aliasFor(keyId, KIND_ATTESTED), null) as? KeyStore.PrivateKeyEntry
+                    ?: throw IllegalStateException("key not found")
+                val sig = Signature.getInstance(ML_DSA)
+                sig.initSign(entry.privateKey)
+                sig.update(base64urlDecode(dataBase64url))
+                JSONObject().put("signature", base64urlEncode(sig.sign())).toString()
+            }
         }
 
         AsyncFunction("generateReceiveKey") { keyId: String ->
@@ -618,6 +656,55 @@ class NativeKeysModule : Module() {
             throw e
         }
         return JSONObject(info).put("chain", chain).toString()
+    }
+
+    /**
+     * An ML-DSA-65 holder key in the TEE, attested with the challenge, usable
+     * for authSeconds after a strong biometric or the device passcode, as a
+     * P-256 holder key is. A key outside secure hardware, or one that is not
+     * ML-DSA-65, is deleted and refused. Returns {"publicKey": base64url of
+     * the 1952-byte key, "chain": [...]}.
+     */
+    @android.annotation.SuppressLint("NewApi")
+    private fun generateAttestedMlDsaKeyImpl(keyId: String, challengeBase64url: String, authSeconds: Int): String {
+        require(Build.VERSION.SDK_INT >= ANDROID_17) { "ML-DSA keys need Android 17" }
+        require(keyId.startsWith(HOLDER_KEY_PREFIX)) { "not a holder key id" }
+        val challenge = base64urlDecode(challengeBase64url)
+        require(challenge.isNotEmpty() && challenge.size <= MAX_CHALLENGE_BYTES) { "the attestation challenge must be 1 to $MAX_CHALLENGE_BYTES bytes" }
+        require(authSeconds in 1..AUTH_VALIDITY_SECONDS) { "authSeconds must be 1 to $AUTH_VALIDITY_SECONDS" }
+        val alias = aliasFor(keyId, KIND_ATTESTED)
+        if (keyStore.containsAlias(alias)) keyStore.deleteEntry(alias)
+        try {
+            val spec = KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN)
+                .setAlgorithmParameterSpec(NamedParameterSpec("ML-DSA-65"))
+                .setAttestationChallenge(challenge)
+                .setUserAuthenticationRequired(true)
+                .setUserAuthenticationParameters(
+                    authSeconds,
+                    KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL
+                )
+                .build()
+            val kpg = KeyPairGenerator.getInstance(ML_DSA, "AndroidKeyStore")
+            kpg.initialize(spec)
+            val pair = kpg.generateKeyPair()
+            if (!isInSecureHardware(pair.private)) throw IllegalStateException("this phone keeps ML-DSA keys outside secure hardware")
+            val spki = pair.public.encoded
+            if (spki.size != ML_DSA_65_SPKI_PREFIX.size + ML_DSA_65_PUBLIC_KEY_BYTES ||
+                !spki.copyOfRange(0, ML_DSA_65_SPKI_PREFIX.size).contentEquals(ML_DSA_65_SPKI_PREFIX)
+            ) {
+                throw IllegalStateException("the Keystore gave a key that is not ML-DSA-65")
+            }
+            val raw = spki.copyOfRange(ML_DSA_65_SPKI_PREFIX.size, spki.size)
+            return JSONObject()
+                .put("keyId", keyId)
+                .put("publicKey", base64urlEncode(raw))
+                .put("hardwareBacked", true)
+                .put("chain", chainArray(alias))
+                .toString()
+        } catch (e: Exception) {
+            if (keyStore.containsAlias(alias)) keyStore.deleteEntry(alias)
+            throw e
+        }
     }
 
     /** The key's attestation chain, leaf first, each certificate standard base64 DER. */

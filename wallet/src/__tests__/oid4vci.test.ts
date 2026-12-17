@@ -52,7 +52,7 @@ jest.mock('../services/wia', () => ({
 jest.mock('../services/app-attest', () => ({ getAttestationServerToken: jest.fn() }));
 
 import { AttributeVerifierError, postToAttributeVerifier } from '../services/attribute-verifier';
-import { deleteHolderKey, endHolderKeyWindow, jwkOf, makeHolderKey, thumbprintOf, type HolderKey } from '../services/credential-keys';
+import { deleteHolderKey, endHolderKeyWindow, jwkOf, makeHolderKey, mlDsaJwkOf, thumbprintOf, type HolderKey } from '../services/credential-keys';
 import { putCredential, removeCredential } from '../services/credential-store';
 import { keyAttestationClientDataHash } from '../services/key-attestation';
 import {
@@ -73,7 +73,7 @@ function key(n: number): HolderKey {
     const p = new Uint8Array(65).fill(n);
     p[0] = 0x04;
     const jwk = jwkOf(bytesToBase64url(p));
-    return { id: `privasys.cred-holder.${n.toString(16).padStart(32, '0')}`, jwk, thumbprint: thumbprintOf(jwk), chain: ['bGVhZg==', 'cm9vdA=='] };
+    return { id: `privasys.cred-holder.${n.toString(16).padStart(32, '0')}`, alg: 'ES256', jwk, thumbprint: thumbprintOf(jwk), chain: ['bGVhZg==', 'cm9vdA=='] };
 }
 
 const b64json = (v: unknown) => bytesToBase64url(new TextEncoder().encode(JSON.stringify(v)));
@@ -183,6 +183,21 @@ describe('a credential request', () => {
         const keptText = (putCredential as jest.Mock).mock.calls.map((c) => JSON.parse(c[1]));
         for (const k of made) expect(keptText).toContainEqual(credentialFor(k));
         expect(deleteHolderKey).not.toHaveBeenCalled();
+    });
+
+    it('proves and keeps a credential bound to an ML-DSA-65 key, the proof signed ML-DSA-65', async () => {
+        (makeHolderKey as jest.Mock).mockImplementation(async () => {
+            const jwk = mlDsaJwkOf(bytesToBase64url(new Uint8Array(1952).fill(3)));
+            const k: HolderKey = { id: `privasys.cred-holder.mldsa65.${'a'.repeat(32)}`, alg: 'ML-DSA-65', jwk, thumbprint: thumbprintOf(jwk), chain: ['bGVhZg==', 'cm9vdA=='] };
+            made.push(k);
+            return k;
+        });
+        answerWith((keys) => keys.map((k) => ({ credential: credentialFor(k) })));
+        const kept = await requestCredentials({ audience: 'https://av.example', sourceProof: SOURCE, count: 1, nowSeconds: () => 100 });
+        expect(kept).toHaveLength(1);
+        const body = post.mock.calls.find((c) => c[0] === '/oid4vci/credential')![1];
+        const header = JSON.parse(Buffer.from(body.proofs.jwt[0].split('.')[0], 'base64url').toString());
+        expect(header).toEqual({ alg: 'ML-DSA-65', typ: 'openid4vci-proof+jwt', jwk: made[0].jwk });
     });
 
     it('keeps nothing when any credential is bound to a key this request did not make', async () => {

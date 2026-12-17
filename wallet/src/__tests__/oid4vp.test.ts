@@ -8,7 +8,11 @@
  * Face ID, and the credential given to the app once presented.
  */
 
-jest.mock('../services/credential-keys', () => ({ signWithHolderKey: jest.fn(async () => new Uint8Array(64).fill(9)), deleteHolderKey: jest.fn(async () => undefined) }));
+jest.mock('../services/credential-keys', () => ({
+    signWithHolderKey: jest.fn(async () => new Uint8Array(64).fill(9)),
+    deleteHolderKey: jest.fn(async () => undefined),
+    holderKeyAlg: (id: string) => (id.startsWith('privasys.cred-holder.mldsa65.') ? 'ML-DSA-65' : 'ES256'),
+}));
 jest.mock('../services/biometrics', () => ({ freshBiometric: jest.fn(async () => true) }));
 jest.mock('../services/credential-store', () => ({
     listCredentials: jest.fn(),
@@ -139,6 +143,16 @@ describe('the presentation', () => {
         expect(p).toEqual({ aud: 'app-1', nonce: NONCE, iat: now, sd_hash: want });
         expect(sdHash(c, [D.email, D.name])).toBe(want);
         expect(signWithHolderKey).toHaveBeenCalledWith('privasys.cred-holder.mine', expect.any(Uint8Array));
+    });
+
+    it('is signed with ML-DSA-65 when the holder key is an ML-DSA one', async () => {
+        (readCredential as jest.Mock).mockResolvedValue(JSON.stringify(credential()));
+        const req = readPresentationRequest(request())!;
+        const ml = { entry: entry('mldsa65.mine', 'app-1'), claims: [] };
+        const vp = await buildPresentation(req, ml, ['email'], await window(), now);
+        const kb = (vp['verified-attributes'][0].signatures[0].header as { kb_jwt: string }).kb_jwt;
+        expect(JSON.parse(Buffer.from(kb.split('.')[0], 'base64url').toString())).toEqual({ alg: 'ML-DSA-65', typ: 'kb+jwt' });
+        expect(signWithHolderKey).toHaveBeenCalledWith('privasys.cred-holder.mldsa65.mine', expect.any(Uint8Array));
     });
 
     it('is signed only within the sign-in\'s own Face ID, and never with no claim', async () => {

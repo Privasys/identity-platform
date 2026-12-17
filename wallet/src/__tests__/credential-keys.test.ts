@@ -17,14 +17,22 @@ jest.mock('../../modules/native-keys/src/index', () => ({
     deleteKey: jest.fn(async () => undefined),
     sign: jest.fn(),
     signAttested: jest.fn(),
+    mlDsaHolderKeysAvailable: jest.fn(async () => false),
+    generateMlDsaHolderKey: jest.fn(),
+    signMlDsaHolderKey: jest.fn(),
+    deleteMlDsaHolderKey: jest.fn(async () => undefined),
 }));
 
 import { createHash } from 'crypto';
 
 import * as NativeKeys from '../../modules/native-keys/src/index';
 import {
+    asHolderJwk,
     deleteHolderKey,
     HOLDER_KEY_AUTH_SECONDS,
+    holderKeyAlg,
+    mlDsaJwkOf,
+    signWithHolderKey,
     isHolderKeyId,
     jwkOf,
     makeHolderKey,
@@ -46,7 +54,10 @@ beforeEach(() => {
     mockPlatform.OS = 'android';
     nk.generateAttestedKey.mockResolvedValue({ keyId: 'k', publicKey: point(), hardwareBacked: true, chain: ['bGVhZg==', 'cm9vdA=='] });
     nk.generateKey.mockResolvedValue({ keyId: 'k', publicKey: point(), hardwareBacked: true });
+    nk.mlDsaHolderKeysAvailable.mockResolvedValue(false);
 });
+
+const mlDsaPub = () => bytesToBase64url(new Uint8Array(1952).fill(7));
 
 describe('a holder key', () => {
     it('has its own id prefix, which nothing else uses', async () => {
@@ -98,5 +109,72 @@ describe('closing the holder keys\' window', () => {
         await expect(endHolderKeyWindow()).resolves.toBeUndefined();
         expect(warn).toHaveBeenCalledWith(expect.stringMatching(/did not close \(1 this launch\)/));
         warn.mockRestore();
+    });
+});
+
+describe('an ML-DSA-65 holder key', () => {
+    beforeEach(() => {
+        nk.mlDsaHolderKeysAvailable.mockResolvedValue(true);
+        nk.generateMlDsaHolderKey.mockResolvedValue({ publicKey: mlDsaPub(), chain: ['bGVhZg==', 'cm9vdA=='] });
+    });
+
+    it('is made where the phone has ML-DSA, attested for SHA-256 of the c_nonce, 30 s', async () => {
+        const k = await makeHolderKey('cn-2');
+        const want = createHash('sha256').update('cn-2').digest('base64url');
+        expect(nk.generateMlDsaHolderKey).toHaveBeenCalledWith(k.id, want, 30);
+        expect(k.alg).toBe('ML-DSA-65');
+        expect(k.jwk).toEqual({ alg: 'ML-DSA-65', kty: 'AKP', pub: mlDsaPub() });
+        expect(isHolderKeyId(k.id)).toBe(true);
+        expect(holderKeyAlg(k.id)).toBe('ML-DSA-65');
+        expect(nk.generateAttestedKey).not.toHaveBeenCalled();
+    });
+
+    it('is named by its RFC 7638 thumbprint over alg, kty and pub', () => {
+        const jwk = mlDsaJwkOf(mlDsaPub());
+        const canonical = `{"alg":"ML-DSA-65","kty":"AKP","pub":"${jwk.pub}"}`;
+        expect(thumbprintOf(jwk)).toBe(createHash('sha256').update(canonical).digest('base64url'));
+        expect(() => mlDsaJwkOf(point())).toThrow();
+    });
+
+    it('falls back to P-256 when the phone refuses one, and cleans up', async () => {
+        nk.generateMlDsaHolderKey.mockRejectedValue(new Error('unsupported'));
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const k = await makeHolderKey('cn');
+        warn.mockRestore();
+        expect(k.alg).toBe('ES256');
+        expect(holderKeyAlg(k.id)).toBe('ES256');
+        expect(nk.deleteMlDsaHolderKey).toHaveBeenCalledTimes(1);
+        expect(nk.generateAttestedKey).toHaveBeenCalled();
+    });
+
+    it('is P-256 on a phone without ML-DSA', async () => {
+        nk.mlDsaHolderKeysAvailable.mockResolvedValue(false);
+        const k = await makeHolderKey('cn');
+        expect(k.alg).toBe('ES256');
+        expect(nk.generateMlDsaHolderKey).not.toHaveBeenCalled();
+    });
+
+    it('signs through its own native call, 3309 bytes, and is deleted as an ML-DSA key', async () => {
+        const k = await makeHolderKey('cn');
+        nk.signMlDsaHolderKey.mockResolvedValue({ signature: bytesToBase64url(new Uint8Array(3309)) });
+        expect((await signWithHolderKey(k.id, new Uint8Array([1]))).length).toBe(3309);
+        expect(nk.signAttested).not.toHaveBeenCalled();
+        nk.signMlDsaHolderKey.mockResolvedValue({ signature: bytesToBase64url(new Uint8Array(64)) });
+        await expect(signWithHolderKey(k.id, new Uint8Array([1]))).rejects.toThrow('3309');
+        await deleteHolderKey(k.id);
+        expect(nk.deleteMlDsaHolderKey).toHaveBeenCalledWith(k.id);
+        expect(nk.deleteKey).not.toHaveBeenCalled();
+    });
+
+    it('reads a credential\'s cnf key of either type, and nothing else', () => {
+        expect(asHolderJwk({ alg: 'ML-DSA-65', kty: 'AKP', pub: 'p', extra: 1 })).toEqual({ alg: 'ML-DSA-65', kty: 'AKP', pub: 'p' });
+        expect(asHolderJwk({ alg: 'ML-DSA-87', kty: 'AKP', pub: 'p' })).toBeUndefined();
+        expect(asHolderJwk({ kty: 'EC', crv: 'P-384', x: 'x', y: 'y' })).toBeUndefined();
+        expect(asHolderJwk(null)).toBeUndefined();
+    });
+
+    it('is not mistaken for an id that only looks like one', () => {
+        expect(isHolderKeyId('privasys.cred-holder.mldsa87.' + '0'.repeat(32))).toBe(false);
+        expect(() => holderKeyAlg('privasys-wallet-default')).toThrow();
     });
 });

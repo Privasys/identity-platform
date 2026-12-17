@@ -134,6 +134,62 @@ export async function signAttested(keyId: string, data: string): Promise<Signatu
     return JSON.parse(json) as SignatureResult;
 }
 
+// ── ML-DSA-65 holder keys ────────────────────────────────────────────────
+// Verifier credentials' holder keys where the phone's secure hardware has
+// ML-DSA: the Secure Enclave on iOS 26 and later, the Keystore on Android 17
+// phones that support it. Everywhere else the wallet makes P-256 ones.
+
+/** Whether this phone may make ML-DSA-65 holder keys (it can still refuse one). */
+export async function mlDsaHolderKeysAvailable(): Promise<boolean> {
+    if (!NativeKeys || typeof NativeKeys.mlDsaHolderKeysAvailable !== 'function') return false;
+    try {
+        return (await NativeKeys.mlDsaHolderKeysAvailable()) === true;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Make an ML-DSA-65 holder key. Android: attested with `challenge` and usable
+ * for `authSeconds` after the holder authenticates, its chain returned. iOS: a
+ * Secure Enclave key on the holder keys' own 30 s context. `publicKey` is the
+ * raw 1952-byte key, base64url.
+ */
+export async function generateMlDsaHolderKey(
+    keyId: string,
+    challenge: string,
+    authSeconds: number,
+): Promise<{ publicKey: string; chain?: string[] }> {
+    if (!NativeKeys) throw new Error('NativeKeys is not available on web');
+    const json: string =
+        Platform.OS === 'android'
+            ? await NativeKeys.generateAttestedMlDsaKey(keyId, challenge, authSeconds)
+            : await NativeKeys.generateMlDsaHolderKey(keyId);
+    const info = JSON.parse(json) as { publicKey?: string; chain?: string[] };
+    if (!info.publicKey) throw new Error('the ML-DSA key came back without its public key');
+    if (Platform.OS === 'android' && (!Array.isArray(info.chain) || info.chain.length < 2)) {
+        throw new Error('the ML-DSA key came back without its chain');
+    }
+    return { publicKey: info.publicKey, chain: info.chain };
+}
+
+/** Sign with an ML-DSA-65 holder key (FIPS 204, empty context): base64url, raw. */
+export async function signMlDsaHolderKey(keyId: string, data: string): Promise<SignatureResult> {
+    if (!NativeKeys) throw new Error('NativeKeys is not available on web');
+    const json: string =
+        Platform.OS === 'android'
+            ? await NativeKeys.signAttestedMlDsa(keyId, data)
+            : await NativeKeys.signMlDsaHolderKey(keyId, data);
+    markVerified();
+    return JSON.parse(json) as SignatureResult;
+}
+
+/** Delete an ML-DSA-65 holder key. */
+export async function deleteMlDsaHolderKey(keyId: string): Promise<void> {
+    if (!NativeKeys) throw new Error('NativeKeys is not available on web');
+    await (Platform.OS === 'android' ? NativeKeys.deleteKey(keyId, 'attested') : NativeKeys.deleteMlDsaHolderKey(keyId));
+}
+
 // ── Approval and receive keys ────────────────────────────────────────────
 // A phone's approval key signs the texts the wallet builds for an approval,
 // and nothing else; its receive key does key agreement only. The holder

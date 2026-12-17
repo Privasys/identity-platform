@@ -35,6 +35,9 @@ import {
     makeHolderKey,
     signWithHolderKey,
     thumbprintOf,
+    asHolderJwk,
+    type HolderAlg,
+    type HolderJwk,
     type HolderKey,
     type P256Jwk,
 } from './credential-keys';
@@ -57,8 +60,9 @@ export function credentialStatement(proofJwts: readonly string[], sourceJti: str
 }
 
 /** The signing input of a proof JWT: header {alg, typ, jwk}, payload {aud, iat, nonce}. */
-export function proofSigningInput(jwk: P256Jwk, audience: string, cNonce: string, iat: number): string {
-    return `${b64json({ alg: 'ES256', typ: PROOF_TYP, jwk })}.${b64json({ aud: audience, iat, nonce: cNonce })}`;
+export function proofSigningInput(jwk: HolderJwk, audience: string, cNonce: string, iat: number, alg: HolderAlg = 'ES256'): string {
+    if ((alg === 'ML-DSA-65') !== (jwk.kty === 'AKP')) throw new Error('the algorithm is not the key\'s');
+    return `${b64json({ alg, typ: PROOF_TYP, jwk })}.${b64json({ aud: audience, iat, nonce: cNonce })}`;
 }
 
 /**
@@ -84,7 +88,7 @@ export class PoolSigner {
     async proof(key: HolderKey, iat: number): Promise<string> {
         if (!this.unsigned.delete(key.id)) throw new Error('this key is not one to sign a proof with now');
         if (thumbprintOf(key.jwk) !== key.thumbprint) throw new Error('the key is not the one it claims');
-        const input = proofSigningInput(key.jwk, this.audience, this.cNonce, iat);
+        const input = proofSigningInput(key.jwk, this.audience, this.cNonce, iat, key.alg);
         const sig = await signWithHolderKey(key.id, utf8(input));
         const jwt = `${input}.${bytesToBase64url(sig)}`;
         this.proofs.push(jwt);
@@ -129,7 +133,7 @@ export function sourceJtiOf(sourceProof: unknown): string {
  * serialization ({payload, signatures: [ES256, ML-DSA-65]}), which a compact
  * string cannot carry. Its issuer-signed payload, read.
  */
-export function credentialPayload(credential: unknown): { cnf?: { jwk?: P256Jwk }; exp?: number } {
+export function credentialPayload(credential: unknown): { cnf?: { jwk?: HolderJwk }; exp?: number } {
     const c = credential as { payload?: unknown; signatures?: unknown } | null;
     if (!c || typeof c.payload !== 'string' || !Array.isArray(c.signatures) || c.signatures.length === 0) {
         throw new Error('not an SD-JWT VC in general JSON serialization');
@@ -272,8 +276,8 @@ async function keep(
         } catch {
             throw new IssuanceRefused('mismatch', 'a credential does not read');
         }
-        const jwk = payload.cnf?.jwk;
-        const key = jwk && jwk.kty === 'EC' && jwk.crv === 'P-256' ? byThumbprint.get(thumbprintOf(jwk)) : undefined;
+        const jwk = asHolderJwk(payload.cnf?.jwk);
+        const key = jwk ? byThumbprint.get(thumbprintOf(jwk)) : undefined;
         if (!key) throw new IssuanceRefused('mismatch', 'a credential is bound to a key this request did not make');
         byThumbprint.delete(key.thumbprint);
         if (!Number.isSafeInteger(payload.exp) || (payload.exp as number) <= nowSeconds) {

@@ -23,7 +23,7 @@ import { sha256 } from '@/services/crypto';
 import { base64urlToBytes, bytesToBase64url } from '@/utils/encoding';
 
 import { freshBiometric } from './biometrics';
-import { deleteHolderKey, signWithHolderKey } from './credential-keys';
+import { deleteHolderKey, holderKeyAlg, signWithHolderKey } from './credential-keys';
 import { assignToApp, listCredentials, readCredential, removeCredential, type CredentialEntry } from './credential-store';
 
 const QUERY_ID = 'verified-attributes';
@@ -159,7 +159,8 @@ export async function buildPresentation(
     });
     if (disclosures.length === 0) throw new Error('the credential discloses none of the chosen claims');
     const enc = (v: unknown) => bytesToBase64url(new TextEncoder().encode(JSON.stringify(v)));
-    const input = `${enc({ alg: 'ES256', typ: 'kb+jwt' })}.${enc({
+    // The holder key's own algorithm, fixed by its type.
+    const input = `${enc({ alg: holderKeyAlg(p.entry.holderKey), typ: 'kb+jwt' })}.${enc({
         aud: req.clientId,
         nonce: req.nonce,
         iat: nowSeconds,

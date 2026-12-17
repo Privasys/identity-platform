@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import AuthenticationServices
+import CryptoKit
 import CryptoTokenKit
 import ExpoModulesCore
 import Security
@@ -91,22 +92,75 @@ public class NativeKeysModule: Module {
 
     /** A holder key's signature, on the holder context (see holderContext). */
     private static func signWithHolderContext(tag: Data, data: Data) -> Data? {
+        holderSign { ctx in trySign(tag: tag, data: data, context: ctx) }
+    }
+
+    /**
+     * One holder-key signature, P-256 or ML-DSA alike: on the holder context
+     * while its 30 s window lasts, else once on a fresh one (which prompts).
+     */
+    private static func holderSign(_ attempt: (LAContext) -> Data?) -> Data? {
         if let at = holderVerifiedAt, !(0..<holderWindow).contains(Date().timeIntervalSince(at)) {
             holderContext = makeHolderContext()
             holderVerifiedAt = nil
         }
-        if let sig = trySign(tag: tag, data: data, context: holderContext) {
+        if let sig = attempt(holderContext) {
             if holderVerifiedAt == nil { holderVerifiedAt = Date() }
             return sig
         }
         let fresh = makeHolderContext()
         holderContext = fresh
         holderVerifiedAt = nil
-        if let sig = trySign(tag: tag, data: data, context: fresh) {
+        if let sig = attempt(fresh) {
             holderVerifiedAt = Date()
             return sig
         }
         return nil
+    }
+
+    // ML-DSA-65 holder keys (iOS 26 and later): a Secure Enclave key whose
+    // wrapped form (only this phone's Secure Enclave can use it) is kept in the
+    // keychain under its id, this device only. Same access as a P-256 holder
+    // key, and signed on the same holder context.
+    private static let mlDsaService = "org.privasys.wallet.mldsa-holder"
+
+    private static func holderAccess() throws -> SecAccessControl {
+        var flags: SecAccessControlCreateFlags = [.privateKeyUsage]
+        flags.insert(biometricsAvailable() ? .biometryCurrentSet : .userPresence)
+        guard let access = SecAccessControlCreateWithFlags(
+            kCFAllocatorDefault, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, flags, nil
+        ) else {
+            throw KeyOperationException("failed to create access control")
+        }
+        return access
+    }
+
+    private static func mlDsaQuery(_ keyId: String) -> [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: mlDsaService,
+            kSecAttrAccount as String: keyId,
+        ]
+    }
+
+    private static func loadMlDsaBlob(_ keyId: String) -> Data? {
+        var q = mlDsaQuery(keyId)
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess else { return nil }
+        return out as? Data
+    }
+
+    @available(iOS 26.0, *)
+    private static func mlDsaSign(blob: Data, data: Data, context: LAContext) -> Data? {
+        do {
+            let key = try SecureEnclave.MLDSA65.PrivateKey(dataRepresentation: blob, authenticationContext: context)
+            return try key.signature(for: data)
+        } catch {
+            lastSignError = error.localizedDescription
+            return nil
+        }
     }
 
     public func definition() -> ModuleDefinition {
@@ -286,7 +340,65 @@ public class NativeKeysModule: Module {
                 let del: [String: Any] = [kSecClass as String: kSecClassKey, kSecAttrApplicationTag as String: tag]
                 if SecItemDelete(del as CFDictionary) == errSecSuccess { deleted += 1 }
             }
+            // ML-DSA holder keys: every item of their own service.
+            let mlDsa: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: Self.mlDsaService,
+                kSecReturnAttributes as String: true,
+                kSecMatchLimit as String: kSecMatchLimitAll,
+            ]
+            var found: CFTypeRef?
+            if SecItemCopyMatching(mlDsa as CFDictionary, &found) == errSecSuccess, let all = found as? [[String: Any]] {
+                for attrs in all {
+                    guard let account = attrs[kSecAttrAccount as String] as? String,
+                          account.hasPrefix(Self.holderKeyPrefix) else { continue }
+                    if SecItemDelete(Self.mlDsaQuery(account) as CFDictionary) == errSecSuccess { deleted += 1 }
+                }
+            }
             return deleted
+        }
+
+        // Whether this phone can make ML-DSA-65 holder keys: iOS 26 and later,
+        // with a Secure Enclave.
+        AsyncFunction("mlDsaHolderKeysAvailable") { () -> Bool in
+            if #available(iOS 26.0, *) { return SecureEnclave.isAvailable }
+            return false
+        }
+
+        // A new ML-DSA-65 holder key under keyId (a holder key id). Returns
+        // {"publicKey": base64url of the 1952-byte public key}.
+        AsyncFunction("generateMlDsaHolderKey") { (keyId: String) -> String in
+            guard keyId.hasPrefix(Self.holderKeyPrefix) else { throw KeyOperationException("not a holder key id") }
+            guard #available(iOS 26.0, *), SecureEnclave.isAvailable else {
+                throw KeyOperationException("ML-DSA keys need iOS 26 and a Secure Enclave")
+            }
+            let key = try SecureEnclave.MLDSA65.PrivateKey(accessControl: try Self.holderAccess())
+            SecItemDelete(Self.mlDsaQuery(keyId) as CFDictionary)
+            var add = Self.mlDsaQuery(keyId)
+            add[kSecValueData as String] = key.dataRepresentation
+            add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+            add[kSecAttrSynchronizable as String] = false
+            let status = SecItemAdd(add as CFDictionary, nil)
+            guard status == errSecSuccess else { throw KeyOperationException("could not keep the key (\(status))") }
+            return "{\"publicKey\":\"\(Self.base64urlEncode(key.publicKey.rawRepresentation))\"}"
+        }
+
+        // An ML-DSA-65 signature (FIPS 204, empty context) with a holder key,
+        // on the holder context: {"signature": base64url}.
+        AsyncFunction("signMlDsaHolderKey") { (keyId: String, dataBase64url: String) -> String in
+            guard keyId.hasPrefix(Self.holderKeyPrefix) else { throw KeyOperationException("not a holder key id") }
+            guard let data = Self.base64urlDecode(dataBase64url) else { throw KeyOperationException("invalid base64url data") }
+            guard #available(iOS 26.0, *) else { throw KeyOperationException("ML-DSA keys need iOS 26") }
+            guard let blob = Self.loadMlDsaBlob(keyId) else { throw KeyOperationException("key not found") }
+            if let sig = Self.holderSign({ ctx in Self.mlDsaSign(blob: blob, data: data, context: ctx) }) {
+                return "{\"signature\":\"\(Self.base64urlEncode(sig))\"}"
+            }
+            throw KeyOperationException(Self.lastSignError)
+        }
+
+        AsyncFunction("deleteMlDsaHolderKey") { (keyId: String) in
+            guard keyId.hasPrefix(Self.holderKeyPrefix) else { return }
+            SecItemDelete(Self.mlDsaQuery(keyId) as CFDictionary)
         }
 
         AsyncFunction("endHolderKeyWindow") { () in

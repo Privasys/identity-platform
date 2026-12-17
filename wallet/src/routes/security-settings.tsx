@@ -6,8 +6,10 @@
  * are verified, and this phone's notification key.
  */
 
+import * as Clipboard from 'expo-clipboard';
+import Constants from 'expo-constants';
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Switch, View as RNView } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, Switch, View as RNView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
@@ -17,9 +19,13 @@ import { SubPageHeader } from '@/components/SubPageHeader';
 import { Text, View, usePalette } from '@/components/Themed';
 import { APP_LOCK_DEFAULT, APP_LOCK_OPTIONS, type AppLockSeconds } from '@/services/app-lock';
 import { isDemo } from '@/services/demo/gate';
+import { makeInteropVector, showsInteropVector } from '@/services/interop-vector';
 import { replaceMainPushKey } from '@/services/push-registration';
 import { getPushToken } from '@/services/push-token';
 import { GRACE_OPTIONS, useSettingsStore } from '@/stores/settings';
+
+/** Preview and development builds only: never in a store build. */
+const TEST_BUILD = showsInteropVector(((Constants.expoConfig?.extra ?? {}) as Record<string, string | undefined>).STAGE);
 
 export default function SecuritySettingsScreen() {
     const insets = useSafeAreaInsets();
@@ -57,6 +63,18 @@ export default function SecuritySettingsScreen() {
         }
     }, []);
     const pushToken = getPushToken();
+    // A test fixture for privasys.id's ML-DSA checks, copied to the clipboard.
+    // Test builds only, until Android's ML-DSA keys are confirmed; English,
+    // as nothing here reaches a store build.
+    const copyInteropVector = useCallback(async () => {
+        try {
+            const v = await makeInteropVector();
+            await Clipboard.setStringAsync(JSON.stringify(v));
+            Alert.alert('Copied', 'The ML-DSA test vector is on the clipboard.');
+        } catch (e) {
+            Alert.alert('No test vector', e instanceof Error ? e.message : String(e));
+        }
+    }, []);
 
     return (
         <RNView style={styles.screen} testID="security-settings-screen">
@@ -161,6 +179,18 @@ export default function SecuritySettingsScreen() {
                         {pushKeyState === 'failed' ? <Text style={styles.pushKeyStatus}>{t('settings.pushKeyFailed')}</Text> : null}
                     </>
                 )}
+
+                {TEST_BUILD ? (
+                    <>
+                        <Text style={styles.sectionTitle}>ML-DSA test vector</Text>
+                        <Text style={styles.sectionDescription}>
+                            Test builds only. Signs fixed test values with a throwaway ML-DSA key, deletes the key, and copies the result.
+                        </Text>
+                        <Pressable style={styles.actionButton} onPress={copyInteropVector} accessibilityRole="button" testID="settings-mldsa-vector">
+                            <Text style={styles.actionButtonText}>Copy ML-DSA test vector</Text>
+                        </Pressable>
+                    </>
+                ) : null}
             </ScrollView>
         </RNView>
     );

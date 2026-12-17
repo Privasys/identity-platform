@@ -16,7 +16,9 @@ import { AuthUI, type AuthUIConfig, type SignInResult } from '../ui';
 import { DEVICE_POPUP_URL, deviceLabels, shown, askDevicePopup } from './device-popup';
 import { postToken } from './frame-key';
 import { type DeviceRequest, type SigninRequest, deviceGate, lookupDeviceRequest, lookupSigninRequest, operationGate, sanitiseOperation, sanitiseSigninRequest, signinAllowed, waitAuthenticated } from './idp-approvals';
-import { sessions } from './page-scope';
+import { sessions, sessionForPage } from './page-scope';
+import { beginPageApproval, collectApprovalToken, sanitiseApprovalRequest } from './page-approvals';
+import { servedPageOrigin } from './served-page';
 import type { MessageContext } from './router';
 import { sanitisePitch, sanitiseApp, sanitiseLinkNonce, sanitiseDeviceUserCode, sanitiseAudience, sanitiseMethods, sanitisePresentation, sanitiseSpend } from './sanitise';
 import { SAME_DEVICE_VOUCHER_WINDOW_MS, CEREMONY_VOUCHER_WINDOW_MS, generateSdkKeyPair, sanitiseHost } from './sealed-bridge';
@@ -164,6 +166,8 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
         deviceSignIn?: unknown;
         /** Approve an operation someone started; sanitised below. */
         operationApproval?: unknown;
+        /** An approval the page asks for (AuthFrame.approve); sanitised below. */
+        appApproval?: unknown;
         /** Run a sign-in the hosted page /signin opened; sanitised below. */
         signinRequest?: unknown;
     } = data.config;
@@ -331,6 +335,64 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
     // the list the IdP publishes once it has been fetched below.
     const providers = sanitiseProviders(config.providers);
 
+    // An approval this page asks for, on a key of an app its client stands
+    // for: begun here with the session's own token, naming the page as pinned,
+    // and held to it by the identity provider. Wallet sessions only.
+    if (config.appApproval !== undefined) {
+        const request = sanitiseApprovalRequest((config.appApproval as { request?: unknown } | null)?.request);
+        const page = servedPageOrigin();
+        const key: SessionKey = { platform: pageScope.platform, rpId: RP_ID, clientId: config.clientId! };
+        const session = page === parentOrigin ? await sessionForPage(key, parentOrigin) : undefined;
+        const fail = (error: string): void => { window.parent.postMessage({ type: 'privasys:error', error }, parentOrigin); };
+        if (!request || linkNonce || device || deviceSignIn || signin || config.operationApproval !== undefined) {
+            fail('this approval cannot be asked for here');
+            return;
+        }
+        if (!session?.token || !session.wallet || !tokenSaysWallet(session.token)) {
+            fail('an approval needs a session signed in with the Privasys Wallet');
+            return;
+        }
+        let begun;
+        try {
+            begun = await beginPageApproval(session.token, parentOrigin, request);
+        } catch (err) {
+            fail(err instanceof Error ? err.message : 'the approval could not be asked for');
+            return;
+        }
+        const approvalUI = new AuthUI({
+            onContentHeight,
+            appName: config.appName,
+            rpId: RP_ID,
+            presentation,
+            app,
+            pitch,
+            theme,
+            legal,
+            onNavigate,
+            ...operationGate(begun.operation, parentOrigin),
+        });
+        activeUI = approvalUI;
+        try {
+            await approvalUI.signIn();
+            const approvalToken = await collectApprovalToken(session.token, begun.vaultOp);
+            window.parent.postMessage(
+                { type: 'privasys:result', result: { approved: true, sessionToken: '', method: 'wallet', sessionId: '', approvalToken } },
+                parentOrigin,
+            );
+        } catch (err) {
+            const msg = err instanceof Error ? err.message : '';
+            if (isGateOutcome(msg)) {
+                window.parent.postMessage({ type: 'privasys:result', result: gateOutcomeResult(msg) }, parentOrigin);
+            } else if (msg === 'Authentication cancelled' || msg === 'AuthUI destroyed') {
+                window.parent.postMessage({ type: 'privasys:cancel' }, parentOrigin);
+            } else {
+                fail(msg || 'The approval was not completed');
+            }
+        } finally {
+            if (activeUI === approvalUI) activeUI = null;
+        }
+        return;
+    }
     // An operation someone started elsewhere, to approve, on the identity
     // provider's own pages only.
     if (config.operationApproval !== undefined) {

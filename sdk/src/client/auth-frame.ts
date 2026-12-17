@@ -350,6 +350,31 @@ export class AuthFrame {
         });
     }
 
+    /**
+     * Ask the person to approve an operation on a key of an app this site
+     * stands for, such as letting an updated version of the app open its data
+     * key. `request` is the approval request your control plane made (the
+     * body of privasys.id's /fido2/vault-approval/begin). The gate shows the
+     * approval and the wait on the phone; the wallet card shows what the
+     * approval binds. Resolves with the approval token, bound to that one
+     * operation. Needs a session signed in with the Privasys Wallet;
+     * privasys.id refuses a key of an app this site's client does not stand
+     * for, from a page that is not the client's, and a second approval while
+     * one is open. Rejects with a {@link ConnectError}: 'cancelled' when the
+     * person closes or declines it, 'failed' otherwise. Call it from a click.
+     */
+    async approve(request: Record<string, unknown>): Promise<string> {
+        this.alive();
+        const session = await this.signedIn();
+        if (session.method !== 'wallet') {
+            throw new ConnectError('failed', 'AuthFrame: approve() needs a session signed in with the Privasys Wallet');
+        }
+        const result = await this.ceremony({ appApproval: { request } });
+        if (result.outcome === 'declined') throw new ConnectError('cancelled', 'The approval was declined');
+        if (!result.approved || !result.approvalToken) throw new ConnectError('failed', 'The approval was not completed');
+        return result.approvalToken;
+    }
+
     /** Cancel the gate in progress, if any: connect() rejects with 'cancelled'. */
     cancel(): void {
         this.gate?.cancel();

@@ -26,6 +26,8 @@ export interface GateResult {
     /** A link: the ID token for the page's server. */
     linked?: boolean;
     idToken?: string;
+    /** An approval the page asked for (AuthFrame.approve): its token. */
+    approvalToken?: string;
 }
 
 export interface GateRun {
@@ -149,8 +151,9 @@ export function openGate(opts: {
             case 'privasys:result': {
                 const result = (data.result ?? {}) as GateResult;
                 const s = settle;
-                // An approval's gate stays on its outcome, in the page that holds it.
-                if (result.approved || result.outcome) stop();
+                // An identity provider approval's gate stays on its outcome, in
+                // the page that holds it; a page's own approval hands it back.
+                if ((result.approved || result.outcome) && opts.config.appApproval === undefined) stop();
                 else remove();
                 s?.resolve(result);
                 break;

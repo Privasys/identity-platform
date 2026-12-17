@@ -60,7 +60,7 @@ func TestTheVoucherKeyIsBesideTheTokenKey(t *testing.T) {
 	if got := kidsOf(t, without); len(got) != 1 || got[0] != tokenKid {
 		t.Fatalf("without a voucher key: %v", got)
 	}
-	if _, err := without.IssueEncAuthBind("sid", []byte{1}, []byte{4}); err != ErrNoVoucherKey {
+	if _, err := without.IssueEncAuthBind("sid", []byte{1}, []byte{4}, "client", ""); err != ErrNoVoucherKey {
 		t.Fatalf("a statement without a voucher key: %v", err)
 	}
 
@@ -127,7 +127,7 @@ func TestTheStatementSaysWhatItTiesAndIsNoBearer(t *testing.T) {
 		t.Fatal(err)
 	}
 	payload, sdkPub := []byte("payload"), []byte("sdk pub")
-	stmt, err := iss.IssueEncAuthBind("sid-1", payload, sdkPub)
+	stmt, err := iss.IssueEncAuthBind("sid-1", payload, sdkPub, "site-client", "https://site.example.test")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,8 +141,24 @@ func TestTheStatementSaysWhatItTiesAndIsNoBearer(t *testing.T) {
 	}
 	hash := func(b []byte) string { h := sha256.Sum256(b); return base64.RawURLEncoding.EncodeToString(h[:]) }
 	if claims["iss"] != "https://id.example.test" || claims["aud"] != EncAuthBindAudience || claims["sid"] != "sid-1" ||
-		claims["vch"] != hash(payload) || claims["spk"] != hash(sdkPub) || len(claims) != 7 {
+		claims["vch"] != hash(payload) || claims["spk"] != hash(sdkPub) ||
+		claims["cid"] != "site-client" || claims["org"] != "https://site.example.test" || len(claims) != 9 {
 		t.Fatalf("claims %v", claims)
+	}
+	// No page named (an older frame): the client only.
+	older, err := iss.IssueEncAuthBind("sid-1", payload, sdkPub, "site-client", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	oc := jwt.MapClaims{}
+	if _, err := jwt.ParseWithClaims(older, oc, func(*jwt.Token) (any, error) { return &iss.voucherKey.PublicKey, nil }); err != nil {
+		t.Fatal(err)
+	}
+	if _, has := oc["org"]; has || oc["cid"] != "site-client" {
+		t.Fatalf("older frame: %v", oc)
+	}
+	if _, err := iss.IssueEncAuthBind("sid-1", payload, sdkPub, "", ""); err == nil {
+		t.Fatal("a statement without its client")
 	}
 	if life := claims["exp"].(float64) - claims["iat"].(float64); life <= 0 || life > 300 {
 		t.Fatalf("lives %v s", life)

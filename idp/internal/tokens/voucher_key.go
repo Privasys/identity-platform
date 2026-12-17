@@ -100,23 +100,36 @@ func (iss *Issuer) SignVoucherV2(msg []byte) (sig []byte, kid string, err error)
 // session sid with the SDK key sdkPub, for a few minutes. sdkPub is the raw
 // public key the frame sends: P-256 SEC1 uncompressed for wire v2, X-Wing for
 // wire v3; the statement holds only its hash.
-func (iss *Issuer) IssueEncAuthBind(sid string, voucherPayload, sdkPub []byte) (string, error) {
+//
+// It also says which site opened the session: cid, the client the session
+// belongs to, and org, the page origin the sign-in frame served, checked
+// against that client's registered origins (empty when an older frame named
+// none). The relay hands both to the app (plans/sealed-session-site.md).
+func (iss *Issuer) IssueEncAuthBind(sid string, voucherPayload, sdkPub []byte, cid, org string) (string, error) {
 	if iss.voucherKey == nil {
 		return "", ErrNoVoucherKey
 	}
 	if sid == "" || len(voucherPayload) == 0 || len(sdkPub) == 0 {
 		return "", errors.New("encauth bind: incomplete")
 	}
+	if cid == "" {
+		return "", errors.New("encauth bind: no client")
+	}
 	now := time.Now()
-	return signTypWith(iss.voucherKey, map[string]interface{}{
+	claims := map[string]interface{}{
 		"iss": iss.issuerURL,
 		"aud": EncAuthBindAudience,
 		"sid": sid,
 		"vch": sha256b64(voucherPayload),
 		"spk": sha256b64(sdkPub),
+		"cid": cid,
 		"iat": now.Unix(),
 		"exp": now.Add(EncAuthBindTTL).Unix(),
-	}, EncAuthBindTyp)
+	}
+	if org != "" {
+		claims["org"] = org
+	}
+	return signTypWith(iss.voucherKey, claims, EncAuthBindTyp)
 }
 
 func sha256b64(b []byte) string {

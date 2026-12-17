@@ -303,7 +303,7 @@ func TestTheStatementBindsAnXWingKey(t *testing.T) {
 	sdkPub := make([]byte, XWingPublicKeyLen)
 	_, _ = rand.Read(sdkPub)
 	payload := r.voucher(nil)
-	bind, err := r.iss.IssueEncAuthBind(r.sid, payload, sdkPub)
+	bind, err := r.iss.IssueEncAuthBind(r.sid, payload, sdkPub, "client", "")
 	if err != nil {
 		t.Fatal(err)
 	}

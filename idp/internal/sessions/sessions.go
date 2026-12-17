@@ -66,6 +66,9 @@ type Store struct {
 	// appsOf names the attested apps a client stands for (OID 4.1 ids), so
 	// a client's own subject reaches only those apps' enclaves.
 	appsOf func(clientID string) []string
+	// originOf says whether a page origin is one a client registered, so a
+	// voucher's statement names only a site the client stands for.
+	originOf func(clientID, origin string) (string, bool)
 	// passkeysOf names the public keys (SEC1) of an identity's passkeys at
 	// privasys.id: a voucher is signed by one of them or by nobody.
 	passkeysOf func(userID string) ([][]byte, error)
@@ -104,6 +107,11 @@ func (s *Store) SetClientNameResolver(f func(clientID string) string) { s.client
 
 // SetAppsResolver wires the client registry's attested-apps lookup.
 func (s *Store) SetAppsResolver(f func(clientID string) []string) { s.appsOf = f }
+
+// SetOriginResolver wires the client registry's check of a page origin
+// (clients.Client.AcceptsOrigin, or the identity provider's own origin): it
+// gives the origin in its normal form, and whether the client registered it.
+func (s *Store) SetOriginResolver(f func(clientID, origin string) (string, bool)) { s.originOf = f }
 
 // SetWalletSessionResolver wires the FIDO2 wallet-session lookup into
 // the auth path of /sessions/me and /sessions/{sid}/revoke. Optional

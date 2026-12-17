@@ -60,6 +60,11 @@ func newIDP(t *testing.T, mode, legacyUntil string) *idpEnv {
 	}
 	sess.SetSectorResolver(reg.SectorOf)
 	sess.SetAppsResolver(reg.AppIDsOf)
+	sess.SetOriginResolver(func(clientID, origin string) (string, bool) {
+		norm := clients.NormaliseOrigin(origin)
+		c, err := reg.Get(clientID)
+		return norm, norm != "" && err == nil && c.AcceptsOrigin(norm)
+	})
 	e := &idpEnv{t: t, reg: reg, mux: http.NewServeMux(), db: db, iss: iss, codes: NewCodeStore(), sessions: NewSessionStore(), sess: sess, frames: frames}
 	e.mux.HandleFunc("GET /authorize", HandleAuthorize(reg, e.sessions, testIssuer, nil, nil))
 	e.mux.HandleFunc("POST /token", HandleToken(reg, e.codes, NewDeviceStore(), e.sessions, iss, db, sess, frames))
@@ -201,6 +206,8 @@ type useOpts struct {
 	sdkPub                   []byte
 	// v is the voucher version asked for; 0 sends none.
 	v int
+	// origin is the page the frame serves; empty sends none.
+	origin string
 }
 
 func (b *browser) use(o useOpts) (int, map[string]any) {
@@ -221,6 +228,9 @@ func (b *browser) use(o useOpts) (int, map[string]any) {
 	req := map[string]any{"host": o.host, "sdk_pub": b64(o.sdkPub)}
 	if o.v != 0 {
 		req["v"] = o.v
+	}
+	if o.origin != "" {
+		req["origin"] = o.origin
 	}
 	body, _ := json.Marshal(req)
 	for try := 0; ; try++ {
@@ -287,6 +297,47 @@ func TestTheFrameUsesAVoucherWithAStatementForItsSDKKey(t *testing.T) {
 		if _, err := e.iss.VerifyPlatformAccessToken(out["bind"].(string)); err == nil {
 			t.Fatal("the statement is a bearer")
 		}
+	}
+}
+
+// The statement says which site opened the session: the client always, and
+// the page the frame serves when it names one the client registered. Any
+// other page is refused, never stated without.
+func TestTheStatementNamesTheSiteThatOpenedTheSession(t *testing.T) {
+	e := newIDP(t, "record", "")
+	b := e.browser()
+	b.mustToken(b.code(true), true)
+	b.voucher()
+	c, err := e.reg.Get("privasys-cli")
+	if err != nil {
+		t.Fatal(err)
+	}
+	registered := clients.NormaliseOrigin(c.RedirectURIs[0])
+	code, out := b.use(useOpts{origin: registered + "/"})
+	if code != http.StatusOK {
+		t.Fatalf("a registered origin: %d %v", code, out)
+	}
+	claims := jwt.MapClaims{}
+	if _, _, err := jwt.NewParser().ParseUnverified(out["bind"].(string), claims); err != nil {
+		t.Fatal(err)
+	}
+	if claims["cid"] != "privasys-cli" || claims["org"] != registered {
+		t.Fatalf("the statement says %v", claims)
+	}
+	for _, other := range []string{"https://evil.example", "not an origin", "http://" + strings.TrimPrefix(registered, "https://")} {
+		if code, out := b.use(useOpts{origin: other}); code != http.StatusForbidden || out["error"] != "origin_not_registered" {
+			t.Fatalf("%q: %d %v", other, code, out)
+		}
+	}
+	// An older frame names no page: the client only.
+	code, out = b.use(useOpts{})
+	if code != http.StatusOK {
+		t.Fatalf("no origin: %d %v", code, out)
+	}
+	claims = jwt.MapClaims{}
+	_, _, _ = jwt.NewParser().ParseUnverified(out["bind"].(string), claims)
+	if _, has := claims["org"]; has || claims["cid"] != "privasys-cli" {
+		t.Fatalf("no origin: %v", claims)
 	}
 }
 

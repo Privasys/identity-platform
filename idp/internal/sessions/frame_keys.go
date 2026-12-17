@@ -139,7 +139,12 @@ func (s *Store) clientsOwnAudience(clientID, aud string) bool {
 //	POST /sessions/{sid}/encauth/use
 //	Authorization: Bearer <an access token of this session>
 //	DPoP: <proof by the frame's key, with ath and spk>
-//	Body: {"host":"<app host>", "sdk_pub":"<base64url SEC1 P-256>"}
+//	Body: {"host":"<app host>", "sdk_pub":"<base64url SEC1 P-256>", "origin":"<page origin>"}
+//
+// origin is the page the frame serves, pinned from its parent's first message.
+// It must be one the session's client registered: otherwise 403, never a
+// statement without it. An older frame that names none gets a statement
+// without org.
 func (s *Store) HandleUseEncAuth(issuer *tokens.Issuer, frames *framekey.Verifier) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		sess := s.ownSession(w, r, issuer)
@@ -152,6 +157,8 @@ func (s *Store) HandleUseEncAuth(issuer *tokens.Issuer, frames *framekey.Verifie
 			// V is the voucher version wanted: 1 (absent) for wire v2 with a
 			// P-256 key, 2 for wire v3 with an X-Wing key.
 			V uint8 `json:"v"`
+			// Origin is the page the frame serves.
+			Origin string `json:"origin"`
 		}
 		body, err := io.ReadAll(io.LimitReader(r.Body, 8*1024))
 		if err != nil || json.Unmarshal(body, &req) != nil || req.Host == "" {
@@ -177,6 +184,18 @@ func (s *Store) HandleUseEncAuth(issuer *tokens.Issuer, frames *framekey.Verifie
 		default:
 			httpErr(w, http.StatusBadRequest, "unknown voucher version")
 			return
+		}
+
+		org := ""
+		if req.Origin != "" {
+			ok := false
+			if s.originOf != nil {
+				org, ok = s.originOf(sess.ClientID, req.Origin)
+			}
+			if !ok || org == "" {
+				httpErr(w, http.StatusForbidden, "origin_not_registered")
+				return
+			}
 		}
 
 		if !frames.FromFrame(r) {
@@ -220,7 +239,7 @@ func (s *Store) HandleUseEncAuth(issuer *tokens.Issuer, frames *framekey.Verifie
 				httpErr(w, http.StatusInternalServerError, "stored voucher is malformed")
 				return
 			}
-			bind, err := issuer.IssueEncAuthBind(sess.SID, payload, sdkPub)
+			bind, err := issuer.IssueEncAuthBind(sess.SID, payload, sdkPub, sess.ClientID, org)
 			if err != nil {
 				log.Printf("sessions/encauth: statement for client %s: %v", sess.ClientID, err)
 				httpErr(w, http.StatusServiceUnavailable, "voucher use is not available")
@@ -242,7 +261,7 @@ func (s *Store) HandleUseEncAuth(issuer *tokens.Issuer, frames *framekey.Verifie
 			httpErr(w, http.StatusInternalServerError, "stored voucher is malformed")
 			return
 		}
-		bind, err := issuer.IssueEncAuthBind(sess.SID, payload, sdkPub)
+		bind, err := issuer.IssueEncAuthBind(sess.SID, payload, sdkPub, sess.ClientID, org)
 		if err != nil {
 			log.Printf("sessions/encauth: statement for client %s: %v", sess.ClientID, err)
 			httpErr(w, http.StatusServiceUnavailable, "voucher use is not available")

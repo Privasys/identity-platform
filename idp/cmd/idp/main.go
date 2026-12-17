@@ -253,6 +253,19 @@ func main() {
 	}
 	sessionsStore.SetSectorResolver(clientReg.SectorOf)
 	sessionsStore.SetAppsResolver(clientReg.AppIDsOf)
+	// A voucher's statement names the page that opened the session: one its
+	// client registered, or the identity provider's own.
+	sessionsStore.SetOriginResolver(func(clientID, origin string) (string, bool) {
+		norm := clients.NormaliseOrigin(origin)
+		if norm == "" {
+			return "", false
+		}
+		if norm == clients.NormaliseOrigin(cfg.IssuerURL) {
+			return norm, true
+		}
+		c, err := clientReg.Get(clientID)
+		return norm, err == nil && c.AcceptsOrigin(norm)
+	})
 	sessionsStore.SetClientNameResolver(func(clientID string) string {
 		client, err := clientReg.Get(clientID)
 		if err != nil {

@@ -175,7 +175,7 @@ const C: Record<string, Omit<ScreenCopy, 'id'>> = {
     'signin-unavailable': {
         art: 'wait',
         title: 'Privasys ID can’t be reached right now',
-        description: 'We can’t open the sign-in at the moment. We try again by itself, and you can also try now.',
+        description: 'We can’t open the sign-in at the moment. It opens by itself as soon as Privasys ID is back, or you can try now.',
         bullets: ['Nothing is lost: your work stays on this page.'],
         request: 'can’t reach Privasys ID',
         heading: 'Trying again in {time}',

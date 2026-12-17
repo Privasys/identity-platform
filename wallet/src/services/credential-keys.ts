@@ -59,6 +59,12 @@ const ML_DSA_MARK = 'mldsa65.';
 const ML_DSA_65_PUBLIC_KEY_BYTES = 1952;
 const ML_DSA_65_SIGNATURE_BYTES = 3309;
 
+/**
+ * Android makes ML-DSA holder keys only once a real Android 17 phone has
+ * passed issuance with one (Security's condition); until then, P-256 there.
+ */
+export const ML_DSA_ON_ANDROID = false;
+
 export interface HolderKey {
     /** The native key id: HOLDER_KEY_PREFIX + 32 hex characters. */
     id: string;
@@ -133,11 +139,12 @@ function newKeyId(mark = ''): string {
  */
 export async function makeHolderKey(cNonce: string): Promise<HolderKey> {
     const challenge = bytesToBase64url(sha256(new TextEncoder().encode(cNonce)));
-    if (await NativeKeys.mlDsaHolderKeysAvailable()) {
+    if ((!isAndroid() || ML_DSA_ON_ANDROID) && (await NativeKeys.mlDsaHolderKeysAvailable())) {
         const id = newKeyId(ML_DSA_MARK);
         try {
             const info = await NativeKeys.generateMlDsaHolderKey(id, challenge, HOLDER_KEY_AUTH_SECONDS);
             const jwk = mlDsaJwkOf(info.publicKey);
+            console.log('[credential-keys] holder key made: ML-DSA-65');
             return { id, alg: 'ML-DSA-65', jwk, thumbprint: thumbprintOf(jwk), chain: info.chain };
         } catch (e) {
             // This phone refused an ML-DSA key: a P-256 one, as on any phone.

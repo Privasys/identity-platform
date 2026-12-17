@@ -112,8 +112,18 @@ describe('closing the holder keys\' window', () => {
     });
 });
 
+describe('on Android, for now', () => {
+    it('no ML-DSA holder key is made until a real Android 17 phone has passed', async () => {
+        nk.mlDsaHolderKeysAvailable.mockResolvedValue(true);
+        const k = await makeHolderKey('cn');
+        expect(k.alg).toBe('ES256');
+        expect(nk.generateMlDsaHolderKey).not.toHaveBeenCalled();
+    });
+});
+
 describe('an ML-DSA-65 holder key', () => {
     beforeEach(() => {
+        mockPlatform.OS = 'ios';
         nk.mlDsaHolderKeysAvailable.mockResolvedValue(true);
         nk.generateMlDsaHolderKey.mockResolvedValue({ publicKey: mlDsaPub(), chain: ['bGVhZg==', 'cm9vdA=='] });
     });
@@ -144,7 +154,7 @@ describe('an ML-DSA-65 holder key', () => {
         expect(k.alg).toBe('ES256');
         expect(holderKeyAlg(k.id)).toBe('ES256');
         expect(nk.deleteMlDsaHolderKey).toHaveBeenCalledTimes(1);
-        expect(nk.generateAttestedKey).toHaveBeenCalled();
+        expect(nk.generateKey).toHaveBeenCalledWith(k.id, true);
     });
 
     it('is P-256 on a phone without ML-DSA', async () => {

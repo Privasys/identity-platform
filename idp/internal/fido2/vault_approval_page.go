@@ -19,8 +19,10 @@ import (
 // checks, privasys.id then holds it to that page and its client
 // (plans/sdk-app-approvals.md, part B):
 //
-//   - it comes from privasys.id's own frame (the browser's Origin and
-//     Sec-Fetch-Site, which a page cannot set);
+//   - it comes from privasys.id's own frame, by the browser's Origin and
+//     Sec-Fetch-Site. That holds against another site's page in a browser,
+//     not against a program that holds the session's token and writes the
+//     headers itself: the limits that hold whoever calls are the next three;
 //   - the session is a wallet session;
 //   - the page is one of the session's client's registered origins;
 //   - the handle names an app that client stands for;
@@ -116,7 +118,9 @@ func (h *Handler) claimPageApproval(sid string, until time.Time) error {
 }
 
 // fromOwnFrame: the browser says the request comes from privasys.id's own
-// origin (the frame), not from another site's page.
+// origin (the frame), not from another site's page. A caller that is no
+// browser can write both headers; the session, client and app checks are what
+// hold it.
 func (h *Handler) fromOwnFrame(r *http.Request) bool {
 	if r.Header.Get("Sec-Fetch-Site") != "same-origin" {
 		return false

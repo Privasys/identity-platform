@@ -17,6 +17,7 @@ import { ActivityIndicator, Linking, Pressable, ScrollView, View as RNView } fro
 import { taskStyles } from '@/components/task-styles';
 import { Text, usePalette } from '@/components/Themed';
 import { vaultApprovalStyles } from '@/components/vault-approval-styles';
+import { PromoteEgressRows } from '@/components/PromoteEgressRows';
 import { VaultPolicyRows } from '@/components/VaultPolicyRows';
 import type { ReleaseProvenance } from '@/services/release-provenance';
 import { AV_GENESIS_OP } from '@/services/av-genesis';
@@ -406,6 +407,9 @@ export function VaultApprovalCard({
                 by Privasys), so the holder can read the diff before approving
                 an upgrade. */}
             {provenance ? <ProvenanceRows provenance={provenance} /> : null}
+            {check?.kind === 'ok' && check.egress ? (
+                <PromoteEgressRows egress={check.egress} rowStyle={styles.row} labelStyle={styles.label} valueStyle={styles.value} />
+            ) : null}
             {s.key_type && !isPolicy && !isDestroyed ? (
                 <RNView style={styles.row}>
                     <Text style={styles.label}>{t('vaultApprovals.keyType')}</Text>

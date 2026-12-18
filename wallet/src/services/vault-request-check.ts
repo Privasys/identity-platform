@@ -22,6 +22,7 @@ import type { VaultApprovalRequest } from './vault-approval-api';
 import { checkAppApproval, checkV2, isAppApproval, releaseVerdict, type ReleaseVerdict } from './vault-approval-v2';
 import { claimsTestPlatform, verifyDevGroup } from './vault-dev-check';
 import type { VaultIdentity } from './vault-identity';
+import { promoteEgress, type PromoteEgress } from './vault-egress';
 import { checkReshare, devVaultReleaseFor, vaultReleaseFor, type VaultRelease } from './vault-reshare';
 import { namesAnotherApp } from './vault-approval-batch';
 
@@ -39,6 +40,8 @@ export type VaultCheck =
           /** The rules the approval installs, and the ones in force when it binds them too. */
           newPolicy?: unknown;
           currentPolicy?: unknown;
+          /** A promote: the new version's network line, and whether it drops a live confinement. */
+          egress?: PromoteEgress;
           /** The attribute verifier's genesis: what it creates, and its published release. */
           avGenesis?: { genesis: AvGenesis; platform: AvPlatform; release: AvRelease };
       }
@@ -66,6 +69,16 @@ export async function checkVaultRequest(
     }
     const checked = checkV2(req.vault_op, s, nowSeconds);
     if (!checked || !(await holderIsMine(checked.holder))) return { kind: 'mismatch' };
+    // A promote's network line, bound by the digest the passkey signs: a
+    // relayed profile that is not that one refuses the approval.
+    let egress: PromoteEgress | undefined;
+    if (s.operation === 'promote') {
+        try {
+            egress = promoteEgress(s.measurement, s.target_profile, s.current_profiles);
+        } catch {
+            return { kind: 'mismatch' };
+        }
+    }
     const verdict = await releaseVerdict(checked.builds, {
         hint: typeof s.vault_release === 'string' ? s.vault_release : undefined,
         billingIds: checked.billingIds,
@@ -94,6 +107,7 @@ export async function checkVaultRequest(
     return {
         kind: 'ok',
         ...(avGenesis ? { avGenesis } : {}),
+        ...(egress ? { egress } : {}),
         release: verdict.release,
         platform: verdict.platform,
         successor: checked.successor,

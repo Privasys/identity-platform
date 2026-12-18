@@ -55,6 +55,12 @@ export interface VaultApprovalSummary {
     // published release + old→new code diff for the promote target).
     app_id?: string;
     version_id?: string;
+    // A promote: the pending profile, recomputed against `measurement` so its
+    // network line is bound, and the key's live profiles, which only ever add
+    // a warning. JSON text, as the approval context carries them
+    // (services/vault-egress).
+    target_profile?: unknown;
+    current_profiles?: unknown;
     // Reshare (renewing a threshold key): the resharing context's inputs, which
     // the wallet recomputes the measurement from (services/vault-reshare).
     target_mrenclave?: string;

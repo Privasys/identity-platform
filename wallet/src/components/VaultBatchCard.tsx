@@ -37,6 +37,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SubPageHeader } from '@/components/SubPageHeader';
 import { MONO } from '@/constants/fonts';
+import { PromoteEgressRows } from '@/components/PromoteEgressRows';
+import type { PromoteEgress } from '@/services/vault-egress';
 import { taskStyles } from '@/components/task-styles';
 import { Text, usePalette } from '@/components/Themed';
 import { freshBiometric } from '@/services/biometrics';
@@ -392,6 +394,7 @@ function GroupBlock({
     const p = usePalette();
     const looked = group.subject === 'app' && group.id ? names[group.id] : undefined;
     const unconfirmed = group.subject === 'app' && looked === null;
+    const egress = groupEgress(group.entries);
     // Where the host is and what it runs now; an app's published version.
     const detail =
         group.subject === 'host'
@@ -418,6 +421,9 @@ function GroupBlock({
                 <Text style={styles.meta} testID="vault-batch-group-detail">
                     {detail}
                 </Text>
+            ) : null}
+            {egress ? (
+                <PromoteEgressRows egress={egress} rowStyle={extra.op} labelStyle={styles.lineLabel} valueStyle={styles.lineLabel} />
             ) : null}
             {group.entries.map((entry) => {
                 const kind = describeVaultHandle(entry.handle).kind;
@@ -456,6 +462,18 @@ function GroupBlock({
             })}
         </RNView>
     );
+}
+
+/**
+ * One network line for a group's promotes (one per vault): their mode when
+ * they all agree, not recognised when they do not, and the warning when any
+ * of them drops a confinement. Null for a group with no promote.
+ */
+function groupEgress(entries: VaultBatchGroup['entries']): PromoteEgress | null {
+    const all = entries.filter((e) => e.operation === 'promote').map((e) => e.egress ?? { mode: 'unrecognised' as const, drops: false });
+    if (all.length === 0) return null;
+    const mode = all.every((e) => e.mode === all[0].mode) ? all[0].mode : 'unrecognised';
+    return { mode, drops: all.some((e) => e.drops) };
 }
 
 /** What this card has that the task styles do not: the app groups. */

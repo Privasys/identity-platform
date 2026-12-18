@@ -28,6 +28,7 @@ import { deleteAfterTarget } from './vault-binding';
 import { APPROVAL_MAX_SECONDS, verifyBoundEntry } from './vault-bound-check';
 import { canonicalPolicy, type VaultIdentity } from './vault-identity';
 import { checkAppPolicyV2 } from './app-approval';
+import { promoteEgress, type PromoteEgress } from './vault-egress';
 import { bytesToBase64url as base64url, dashedUuid } from '@/utils/encoding';
 import { hasHiddenChars } from '@/utils/hidden-chars';
 
@@ -82,6 +83,8 @@ export interface VerifiedVaultBatchEntry {
     operation: 'promote' | 'app_policy' | 'revoke_pending' | 'delete_after' | 'retire_tee' | 'update_policy_from';
     /** An update_policy_from in a retiring batch: how many builds it takes away, and nothing else. */
     narrowing?: { removed: number };
+    /** A promote: the new version's network line (bound) and whether it drops a live confinement (advisory). */
+    egress?: PromoteEgress;
     /** An app policy on the current text: its document, exactly as signed, which the check found to hash to what it binds. */
     document?: string;
     /** A binding v2 entry: when its own approval expires (a delete_after
@@ -232,7 +235,18 @@ function verifyV2Entry(
         if (removed === null) throw new VaultBatchRefused('operation');
         narrowing = { removed };
     }
-    const hint = ((e.context ?? {}) as Record<string, unknown>).version_id;
+    const context = (e.context ?? {}) as Record<string, unknown>;
+    const hint = context.version_id;
+    // A promote's network line, bound by the digest the entry binds: a relayed
+    // profile that is not that one refuses the whole batch.
+    let egress: PromoteEgress | undefined;
+    if (e.operation === 'promote') {
+        try {
+            egress = promoteEgress(measurement, context.target_profile, context.current_profiles);
+        } catch {
+            throw new VaultBatchRefused('entry');
+        }
+    }
     return {
         builds: checked.builds,
         billingIds: checked.billingIds,
@@ -245,6 +259,7 @@ function verifyV2Entry(
             vaultOp,
             v2: { exp: checked.exp, ...(successor ? { successor } : {}) },
             ...(narrowing ? { narrowing } : {}),
+            ...(egress ? { egress } : {}),
             ...(e.operation === 'promote' && typeof hint === 'string' && VERSION_ID.test(hint)
                 ? { versionIdHint: hint.toLowerCase() }
                 : {}),

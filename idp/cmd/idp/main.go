@@ -59,6 +59,7 @@ import (
 	"github.com/Privasys/idp/internal/push"
 	"github.com/Privasys/idp/internal/recovery"
 	"github.com/Privasys/idp/internal/sessions"
+	"github.com/Privasys/idp/internal/signinpush"
 	"github.com/Privasys/idp/internal/social"
 	"github.com/Privasys/idp/internal/spend"
 	"github.com/Privasys/idp/internal/store"
@@ -645,6 +646,13 @@ func main() {
 		log.Printf("f5: presentations off (no verifier pins)")
 	}
 	mux.HandleFunc("POST /session/presentation", oidc.HandlePresentation(sessionStore, fido2Handler.WalletSessionEntry(), fido2Handler.DeviceTagOf()))
+	// A sign-in by notification reaches every phone of the identity a reach
+	// handle names, sealed per phone (oidc/notify.go, signinpush).
+	oidc.SetReachStore(db)
+	mux.HandleFunc("POST /session/notify", oidc.HandleNotify(sessionStore, db, signinpush.Ringer(db)))
+	mux.HandleFunc("POST /session/reach-handle/forget", oidc.HandleForgetReachHandle(db))
+	mux.HandleFunc("POST /wallet/reach-handle", oidc.HandleReachHandle(sessionStore, db, fido2Handler.WalletSessionEntry()))
+	mux.HandleFunc("DELETE /wallet/reach-handles", oidc.HandleForgetMyReachHandles(db, fido2Handler.WalletSessionEntry()))
 	// A wallet that lost its credential store deregisters what its device registered.
 	mux.HandleFunc("DELETE /wallet/holder-keys/device", oidc.HandleRemoveDeviceHolderKeys(holderKeys, fido2Handler.WalletSessionEntry(), fido2Handler.DeviceTagOf()))
 	// The fraud path: a production platform admin removes an account's holder
@@ -1068,6 +1076,7 @@ func main() {
 			db.CleanupExpiredRateLimits()
 			db.CleanupStalePushTickets()
 			sessionsStore.CleanupExpired()
+			db.SweepReachHandles()
 		}
 	}()
 

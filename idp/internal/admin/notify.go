@@ -1,23 +1,14 @@
 package admin
 
 import (
-	"crypto/ecdh"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"github.com/Privasys/idp/internal/appmessages"
 	"github.com/Privasys/idp/internal/capasks"
 	"github.com/Privasys/idp/internal/notifymute"
 	"github.com/Privasys/idp/internal/push"
 	"github.com/Privasys/idp/internal/pushseal"
-	"io"
 	"log"
 	"net/http"
-
-	"golang.org/x/crypto/chacha20poly1305"
-	"golang.org/x/crypto/hkdf"
 
 	"github.com/Privasys/idp/internal/store"
 )
@@ -31,52 +22,14 @@ import (
 // generic push with no payload — the wallet registers the key on its
 // next start and later notifications carry data again.
 
-// notifySealInfo domain-separates the HKDF derivation.
-const notifySealInfo = "privasys-notify-v1"
+// notifySealInfo domain-separates the HKDF derivation (pushseal.SealX25519).
+const notifySealInfo = pushseal.X25519Info
 
-// sealToWallet encrypts payload to the wallet's X25519 public key:
-// base64url( eph_pub(32) || nonce(24) || XChaCha20-Poly1305(payload) ),
-// key = HKDF-SHA256(X25519(eph, wallet_pub), info=notifySealInfo),
-// AAD = the notification type. The wallet mirrors this exactly.
+// sealToWallet encrypts payload to the wallet's X25519 public key
+// (pushseal.SealX25519).
 func sealToWallet(encPubB64, typ string, payload []byte) (string, error) {
-	pubRaw, err := base64.RawURLEncoding.DecodeString(encPubB64)
-	if err != nil || len(pubRaw) != 32 {
-		return "", errInvalidKey
-	}
-	curve := ecdh.X25519()
-	walletPub, err := curve.NewPublicKey(pubRaw)
-	if err != nil {
-		return "", err
-	}
-	ephPriv, err := curve.GenerateKey(rand.Reader)
-	if err != nil {
-		return "", err
-	}
-	shared, err := ephPriv.ECDH(walletPub)
-	if err != nil {
-		return "", err
-	}
-	key := make([]byte, chacha20poly1305.KeySize)
-	if _, err := io.ReadFull(hkdf.New(sha256.New, shared, nil, []byte(notifySealInfo)), key); err != nil {
-		return "", err
-	}
-	aead, err := chacha20poly1305.NewX(key)
-	if err != nil {
-		return "", err
-	}
-	nonce := make([]byte, chacha20poly1305.NonceSizeX)
-	if _, err := rand.Read(nonce); err != nil {
-		return "", err
-	}
-	ct := aead.Seal(nil, nonce, payload, []byte(typ))
-	out := make([]byte, 0, 32+len(nonce)+len(ct))
-	out = append(out, ephPriv.PublicKey().Bytes()...)
-	out = append(out, nonce...)
-	out = append(out, ct...)
-	return base64.RawURLEncoding.EncodeToString(out), nil
+	return pushseal.SealX25519(encPubB64, typ, payload)
 }
-
-var errInvalidKey = errors.New("wallet sealing key must be base64url of 32 raw bytes")
 
 // maxSealedV2 bounds an X-Wing-sealed payload in a push (base64url
 // characters). Push services cap a notification at about 4 KB with its

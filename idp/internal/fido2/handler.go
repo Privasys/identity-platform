@@ -820,6 +820,15 @@ func (h *Handler) CompleteRegistration(
 		var subject string
 		if entry.sessionID != "" {
 			session, ok := sessionStore.Get(entry.sessionID)
+			// A sign-in sent to the holder's phones issues nothing until the
+			// holder picked the number the browser shows; a wrong pick, or
+			// another identity, ends it (oidc/notify.go).
+			if ok {
+				if err := sessionStore.MayComplete(entry.sessionID, userID, r.URL.Query().Get("match")); err != nil {
+					errorJSON(w, http.StatusForbidden, err.Error())
+					return
+				}
+			}
 			if ok {
 				relay := buildSessionRelayClaims(r)
 				f5Session := armF5(sessionStore, r, entry.sessionID, credID)
@@ -1112,6 +1121,15 @@ func (h *Handler) CompleteAuthentication(
 		var subject string
 		if entry.sessionID != "" {
 			session, ok := sessionStore.Get(entry.sessionID)
+			// A sign-in sent to the holder's phones issues nothing until the
+			// holder picked the number the browser shows; a wrong pick, or
+			// another identity, ends it (oidc/notify.go).
+			if ok {
+				if err := sessionStore.MayComplete(entry.sessionID, userID, r.URL.Query().Get("match")); err != nil {
+					errorJSON(w, http.StatusForbidden, err.Error())
+					return
+				}
+			}
 			if ok {
 				relay := buildSessionRelayClaims(r)
 				f5Session := armF5(sessionStore, r, entry.sessionID, credID)

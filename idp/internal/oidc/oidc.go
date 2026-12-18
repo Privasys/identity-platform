@@ -538,6 +538,11 @@ type AuthSession struct {
 	// browser reads its state and its code. qrPayload is its wallet link.
 	SignInBinding string
 	qrPayload     string
+
+	// notify is the sign-in's notification to the phones of one identity
+	// (notify.go); handleMinted, that the wallet took its reach handle.
+	notify       *notifyState
+	handleMinted bool
 }
 
 // SessionStore manages pending authorization sessions.

@@ -488,6 +488,9 @@ func migrate(db *sql.DB) error {
 	if err := migrateHolderRecords(db); err != nil {
 		return err
 	}
+	if err := migrateReachHandles(db); err != nil {
+		return err
+	}
 	return migrateAccountDeletion(db)
 }
 

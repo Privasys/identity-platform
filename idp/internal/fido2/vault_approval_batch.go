@@ -81,6 +81,11 @@ type vaultBatchContext struct {
 	Summary   string `json:"summary,omitempty"`
 	AppID     string `json:"app_id,omitempty"`
 	VersionID string `json:"version_id,omitempty"`
+	// Promote only: the new version's network-confinement profile (an
+	// object) and the profiles in force (an array), for the wallet to show.
+	// Bound by nothing: see profileContext.
+	TargetProfile   string `json:"target_profile,omitempty"`
+	CurrentProfiles string `json:"current_profiles,omitempty"`
 }
 
 // vaultBatchEntry is one operation of a batch.

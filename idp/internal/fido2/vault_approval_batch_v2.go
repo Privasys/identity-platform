@@ -126,6 +126,7 @@ func validateVaultBatchV2(label string, entries []vaultBatchEntry, ids []vaultbi
 		// Never the subject of an entry (vault_approval_context.go).
 		e.Context.AppName = ""
 		e.Context.Summary = clipSummary(e.Context.Summary)
+		e.Context.TargetProfile, e.Context.CurrentProfiles = profileContext(e.Operation, e.Context.TargetProfile, e.Context.CurrentProfiles)
 	}
 	if apps != 0 && apps != len(out) {
 		return nil, errors.New("a batch is about apps or about keys: app_policy entries cannot sit beside vault operations")

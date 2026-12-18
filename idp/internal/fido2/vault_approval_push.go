@@ -73,6 +73,14 @@ type vaultApprovalSummary struct {
 	AppID     string `json:"app_id,omitempty"`
 	VersionID string `json:"version_id,omitempty"`
 
+	// Promote only: the new version's network-confinement profile (an
+	// object) and the profiles in force (an array). Bound by nothing: the
+	// wallet recomputes profile_binding_digest from target_profile and
+	// refuses a mismatch; current_profiles only adds a warning. Served with
+	// the pending approval, never carried in a push.
+	TargetProfile   string `json:"target_profile,omitempty"`
+	CurrentProfiles string `json:"current_profiles,omitempty"`
+
 	// Reshare only: the inputs of the resharing context the wallet recomputes
 	// measurement_digest from (target vault build, new vaults in index order,
 	// new threshold, dealing helpers, the unchanged public key). Advisory like
@@ -119,6 +127,12 @@ func (s vaultApprovalSummary) withCurrentPolicy(current json.RawMessage) vaultAp
 	if len(current) > 0 && string(current) != "null" {
 		s.CurrentPolicy = current
 	}
+	return s
+}
+
+// withProfiles carries a promote's profile display context (profileContext).
+func (s vaultApprovalSummary) withProfiles(operation, target, current string) vaultApprovalSummary {
+	s.TargetProfile, s.CurrentProfiles = profileContext(operation, target, current)
 	return s
 }
 

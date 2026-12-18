@@ -82,8 +82,8 @@ type vaultOutcome struct {
 }
 
 type vaultResultEntry struct {
-	sub       string
-	token     string
+	sub   string
+	token string
 	// proof is a holder approval's answer, handed to the caller in place of
 	// a token (VaultApprovalHolderComplete).
 	proof     json.RawMessage
@@ -353,6 +353,11 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 				// (published release + code-diff) from mgmt itself.
 				AppID     string `json:"app_id"`
 				VersionID string `json:"version_id"`
+				// Promote only: the new version's network-confinement
+				// profile and the profiles in force, for the wallet to show
+				// (profileContext). Bound by nothing.
+				TargetProfile   string `json:"target_profile"`
+				CurrentProfiles string `json:"current_profiles"`
 				// VaultRelease is the vaults' release tag (e.g.
 				// "vault-v0.41.0"), a hint for the wallet's own lookup. The
 				// wallet verifies that release itself.
@@ -552,7 +557,8 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 		}.withReshare(req.Operation, req.Context.TargetMrenclave, req.Context.TargetVaults,
 			req.Context.Threshold, req.Context.Helpers, req.Context.PublicKey).
 			withBindingV2(v2Binding, req.MemberIdentities, req.NewPolicy).withCurrentPolicy(req.CurrentPolicy).
-			withSuccessor(req.SuccessorHandle).withVaultRelease(req.Context.VaultRelease).withDocument(req.Document).withRecovery(req.Recovery).withGenesis(req.Genesis), pendingExp)
+			withSuccessor(req.SuccessorHandle).withVaultRelease(req.Context.VaultRelease).withDocument(req.Document).withRecovery(req.Recovery).withGenesis(req.Genesis).
+			withProfiles(req.Operation, req.Context.TargetProfile, req.Context.CurrentProfiles), pendingExp)
 		// Log the REQUEST as well as the completion. Only /complete used to
 		// log ("vault-approval issued"), which reads like a request being
 		// created — so an operator watching the log could not tell an

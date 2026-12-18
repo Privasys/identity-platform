@@ -4,6 +4,8 @@
 package fido2
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"strings"
 
@@ -57,4 +59,32 @@ func checkContextAppID(operation, handle, appID string) error {
 		return errContextAppID
 	}
 	return nil
+}
+
+// profileContextMaxBytes bounds each of a promote's profile fields: a profile
+// is under 1 KiB, and current_profiles a handful of them.
+const profileContextMaxBytes = 64 << 10
+
+// profileContext passes on a promote's network-confinement display context,
+// each field JSON-encoded text: target_profile, the new version's profile (a
+// JSON object), and current_profiles, the profiles in force (a JSON array).
+// Neither is bound: the wallet recomputes profile_binding_digest from
+// target_profile and refuses a mismatch with the bound target, and
+// current_profiles only ever adds a warning. The text is passed on unchanged,
+// or dropped: on another operation, over the bound, or not of its shape.
+func profileContext(operation, target, current string) (string, string) {
+	if operation != "" && operation != string(vaultbinding.BindPromote) {
+		return "", ""
+	}
+	return jsonTextOfKind(target, '{'), jsonTextOfKind(current, '[')
+}
+
+// jsonTextOfKind is v when it is valid JSON of at most profileContextMaxBytes
+// whose value opens with open ('{' an object, '[' an array), else "".
+func jsonTextOfKind(v string, open byte) string {
+	t := bytes.TrimSpace([]byte(v))
+	if len(v) > profileContextMaxBytes || len(t) == 0 || t[0] != open || !json.Valid(t) {
+		return ""
+	}
+	return v
 }

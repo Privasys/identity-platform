@@ -20,6 +20,7 @@ import { sessions, sessionForPage } from './page-scope';
 import { beginPageApproval, collectApprovalToken, sanitiseApprovalRequest } from './page-approvals';
 import { servedPageOrigin } from './served-page';
 import type { MessageContext } from './router';
+import { isReachHandle } from '../reach-handle';
 import { sanitisePitch, sanitiseApp, sanitiseLinkNonce, sanitiseDeviceUserCode, sanitiseAudience, sanitiseMethods, sanitisePresentation, sanitiseSpend } from './sanitise';
 import { SAME_DEVICE_VOUCHER_WINDOW_MS, CEREMONY_VOUCHER_WINDOW_MS, generateSdkKeyPair, sanitiseHost } from './sealed-bridge';
 import { b64urlJson, tokenSaysWallet, isTokenExpired } from './tokens';
@@ -818,9 +819,18 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
             },
             forgetDevice: async (token: string) => {
                 sessions.forgetDevice(token);
+                // A reach handle lives in this site's storage only; privasys.id
+                // forgets it too.
+                if (isReachHandle(token)) {
+                    forgetHandles(idpBase, [token]);
+                    return;
+                }
                 await askDevicePopup(openDevicePopup, { op: 'forget', pushToken: token });
             },
             rememberDevice: async (token: string, label?: string) => {
+                // A reach handle works for this site only: the popup, which
+                // every site reads, keeps phone tokens alone.
+                if (isReachHandle(token)) return;
                 await askDevicePopup(openDevicePopup, { op: 'store', pushToken: token, brokerUrl: config.brokerUrl || '', ...(label ? { label } : {}) });
             },
             headless,
@@ -911,8 +921,8 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
         // that asked, which redeems them itself: this page gets none.
         if (device) {
             if (uiResult?.pushToken && config.brokerUrl && (uiResult.trustDevice || deviceTrusted)) {
-                sessions.saveDeviceHint(uiResult.pushToken, config.brokerUrl,
-                    uiResult.deviceLabel ?? deviceLabels.get(uiResult.pushToken));
+                forgetHandles(idpBase, sessions.saveDeviceHint(uiResult.pushToken, config.brokerUrl,
+                    uiResult.deviceLabel ?? deviceLabels.get(uiResult.pushToken)));
             }
             window.parent.postMessage(
                 { type: 'privasys:result', result: { approved: true, sessionToken: '', method: 'wallet', sessionId: oidcSessionId } },
@@ -924,8 +934,8 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
         const rememberWallet = (): void => {
             if (uiResult?.pushToken && config.brokerUrl && (uiResult.trustDevice || deviceTrusted)) {
                 // The wallet's own name for the phone wins: it is current.
-                sessions.saveDeviceHint(uiResult.pushToken, config.brokerUrl,
-                    uiResult.deviceLabel ?? deviceLabels.get(uiResult.pushToken));
+                forgetHandles(idpBase, sessions.saveDeviceHint(uiResult.pushToken, config.brokerUrl,
+                    uiResult.deviceLabel ?? deviceLabels.get(uiResult.pushToken)));
             }
         };
 
@@ -986,8 +996,8 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
         sessions.store(initKey, session);
         if (session.pushToken && session.brokerUrl && (uiResult?.trustDevice || deviceTrusted)) {
             // A wallet found through the popup keeps the name it has there.
-            sessions.saveDeviceHint(session.pushToken, session.brokerUrl,
-                uiResult?.deviceLabel ?? deviceLabels.get(session.pushToken));
+            forgetHandles(idpBase, sessions.saveDeviceHint(session.pushToken, session.brokerUrl,
+                uiResult?.deviceLabel ?? deviceLabels.get(session.pushToken)));
         }
 
         // 7. The result. The page's persistent frame renews the session and
@@ -1039,4 +1049,17 @@ export async function onGateStart({ data }: MessageContext): Promise<void> {
     const choice = sanitiseChoice(data.choice);
     if (choice && activeUI) activeUI.start(choice);
     return;
+}
+
+/** Tells privasys.id to forget reach handles this browser no longer keeps.
+ *  Best effort: an unused handle lapses on its own. */
+function forgetHandles(idpBase: string, handles: string[]): void {
+    for (const handle of handles) {
+        void fetch(`${idpBase}/session/reach-handle/forget`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ handle }),
+            keepalive: true,
+        }).catch(() => undefined);
+    }
 }

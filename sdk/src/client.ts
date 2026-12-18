@@ -4,6 +4,7 @@
 import type { AuthConfig, AuthEvents, AuthResult, AuthState, AttestationInfo, SessionRelayBinding } from './types';
 import { generateQRPayload } from './qr';
 import { cleanDeviceLabel } from './session';
+import { isReachHandle } from './reach-handle';
 
 const DEFAULT_TIMEOUT = 120_000;
 
@@ -173,7 +174,54 @@ export class PrivasysAuth {
         // the wallet fetches it by hash as soon as the notification opens.
         await qr.descriptorPublished;
 
-        // POST to broker /notify endpoint
+        const request = {
+            sessionId: sid,
+            rpId: this.config.rpId,
+            appName: this.config.appName,
+            origin: this.config.idpOrigin ?? 'privasys.id',
+            brokerUrl: this.config.brokerUrl,
+            ...(this.config.clientId ? { clientId: this.config.clientId } : {}),
+            // How long this page waits for the answer, so the wallet
+            // keeps the request that long and no longer. The broker
+            // dates it on its own clock.
+            expiresIn: pushExpiresIn(this.config.timeout ?? DEFAULT_TIMEOUT),
+            // Pin for the relay-published descriptor: the wallet GETs
+            // /connect/<sessionId> and hash-verifies it, giving the push
+            // path the same attribute/voucher payload as a QR scan
+            // (Expo push data is size-capped, so it can't ride inline).
+            descriptorHash: qr.descriptorHash,
+            ...(sessionRelay
+                ? {
+                    mode: 'session-relay' as const,
+                    sdkPub: sessionRelay.sdkPub,
+                    appHost: sessionRelay.appHost,
+                    ...(sessionRelay.extraAppHosts?.length
+                        ? { extraAppHosts: sessionRelay.extraAppHosts }
+                        : {}),
+                    nonce: sessionRelay.nonce,
+                    spend: sessionRelay.spend,
+                }
+                : {}),
+        };
+
+        // A reach handle: privasys.id notifies every phone of the identity
+        // it names, sealed per phone, and serves these fields only to one
+        // of them. It answers the same whatever the handle, so nothing here
+        // says whether a phone was reached: the page waits as for any push.
+        if (isReachHandle(pushToken)) {
+            if (!this.config.notifyUrl) throw new Error("Push notification failed: no notify endpoint for a reach handle");
+            const resp = await fetch(this.config.notifyUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ session_id: sid, handle: pushToken, relay: relayFields(request) }),
+            });
+            if (!resp.ok) {
+                throw new Error(`Push notification failed: ${resp.status}`);
+            }
+            return this.waitForResult(sid);
+        }
+
+        // A phone's push token: the relay's /notify.
         const brokerBase = this.config.brokerUrl
             .replace('wss://', 'https://')
             .replace('ws://', 'http://')
@@ -182,36 +230,7 @@ export class PrivasysAuth {
         const resp = await fetch(`${brokerBase}/notify`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                pushToken,
-                sessionId: sid,
-                rpId: this.config.rpId,
-                appName: this.config.appName,
-                origin: this.config.idpOrigin ?? 'privasys.id',
-                brokerUrl: this.config.brokerUrl,
-                ...(this.config.clientId ? { clientId: this.config.clientId } : {}),
-                // How long this page waits for the answer, so the wallet
-                // keeps the request that long and no longer. The broker
-                // dates it on its own clock.
-                expiresIn: pushExpiresIn(this.config.timeout ?? DEFAULT_TIMEOUT),
-                // Pin for the relay-published descriptor: the wallet GETs
-                // /connect/<sessionId> and hash-verifies it, giving the push
-                // path the same attribute/voucher payload as a QR scan
-                // (Expo push data is size-capped, so it can't ride inline).
-                descriptorHash: qr.descriptorHash,
-                ...(sessionRelay
-                    ? {
-                        mode: 'session-relay' as const,
-                        sdkPub: sessionRelay.sdkPub,
-                        appHost: sessionRelay.appHost,
-                        ...(sessionRelay.extraAppHosts?.length
-                            ? { extraAppHosts: sessionRelay.extraAppHosts }
-                            : {}),
-                        nonce: sessionRelay.nonce,
-                        spend: sessionRelay.spend,
-                    }
-                    : {}),
-            }),
+            body: JSON.stringify({ pushToken, ...request }),
         });
 
         if (!resp.ok) {
@@ -265,7 +284,10 @@ export class PrivasysAuth {
                     sessionToken: msg.sessionToken as string,
                     sessionId,
                     attestation: msg.attestation as AttestationInfo | undefined,
-                    pushToken: (msg.pushToken as string | undefined) || undefined,
+                    // A reach handle from privasys.id when the wallet has
+                    // one; else the phone's own push token.
+                    pushToken: (isReachHandle(msg.reachHandle) ? msg.reachHandle : undefined)
+                        || (msg.pushToken as string | undefined) || undefined,
                     deviceLabel: cleanDeviceLabel(msg.deviceLabel),
                     attributes: (msg.attributes as Record<string, string> | undefined) || undefined,
                     sessionRelay: (msg.sessionRelay as SessionRelayBinding | undefined) || undefined,
@@ -307,4 +329,23 @@ export class PrivasysAuth {
             this.activeConnections.delete(sessionId);
         }
     }
+}
+
+/**
+ * The fields the relay push carried, as privasys.id keeps them for the
+ * notified phone: strings only, the others encoded as JSON, absent ones
+ * left out. `expiresIn` becomes `expiresAt` (unix seconds), as the relay
+ * dated it. The app name is not sent: the wallet shows the client's
+ * registered name.
+ */
+export function relayFields(request: Record<string, unknown>): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(request)) {
+        if (v === undefined || v === null || k === 'appName' || k === 'expiresIn') continue;
+        out[k] = typeof v === 'string' ? v : JSON.stringify(v);
+    }
+    if (typeof request.expiresIn === 'number') {
+        out.expiresAt = String(Math.floor(Date.now() / 1000) + request.expiresIn);
+    }
+    return out;
 }

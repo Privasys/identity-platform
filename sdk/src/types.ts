@@ -37,6 +37,13 @@ export interface AuthConfig {
      *  descriptor / push payload) so it can anchor the EncAuth voucher on
      *  the same IdP session row (`sid`) the issued JWT will carry. */
     clientId?: string;
+    /**
+     * privasys.id's notify endpoint (`https://privasys.id/session/notify`).
+     * A remembered wallet held as a reach handle (`prh1.…`) is notified
+     * there, on every phone of its identity; a phone's push token is
+     * notified through the relay, as before.
+     */
+    notifyUrl?: string;
 }
 
 /** Attestation information returned from the wallet. */
@@ -58,7 +65,9 @@ export interface AuthResult {
     attestation?: AttestationInfo;
     /** The session ID used for this authentication. */
     sessionId: string;
-    /** Push token for sending future auth requests (wallet only). */
+    /** How to reach the wallet for a future sign-in: a reach handle from
+     *  privasys.id (`prh1.…`, every phone of the identity, this site
+     *  only), or a phone's push token from an older wallet. */
     pushToken?: string;
     /** The name the wallet gives this phone (its model, or what the holder
      *  renamed it to). Absent from wallets that predate it. */

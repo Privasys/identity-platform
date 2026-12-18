@@ -1509,6 +1509,11 @@ export class AuthUI {
                 appName: this.cfg.appName,
                 privacyPolicyUrl: this.cfg.privacyPolicyUrl,
                 clientId: this.cfg.clientId,
+                // privasys.id's own notify, for a wallet remembered as a
+                // reach handle (client.ts).
+                ...(this.cfg.fido2Base
+                    ? { notifyUrl: this.cfg.fido2Base.replace(/\/fido2\/?$/, '') + '/session/notify' }
+                    : {}),
             }, {
                 onStateChange: (s: AuthState) => {
                     const map: Record<string, UIState> = {

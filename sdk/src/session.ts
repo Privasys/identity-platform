@@ -2,6 +2,7 @@
 // Licensed under the GNU Affero General Public License v3.0.
 
 import type { AuthSession } from './types';
+import { isReachHandle } from './reach-handle';
 
 /** The relying party of every session: the wallet keys a person's credential
  *  by rpId, so another value would be another person. */
@@ -182,8 +183,11 @@ export class SessionManager {
     }
 
     /** Remember a wallet, or mark a remembered one as just used. Its label
-     *  and first date are kept unless a new label is given. */
-    saveDeviceHint(pushToken: string, brokerUrl: string, label?: string): void {
+     *  and first date are kept unless a new label is given. A reach handle
+     *  replaces the other handles this site holds (it reaches every phone
+     *  of its identity) and a phone token kept under the same name; the
+     *  handles it replaces are returned, for privasys.id to forget. */
+    saveDeviceHint(pushToken: string, brokerUrl: string, label?: string): string[] {
         const now = Date.now();
         const devices = this.getDevices();
         const known = devices.find((d) => d.pushToken === pushToken);
@@ -194,7 +198,12 @@ export class SessionManager {
             addedAt: known?.addedAt ?? known?.updatedAt ?? now,
             ...((label || known?.label) ? { label: (label || known?.label)!.slice(0, 80) } : {}),
         };
-        this.putDevices([hint, ...devices.filter((d) => d.pushToken !== pushToken)]);
+        const replaced = isReachHandle(pushToken)
+            ? devices.filter((d) => d.pushToken !== pushToken
+                && (isReachHandle(d.pushToken) || (!!hint.label && d.label === hint.label)))
+            : [];
+        this.putDevices([hint, ...devices.filter((d) => d.pushToken !== pushToken && !replaced.includes(d))]);
+        return replaced.map((d) => d.pushToken).filter(isReachHandle);
     }
 
     /** The most recently used remembered wallet, if any. */

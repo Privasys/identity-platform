@@ -5,14 +5,11 @@ package oidc
 
 import (
 	"crypto/ed25519"
-	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"math/big"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -32,9 +29,8 @@ import (
 // recorded at /authorize. The push carries a sealed reference only: the phone
 // fetches the request (GET /session/request) with a proof made by its
 // push-bind key, which privasys.id accepts only from a phone registered to the
-// identity it notified. The holder then picks, from three, the number the
-// browser shows; privasys.id checks it before it issues anything, and a wrong
-// or missing pick ends the sign-in.
+// identity it notified. Only that identity completes the sign-in: anyone
+// else ends it, and no other path completes it.
 //
 // What privasys.id learns here (that an identity is asked to sign in at a
 // site) lives only on the pending sign-in, and goes with it at its answer or
@@ -81,133 +77,71 @@ var relayKey = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,31}$`)
 // notifyState is a sign-in's notification: kept on the pending sign-in only.
 type notifyState struct {
 	userID   string
-	code     string
-	choices  [3]string
 	relay    map[string]string
 	rings    int
 	lastRing time.Time
 }
 
-// matchNumber is a two-digit number from crypto/rand.
-func matchNumber() string {
-	n, err := rand.Int(rand.Reader, big.NewInt(100))
-	if err != nil {
-		panic(err)
-	}
-	return fmt.Sprintf("%02d", n.Int64())
-}
-
-// newNotifyState takes the sign-in's code and draws two distinct decoys.
-func newNotifyState(userID, code string, relay map[string]string) *notifyState {
-	n := &notifyState{userID: userID, relay: relay, code: code}
-	n.choices[0] = n.code
-	for i := 1; i < 3; {
-		d := matchNumber()
-		if d != n.choices[0] && d != n.choices[1] {
-			n.choices[i] = d
-			i++
-		}
-	}
-	return n
-}
-
-// shuffled is the three numbers in a fresh random order.
-func (n *notifyState) shuffled() []string {
-	out := []string{n.choices[0], n.choices[1], n.choices[2]}
-	for i := len(out) - 1; i > 0; i-- {
-		j, err := rand.Int(rand.Reader, big.NewInt(int64(i+1)))
-		if err != nil {
-			panic(err)
-		}
-		out[i], out[j.Int64()] = out[j.Int64()], out[i]
-	}
-	return out
-}
-
-// fallbackKey makes the code shown for a sign-in this server does not hold.
-var fallbackKey = func() []byte {
-	k := make([]byte, 32)
-	if _, err := rand.Read(k); err != nil {
-		panic(err)
-	}
-	return k
-}()
-
-// fallbackCode is a stable code for a session id this server does not hold.
-func fallbackCode(id string) string {
-	m := hmac.New(sha256.New, fallbackKey)
-	m.Write([]byte(id))
-	sum := m.Sum(nil)
-	return fmt.Sprintf("%02d", (int(sum[0])<<8|int(sum[1]))%100)
-}
-
 // ring is a notify call for sign-in id by a handle that resolved to userID,
-// clientID and origin (all "" for a handle that did not). code is what the
-// browser shows: one per sign-in, the same whatever the handle, so the answer
-// tells nothing about the handle. send says whether to notify now: only for a
-// pending sign-in of the handle's client and origin, by its first identity.
-func (ss *SessionStore) ring(id, userID, clientID, origin string, relay map[string]string, now time.Time) (code string, exp time.Time, send bool) {
+// clientID and origin (all "" for a handle that did not). It says whether to
+// notify now: only for a pending sign-in of the handle's client and origin,
+// by its first identity, within the ring limits.
+func (ss *SessionStore) ring(id, userID, clientID, origin string, relay map[string]string, now time.Time) (exp time.Time, send bool) {
 	ss.mu.Lock()
 	defer ss.mu.Unlock()
 	s, ok := ss.sessions[id]
-	if !ok || now.After(s.ExpiresAt) {
-		return fallbackCode(id), time.Time{}, false
-	}
-	if s.matchCode == "" {
-		s.matchCode = matchNumber()
-	}
-	if userID == "" || s.Authenticated || s.Facts.Device || s.Facts.Page == "" ||
-		s.ClientID != clientID || s.Facts.Page != origin {
-		return s.matchCode, time.Time{}, false
+	if !ok || now.After(s.ExpiresAt) || userID == "" || s.Authenticated || s.Facts.Device ||
+		s.Facts.Page == "" || s.ClientID != clientID || s.Facts.Page != origin {
+		return time.Time{}, false
 	}
 	if s.notify == nil {
-		s.notify = newNotifyState(userID, s.matchCode, relay)
+		s.notify = &notifyState{userID: userID, relay: relay}
 	}
 	n := s.notify
 	if n.userID != userID {
-		// Another identity's handle: it rings nothing, and learns nothing.
-		return s.matchCode, time.Time{}, false
+		// Another identity's handle: it rings nothing.
+		return time.Time{}, false
 	}
 	if n.rings >= notifyMaxRings || (n.rings > 0 && now.Sub(n.lastRing) < notifyResendAfter) {
-		return n.code, s.ExpiresAt, false
+		return time.Time{}, false
 	}
 	n.rings++
 	n.lastRing = now
-	return n.code, s.ExpiresAt, true
+	return s.ExpiresAt, true
 }
 
-// notified is the identity a pending sign-in notified, its relay fields and
-// its numbers in a fresh order; ok is false when nobody was notified.
-func (ss *SessionStore) notified(id string) (userID string, relay map[string]string, match []string, ok bool) {
+// notified is the identity a pending sign-in notified and its relay fields;
+// ok is false when nobody was notified.
+func (ss *SessionStore) notified(id string) (userID string, relay map[string]string, ok bool) {
 	ss.mu.Lock()
 	defer ss.mu.Unlock()
 	s, found := ss.sessions[id]
 	if !found || s.notify == nil {
-		return "", nil, nil, false
+		return "", nil, false
 	}
-	return s.notify.userID, s.notify.relay, s.notify.shuffled(), true
+	return s.notify.userID, s.notify.relay, true
 }
 
 // MayComplete is the check before a wallet's sign-in issues anything. A
 // sign-in nobody was notified for passes. A notified one passes only for the
-// identity it notified, with the number the browser shows; anything else ends
-// it, as a decline does. On a pass, the notification is dropped.
-func (ss *SessionStore) MayComplete(id, userID, pick string) error {
+// identity it notified; another identity ends it, as a decline does. On a
+// pass, the notification is dropped and the sign-in completes as before.
+func (ss *SessionStore) MayComplete(id, userID string) error {
 	ss.mu.Lock()
 	defer ss.mu.Unlock()
 	s, ok := ss.sessions[id]
 	if !ok || s.notify == nil {
 		return nil
 	}
-	if s.notify.userID != userID || pick == "" || pick != s.notify.code {
+	if s.notify.userID != userID {
 		delete(ss.sessions, id)
-		return errMatch
+		return errNotNotified
 	}
 	s.notify = nil
 	return nil
 }
 
-var errMatch = fmt.Errorf("the number did not match: this sign-in is over")
+var errNotNotified = fmt.Errorf("this sign-in was sent to another identity: it is over")
 
 // mintable says whether userID may get a handle for a sign-in it completed,
 // and for which client and origin; a sign-in gives one handle.
@@ -222,7 +156,7 @@ func (ss *SessionStore) mintable(id, userID string) (clientID, origin string, ok
 	return s.ClientID, s.Facts.Page, true
 }
 
-// DropNotify ends a sign-in's notification without a pick: only for a path
+// DropNotify ends a sign-in's notification: only for a path
 // where the person completes it in this browser themselves (a social
 // provider), never for one a phone answers.
 func (ss *SessionStore) DropNotify(id string) {
@@ -276,9 +210,9 @@ func validRelay(m map[string]string) bool {
 //
 //	POST /session/notify {"session_id", "handle", "relay": {...}}
 //
-// The answer is always {"ok": true, "code": "NN"}, the number the browser
-// shows: the same for an unknown handle, a sign-in it may not ring, no phone,
-// or a limit, so it tells nothing about a handle or a holder.
+// The answer is always {"ok": true}: the same for an unknown handle, a
+// sign-in it may not ring, no phone, or a limit, so it tells nothing about a
+// handle or a holder.
 func HandleNotify(ss *SessionStore, reach ReachStore, ringer SignInRinger) http.HandlerFunc {
 	perIP := newCallerLimit(notifyPerIPMinute)
 	perHandle := newWindowLimit(notifyPerHandle, notifyHandleWindow)
@@ -300,12 +234,12 @@ func HandleNotify(ss *SessionStore, reach ReachStore, ringer SignInRinger) http.
 				userID, clientID, origin = u, c, o
 			}
 		}
-		code, exp, send := ss.ring(body.SessionID, userID, clientID, origin, body.Relay, time.Now())
+		exp, send := ss.ring(body.SessionID, userID, clientID, origin, body.Relay, time.Now())
 		if send {
 			go ringer(userID, body.SessionID, exp)
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "code": code})
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
 	}
 }
 

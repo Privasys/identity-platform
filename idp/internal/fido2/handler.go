@@ -820,11 +820,10 @@ func (h *Handler) CompleteRegistration(
 		var subject string
 		if entry.sessionID != "" {
 			session, ok := sessionStore.Get(entry.sessionID)
-			// A sign-in sent to the holder's phones issues nothing until the
-			// holder picked the number the browser shows; a wrong pick, or
-			// another identity, ends it (oidc/notify.go).
+			// A sign-in sent to the holder's phones issues nothing to another
+			// identity, which ends it (oidc/notify.go).
 			if ok {
-				if err := sessionStore.MayComplete(entry.sessionID, userID, r.URL.Query().Get("match")); err != nil {
+				if err := sessionStore.MayComplete(entry.sessionID, userID); err != nil {
 					errorJSON(w, http.StatusForbidden, err.Error())
 					return
 				}
@@ -1121,11 +1120,10 @@ func (h *Handler) CompleteAuthentication(
 		var subject string
 		if entry.sessionID != "" {
 			session, ok := sessionStore.Get(entry.sessionID)
-			// A sign-in sent to the holder's phones issues nothing until the
-			// holder picked the number the browser shows; a wrong pick, or
-			// another identity, ends it (oidc/notify.go).
+			// A sign-in sent to the holder's phones issues nothing to another
+			// identity, which ends it (oidc/notify.go).
 			if ok {
-				if err := sessionStore.MayComplete(entry.sessionID, userID, r.URL.Query().Get("match")); err != nil {
+				if err := sessionStore.MayComplete(entry.sessionID, userID); err != nil {
 					errorJSON(w, http.StatusForbidden, err.Error())
 					return
 				}

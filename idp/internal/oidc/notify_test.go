@@ -105,7 +105,7 @@ func notify(t *testing.T, h http.HandlerFunc, sid, handle string) map[string]any
 	}
 	var out map[string]any
 	json.Unmarshal(rec.Body.Bytes(), &out)
-	if out["ok"] != true || len(out["code"].(string)) != 2 {
+	if len(out) != 1 || out["ok"] != true {
 		t.Fatalf("notify answer: %v", out)
 	}
 	return out
@@ -129,7 +129,7 @@ func TestNotifyHandleIsBoundToItsSite(t *testing.T) {
 
 	pendingAt(ss, "sid-b", siteB)
 	notify(t, h, "sid-b", handleA)
-	if _, _, _, ok := ss.notified("sid-b"); ok || r.count() != 0 {
+	if _, _, ok := ss.notified("sid-b"); ok || r.count() != 0 {
 		t.Fatalf("a site A handle rang a site B sign-in (%d rings)", r.count())
 	}
 
@@ -149,17 +149,17 @@ func TestNotifyHandleIsBoundToItsSite(t *testing.T) {
 	}
 }
 
-// The browser's code is the one the phone must pick; one ring and one resend.
-func TestNotifyCodeAndResend(t *testing.T) {
+// One ring and one resend, no sooner than notifyResendAfter.
+func TestNotifyResend(t *testing.T) {
 	ss, reach, r := NewSessionStore(), newFakeReach(), &rang{}
 	h := HandleNotify(ss, reach, r.ringer())
 	handle, _ := reach.MintReachHandle(alice, "privasys-cli", siteA)
 	pendingAt(ss, "sid", siteA)
-	first := notify(t, h, "sid", handle)["code"]
+	notify(t, h, "sid", handle)
 	waitRing(t, r)
-	again := notify(t, h, "sid", handle)["code"]
-	if again != first || r.count() != 1 {
-		t.Fatalf("an early resend rang (%d) or changed the code", r.count())
+	notify(t, h, "sid", handle)
+	if r.count() != 1 {
+		t.Fatalf("an early resend rang (%d)", r.count())
 	}
 	ss.mu.Lock()
 	ss.sessions["sid"].notify.lastRing = time.Now().Add(-time.Minute)
@@ -200,7 +200,7 @@ func TestNotifiedRequestOnlyForTheNotifiedIdentity(t *testing.T) {
 	reach.binds[bob+"|"+phone] = base64.RawURLEncoding.EncodeToString(pub)
 	handle, _ := reach.MintReachHandle(alice, "privasys-cli", siteA)
 	pendingAt(ss, "sid", siteA)
-	code := notify(t, HandleNotify(ss, reach, r.ringer()), "sid", handle)["code"].(string)
+	notify(t, HandleNotify(ss, reach, r.ringer()), "sid", handle)
 	waitRing(t, r)
 	get := func(mod func(*http.Request)) *httptest.ResponseRecorder {
 		req := httptest.NewRequest("GET", RequestPath+"?session_id=sid", nil)
@@ -235,91 +235,43 @@ func TestNotifiedRequestOnlyForTheNotifiedIdentity(t *testing.T) {
 		t.Fatalf("alice's phone: %d %s", rec.Code, rec.Body.String())
 	}
 	var out struct {
-		Match []string          `json:"match"`
 		Relay map[string]string `json:"relay"`
 	}
 	json.Unmarshal(rec.Body.Bytes(), &out)
-	if len(out.Match) != 3 || out.Relay["brokerUrl"] != "wss://relay.example" {
+	if out.Relay["brokerUrl"] != "wss://relay.example" || strings.Contains(rec.Body.String(), "\"match\"") {
 		t.Fatalf("request: %s", rec.Body.String())
-	}
-	seen := map[string]bool{}
-	for _, m := range out.Match {
-		seen[m] = true
-	}
-	if len(seen) != 3 || !seen[code] {
-		t.Fatalf("match %v, code %s", out.Match, code)
 	}
 	// A sign-in nobody was notified for reads as before, with no proof.
 	pendingAt(ss, "sid-qr", siteA)
-	if rec := get(func(q *http.Request) { q.URL.RawQuery = "session_id=sid-qr" }); rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "\"match\"") {
+	if rec := get(func(q *http.Request) { q.URL.RawQuery = "session_id=sid-qr" }); rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "\"relay\"") {
 		t.Fatalf("QR sign-in: %d %s", rec.Code, rec.Body.String())
 	}
 }
 
-// The numbers: three distinct, the code among them, in a fresh order.
-func TestMatchNumbers(t *testing.T) {
-	for i := 0; i < 200; i++ {
-		n := newNotifyState(alice, matchNumber(), nil)
-		c := n.choices
-		if c[0] == c[1] || c[0] == c[2] || c[1] == c[2] || c[0] != n.code || len(n.code) != 2 {
-			t.Fatalf("choices %v code %s", c, n.code)
-		}
-	}
-	n := newNotifyState(alice, matchNumber(), nil)
-	pos := map[int]bool{}
-	for i := 0; i < 200; i++ {
-		for j, v := range n.shuffled() {
-			if v == n.code {
-				pos[j] = true
-			}
-		}
-	}
-	if len(pos) != 3 {
-		t.Fatalf("the code sits at %v only", pos)
-	}
-}
-
-// Nothing is issued without the right pick by the notified identity; a wrong
-// or missing pick, or another identity, ends the sign-in.
+// Nothing is issued to another identity than the one notified, which ends the
+// sign-in; the notified identity passes.
 func TestMayComplete(t *testing.T) {
-	setup := func() (*SessionStore, string) {
-		ss := NewSessionStore()
-		pendingAt(ss, "sid", siteA)
-		code, _, _ := ss.ring("sid", alice, "privasys-cli", siteA, nil, time.Now())
-		return ss, code
+	ss := NewSessionStore()
+	pendingAt(ss, "sid", siteA)
+	ss.ring("sid", alice, "privasys-cli", siteA, nil, time.Now())
+	if ss.MayComplete("sid", bob) == nil {
+		t.Fatal("another identity passed")
 	}
-	wrong := func(code string) string {
-		if code == "00" {
-			return "01"
-		}
-		return "00"
+	if _, ok := ss.Get("sid"); ok {
+		t.Fatal("the sign-in lives on after another identity")
 	}
-	for name, try := range map[string]func(code string) (string, string){
-		"wrong pick":       func(c string) (string, string) { return alice, wrong(c) },
-		"no pick":          func(c string) (string, string) { return alice, "" },
-		"another identity": func(c string) (string, string) { return bob, c },
-	} {
-		ss, code := setup()
-		user, pick := try(code)
-		if ss.MayComplete("sid", user, pick) == nil {
-			t.Errorf("%s: passed", name)
-		}
-		if _, ok := ss.Get("sid"); ok {
-			t.Errorf("%s: the sign-in lives on", name)
-		}
-		_ = code
-	}
-	ss, code := setup()
-	if err := ss.MayComplete("sid", alice, code); err != nil {
+	pendingAt(ss, "sid2", siteA)
+	ss.ring("sid2", alice, "privasys-cli", siteA, nil, time.Now())
+	if err := ss.MayComplete("sid2", alice); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, ok := ss.notified("sid"); ok {
+	if _, _, ok := ss.notified("sid2"); ok {
 		t.Fatal("the notification outlived its answer")
 	}
 	// Not notified: passes as before.
 	pendingAt(ss, "sid-qr", siteA)
-	if ss.MayComplete("sid-qr", bob, "") != nil {
-		t.Fatal("a QR sign-in needs no pick")
+	if ss.MayComplete("sid-qr", bob) != nil {
+		t.Fatal("a QR sign-in")
 	}
 }
 
@@ -399,50 +351,49 @@ func TestNotifyHandleIsBoundToItsClient(t *testing.T) {
 		Facts: RequestFacts{Page: "https://privasys.id"},
 	})
 	notify(t, h, "sid-other", handle)
-	if _, _, _, ok := ss.notified("sid-other"); ok || r.count() != 0 {
+	if _, _, ok := ss.notified("sid-other"); ok || r.count() != 0 {
 		t.Fatalf("another client's sign-in rang (%d)", r.count())
 	}
 }
 
-// Security's amendment 2: the code is one per sign-in, the same for a valid
-// handle, a bad one, or one that may not ring; stable for an unknown sign-in.
-func TestNotifyCodeTellsNothingAboutTheHandle(t *testing.T) {
+// The answer to a notify call is the same whatever the handle.
+func TestNotifyAnswerTellsNothingAboutTheHandle(t *testing.T) {
 	ss, reach, r := NewSessionStore(), newFakeReach(), &rang{}
 	h := HandleNotify(ss, reach, r.ringer())
 	good, _ := reach.MintReachHandle(alice, "privasys-cli", siteA)
 	pendingAt(ss, "sid", siteA)
-	bad1 := notify(t, h, "sid", "prh1.bad")["code"]
-	bad2 := notify(t, h, "sid", "prh1.bad")["code"]
-	other := notify(t, h, "sid", "prh1.other")["code"]
-	valid := notify(t, h, "sid", good)["code"]
-	waitRing(t, r)
-	if bad1 != bad2 || bad1 != other || bad1 != valid {
-		t.Fatalf("codes differ: %v %v %v %v", bad1, bad2, other, valid)
+	body := func(handle, sid string) string {
+		b, _ := json.Marshal(map[string]any{"session_id": sid, "handle": handle, "relay": map[string]string{}})
+		rec := httptest.NewRecorder()
+		h(rec, httptest.NewRequest("POST", "/session/notify", bytes.NewReader(b)))
+		return strconv.Itoa(rec.Code) + rec.Body.String()
 	}
-	u1 := notify(t, h, "sid-unknown", "prh1.bad")["code"]
-	u2 := notify(t, h, "sid-unknown", good)["code"]
-	if u1 != u2 {
-		t.Fatalf("an unknown sign-in's code moves: %v %v", u1, u2)
+	valid := body(good, "sid")
+	waitRing(t, r)
+	for _, other := range []string{body("prh1.bad", "sid"), body("prh1.bad", "sid-unknown"), body(good, "sid-unknown")} {
+		if other != valid {
+			t.Fatalf("answers differ: %q %q", valid, other)
+		}
 	}
 }
 
 // Security's amendment 3: a notified sign-in completes through no path until
-// MayComplete passed.
-func TestNotifiedSignInCompletesOnlyAfterThePick(t *testing.T) {
+// MayComplete passed for the notified identity.
+func TestNotifiedSignInCompletesOnlyThroughMayComplete(t *testing.T) {
 	ss := NewSessionStore()
 	pendingAt(ss, "sid", siteA)
-	code, _, _ := ss.ring("sid", alice, "privasys-cli", siteA, nil, time.Now())
+	ss.ring("sid", alice, "privasys-cli", siteA, nil, time.Now())
 	if ss.CompleteIfPending("sid", alice, "c1") || ss.Complete("sid", alice, "c2") {
-		t.Fatal("completed without the pick")
+		t.Fatal("completed without MayComplete")
 	}
 	if s, _ := ss.Get("sid"); s.Authenticated || s.AuthCode != "" {
 		t.Fatal("the sign-in is marked")
 	}
-	if err := ss.MayComplete("sid", alice, code); err != nil {
+	if err := ss.MayComplete("sid", alice); err != nil {
 		t.Fatal(err)
 	}
 	if !ss.CompleteIfPending("sid", alice, "c3") {
-		t.Fatal("the pick passed and the sign-in still does not complete")
+		t.Fatal("MayComplete passed and the sign-in still does not complete")
 	}
 	// A social sign-in in the browser drops the notification first.
 	pendingAt(ss, "sid-social", siteA)

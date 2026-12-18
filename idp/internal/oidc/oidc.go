@@ -543,9 +543,6 @@ type AuthSession struct {
 	// (notify.go); handleMinted, that the wallet took its reach handle.
 	notify       *notifyState
 	handleMinted bool
-	// matchCode is the number a notification shows for this sign-in, made
-	// at the first notify call whatever its handle (notify.go).
-	matchCode string
 }
 
 // SessionStore manages pending authorization sessions.
@@ -611,7 +608,8 @@ func (ss *SessionStore) Complete(sessionID, userID, authCode string) bool {
 	defer ss.mu.Unlock()
 	s, ok := ss.sessions[sessionID]
 	// A sign-in sent to the holder's phones completes only after
-	// MayComplete passed (notify.go): any other path fails closed.
+	// MayComplete passed for the identity it notified (notify.go): any
+	// other path fails closed.
 	if !ok || s.notify != nil {
 		return false
 	}

@@ -168,7 +168,7 @@ func HandleSessionRequest(reg *clients.Registry, ss *SessionStore) http.HandlerF
 		}
 		// A sign-in sent to an identity's phones is read only by one of them
 		// (notify.go); to anyone else it is unknown.
-		notifiedUser, relay, match, notified := ss.notified(s.SessionID)
+		notifiedUser, relay, notified := ss.notified(s.SessionID)
 		if notified && (reachStore == nil || !provenTarget(r, reachStore, notifiedUser, s.SessionID, time.Now())) {
 			errorResponse(w, http.StatusNotFound, "invalid_request", "The request is not known, or it is over")
 			return
@@ -215,10 +215,8 @@ func HandleSessionRequest(reg *clients.Registry, ss *SessionStore) http.HandlerF
 		if s.Facts.Sealed != nil {
 			out["sealed"] = s.Facts.Sealed
 		}
-		// A notified sign-in: the numbers to pick from, in a fresh order, and
-		// the relay the browser waits on.
+		// A notified sign-in: the relay the browser waits on.
 		if notified {
-			out["match"] = match
 			out["relay"] = relay
 		}
 		// A usage-insights sign-in: "See usage of <app_name>, returning to

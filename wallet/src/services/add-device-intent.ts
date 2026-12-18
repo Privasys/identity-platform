@@ -18,6 +18,11 @@
  * on someone else's screen. On its own it would not stop a remote attacker,
  * who can hand over a code with a link.
  *
+ * The other way round, the holder shows a code here and the new device scans
+ * it (services/device-invite): the new device's link then arrives on the
+ * invite this device opened, and counts as scanned only on that invite and
+ * inside the same window. Any other way it arrives, it sends nothing.
+ *
  * Kept in memory only, never stored: a wallet that restarts has forgotten
  * it, and the holder starts again from Devices.
  */
@@ -29,11 +34,13 @@ export const ADD_DEVICE_WINDOW_MS = 5 * 60 * 1000;
 
 let startedAt = 0;
 let scanned: PairingLink | null = null;
+let invite: string | null = null;
 
 /** The holder chose "Add a device" on this device. */
 export function startAddDevice(now: number = Date.now()): void {
     startedAt = now;
     scanned = null;
+    invite = null;
 }
 
 /** Whether the holder chose "Add a device" on this device within the window. */
@@ -50,6 +57,28 @@ export function pairingScanned(link: PairingLink, now: number = Date.now()): voi
     scanned = addDeviceStarted(now) ? link : null;
 }
 
+/**
+ * This device opened an invite inside a started "Add a device". Returns false,
+ * and keeps nothing, outside one.
+ */
+export function inviteOpened(id: string, now: number = Date.now()): boolean {
+    invite = addDeviceStarted(now) ? id : null;
+    return invite !== null;
+}
+
+/**
+ * The new device's link arrived on an invite. Kept as scanned only when it is
+ * the invite this device opened, inside the window; anything else is dropped.
+ */
+export function inviteAnswered(id: string, link: PairingLink, now: number = Date.now()): boolean {
+    if (!addDeviceStarted(now) || invite === null || id !== invite) {
+        scanned = null;
+        return false;
+    }
+    scanned = link;
+    return true;
+}
+
 /** The new device's code the scanner read inside "Add a device", or null. */
 export function scannedPairing(now: number = Date.now()): PairingLink | null {
     return addDeviceStarted(now) ? scanned : null;
@@ -59,4 +88,5 @@ export function scannedPairing(now: number = Date.now()): PairingLink | null {
 export function endAddDevice(): void {
     startedAt = 0;
     scanned = null;
+    invite = null;
 }

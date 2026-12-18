@@ -303,6 +303,19 @@ export default function DevicesScreen() {
                 >
                     <Text style={styles.pinButtonText}>{t('devices.addStart')}</Text>
                 </Pressable>
+                {/* Or the other way round: this device shows a code, and the new
+                    one scans it (device-invite). */}
+                <Pressable
+                    style={styles.addShow}
+                    disabled={!!busy}
+                    onPress={() => {
+                        startAddDevice();
+                        router.push('/device-invite' as never);
+                    }}
+                    testID="devices-add-show"
+                >
+                    <Text style={styles.addShowText}>{t('devices.inviteShow')}</Text>
+                </Pressable>
                 <Text style={styles.note}>{t('devices.addHint')}</Text>
                 <Text style={styles.note}>{t('devices.limitNote', { max: MAX_DEVICES })}</Text>
 
@@ -410,5 +423,7 @@ const makeStyles = (p: Palette) =>
         },
         pinButtonText: { color: p.action, fontSize: 15, fontWeight: '600' },
         addDevice: { marginTop: 20 },
+        addShow: { marginTop: 4, paddingVertical: 12, alignItems: 'center' },
+        addShowText: { color: p.action, fontSize: 15, fontWeight: '600' },
         notReady: { fontSize: 12.5, lineHeight: 18, color: p.danger },
     });

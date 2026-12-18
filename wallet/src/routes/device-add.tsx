@@ -7,6 +7,12 @@
  * digits that device shows, then become the same wallet and say it is ready
  * (services/device-flows).
  *
+ * Or the other way round: the holder's other device shows a code and this one
+ * scans it (services/device-invite). This device then posts its pairing link
+ * there, and shows its own code only once privasys.id took the post: a used
+ * or expired invite shows an error and no code, so nothing correct can be
+ * typed on the other device for someone else's link.
+ *
  * Typing rather than comparing: what arrived opens with this device's key, so
  * only this device can read it; the code shows it came from the holder's own
  * device and not from someone who saw the QR code. People tap "they match"
@@ -14,6 +20,7 @@
  */
 
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View as RNView } from 'react-native';
@@ -28,14 +35,21 @@ import {
     closePairing,
     openPairing,
     waitForTransfer,
+    DeviceError,
     type InstallProgress,
     type PairingSession,
     type ReceivedTransfer,
 } from '@/services/device-flows';
+import { answerInvite, parseInviteLink } from '@/services/device-invite';
 import { pairingCheckCode, pairingLink, sameCode } from '@/services/devices';
 import { useLargeScreen } from '@/hooks/useLargeScreen';
 
-type Phase = 'opening' | 'showing' | 'expired' | 'enter' | 'installing' | 'done' | 'failed';
+// showing: this device's QR code and code, for the other device to scan.
+// scanning: the camera, for the other device's code. answered: this device's
+// link was taken there, so its code shows (and only then). scanFailed: it was
+// not, and no code shows.
+type Phase = 'opening' | 'showing' | 'scanning' | 'answered' | 'scanFailed' | 'expired' | 'enter' | 'installing' | 'done' | 'failed';
+type Mode = 'show' | 'scan';
 
 export default function DeviceAddScreen() {
     const { t } = useTranslation();
@@ -53,21 +67,27 @@ export default function DeviceAddScreen() {
     const [wrong, setWrong] = useState(false);
     const large = useLargeScreen();
     const abort = useRef({ aborted: false });
+    const [permission, requestPermission] = useCameraPermissions();
+    // One scan at a time: the camera reports the same code many times a second.
+    const answering = useRef(false);
 
-    const start = useCallback(async () => {
+    const start = useCallback(async (mode: Mode = 'show') => {
         abort.current.aborted = true;
         const signal = { aborted: false };
         abort.current = signal;
+        answering.current = false;
         setPhase('opening');
         setProblem('');
         try {
-            const s = await openPairing();
+            // Scanning the other device's code: version 2, which every device
+            // that can show one reads, and the only one privasys.id passes on.
+            const s = await openPairing(mode === 'scan' ? 2 : undefined);
             if (signal.aborted) {
                 closePairing(s);
                 return;
             }
             setSession(s);
-            setPhase('showing');
+            setPhase(mode === 'scan' ? 'scanning' : 'showing');
             const r = await waitForTransfer(s, signal);
             if (signal.aborted) return;
             setReceived(r);
@@ -84,6 +104,33 @@ export default function DeviceAddScreen() {
             }
         }
     }, []);
+
+    useEffect(() => {
+        if (phase === 'scanning' && permission && !permission.granted && permission.canAskAgain) void requestPermission();
+    }, [phase, permission, requestPermission]);
+
+    const onScanned = async (result: BarcodeScanningResult) => {
+        if (answering.current || !session) return;
+        const invite = parseInviteLink(result.data);
+        if (!invite) return; // not the other device's code: keep looking
+        answering.current = true;
+        const signal = abort.current;
+        try {
+            await answerInvite(invite, pairingLink(session.slot, session.publicKey, session.holderKeys, session.version));
+            if (!signal.aborted) setPhase('answered');
+        } catch (e: any) {
+            if (signal.aborted) return;
+            const reason = e instanceof DeviceError ? e.reason : '';
+            setProblem(
+                reason === 'used'
+                    ? t('devices.addInviteUsed')
+                    : reason === 'expired'
+                      ? t('devices.addInviteExpired')
+                      : t('devices.addFailed', { reason: e?.message ?? String(e) }),
+            );
+            setPhase('scanFailed');
+        }
+    };
 
     useEffect(() => {
         void start();
@@ -141,6 +188,58 @@ export default function DeviceAddScreen() {
                             <ActivityIndicator color={p.textMuted} />
                             <Text style={styles.waitingText}>{t('devices.addWaiting')}</Text>
                         </RNView>
+                        <Pressable style={styles.plain} onPress={() => void start('scan')} testID="device-add-scan">
+                            <Text style={styles.plainText}>{t('devices.addScanInstead')}</Text>
+                        </Pressable>
+                    </>
+                )}
+
+                {phase === 'scanning' && session && (
+                    <>
+                        <Text style={styles.lede}>{t('devices.addScanLede')}</Text>
+                        {permission?.granted ? (
+                            <RNView style={styles.cameraWrap}>
+                                <CameraView
+                                    style={styles.camera}
+                                    facing="back"
+                                    autofocus="on"
+                                    onBarcodeScanned={(r) => void onScanned(r)}
+                                    barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+                                />
+                            </RNView>
+                        ) : permission ? (
+                            <Text style={[styles.lede, styles.spaced]}>{t('devices.addCameraDenied')}</Text>
+                        ) : null}
+                        <Pressable style={styles.plain} onPress={() => void start('show')} testID="device-add-show">
+                            <Text style={styles.plainText}>{t('devices.addShowInstead')}</Text>
+                        </Pressable>
+                    </>
+                )}
+
+                {/* Only once privasys.id took this device's link: the code the
+                    other device asks for. */}
+                {phase === 'answered' && session && (
+                    <>
+                        <Text style={[styles.lede, styles.checkLabel]}>{t('devices.addCheck')}</Text>
+                        <Text style={styles.checkCode} testID="device-add-check">
+                            {pairingCheckCode(pairingLink(session.slot, session.publicKey, session.holderKeys, session.version))}
+                        </Text>
+                        <RNView style={styles.waiting}>
+                            <ActivityIndicator color={p.textMuted} />
+                            <Text style={styles.waitingText}>{t('devices.addWaiting')}</Text>
+                        </RNView>
+                    </>
+                )}
+
+                {phase === 'scanFailed' && (
+                    <>
+                        <Text style={styles.problem} testID="device-add-scan-failed">{problem}</Text>
+                        <Pressable style={styles.primary} onPress={() => void start('scan')}>
+                            <Text style={styles.primaryText}>{t('devices.addScanAgain')}</Text>
+                        </Pressable>
+                        <Pressable style={styles.plain} onPress={() => void start('show')}>
+                            <Text style={styles.plainText}>{t('devices.addShowInstead')}</Text>
+                        </Pressable>
                     </>
                 )}
 
@@ -317,4 +416,8 @@ const makeStyles = (p: Palette) =>
             marginBottom: 20,
         },
         stretch: { alignSelf: 'stretch' },
+        plain: { marginTop: 20, paddingVertical: 12, alignItems: 'center' },
+        plainText: { color: p.action, fontSize: 15, fontWeight: '600' },
+        cameraWrap: { marginTop: 24, alignSelf: 'center', width: 280, height: 280, borderRadius: 16, overflow: 'hidden' },
+        camera: { flex: 1 },
     });

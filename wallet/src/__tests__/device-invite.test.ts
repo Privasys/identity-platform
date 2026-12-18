@@ -31,6 +31,11 @@ jest.mock('@/services/idp-json', () => ({
         return mockAnswers.shift() ?? { status: 500, body: null };
     }),
 }));
+let mockOpenSession: string | null = 'sess';
+jest.mock('@/services/devices', () => ({
+    ...jest.requireActual('@/services/devices'),
+    registrySession: () => mockOpenSession,
+}));
 jest.mock('@/services/privasys-id', () => ({ ensurePrivasysSession: jest.fn(async () => ({ sessionToken: 'sess', userId: 'u' })) }));
 jest.mock('@/services/device-flows', () => {
     class DeviceError extends Error {
@@ -117,6 +122,13 @@ describe('the old device', () => {
         await expect(waitForInvite({ invite: ID, readToken: 'tok', expiresAt: Date.now() + 60_000 }, { aborted: false })).rejects.toMatchObject({
             reason: 'expired',
         });
+    });
+
+    it('closes its invite without asking for Face ID when no session is open', async () => {
+        mockOpenSession = null;
+        await closeInvite({ invite: ID, readToken: 'tok', expiresAt: 0 });
+        expect(mockCalls).toHaveLength(0);
+        mockOpenSession = 'sess';
     });
 
     it('closes its invite with its token', async () => {

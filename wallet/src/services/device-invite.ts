@@ -18,7 +18,7 @@
 
 import { inviteAnswered, inviteOpened } from '@/services/add-device-intent';
 import { DeviceError } from '@/services/device-flows';
-import { parsePairingLink, type PairingLink } from '@/services/devices';
+import { parsePairingLink, registrySession, type PairingLink } from '@/services/devices';
 import { idpJson } from '@/services/idp-json';
 import { ensurePrivasysSession } from '@/services/privasys-id';
 
@@ -95,10 +95,15 @@ export async function waitForInvite(inv: PairingInvite, signal: { aborted: boole
     return null;
 }
 
-/** Close the invite: the screen was left, or the holder chose to scan instead. Best effort. */
+/**
+ * Close the invite: the screen was left, or the holder chose to scan instead.
+ * Best effort, and only with a session already open: leaving a screen never
+ * asks for Face ID, and privasys.id lets the invite expire anyway.
+ */
 export async function closeInvite(inv: PairingInvite): Promise<void> {
+    const sessionToken = registrySession();
+    if (!sessionToken) return;
     try {
-        const { sessionToken } = await ensurePrivasysSession();
         await idpJson(`/devices/invite/${encodeURIComponent(inv.invite)}`, {
             method: 'DELETE',
             headers: { Authorization: `Bearer wallet:${sessionToken}`, 'X-Pairing-Token': inv.readToken },

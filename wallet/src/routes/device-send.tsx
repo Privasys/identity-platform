@@ -21,7 +21,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View as RNView } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View as RNView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
@@ -121,7 +121,13 @@ export default function DeviceSendScreen() {
     return (
         <RNView style={styles.screen}>
             <SubPageHeader title={t('devices.sendTitle')} />
-            <ScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 32 }]}>
+            {/* The number pad has no return key: the screen moves up with the
+                keyboard, and a tap on the button counts while it is open. */}
+            <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+            <ScrollView
+                contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 32 }]}
+                keyboardShouldPersistTaps="handled"
+            >
                 {!started ? (
                     <RNView testID="device-send-not-started">
                         <Text style={styles.lede}>{t('devices.sendNotStarted')}</Text>
@@ -202,6 +208,7 @@ export default function DeviceSendScreen() {
                     </>
                 )}
             </ScrollView>
+            </KeyboardAvoidingView>
         </RNView>
     );
 }
@@ -209,6 +216,7 @@ export default function DeviceSendScreen() {
 const makeStyles = (p: Palette) =>
     StyleSheet.create({
         screen: { flex: 1, backgroundColor: p.screenBg },
+        fill: { flex: 1 },
         body: { padding: 24, paddingTop: 28 },
         center: { alignItems: 'center' },
         title: { fontSize: 22, fontWeight: '700', color: p.textPrimary, marginBottom: 8, textAlign: 'center' },

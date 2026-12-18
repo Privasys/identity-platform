@@ -16,7 +16,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View as RNView } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View as RNView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
@@ -113,7 +113,13 @@ export default function DeviceAddScreen() {
     return (
         <RNView style={styles.screen}>
             <SubPageHeader title={t('devices.addTitle')} />
-            <ScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 32 }]}>
+            {/* The number pad has no return key: the screen moves up with the
+                keyboard, and a tap on the button counts while it is open. */}
+            <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+            <ScrollView
+                contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 32 }]}
+                keyboardShouldPersistTaps="handled"
+            >
                 {phase === 'opening' && <ActivityIndicator style={styles.spinner} color={p.blue} />}
 
                 {phase === 'showing' && session && (
@@ -168,14 +174,15 @@ export default function DeviceAddScreen() {
                             testID="device-add-code"
                         />
                         {wrong ? <Text style={styles.problem}>{t('devices.enterWrong', { from: received.from })}</Text> : null}
-                        <Text style={styles.why}>{t('devices.enterWhy')}</Text>
                         <Pressable
                             style={[styles.primary, digitsOf(typed).length !== 6 && styles.disabled]}
                             disabled={digitsOf(typed).length !== 6}
                             onPress={() => void install()}
+                            testID="device-add-continue"
                         >
                             <Text style={styles.primaryText}>{t('common.continue')}</Text>
                         </Pressable>
+                        <Text style={styles.why}>{t('devices.enterWhy')}</Text>
                     </>
                 )}
 
@@ -219,6 +226,7 @@ export default function DeviceAddScreen() {
                     </>
                 )}
             </ScrollView>
+            </KeyboardAvoidingView>
         </RNView>
     );
 }
@@ -231,6 +239,7 @@ function digitsOf(s: string): string {
 const makeStyles = (p: Palette) =>
     StyleSheet.create({
         screen: { flex: 1, backgroundColor: p.screenBg },
+        fill: { flex: 1 },
         body: { padding: 24, paddingTop: 28 },
         spinner: { marginTop: 48 },
         title: { fontSize: 22, fontWeight: '700', color: p.textPrimary, marginBottom: 8, textAlign: 'center' },

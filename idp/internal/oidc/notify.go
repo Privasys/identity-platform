@@ -5,6 +5,7 @@ package oidc
 
 import (
 	"crypto/ed25519"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -45,8 +46,8 @@ type SignInRinger func(userID, ref string, exp time.Time)
 
 // ReachStore is what the handlers need of the database.
 type ReachStore interface {
-	MintReachHandle(userID, origin string) (string, error)
-	ResolveReachHandle(handle string) (userID, origin string, ok bool)
+	MintReachHandle(userID, clientID, origin string) (string, error)
+	ResolveReachHandle(handle string) (userID, clientID, origin string, ok bool)
 	ForgetReachHandle(handle string)
 	ForgetReachHandles(userID string)
 	// PushBinding is the key a phone's registration of token for userID came
@@ -96,10 +97,9 @@ func matchNumber() string {
 	return fmt.Sprintf("%02d", n.Int64())
 }
 
-// newNotifyState draws the code and two distinct decoys.
-func newNotifyState(userID string, relay map[string]string) *notifyState {
-	n := &notifyState{userID: userID, relay: relay}
-	n.code = matchNumber()
+// newNotifyState takes the sign-in's code and draws two distinct decoys.
+func newNotifyState(userID, code string, relay map[string]string) *notifyState {
+	n := &notifyState{userID: userID, relay: relay, code: code}
 	n.choices[0] = n.code
 	for i := 1; i < 3; {
 		d := matchNumber()
@@ -124,23 +124,49 @@ func (n *notifyState) shuffled() []string {
 	return out
 }
 
-// ring records that userID is notified for a pending sign-in whose recorded
-// origin is origin, and says whether to send now. code is what the browser
-// shows; "" when the sign-in is not one this handle may ring.
-func (ss *SessionStore) ring(id, userID, origin string, relay map[string]string, now time.Time) (code string, exp time.Time, send bool) {
+// fallbackKey makes the code shown for a sign-in this server does not hold.
+var fallbackKey = func() []byte {
+	k := make([]byte, 32)
+	if _, err := rand.Read(k); err != nil {
+		panic(err)
+	}
+	return k
+}()
+
+// fallbackCode is a stable code for a session id this server does not hold.
+func fallbackCode(id string) string {
+	m := hmac.New(sha256.New, fallbackKey)
+	m.Write([]byte(id))
+	sum := m.Sum(nil)
+	return fmt.Sprintf("%02d", (int(sum[0])<<8|int(sum[1]))%100)
+}
+
+// ring is a notify call for sign-in id by a handle that resolved to userID,
+// clientID and origin (all "" for a handle that did not). code is what the
+// browser shows: one per sign-in, the same whatever the handle, so the answer
+// tells nothing about the handle. send says whether to notify now: only for a
+// pending sign-in of the handle's client and origin, by its first identity.
+func (ss *SessionStore) ring(id, userID, clientID, origin string, relay map[string]string, now time.Time) (code string, exp time.Time, send bool) {
 	ss.mu.Lock()
 	defer ss.mu.Unlock()
 	s, ok := ss.sessions[id]
-	if !ok || s.Authenticated || now.After(s.ExpiresAt) || s.Facts.Device || s.Facts.Page == "" || s.Facts.Page != origin {
-		return "", time.Time{}, false
+	if !ok || now.After(s.ExpiresAt) {
+		return fallbackCode(id), time.Time{}, false
+	}
+	if s.matchCode == "" {
+		s.matchCode = matchNumber()
+	}
+	if userID == "" || s.Authenticated || s.Facts.Device || s.Facts.Page == "" ||
+		s.ClientID != clientID || s.Facts.Page != origin {
+		return s.matchCode, time.Time{}, false
 	}
 	if s.notify == nil {
-		s.notify = newNotifyState(userID, relay)
+		s.notify = newNotifyState(userID, s.matchCode, relay)
 	}
 	n := s.notify
 	if n.userID != userID {
 		// Another identity's handle: it rings nothing, and learns nothing.
-		return "", time.Time{}, false
+		return s.matchCode, time.Time{}, false
 	}
 	if n.rings >= notifyMaxRings || (n.rings > 0 && now.Sub(n.lastRing) < notifyResendAfter) {
 		return n.code, s.ExpiresAt, false
@@ -184,16 +210,27 @@ func (ss *SessionStore) MayComplete(id, userID, pick string) error {
 var errMatch = fmt.Errorf("the number did not match: this sign-in is over")
 
 // mintable says whether userID may get a handle for a sign-in it completed,
-// and for which origin; a sign-in gives one handle.
-func (ss *SessionStore) mintable(id, userID string) (origin string, ok bool) {
+// and for which client and origin; a sign-in gives one handle.
+func (ss *SessionStore) mintable(id, userID string) (clientID, origin string, ok bool) {
 	ss.mu.Lock()
 	defer ss.mu.Unlock()
 	s, found := ss.sessions[id]
 	if !found || !s.Authenticated || s.UserID != userID || s.Facts.Device || s.Facts.Page == "" || s.handleMinted {
-		return "", false
+		return "", "", false
 	}
 	s.handleMinted = true
-	return s.Facts.Page, true
+	return s.ClientID, s.Facts.Page, true
+}
+
+// DropNotify ends a sign-in's notification without a pick: only for a path
+// where the person completes it in this browser themselves (a social
+// provider), never for one a phone answers.
+func (ss *SessionStore) DropNotify(id string) {
+	ss.mu.Lock()
+	defer ss.mu.Unlock()
+	if s, ok := ss.sessions[id]; ok {
+		s.notify = nil
+	}
 }
 
 // windowLimit counts per key within a fixed window.
@@ -257,18 +294,15 @@ func HandleNotify(ss *SessionStore, reach ReachStore, ringer SignInRinger) http.
 			errorResponse(w, http.StatusBadRequest, "invalid_request", "session_id, handle and relay are required")
 			return
 		}
-		code := ""
+		var userID, clientID, origin string
 		if ringer != nil && perIP.allow(caller.Address(r)) && perHandle.allow(handleKey(body.Handle)) {
-			if userID, origin, ok := reach.ResolveReachHandle(body.Handle); ok {
-				c, exp, send := ss.ring(body.SessionID, userID, origin, body.Relay, time.Now())
-				code = c
-				if send {
-					go ringer(userID, body.SessionID, exp)
-				}
+			if u, c, o, ok := reach.ResolveReachHandle(body.Handle); ok {
+				userID, clientID, origin = u, c, o
 			}
 		}
-		if code == "" {
-			code = matchNumber()
+		code, exp, send := ss.ring(body.SessionID, userID, clientID, origin, body.Relay, time.Now())
+		if send {
+			go ringer(userID, body.SessionID, exp)
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "code": code})
@@ -344,12 +378,12 @@ func HandleReachHandle(ss *SessionStore, reach ReachStore, entry WalletSessionEn
 			errorResponse(w, http.StatusBadRequest, "invalid_request", "session_id is required")
 			return
 		}
-		origin, ok := ss.mintable(body.SessionID, userID)
+		clientID, origin, ok := ss.mintable(body.SessionID, userID)
 		if !ok {
 			errorResponse(w, http.StatusNotFound, "invalid_request", "no sign-in of yours to remember")
 			return
 		}
-		handle, err := reach.MintReachHandle(userID, origin)
+		handle, err := reach.MintReachHandle(userID, clientID, origin)
 		if err != nil {
 			errorResponse(w, http.StatusInternalServerError, "server_error", "could not make a handle")
 			return

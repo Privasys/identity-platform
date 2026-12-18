@@ -602,6 +602,9 @@ func (h *Handler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 		EmailVerified:       emailVerified,
 		ProviderEmail:       attrs["email"],
 	})
+	// The person signed in in this browser with their own provider account:
+	// a notification to a holder's phones for this sign-in no longer stands.
+	h.sessions.DropNotify(entry.sessionID)
 	h.sessions.Complete(entry.sessionID, userID, authCode)
 
 	log.Printf("social/%s: authenticated user %s (session %s, %d attrs, email proved %v)", entry.provider, userID, entry.sessionID, len(attrs), emailVerified)

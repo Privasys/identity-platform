@@ -17,7 +17,9 @@ import (
 // to ask for a sign-in by notification: privasys.id then notifies every phone
 // of the identity it names. It is bound to one identity and one site's origin
 // (the origin of the sign-in the wallet approved when it was made), so a
-// handle taken from one site's storage rings nothing for another site.
+// handle taken from one site's storage rings nothing for another site. It is
+// bound to the sign-in's client too: an origin alone may be privasys.id's own,
+// which any client may state.
 // Only its hash is kept.
 
 // ReachHandlePrefix starts every handle, so the frame knows which path it is.
@@ -31,6 +33,7 @@ func migrateReachHandles(db *sql.DB) error {
 		CREATE TABLE IF NOT EXISTS reach_handles (
 			handle_hash  TEXT PRIMARY KEY,
 			user_id      TEXT NOT NULL REFERENCES users(user_id),
+			client_id    TEXT NOT NULL,
 			origin       TEXT NOT NULL,
 			created_at   DATETIME NOT NULL,
 			last_used_at DATETIME NOT NULL
@@ -45,40 +48,40 @@ func ReachHandleHash(handle string) string {
 	return hex.EncodeToString(h[:])
 }
 
-// MintReachHandle makes a handle for an identity and a site's origin: 128
-// random bits, derived from nothing.
-func (db *DB) MintReachHandle(userID, origin string) (string, error) {
+// MintReachHandle makes a handle for an identity, a client and a site's
+// origin: 128 random bits, derived from nothing.
+func (db *DB) MintReachHandle(userID, clientID, origin string) (string, error) {
 	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
 		return "", err
 	}
 	handle := ReachHandlePrefix + base64.RawURLEncoding.EncodeToString(b)
 	now := time.Now().UTC()
-	if _, err := db.Exec(`INSERT INTO reach_handles (handle_hash, user_id, origin, created_at, last_used_at) VALUES (?, ?, ?, ?, ?)`,
-		ReachHandleHash(handle), userID, origin, now, now); err != nil {
+	if _, err := db.Exec(`INSERT INTO reach_handles (handle_hash, user_id, client_id, origin, created_at, last_used_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		ReachHandleHash(handle), userID, clientID, origin, now, now); err != nil {
 		return "", err
 	}
 	return handle, nil
 }
 
-// ResolveReachHandle is the identity and origin a live handle names, and
-// marks it used. ok is false for an unknown or lapsed handle.
-func (db *DB) ResolveReachHandle(handle string) (userID, origin string, ok bool) {
+// ResolveReachHandle is the identity, client and origin a live handle names,
+// and marks it used. ok is false for an unknown or lapsed handle.
+func (db *DB) ResolveReachHandle(handle string) (userID, clientID, origin string, ok bool) {
 	if !strings.HasPrefix(handle, ReachHandlePrefix) || len(handle) > 64 {
-		return "", "", false
+		return "", "", "", false
 	}
 	hash := ReachHandleHash(handle)
 	now := time.Now().UTC()
 	var last time.Time
-	if db.QueryRow(`SELECT user_id, origin, last_used_at FROM reach_handles WHERE handle_hash = ?`, hash).Scan(&userID, &origin, &last) != nil {
-		return "", "", false
+	if db.QueryRow(`SELECT user_id, client_id, origin, last_used_at FROM reach_handles WHERE handle_hash = ?`, hash).Scan(&userID, &clientID, &origin, &last) != nil {
+		return "", "", "", false
 	}
 	if now.Sub(last) > ReachHandleTTL {
 		db.Exec(`DELETE FROM reach_handles WHERE handle_hash = ?`, hash)
-		return "", "", false
+		return "", "", "", false
 	}
 	db.Exec(`UPDATE reach_handles SET last_used_at = ? WHERE handle_hash = ?`, now, hash)
-	return userID, origin, true
+	return userID, clientID, origin, true
 }
 
 // ForgetReachHandle deletes one handle; holding it is the authority.

@@ -29,27 +29,27 @@ const (
 // fakeReach is the database for notification sign-ins.
 type fakeReach struct {
 	mu      sync.Mutex
-	handles map[string][2]string // handle -> (user, origin)
+	handles map[string][3]string // handle -> (user, client, origin)
 	binds   map[string]string    // user + "|" + token -> bind key
 }
 
 func newFakeReach() *fakeReach {
-	return &fakeReach{handles: map[string][2]string{}, binds: map[string]string{}}
+	return &fakeReach{handles: map[string][3]string{}, binds: map[string]string{}}
 }
 
-func (f *fakeReach) MintReachHandle(userID, origin string) (string, error) {
+func (f *fakeReach) MintReachHandle(userID, clientID, origin string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	h := "prh1.h" + strconv.Itoa(len(f.handles))
-	f.handles[h] = [2]string{userID, origin}
+	f.handles[h] = [3]string{userID, clientID, origin}
 	return h, nil
 }
 
-func (f *fakeReach) ResolveReachHandle(h string) (string, string, bool) {
+func (f *fakeReach) ResolveReachHandle(h string) (string, string, string, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	v, ok := f.handles[h]
-	return v[0], v[1], ok
+	return v[0], v[1], v[2], ok
 }
 
 func (f *fakeReach) ForgetReachHandle(h string) { f.mu.Lock(); delete(f.handles, h); f.mu.Unlock() }
@@ -125,7 +125,7 @@ func waitRing(t *testing.T, r *rang) {
 func TestNotifyHandleIsBoundToItsSite(t *testing.T) {
 	ss, reach, r := NewSessionStore(), newFakeReach(), &rang{}
 	h := HandleNotify(ss, reach, r.ringer())
-	handleA, _ := reach.MintReachHandle(alice, siteA)
+	handleA, _ := reach.MintReachHandle(alice, "privasys-cli", siteA)
 
 	pendingAt(ss, "sid-b", siteB)
 	notify(t, h, "sid-b", handleA)
@@ -153,7 +153,7 @@ func TestNotifyHandleIsBoundToItsSite(t *testing.T) {
 func TestNotifyCodeAndResend(t *testing.T) {
 	ss, reach, r := NewSessionStore(), newFakeReach(), &rang{}
 	h := HandleNotify(ss, reach, r.ringer())
-	handle, _ := reach.MintReachHandle(alice, siteA)
+	handle, _ := reach.MintReachHandle(alice, "privasys-cli", siteA)
 	pendingAt(ss, "sid", siteA)
 	first := notify(t, h, "sid", handle)["code"]
 	waitRing(t, r)
@@ -174,7 +174,7 @@ func TestNotifyCodeAndResend(t *testing.T) {
 		t.Fatalf("rang %d times, want 2", r.count())
 	}
 	// Another identity's handle on the same sign-in rings nothing.
-	bobs, _ := reach.MintReachHandle(bob, siteA)
+	bobs, _ := reach.MintReachHandle(bob, "privasys-cli", siteA)
 	notify(t, h, "sid", bobs)
 	if r.count() != 2 {
 		t.Fatalf("another identity rang: %d", r.count())
@@ -198,7 +198,7 @@ func TestNotifiedRequestOnlyForTheNotifiedIdentity(t *testing.T) {
 	reach.binds[alice+"|"+phone] = base64.RawURLEncoding.EncodeToString(pub)
 	// The same phone also holds bob: its bob row is bound too.
 	reach.binds[bob+"|"+phone] = base64.RawURLEncoding.EncodeToString(pub)
-	handle, _ := reach.MintReachHandle(alice, siteA)
+	handle, _ := reach.MintReachHandle(alice, "privasys-cli", siteA)
 	pendingAt(ss, "sid", siteA)
 	code := notify(t, HandleNotify(ss, reach, r.ringer()), "sid", handle)["code"].(string)
 	waitRing(t, r)
@@ -259,13 +259,13 @@ func TestNotifiedRequestOnlyForTheNotifiedIdentity(t *testing.T) {
 // The numbers: three distinct, the code among them, in a fresh order.
 func TestMatchNumbers(t *testing.T) {
 	for i := 0; i < 200; i++ {
-		n := newNotifyState(alice, nil)
+		n := newNotifyState(alice, matchNumber(), nil)
 		c := n.choices
 		if c[0] == c[1] || c[0] == c[2] || c[1] == c[2] || c[0] != n.code || len(n.code) != 2 {
 			t.Fatalf("choices %v code %s", c, n.code)
 		}
 	}
-	n := newNotifyState(alice, nil)
+	n := newNotifyState(alice, matchNumber(), nil)
 	pos := map[int]bool{}
 	for i := 0; i < 200; i++ {
 		for j, v := range n.shuffled() {
@@ -285,7 +285,7 @@ func TestMayComplete(t *testing.T) {
 	setup := func() (*SessionStore, string) {
 		ss := NewSessionStore()
 		pendingAt(ss, "sid", siteA)
-		code, _, _ := ss.ring("sid", alice, siteA, nil, time.Now())
+		code, _, _ := ss.ring("sid", alice, "privasys-cli", siteA, nil, time.Now())
 		return ss, code
 	}
 	wrong := func(code string) string {
@@ -360,8 +360,8 @@ func TestReachHandleMint(t *testing.T) {
 	rec := mint("alice", "sid")
 	var out map[string]string
 	json.Unmarshal(rec.Body.Bytes(), &out)
-	user, origin, ok := reach.ResolveReachHandle(out["handle"])
-	if rec.Code != http.StatusOK || !ok || user != alice || origin != siteA {
+	user, client, origin, ok := reach.ResolveReachHandle(out["handle"])
+	if rec.Code != http.StatusOK || !ok || user != alice || client != "privasys-cli" || origin != siteA {
 		t.Fatalf("mint: %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := mint("alice", "sid"); rec.Code != http.StatusNotFound {
@@ -385,5 +385,70 @@ func TestValidRelay(t *testing.T) {
 		if validRelay(m) {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+// Security's amendment 1: a handle is bound to its client too. A sign-in of
+// another client stating the same origin (privasys.id's own, say) rings nothing.
+func TestNotifyHandleIsBoundToItsClient(t *testing.T) {
+	ss, reach, r := NewSessionStore(), newFakeReach(), &rang{}
+	h := HandleNotify(ss, reach, r.ringer())
+	handle, _ := reach.MintReachHandle(alice, "privasys-cli", "https://privasys.id")
+	ss.Create(&AuthSession{
+		SessionID: "sid-other", ClientID: "another-client", CreatedAt: time.Now(), ExpiresAt: time.Now().Add(5 * time.Minute),
+		Facts: RequestFacts{Page: "https://privasys.id"},
+	})
+	notify(t, h, "sid-other", handle)
+	if _, _, _, ok := ss.notified("sid-other"); ok || r.count() != 0 {
+		t.Fatalf("another client's sign-in rang (%d)", r.count())
+	}
+}
+
+// Security's amendment 2: the code is one per sign-in, the same for a valid
+// handle, a bad one, or one that may not ring; stable for an unknown sign-in.
+func TestNotifyCodeTellsNothingAboutTheHandle(t *testing.T) {
+	ss, reach, r := NewSessionStore(), newFakeReach(), &rang{}
+	h := HandleNotify(ss, reach, r.ringer())
+	good, _ := reach.MintReachHandle(alice, "privasys-cli", siteA)
+	pendingAt(ss, "sid", siteA)
+	bad1 := notify(t, h, "sid", "prh1.bad")["code"]
+	bad2 := notify(t, h, "sid", "prh1.bad")["code"]
+	other := notify(t, h, "sid", "prh1.other")["code"]
+	valid := notify(t, h, "sid", good)["code"]
+	waitRing(t, r)
+	if bad1 != bad2 || bad1 != other || bad1 != valid {
+		t.Fatalf("codes differ: %v %v %v %v", bad1, bad2, other, valid)
+	}
+	u1 := notify(t, h, "sid-unknown", "prh1.bad")["code"]
+	u2 := notify(t, h, "sid-unknown", good)["code"]
+	if u1 != u2 {
+		t.Fatalf("an unknown sign-in's code moves: %v %v", u1, u2)
+	}
+}
+
+// Security's amendment 3: a notified sign-in completes through no path until
+// MayComplete passed.
+func TestNotifiedSignInCompletesOnlyAfterThePick(t *testing.T) {
+	ss := NewSessionStore()
+	pendingAt(ss, "sid", siteA)
+	code, _, _ := ss.ring("sid", alice, "privasys-cli", siteA, nil, time.Now())
+	if ss.CompleteIfPending("sid", alice, "c1") || ss.Complete("sid", alice, "c2") {
+		t.Fatal("completed without the pick")
+	}
+	if s, _ := ss.Get("sid"); s.Authenticated || s.AuthCode != "" {
+		t.Fatal("the sign-in is marked")
+	}
+	if err := ss.MayComplete("sid", alice, code); err != nil {
+		t.Fatal(err)
+	}
+	if !ss.CompleteIfPending("sid", alice, "c3") {
+		t.Fatal("the pick passed and the sign-in still does not complete")
+	}
+	// A social sign-in in the browser drops the notification first.
+	pendingAt(ss, "sid-social", siteA)
+	ss.ring("sid-social", alice, "privasys-cli", siteA, nil, time.Now())
+	ss.DropNotify("sid-social")
+	if !ss.Complete("sid-social", "provider:someone", "c4") {
+		t.Fatal("a social sign-in after a notification")
 	}
 }

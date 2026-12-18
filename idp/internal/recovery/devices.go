@@ -122,12 +122,20 @@ type deviceState struct {
 	mu         sync.Mutex
 	tickets    map[string]enrolTicket
 	pairings   map[string]*pairingSlot
+	invites    map[string]*pairingInvite
+	inviteOf   map[string]string // account → its one open invite
 	relay      map[string][]relayItem
 	relayBytes int
 }
 
 func newDeviceState() *deviceState {
-	return &deviceState{tickets: map[string]enrolTicket{}, pairings: map[string]*pairingSlot{}, relay: map[string][]relayItem{}}
+	return &deviceState{
+		tickets:  map[string]enrolTicket{},
+		pairings: map[string]*pairingSlot{},
+		invites:  map[string]*pairingInvite{},
+		inviteOf: map[string]string{},
+		relay:    map[string][]relayItem{},
+	}
 }
 
 func (s *deviceState) sweep(now time.Time) {
@@ -139,6 +147,11 @@ func (s *deviceState) sweep(now time.Time) {
 	for k, v := range s.pairings {
 		if now.After(v.expiresAt) {
 			delete(s.pairings, k)
+		}
+	}
+	for k, v := range s.invites {
+		if now.After(v.expiresAt) {
+			s.dropInvite(k)
 		}
 	}
 	for k, q := range s.relay {

@@ -57,6 +57,10 @@ export interface BrokerConnection {
  *                      browser beside the push token, to name this phone when
  *                      the browser knows several. Never the OS device name,
  *                      which is often the owner's own name.
+ * @param reachHandle  privasys.id's handle for this identity and site
+ *                      (services/notified-sign-in): the browser reaches every
+ *                      phone of the identity with it, and prefers it to the
+ *                      push token, which still goes for older frames.
  */
 export function relaySessionToken(
     brokerUrl: string,
@@ -66,6 +70,7 @@ export function relaySessionToken(
     attributes?: Record<string, string>,
     sessionRelay?: { sessionId: string; encPub: string; expiresAt?: number },
     deviceLabel?: string,
+    reachHandle?: string | null,
 ): Promise<void> {
     return new Promise((resolve, reject) => {
         let settled = false;
@@ -93,6 +98,9 @@ export function relaySessionToken(
             }
             if (sessionRelay) {
                 msg.sessionRelay = sessionRelay;
+            }
+            if (reachHandle) {
+                msg.reachHandle = reachHandle;
             }
             const label = deviceLabel?.trim().slice(0, 80);
             if (label) {

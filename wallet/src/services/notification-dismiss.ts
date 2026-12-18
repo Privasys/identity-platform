@@ -32,6 +32,8 @@ const IDP_BASE = process.env['EXPO_PUBLIC_IDP_URL'] || 'https://privasys.id';
 const REQUEST_ID: Record<string, string> = {
     'auth-request': 'sessionId',
     'voucher-request': 'sessionId',
+    // privasys.id's own sign-in push: its ref is sealed (services/notified-sign-in).
+    'sign-in': 'ref',
     'vault-approval': 'vault_op',
     'vault-approval-batch': 'batch_id',
     'attribute-approval': 'approval',
@@ -44,6 +46,7 @@ const REQUEST_ID: Record<string, string> = {
 /** Types whose request expires within minutes: their notification is no use
  *  after STALE_AFTER_MS. The longest of them is a capability ask, 15 minutes. */
 const SHORT_LIVED = new Set([
+    'sign-in',
     'auth-request',
     'voucher-request',
     'vault-approval',
@@ -56,7 +59,7 @@ export const STALE_AFTER_MS = 15 * 60 * 1000;
 /** A sign-in's lifetime when its push does not say: privasys.id's ceremony
  *  and the relay's request details both last 5 minutes. */
 export const SIGN_IN_LIFETIME_MS = 5 * 60 * 1000;
-const SIGN_INS = new Set(['auth-request', 'voucher-request']);
+const SIGN_INS = new Set(['sign-in', 'auth-request', 'voucher-request']);
 
 /**
  * When a pushed sign-in expires, in milliseconds. The app that asked chose
@@ -122,6 +125,20 @@ export function isClosed(data: Data, open: Record<string, Set<string>>): boolean
     return !!ids && typeof id === 'string' && !!id && !ids.has(id);
 }
 
+/**
+ * A notification's key, opening it first when what names its request is
+ * sealed: privasys.id's sign-in push carries its ref only inside.
+ */
+export async function notificationKeyOf(data: Data): Promise<string | null> {
+    if (data?.type === 'sign-in' && typeof data.ref !== 'string') {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { openSignInPush } = require('./notified-sign-in') as typeof import('./notified-sign-in');
+        const opened = await openSignInPush(data).catch(() => null);
+        return opened ? notificationKey({ type: 'sign-in', ref: opened.ref }) : null;
+    }
+    return notificationKey(data);
+}
+
 /** Remove this phone's delivered notifications with `key`. */
 export async function dismissHere(key: string): Promise<number> {
     if (Platform.OS === 'web' || !key) return 0;
@@ -129,7 +146,7 @@ export async function dismissHere(key: string): Promise<number> {
     const presented = await Notifications.getPresentedNotificationsAsync();
     let n = 0;
     for (const p of presented) {
-        if (notificationKey(p.request.content.data as Data) === key) {
+        if ((await notificationKeyOf(p.request.content.data as Data)) === key) {
             await Notifications.dismissNotificationAsync(p.request.identifier);
             n++;
         }
@@ -148,7 +165,7 @@ const answeredKeys = new Set<string>();
  * on expiry anyway.
  */
 export async function notificationAnswered(data: Data): Promise<void> {
-    const key = notificationKey(data);
+    const key = await notificationKeyOf(data);
     if (!key || answeredKeys.has(key)) return;
     answeredKeys.add(key);
     // Any copy on this phone (the tapped one iOS has already removed).

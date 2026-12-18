@@ -114,13 +114,14 @@ export function mainAccountSealPub(): string {
     return pubOf(mainAccountSealSecret);
 }
 
-/** The main account's key, then every identity key this phone can derive. */
-function candidateKeys(): Uint8Array[] {
+/** The main account's key, then every identity key this phone can derive,
+ *  each with the id it belongs to ('' for the main account). */
+function candidates(): { key: Uint8Array; userId: string }[] {
     const seed = useProfileStore.getState().profile?.pairwiseSeed;
     if (!seed) return [];
-    const keys: Uint8Array[] = [];
+    const keys: { key: Uint8Array; userId: string }[] = [];
     try {
-        keys.push(mainAccountSealSecret(seed));
+        keys.push({ key: mainAccountSealSecret(seed), userId: '' });
     } catch {
         /* a malformed seed opens nothing */
     }
@@ -131,7 +132,7 @@ function candidateKeys(): Uint8Array[] {
         if (seen.has(id)) continue;
         seen.add(id);
         try {
-            keys.push(identitySealSecret(seed, id));
+            keys.push({ key: identitySealSecret(seed, id), userId: id });
         } catch {
             /* a malformed seed opens nothing */
         }
@@ -146,6 +147,15 @@ export async function openSealedNotification(
     sealed: string,
     type: string
 ): Promise<Record<string, unknown> | null> {
+    return (await openSealedNotificationAs(sealed, type))?.payload ?? null;
+}
+
+/** As openSealedNotification, with the id whose key opened it ('' for the
+ *  main account): the identity the notification is for. */
+export async function openSealedNotificationAs(
+    sealed: string,
+    type: string
+): Promise<{ payload: Record<string, unknown>; userId: string } | null> {
     try {
         const raw = b64urlDecode(sealed);
         if (raw.length < 32 + 24 + 16) return null;
@@ -153,12 +163,12 @@ export async function openSealedNotification(
         const nonce = raw.slice(32, 56);
         const ct = raw.slice(56);
         const aad = new TextEncoder().encode(type);
-        for (const priv of candidateKeys()) {
+        for (const c of candidates()) {
             try {
-                const shared = x25519.getSharedSecret(priv, ephPub);
+                const shared = x25519.getSharedSecret(c.key, ephPub);
                 const key = hkdf(sha256, shared, undefined, new TextEncoder().encode(INFO), 32);
                 const pt = xchacha20poly1305(key, nonce, aad).decrypt(ct);
-                return JSON.parse(new TextDecoder().decode(pt)) as Record<string, unknown>;
+                return { payload: JSON.parse(new TextDecoder().decode(pt)) as Record<string, unknown>, userId: c.userId };
             } catch {
                 /* not this key; the AEAD tag says so */
             }

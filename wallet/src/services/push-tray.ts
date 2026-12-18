@@ -64,6 +64,8 @@ export async function sweepTray(): Promise<void> {
             if (data?.type === 'auth-request' || data?.type === 'voucher-request') {
                 usePendingSignInsStore.getState().remember(data, authRequestPayload(data), n.date);
             }
+            // privasys.id's own sign-in push: opened and read first, as a tap would.
+            if (data?.type === 'sign-in') void rememberNotifiedSignIn(data, n.date);
             if (data?.type === 'recovery-request') {
                 useGuardianRequestsStore.getState().remember();
             }
@@ -92,5 +94,22 @@ export async function sweepTray(): Promise<void> {
         }
     } catch (e) {
         console.warn('[notifications] tray pass failed', e);
+    }
+}
+
+/** A sign-in push in the tray, never tapped: Access lists it while privasys.id still has it. */
+async function rememberNotifiedSignIn(data: Record<string, unknown>, at: number): Promise<void> {
+    try {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { notifiedPayload, openSignInPush } = require('./notified-sign-in') as typeof import('./notified-sign-in');
+        const n = await openSignInPush(data);
+        const payload = n ? await notifiedPayload(n) : null;
+        if (!n || !payload) return;
+        const p = JSON.parse(payload) as Record<string, unknown>;
+        usePendingSignInsStore
+            .getState()
+            .remember({ type: 'auth-request', sessionId: n.ref, rpId: p.rpId, appHost: p.appHost, appName: p.appName, expiresAt: n.exp }, payload, at);
+    } catch (e) {
+        console.warn('[notifications] could not read a sign-in from the tray', e);
     }
 }

@@ -67,8 +67,10 @@ import {
     isRecoveryRequired,
     protectIdentity,
     enrolIdentity,
+    serverIdOf,
     syncIdentityIndex,
 } from '@/services/identities';
+import { credentialForSignIn, notifiedIdentity } from '@/services/notified-sign-in-state';
 import { issueEncAuthForSignIn, NotThisSession } from '@/services/encauth';
 import { CREDITS_PER_GBP, formatCap, grantSpendConsent, startingSpendCap } from '@/services/spend-api';
 import { bindSpendConsent } from '@/services/spend-binding';
@@ -178,6 +180,17 @@ function ConnectFlow() {
 
     // Stores
     const { getCredentialForRp, setUnlocked } = useAuthStore();
+    /**
+     * The passkey a sign-in runs with. A sign-in privasys.id notified this
+     * phone of is for one identity, the one whose key opened its push: only
+     * that identity's passkey, whatever the holder chose for the site, and
+     * none when this phone does not hold it (privasys.id would end it).
+     */
+    const credentialFor = useCallback(
+        (p: { rpId: string; sessionId?: string }) =>
+            credentialForSignIn(useAuthStore.getState().credentials, p, serverIdOf, getCredentialForRp),
+        [getCredentialForRp],
+    );
     const { addOrUpdate: addTrustedApp } = useTrustedAppsStore();
     const { gracePeriodSec } = useSettingsStore();
     const verificationMode = useSettingsStore((s) => s.verificationMode);
@@ -370,7 +383,11 @@ function ConnectFlow() {
              */
             const proceedWithoutAttestation = async () => {
                 attestStep.markNonEnclave();
-                const credential = getCredentialForRp(payload.rpId);
+                const credential = credentialFor(payload);
+                if (!credential && notifiedIdentity(payload.sessionId)) {
+                    fail(t('connect.credentialNotHeld'));
+                    return;
+                }
                 if (credential) setIsTrusted(true);
                 await gateThen(payload, null, () =>
                     credential
@@ -434,7 +451,7 @@ function ConnectFlow() {
                         await gateThen(payload, attested.result, () => doVoucherOnly(payload, attested.result));
                         return;
                     }
-                    const credential = getCredentialForRp(payload.rpId);
+                    const credential = credentialFor(payload);
                     if (credential) {
                         await gateThen(payload, attested.result, () =>
                             doAuthenticate(payload, attested, credential.keyAlias, credential.credentialId, credential.serverRpId),
@@ -471,7 +488,7 @@ function ConnectFlow() {
                 fail(`Attestation verification failed: ${e.message}`);
             }
         },
-        [attestStep.attest, attestStep.reset, attestStep.markNonEnclave, getCredentialForRp, gracePeriodSec, trustedAppCount, seenFirstConnect]
+        [attestStep.attest, attestStep.reset, attestStep.markNonEnclave, credentialFor, gracePeriodSec, trustedAppCount, seenFirstConnect]
     );
 
     /** Interpose the fresh-presence ceremony when the approved set includes
@@ -759,7 +776,11 @@ function ConnectFlow() {
                     // (tenants, vault keys, billing). A changed app enclave only
                     // needs the user's approval, then a normal authenticate.
                     const rpIsEnclave = !qr.appHost || qr.appHost === qr.rpId;
-                    const credential = getCredentialForRp(qr.rpId);
+                    const credential = credentialFor(qr);
+                    if (!credential && notifiedIdentity(qr.sessionId)) {
+                        fail(t('connect.credentialNotHeld'));
+                        return;
+                    }
                     if (credential && attestationChanged && rpIsEnclave) {
                         // Two-phase swap: the old credential (and its hardware key)
                         // is removed only AFTER the replacement registration fully
@@ -862,7 +883,7 @@ function ConnectFlow() {
             fail(t('connect.malformedApprovalRequest'));
             return;
         }
-        const credential = getCredentialForRp(payload.rpId);
+        const credential = credentialFor(payload);
         if (!credential) {
             fail(`No credential for ${payload.rpId}. Sign in first, then add the tool.`);
             return;

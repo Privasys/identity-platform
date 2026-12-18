@@ -19,6 +19,7 @@ import { APPROVAL_TYPE } from './approval';
  * never takes the holder away from what they are doing.
  */
 const OPENS_AT_ONCE = new Set<string>([
+    'sign-in',
     'auth-request',
     'voucher-request',
     'vault-approval',

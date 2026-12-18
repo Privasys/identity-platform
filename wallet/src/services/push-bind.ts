@@ -85,6 +85,17 @@ export async function dismissProof(pushToken: string, key: string): Promise<{ is
     };
 }
 
+/**
+ * The proof that fetches a sign-in privasys.id notified this phone of
+ * (GET /session/request): "<issued_at>.<sig>" for X-Privasys-Push-Proof.
+ * privasys.id takes it only from a phone whose bound push target is on the
+ * identity the sign-in was for.
+ */
+export async function signInRequestProof(pushToken: string, ref: string): Promise<string> {
+    const issuedAt = nowSeconds();
+    return `${issuedAt}.${sign(await bindKey(), `privasys-signin-request/v1\n${pushToken}\n${ref}\n${issuedAt}`)}`;
+}
+
 /** What a request to list the registrations of this phone's token carries
  *  (services/push-prune). */
 export async function registrationsListProof(pushToken: string): Promise<{ bind_pub: string; issued_at: number; sig: string }> {

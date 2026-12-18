@@ -221,6 +221,15 @@ export async function openPushPayload(
     type: string,
     messageId: string,
 ): Promise<Record<string, unknown> | null> {
+    return (await openPushPayloadAs(sealedB64, type, messageId))?.payload ?? null;
+}
+
+/** As openPushPayload, with the identity whose key opened it: the one the push is for. */
+export async function openPushPayloadAs(
+    sealedB64: string,
+    type: string,
+    messageId: string,
+): Promise<{ payload: Record<string, unknown>; userId: string } | null> {
     await ready();
     let sealed: Uint8Array;
     try {
@@ -243,7 +252,7 @@ export async function openPushPayload(
         }
         try {
             const pt = xwing.open(c.handle, sealed, INFO, pushAad(type, c.userId, tag, messageId));
-            return JSON.parse(new TextDecoder().decode(pt)) as Record<string, unknown>;
+            return { payload: JSON.parse(new TextDecoder().decode(pt)) as Record<string, unknown>, userId: c.userId };
         } catch {
             /* not this identity's key */
         }

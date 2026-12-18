@@ -24,6 +24,7 @@ import { answerBindChallenge, carriesBindChallenge } from './push-bind';
 import { getNotifications, opensAtOnce } from './push-notifications';
 import { sweepTray } from './push-tray';
 import { authRequestPayload } from './sign-in-push';
+
 import { vaultBatchRouteName } from './vault-approval-batch';
 import { dismissAppMessage, isSettled, loadSettled, readMessage, useAppMessagesStore } from '../stores/app-messages';
 import { useAppLockStore } from '../stores/app-lock';
@@ -47,6 +48,40 @@ function openConnect(data: Data, router: Router): void {
     // Kept until it ends, so Access can bring it back when another request
     // opens over it.
     const pending = usePendingSignInsStore.getState().remember(data, payload) ?? undefined;
+    router.push({ pathname: '/connect', params: { payload, source: 'push', ...(pending ? { pending } : {}) } });
+}
+
+/**
+ * A sign-in privasys.id notified every phone of the identity about. Opened
+ * here, fetched with this phone's proof; one answered on another phone, or
+ * over, is no longer there, and the holder is told so.
+ */
+async function openNotifiedSignIn(data: Data, router: Router): Promise<void> {
+    // Loaded when a sign-in push arrives: the push keys, the words, the notice.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { notifiedPayload, openSignInPush } = require('./notified-sign-in') as typeof import('./notified-sign-in');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { i18next } = require('@/i18n') as typeof import('@/i18n');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { notify } = require('../stores/notice') as typeof import('../stores/notice');
+    const n = await openSignInPush(data);
+    if (!n) return;
+    let payload: string | null = null;
+    try {
+        payload = await notifiedPayload(n);
+    } catch (e) {
+        console.warn('[notifications] could not read the sign-in', e);
+    }
+    if (!payload) {
+        notify(i18next.t('appForm.gone'));
+        return;
+    }
+    const p = JSON.parse(payload) as Record<string, unknown>;
+    const pending =
+        usePendingSignInsStore
+            .getState()
+            .remember({ type: 'auth-request', sessionId: n.ref, rpId: p.rpId, appHost: p.appHost, appName: p.appName, expiresAt: n.exp }, payload) ??
+        undefined;
     router.push({ pathname: '/connect', params: { payload, source: 'push', ...(pending ? { pending } : {}) } });
 }
 
@@ -249,6 +284,7 @@ for (const type of DELETION_PUSH_TYPES) {
 
 /** What opens a screen or a link. */
 const OPENS = new Map<string, Handler>([
+    ['sign-in', openNotifiedSignIn],
     ['auth-request', openConnect],
     ['voucher-request', openConnect],
     ['attribute-approval', openAttributeApproval],

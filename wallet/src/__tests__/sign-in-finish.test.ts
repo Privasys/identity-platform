@@ -35,6 +35,9 @@ jest.mock('@/services/broker', () => ({
     }),
 }));
 
+jest.mock('@/services/notified-sign-in', () => ({
+    mintReachHandle: jest.fn(async () => 'prh1.handle'),
+}));
 jest.mock('@/services/devices', () => ({
     deviceLabel: jest.fn(async () => 'Test phone'),
 }));
@@ -58,6 +61,7 @@ jest.mock('../../modules/native-keys/src/index', () => ({
 }));
 
 import { relaySessionToken } from '@/services/broker';
+import { mintReachHandle } from '@/services/notified-sign-in';
 import { registerPushTokenWithIdp } from '@/services/push-registration';
 import { setPushToken } from '@/services/push-token';
 import { finishSignIn, sanitizeRelayExpiresAt, sessionForBrowser, type SignInFinish } from '@/services/sign-in-finish';
@@ -208,6 +212,9 @@ describe('the session the page is given', () => {
     it('is "done" after a sign-in at privasys.id', async () => {
         await finishSignIn(input({ payload: { ...payload, origin: 'app.example.test', rpId: 'app.example.test' } }));
         expect((relaySessionToken as jest.Mock).mock.calls[0][2]).toBe('done');
+        // privasys.id's own session asks for the reach handle, which goes beside the push token.
+        expect(mintReachHandle).toHaveBeenCalledWith('wallet-session', expect.any(String));
+        expect((relaySessionToken as jest.Mock).mock.calls[0][7]).toBe('prh1.handle');
         expect(relayed()).not.toContain('wallet-session');
         expect((registerPushTokenWithIdp as jest.Mock).mock.calls[0][0]).toBe('wallet-session');
     });
@@ -215,6 +222,9 @@ describe('the session the page is given', () => {
     it('is the one of a host with passkeys of its own', async () => {
         await finishSignIn(input({ ceremony: { sessionToken: 'app-session', host: 'app.example.test', rpId: 'app.example.test' } }));
         expect((relaySessionToken as jest.Mock).mock.calls[0][2]).toBe('app-session');
+        // An app's own session never goes to privasys.id for a reach handle.
+        expect(mintReachHandle).not.toHaveBeenCalled();
+        expect((relaySessionToken as jest.Mock).mock.calls[0][7]).toBeNull();
     });
 
     it.each(['privasys.id', 'PRIVASYS.ID', 'Privasys.id.', 'privasys.id:443', 'https://privasys.id/x', 'a@privasys.id', 'www.privasys.id', ' privasys.id ', ''])(

@@ -22,6 +22,7 @@ import { IDP_URL, isIdpHost } from '@/services/idp-host';
 import type { AttributeRequirements, QRPayload } from '@/services/sign-in-payload';
 import { readPresentationRequest } from '@/services/presentation-request';
 import type { DisclosureVoucher } from '@/services/kyc';
+import { notifiedRequestHeaders } from '@/services/notified-sign-in-state';
 
 const IDP_HOST = new URL(IDP_URL).host;
 
@@ -162,9 +163,13 @@ export async function askRequest(sessionId: string): Promise<StatedRequest | nul
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), ASK_TIMEOUT_MS);
     try {
+        // A sign-in privasys.id notified this phone of is answered only with
+        // this phone's proof (services/notified-sign-in); to anyone else it is
+        // unknown.
         const res = await fetch(`${IDP_URL}/session/request?session_id=${encodeURIComponent(sessionId)}`, {
             cache: 'no-store',
             signal: abort.signal,
+            headers: await notifiedRequestHeaders(sessionId),
         });
         if (res.status === 404) return null;
         if (!res.ok) throw new Error(`HTTP ${res.status}`);

@@ -113,6 +113,20 @@ describe('relaySessionToken', () => {
         await promise;
     });
 
+    it('sends the reach handle beside the push token, and nothing without one', async () => {
+        const withHandle = relaySessionToken('wss://broker.example.com/relay', 'sess-791', 'tok', 'push-xyz', undefined, undefined, undefined, 'prh1.handle');
+        await tick();
+        const msg = JSON.parse(FakeWebSocket.instances[0].sent[0]);
+        expect(msg.reachHandle).toBe('prh1.handle');
+        expect(msg.pushToken).toBe('push-xyz');
+        await withHandle;
+
+        const without = relaySessionToken('wss://broker.example.com/relay', 'sess-792', 'tok', 'push-xyz', undefined, undefined, undefined, null);
+        await tick();
+        expect('reachHandle' in JSON.parse(FakeWebSocket.instances[1].sent[0])).toBe(false);
+        await without;
+    });
+
     it('omits a blank device label', async () => {
         const promise = relaySessionToken('wss://broker.example.com/relay', 'sess-790', 'tok-jkl', null, undefined, undefined, '   ');
 

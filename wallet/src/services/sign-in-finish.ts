@@ -12,6 +12,7 @@
  */
 
 import { relaySessionToken } from '@/services/broker';
+import { mintReachHandle } from '@/services/notified-sign-in';
 import { deviceLabel } from '@/services/devices';
 import type { SessionRelayBinding } from '@/services/fido2';
 import { isIdpHost, isRpHost } from '@/services/idp-host';
@@ -420,14 +421,22 @@ export async function finishSignIn(input: SignInFinish): Promise<SignInFinishOut
     // Device-flow attribute delivery, ahead of the relay.
     await patchSessionAttributesFirst(payload, attributes, ceremony.subject);
 
+    // privasys.id's handle for this identity and site, which lets the browser
+    // reach every phone of the identity next time. Asked for only with a
+    // session that is privasys.id's own: an app's own session (what
+    // sessionForBrowser hands the page as it is) never goes to privasys.id.
+    const browserSession = sessionForBrowser(ceremony);
+    const idpSession = !!ceremony.sessionToken && browserSession !== ceremony.sessionToken;
+    const reachHandle = idpSession ? await mintReachHandle(ceremony.sessionToken, payload.sessionId) : null;
     await relaySessionToken(
         payload.brokerUrl,
         payload.sessionId,
-        sessionForBrowser(ceremony),
+        browserSession,
         pushToken,
         attributes,
         ceremony.sessionRelay,
         await deviceLabel(),
+        reachHandle,
     );
     warmWalletAttestation();
 

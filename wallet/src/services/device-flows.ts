@@ -278,7 +278,14 @@ export async function waitForNewDevice(
         if (signal?.aborted) break;
         try {
             const fresh = (await remoteDevices(sent.session))?.find((d) => !known.has(d.id));
-            if (fresh) return fresh.name;
+            if (fresh) {
+                // This phone's list takes the new one now, while the session
+                // is open: later it syncs only when one happens to be.
+                await syncRegistry(sent.session).catch((e: any) =>
+                    console.warn('[devices] the list was not refreshed:', e?.message ?? e),
+                );
+                return fresh.name;
+            }
         } catch {
             // A missed read: the next one tries again.
         }

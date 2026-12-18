@@ -21,7 +21,7 @@ import * as Clipboard from 'expo-clipboard';
 import * as Device from 'expo-device';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View as RNView } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View as RNView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
@@ -79,6 +79,24 @@ export default function DevicesScreen() {
             void load();
         }, [load]),
     );
+
+    // Opening the screen syncs only while a session is open (25 minutes), so
+    // a phone added from elsewhere can be missing here. Pulling down opens one
+    // (Face ID) and syncs.
+    const [refreshing, setRefreshing] = useState(false);
+    const refresh = useCallback(async () => {
+        setRefreshing(true);
+        try {
+            const { sessionToken } = await ensurePrivasysSession();
+            await syncRegistry(sessionToken);
+            setRows(await listDevices());
+            setPinned(pinState(await pinnedHolder().catch(() => null)));
+        } catch (e: any) {
+            if (!isApprovalCancelled(e)) console.warn('[devices] refresh failed:', e?.message ?? e);
+        } finally {
+            setRefreshing(false);
+        }
+    }, []);
 
     const added = (d: RegistryDevice) =>
         t('devices.added', {
@@ -168,7 +186,10 @@ export default function DevicesScreen() {
     return (
         <RNView style={styles.screen} testID="devices-screen">
             <SubPageHeader title={t('devices.title')} />
-            <ScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 32 }]}>
+            <ScrollView
+                contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 32 }]}
+                refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={p.blue} />}
+            >
                 <Text style={styles.lede}>{t('devices.lede')}</Text>
                 {rows.map(({ device, isThis }) => (
                     <RNView key={device.id} style={styles.card}>

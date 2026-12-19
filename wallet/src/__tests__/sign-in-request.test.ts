@@ -421,6 +421,62 @@ describe("A usage dashboard sign-in's card", () => {
     });
 });
 
+describe("A site with no registered client's card", () => {
+    const origin = (over: object = {}, site: object = {}, id = 'origin:https://shop.example.co.uk') =>
+        stated({
+            client_id: id,
+            client_name: 'shop.example.co.uk',
+            page: 'https://shop.example.co.uk/login',
+            requested_attributes: ['email'],
+            origin_site: { domain: 'example.co.uk', host: 'shop.example.co.uk', development: false, ...site },
+            ...over,
+        });
+
+    it("is read from privasys.id's statement and named by its domain, never by a name the page chose", async () => {
+        answer(200, origin({ client_name: 'Trusted Bank' }));
+        const r = await resolveSignIn(claims({ appName: 'Trusted Bank', originSite: { domain: 'bank.example', host: 'bank.example', development: false } } as object));
+        expect(r.originSite).toEqual({ domain: 'example.co.uk', host: 'shop.example.co.uk', development: false });
+        expect(r.appName).toBe('example.co.uk');
+    });
+
+    it('keeps punycode as it is', async () => {
+        answer(200, origin({}, { domain: 'xn--pple-43d.com', host: 'xn--pple-43d.com' }, 'origin:https://xn--pple-43d.com'));
+        expect((await resolveSignIn(claims())).originSite).toEqual({ domain: 'xn--pple-43d.com', host: 'xn--pple-43d.com', development: false });
+    });
+
+    it('is a development site on this computer, port included', async () => {
+        answer(200, origin({}, { domain: 'localhost', host: 'localhost:5173', development: true }, 'origin:http://localhost:5173'));
+        expect((await resolveSignIn(claims())).originSite).toEqual({ domain: 'localhost', host: 'localhost:5173', development: true });
+        answer(200, origin({}, { domain: '127.0.0.1', host: '127.0.0.1:8080', development: true }, 'origin:https://127.0.0.1:8080'));
+        expect((await resolveSignIn(claims())).originSite?.development).toBe(true);
+    });
+
+    it('is absent for a registered client', async () => {
+        answer(200, stated());
+        expect((await resolveSignIn(claims())).originSite).toBeUndefined();
+    });
+
+    it.each([
+        ['an origin client without its site', origin({ origin_site: undefined })],
+        ['a site for a registered client', stated({ origin_site: { domain: 'real.example', host: 'real.example', development: false } })],
+        ['a host that is not the origin', origin({}, { host: 'evil.example' })],
+        ['a port the origin does not have', origin({}, { host: 'shop.example.co.uk:8443' })],
+        ['a domain that is not the end of the host', origin({}, { domain: 'other.co.uk' })],
+        ['a domain that only ends like it', origin({}, { domain: 'ple.co.uk' })],
+        ['a domain in another script', origin({}, { domain: 'еxample.co.uk' })],
+        ['a domain in capitals', origin({}, { domain: 'Example.co.uk' })],
+        ['a site said to be on this computer that is not', origin({}, { development: true })],
+        ['this computer not said to be', origin({}, { domain: 'localhost', host: 'localhost:3000', development: false }, 'origin:http://localhost:3000')],
+        ['plain http off this computer', origin({}, {}, 'origin:http://shop.example.co.uk')],
+        ['an origin with a path', origin({}, {}, 'origin:https://shop.example.co.uk/x')],
+        ['an origin in capitals', origin({}, {}, 'origin:https://Shop.example.co.uk')],
+        ['a development flag that is not a boolean', origin({}, { development: 'false' })],
+    ])('is refused with %s', async (_name, body) => {
+        answer(200, body);
+        await expect(resolveSignIn(claims())).rejects.toEqual(refused('untrusted'));
+    });
+});
+
 describe('The connect route', () => {
     it('always shows the card of a usage dashboard sign-in, as a device one', () => {
         const src = require('fs').readFileSync(require('path').join(__dirname, '../routes/connect.tsx'), 'utf8') as string;

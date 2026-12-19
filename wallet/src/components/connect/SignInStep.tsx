@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { DeviceFacts } from '@/components/connect/DeviceFacts';
+import { OriginSiteFacts } from '@/components/connect/OriginSiteFacts';
 import { RequestFacts } from '@/components/connect/RequestFacts';
 import { DataRequestConsent } from '@/components/DataRequestConsent';
 import { Text, usePalette } from '@/components/Themed';
@@ -68,7 +69,7 @@ export function SignInStep({
                 // sign-in, and the title does not call it one.
                 title={stepUp ? t('consent.requestTitle') : t('connect.signInRequest')}
                 appName={name}
-                origin={qr.clientId || qr.rpId}
+                origin={qr.originSite ? qr.originSite.host : qr.clientId || qr.rpId}
                 contentTopInset={insets.top}
                 header={
                     <>
@@ -82,6 +83,9 @@ export function SignInStep({
                                 })}
                             </Text>
                         ) : null}
+                        {/* A site with no registered client: its domain, its
+                            host, and that it is not registered. */}
+                        {qr.originSite ? <OriginSiteFacts site={qr.originSite} /> : null}
                         {/* What privasys.id says of the request, or else the
                             host it connects to: never what it calls itself. */}
                         {qr.device ? (

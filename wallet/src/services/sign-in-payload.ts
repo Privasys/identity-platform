@@ -69,6 +69,13 @@ export interface QRPayload {
      * resolveSignIn sets it; the screen is always shown for it.
      */
     insightsCard?: { appId: string; appName: string; returnHost: string };
+    /**
+     * A site that signs in with no registered client (client "origin:<its
+     * origin>"), as privasys.id states it: its registrable domain, its full
+     * host, and whether it runs on this computer. ASCII as given: never
+     * decoded from punycode. Only resolveSignIn sets it.
+     */
+    originSite?: { domain: string; host: string; development: boolean };
     deviceCard?: {
         /** The code the terminal shows, e.g. "B33D-PGJL". */
         userCode: string;

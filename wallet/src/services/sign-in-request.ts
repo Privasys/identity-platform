@@ -96,6 +96,41 @@ function insightsPart(s: StatedRequest, claimed: Partial<QRPayload>): Pick<QRPay
     return { insightsCard: { appId, appName: name, returnHost: host } };
 }
 
+const ORIGIN_PREFIX = 'origin:';
+/** An origin client's origin, as privasys.id accepts it (idp clients/origin.go): https, or http on this computer. */
+const ORIGIN = /^(https|http):\/\/([a-z0-9.-]+)(:[1-9][0-9]{0,4})?$/;
+const LOOPBACK = new Set(['localhost', '127.0.0.1']);
+/** A domain or host as the card shows it: lower-case ASCII, as given, punycode included. */
+const ASCII_NAME = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/;
+
+/**
+ * The card of a site with no registered client, from privasys.id's statement
+ * only, and only when it agrees with the client id it is for: its host is the
+ * origin's, its domain is the host or ends it, and it is a development site
+ * exactly when the host is this computer. Anything else is refused rather
+ * than shown. Its name on the card is the domain: never a name the page chose.
+ */
+function originSitePart(s: StatedRequest): Pick<QRPayload, 'originSite'> {
+    const isOrigin = typeof s.client_id === 'string' && s.client_id.startsWith(ORIGIN_PREFIX);
+    if (!isOrigin && s.origin_site === undefined) return {};
+    const o = s.origin_site;
+    if (!isOrigin || !o || typeof o !== 'object') throw new RequestRefused('untrusted', 'an origin client without its site');
+    const m = ORIGIN.exec(s.client_id.slice(ORIGIN_PREFIX.length));
+    if (!m) throw new RequestRefused('untrusted', 'origin client id');
+    const [, scheme, hostname, port = ''] = m;
+    const { domain, host, development } = o;
+    if (typeof host !== 'string' || host !== hostname + port) throw new RequestRefused('untrusted', 'origin site host');
+    if (typeof domain !== 'string' || !ASCII_NAME.test(domain) || !ASCII_NAME.test(hostname)) {
+        throw new RequestRefused('untrusted', 'origin site domain');
+    }
+    if (hostname !== domain && !hostname.endsWith(`.${domain}`)) throw new RequestRefused('untrusted', 'origin site domain');
+    const local = LOOPBACK.has(hostname);
+    if (development !== local || (local && domain !== hostname) || (scheme === 'http' && !local)) {
+        throw new RequestRefused('untrusted', 'origin site development');
+    }
+    return { originSite: { domain, host, development: local } };
+}
+
 /** The device card as a payload part, read once. */
 function deviceCardPart(s: StatedRequest): Pick<QRPayload, 'deviceCard'> {
     const card = deviceCardOf(s);
@@ -154,6 +189,8 @@ export interface StatedRequest {
     sealed?: { apps: string[]; sdk_pub?: string; spend?: { cap?: number } };
     /** Verifier credentials to present (F5). */
     presentation_request?: unknown;
+    /** A site with no registered client (client "origin:<origin>"): what its card shows. */
+    origin_site?: { domain?: unknown; host?: unknown; development?: unknown };
     /** A usage dashboard sign-in: the app whose usage it shows, from privasys.id's records. */
     insights?: { app_id?: unknown; app_name?: unknown; return_host?: unknown };
 }
@@ -262,7 +299,8 @@ function asStated(s: StatedRequest, claimed: Partial<QRPayload>, relay: string):
         sessionId: s.session_id,
         brokerUrl: relay,
         clientId: s.client_id,
-        appName: s.client_name || s.client_id,
+        // A site with no registered client is named by its domain alone.
+        appName: originSitePart(s).originSite?.domain ?? (s.client_name || s.client_id),
         facts: { page: plainPage(s.page), userAgent: s.user_agent, address: s.ip },
         requestedAttributes: s.requested_attributes,
         attributeRequirements: s.attribute_requirements,
@@ -274,6 +312,7 @@ function asStated(s: StatedRequest, claimed: Partial<QRPayload>, relay: string):
         ...(s.device === true || s.client_id === CLI_CLIENT_ID ? { device: true } : {}),
         ...deviceCardPart(s),
         ...insightsPart(s, claimed),
+        ...originSitePart(s),
         // From privasys.id's statement only, never the QR's or a push's claim.
         ...presentationPart(s),
         ...sealedPart(s, claimed),

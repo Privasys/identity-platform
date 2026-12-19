@@ -42,17 +42,60 @@ on:
 
 permissions:
   contents: read
-  id-token: write   # required for google-github-actions/auth WIF
 
 concurrency:
   group: deploy-i18n-packs
   cancel-in-progress: false
 
 jobs:
+  # The Auth SDK's packs are built here, with the SDK's npm tree, in a job that
+  # holds no token: the deploy job below, which can mint one and runs a script
+  # with sudo on the host, runs no third-party package. It takes only files
+  # whose digests the checked-out manifest pins.
+  sdk-packs:
+    name: Build Auth SDK packs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Install SDK dependencies
+        working-directory: sdk
+        run: npm ci --ignore-scripts
+
+      # Checks every pack against en-GB and fails on a stale manifest, then
+      # writes the packs as served: out/<version>/<tag>.json.
+      - name: Build and check SDK packs
+        working-directory: sdk
+        run: |
+          set -euo pipefail
+          npm run i18n -- --check --out out
+          rm -rf out/none
+          mkdir -p out
+          ls out > out/versions.txt
+          cat out/versions.txt
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sdk-packs
+          path: sdk/out/
+          if-no-files-found: error
+          retention-days: 1
+
   deploy:
     name: Deploy locale packs
+    needs: sdk-packs
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write   # required for google-github-actions/auth WIF
 
     steps:
       - uses: actions/checkout@v6
@@ -75,29 +118,41 @@ jobs:
           echo "Version: ${VERSION}"
           ls -1 "dist-i18n/${VERSION}" | tr '\n' ' '; echo
 
-      # The Auth SDK's packs: checked against en-GB and the committed manifest
-      # (--check fails on a stale manifest), then written as served, under
-      # sdk/<version>/, beside the wallet's versions. No packs, nothing added.
-      - name: Install SDK dependencies
-        working-directory: sdk
-        run: npm ci
+      - uses: actions/download-artifact@v7
+        with:
+          name: sdk-packs
+          path: /tmp/sdk-packs
 
-      - name: Build and verify SDK packs
-        working-directory: sdk
+      # Takes the SDK job's files only when the manifest checked out here pins
+      # them: the one version folder it names, exactly its tags, each with its
+      # SHA-256. Anything else fails the deploy. Plain node, no packages.
+      - name: Verify SDK packs against the manifest
         run: |
           set -euo pipefail
-          npm run i18n -- --check --out ../wallet/dist-i18n/sdk
-          rm -rf ../wallet/dist-i18n/sdk/none
-          if [ -z "$(ls -A ../wallet/dist-i18n/sdk)" ]; then
-            rmdir ../wallet/dist-i18n/sdk
-            echo "SDK_PACK_VERSION=" >> "$GITHUB_ENV"
-            echo "No SDK packs"
-          else
-            V=$(ls ../wallet/dist-i18n/sdk)
-            echo "SDK_PACK_VERSION=${V}" >> "$GITHUB_ENV"
-            echo "SDK version: ${V}"
-            ls -1 "../wallet/dist-i18n/sdk/${V}" | tr '\n' ' '; echo
-          fi
+          node - <<'JS'
+          const fs = require('fs'), path = require('path'), crypto = require('crypto');
+          const m = fs.readFileSync('sdk/src/i18n/manifest.ts', 'utf8');
+          const version = JSON.parse(/export const PACKS_VERSION = ("[^"]*");/.exec(m)[1]);
+          const pins = {};
+          for (const [, t, d] of m.matchAll(/^    ("[a-zA-Z-]+"): ("[0-9a-f]{64}"),$/gm)) pins[JSON.parse(t)] = JSON.parse(d);
+          const root = '/tmp/sdk-packs';
+          const dirs = fs.readdirSync(root).filter((n) => n !== 'versions.txt');
+          const want = version ? [version] : [];
+          if (JSON.stringify(dirs) !== JSON.stringify(want)) throw new Error('version folders ' + JSON.stringify(dirs) + ', manifest ' + JSON.stringify(want));
+          if (!version) { if (Object.keys(pins).length) throw new Error('pins without a version'); console.log('No SDK packs'); process.exit(0); }
+          if (!/^[0-9a-f]{16}$/.test(version)) throw new Error('bad version ' + version);
+          const files = fs.readdirSync(path.join(root, version)).sort();
+          const tags = Object.keys(pins).sort();
+          if (JSON.stringify(files) !== JSON.stringify(tags.map((t) => t + '.json'))) throw new Error('files ' + files + ' do not match the pinned tags ' + tags);
+          for (const t of tags) {
+            const got = crypto.createHash('sha256').update(fs.readFileSync(path.join(root, version, t + '.json'))).digest('hex');
+            if (got !== pins[t]) throw new Error(t + ': digest ' + got + ' is not the pinned ' + pins[t]);
+            console.log('ok   sdk ' + t);
+          }
+          fs.mkdirSync('wallet/dist-i18n/sdk', { recursive: true });
+          fs.cpSync(path.join(root, version), path.join('wallet/dist-i18n/sdk', version), { recursive: true });
+          fs.appendFileSync(process.env.GITHUB_ENV, 'SDK_PACK_VERSION=' + version + '\n');
+          JS
 
       - name: Create tarball
         working-directory: wallet

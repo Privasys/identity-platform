@@ -13,22 +13,28 @@ import (
 // Prefix starts every wallet session token.
 const Prefix = "pws_"
 
-// signInRoutes are the routes of the session of a sign-in.
+// signInPatterns are the routes of the session of a sign-in.
+var signInPatterns = []string{
+	"POST /sessions/encauth",
+	"PUT /sessions/{sid}/encauth",
+	"POST /push-token",
+	"POST /push-token/bind",
+	"PUT /recovery/identity-key",
+	"POST /spend/consents",
+	// The sign-in's own presentation and reach handle: each handler binds
+	// the request to this sign-in (its account, and the client the
+	// session was opened for, ForThisSignIn).
+	"POST /session/presentation",
+	"POST /wallet/reach-handle",
+}
+
+// SignInRoutes is a copy of the routes the session of a sign-in may call, as
+// mux patterns: for the check that each is a route the server has.
+func SignInRoutes() []string { return append([]string(nil), signInPatterns...) }
+
 var signInRoutes = func() *http.ServeMux {
 	m := http.NewServeMux()
-	for _, p := range []string{
-		"POST /sessions/encauth",
-		"PUT /sessions/{sid}/encauth",
-		"POST /push-token",
-		"POST /push-token/bind",
-		"PUT /recovery/identity-key",
-		"POST /spend/consents",
-		// The sign-in's own presentation and reach handle: each handler binds
-		// the request to this sign-in (its account, and the client the
-		// session was opened for, ForThisSignIn).
-		"POST /session/presentation",
-		"POST /wallet/reach-handle",
-	} {
+	for _, p := range signInPatterns {
 		m.Handle(p, http.NotFoundHandler())
 	}
 	return m

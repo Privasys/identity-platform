@@ -9,7 +9,7 @@
  * Hermes implements a subset of ECMA-402 — Collator, DateTimeFormat and
  * NumberFormat delegate to the platform, but PluralRules is absent. Without
  * a shim every plural key silently falls back to `_other`, which is wrong
- * in 19 of our 25 languages and badly wrong in Welsh (six categories) and
+ * in 20 of our 26 languages and badly wrong in Welsh (six categories) and
  * Irish (five).
  *
  * We hand-roll rather than pull in @formatjs/intl-pluralrules because that
@@ -88,6 +88,17 @@ const RULES: Record<string, Rule> = {
         if (n === 1) return 'one';
         const d = mod(n, 10);
         const h = mod(n, 100);
+        if (between(d, 2, 4) && !between(h, 12, 14)) return 'few';
+        return 'many';
+    },
+
+    // one: i % 10 = 1 and i % 100 != 11;
+    // few: i % 10 = 2..4 and i % 100 != 12..14;
+    // many: everything else (0, 5..20, 25..30, 11..14)
+    ru: (n) => {
+        const d = mod(n, 10);
+        const h = mod(n, 100);
+        if (d === 1 && h !== 11) return 'one';
         if (between(d, 2, 4) && !between(h, 12, 14)) return 'few';
         return 'many';
     },
@@ -187,6 +198,7 @@ const CATEGORIES: Record<string, PluralCategory[]> = {
     it: ['one', 'many', 'other'],
     pt: ['one', 'many', 'other'],
     pl: ['one', 'few', 'many', 'other'],
+    ru: ['one', 'few', 'many', 'other'],
     cs: ['one', 'few', 'other'],
     sk: ['one', 'few', 'other'],
     hr: ['one', 'few', 'other'],

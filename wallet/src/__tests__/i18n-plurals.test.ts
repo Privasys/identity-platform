@@ -23,10 +23,10 @@ import {
     type PluralCategory,
 } from '@/i18n/plural-rules';
 
-/** Every locale the wallet ships: 24 EU official languages plus Welsh. */
+/** Every locale the wallet ships: 24 EU official languages plus Welsh and Russian. */
 const LOCALES = [
     'en', 'fr', 'de', 'es', 'it', 'nl', 'pl', 'pt', 'sv', 'da', 'fi', 'cs',
-    'el', 'hu', 'ro', 'bg', 'sk', 'sl', 'hr', 'et', 'lv', 'lt', 'ga', 'mt', 'cy',
+    'el', 'hu', 'ro', 'bg', 'sk', 'sl', 'hr', 'et', 'lv', 'lt', 'ga', 'mt', 'cy', 'ru',
 ];
 
 /** Counts a wallet screen could realistically render. */
@@ -46,8 +46,8 @@ const PROBES = [999_999, 1_000_000, 1_000_001, 1_999_999, 2_000_000, 12_000_000]
 const FRACTION_ONLY_MANY = ['cs', 'sk', 'lt'];
 
 describe('plural rules shim vs ICU', () => {
-    it('covers all 25 shipped locales', () => {
-        expect(LOCALES).toHaveLength(25);
+    it('covers all 26 shipped locales', () => {
+        expect(LOCALES).toHaveLength(26);
     });
 
     describe.each(LOCALES)('%s', (locale) => {

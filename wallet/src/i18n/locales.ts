@@ -3,7 +3,7 @@
 
 /**
  * The languages the wallet ships: the 24 official languages of the European
- * Union plus Welsh.
+ * Union plus Welsh and Russian.
  *
  * Only `en-GB` is compiled into the binary. Everything else is a locale pack
  * fetched once and cached (see i18n/packs.ts), so this table is the list of
@@ -22,7 +22,7 @@ export interface LocaleMeta {
     endonym: string;
     /** English name, for logs, support and the store listing matrix. */
     english: string;
-    /** False for Welsh, which is not an EU official language. */
+    /** False for Welsh and Russian, which are not EU official languages. */
     euOfficial: boolean;
 }
 
@@ -55,6 +55,7 @@ export const SUPPORTED_LOCALES: readonly LocaleMeta[] = [
     { tag: 'sl', endonym: 'Slovenščina', english: 'Slovenian', euOfficial: true },
     { tag: 'sv', endonym: 'Svenska', english: 'Swedish', euOfficial: true },
     { tag: 'cy', endonym: 'Cymraeg', english: 'Welsh', euOfficial: false },
+    { tag: 'ru', endonym: 'Русский', english: 'Russian', euOfficial: false },
 ];
 
 const BY_TAG = new Map(SUPPORTED_LOCALES.map((l) => [l.tag.toLowerCase(), l]));

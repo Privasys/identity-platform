@@ -15,8 +15,8 @@ const locales = readdirSync(dir).filter((f) => f.endsWith('.json'));
 const approvals = (f: string) => (JSON.parse(readFileSync(join(dir, f), 'utf8')) as { vaultApprovals?: Record<string, unknown> }).vaultApprovals ?? {};
 
 describe('Every locale', () => {
-    it('has all 25 languages to check', () => {
-        expect(locales).toHaveLength(25);
+    it('has all 26 languages to check', () => {
+        expect(locales).toHaveLength(26);
     });
 
     it.each(locales)('%s has the genesis card line, and no anchor or old genesis text', (f) => {

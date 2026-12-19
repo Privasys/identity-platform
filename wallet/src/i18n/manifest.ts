@@ -18,7 +18,7 @@ export interface I18nManifest {
 }
 
 export const I18N_MANIFEST: I18nManifest = {
-    version: '3126996af4bf5bb5',
+    version: 'c4f81f235935a605',
     digests: {
         'bg': '3c3250e0d6313437eab98f3f5e2502690f39d9c2e7187d6c27145015efb87010',
         'cs': '829f5af95e5aa767a94bdeaa0f2516a406da716c30bbc168aff4850e2f8b873c',
@@ -30,20 +30,20 @@ export const I18N_MANIFEST: I18nManifest = {
         'et': 'a16986fca740526c8fec3c46861c134de98bbc8c47b6625fd9b6205397d01505',
         'fi': '2bd5120224ecb68cb9c2aee868684b04825bfe109e21c8d729dc430c555b4efa',
         'fr': '7c8c5fbe53e05efeb96c8a70049ea3ff73e3afc17eed60749655447f654b90ba',
-        'ga': '8ea077dc94d67d24463408aee64ba0d2e29a578abc57f5acb0e1159efc92155a',
+        'ga': '14588af41e8d337bd18146abbd1c4d277e142143c6fa9e28f0cd2fa8ff5edbb2',
         'hr': '859febd7c33cfcd3985a750cc8a33e81944c23083b291a32e1362182bff61f9f',
         'hu': 'b66cd6999a4fc5ced1ff31482b6c4fdede3561b551279525326432769fdb9e0e',
         'it': '0900df71051a4efd19daab1d47afd7cd709f216e3267e44994b19866147d03be',
-        'lt': '1ee2c17383c36c537e5a5d443b9b281d0baf30913905bef2c29b70032e60c55e',
-        'lv': 'e749b220669af90d14dada97bd849b6d1f8e48d790db4419e3de24eeefba3c3c',
-        'mt': '0fbe3877420ecb42a6a721790828997d3fd9b405b8d3818fa4a03a9ee0b823b4',
+        'lt': 'd167642a79fef89cbae99111b010ee46b511cd93a2be72cc7a6588a733b2fd4a',
+        'lv': '60d23744edc45a675b7d4322326178c11c15a39298bbc885eb57b077c87ddf08',
+        'mt': 'eb55513b96714bae6ab9ede425e5ab0a000e460a13a02cacb1a73285db57c946',
         'nl': 'c64d2bc49bfa47d98a7d55da8323d2140e19500916ae1d691180dddbe1d5fc12',
         'pl': 'a255b0b44faec0bece16a76a48f160d2568fe120334deb7ca2feffa51bad271e',
         'pt': 'c3b966aeba5c23c77354a9b1f42c6d192142f0ac08de56ce65e53a7833b40834',
         'ro': '7f1daf343aeb2e92bc4e9af0f8bfedc623f33ecd3abf1d0a17e864ac3441a9e1',
         'ru': '82974735681fc6553fda2f14650626078730c0905d4738332f0e13b79a9ee9a2',
         'sk': '50a7a4d2cb44ffaa87d5b33756c7a9510ea4f304943737ef23c0a0eb0375e648',
-        'sl': '2bc543c0544bc56b5b6dfc3edd19e933da7aba94ba98cfc443c54620a7889b64',
+        'sl': 'd6d8f93ba074b3afeb8bf1fc9008c834743c83ead8c445973345b6487ff3737d',
         'sv': 'd102a16c7e9652763295fa64d4eeb2d1de60b92a1f2af61a1644db05b6cd5f88',
     },
 };

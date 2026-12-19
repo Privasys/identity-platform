@@ -38,10 +38,12 @@ var (
 )
 
 // originClientMayStart checks an /authorize for an origin client: no
-// redirect, the frame's flow, the frame's parent origin exactly the one the id
+// redirect, no response mode but the frame's own (json), the frame's flow, the frame's parent origin exactly the one the id
 // names, nothing that needs an account, and the limits.
 func originClientMayStart(r *http.Request, client *clients.Client, redirectURI, issuerURL string, q url.Values) (int, error) {
-	if redirectURI != "" || q.Has("response_mode") || !frameFlow(r, redirectURI, issuerURL) {
+	// The frame asks for its code as JSON (response_mode=json); any other
+	// response mode would deliver it somewhere else.
+	if rm, ok := q["response_mode"]; redirectURI != "" || (ok && (len(rm) != 1 || rm[0] != "json")) || !frameFlow(r, redirectURI, issuerURL) {
 		return http.StatusBadRequest, errOriginFrame
 	}
 	parent := q.Get("parent_origin")

@@ -15,7 +15,8 @@ import (
 const shop = "origin:https://shop.example"
 
 func originQuery(id, parent string) url.Values {
-	return url.Values{"client_id": {id}, "parent_origin": {parent}, "scope": {"openid email"}}
+	// As the sign-in frame asks (sdk/src/frame-host/ceremony.ts): response_mode=json.
+	return url.Values{"client_id": {id}, "parent_origin": {parent}, "scope": {"openid email"}, "response_mode": {"json"}}
 }
 
 // A site with no registered client signs in through the frame, for the exact
@@ -30,6 +31,12 @@ func TestOriginClientSignsInAsItsOrigin(t *testing.T) {
 	site, _ := out["origin_site"].(map[string]any)
 	if code != http.StatusOK || out["client_name"] != "shop.example" || site["domain"] != "shop.example" || site["development"] != false {
 		t.Fatalf("request: %d %v", code, out)
+	}
+	// Without a response mode too: json is the only one, and the default.
+	noMode := originQuery(shop, "https://shop.example")
+	noMode.Del("response_mode")
+	if code, _ := e.authorize(noMode, nil); code != http.StatusOK {
+		t.Fatalf("no response mode: %d", code)
 	}
 	if code, id := e.authorize(originQuery("origin:http://localhost:3000", "http://localhost:3000"), nil); code != http.StatusOK {
 		t.Fatalf("localhost: %d", code)
@@ -58,6 +65,9 @@ func TestOriginClientRefusals(t *testing.T) {
 		"privasys.id itself":          {originQuery("origin:https://privasys.id", "https://privasys.id"), nil},
 		"a redirect":                  {merge(originQuery(shop, "https://shop.example"), url.Values{"redirect_uri": {"https://shop.example/cb"}}), nil},
 		"a response mode":             {merge(originQuery(shop, "https://shop.example"), url.Values{"response_mode": {"fragment"}}), nil},
+		"form_post":                   {merge(originQuery(shop, "https://shop.example"), url.Values{"response_mode": {"form_post"}}), nil},
+		"an empty response mode":      {merge(originQuery(shop, "https://shop.example"), url.Values{"response_mode": {""}}), nil},
+		"two response modes":          {merge(originQuery(shop, "https://shop.example"), url.Values{"response_mode": {"json", "fragment"}}), nil},
 		"no frame (no parent origin)": {originQuery(shop, ""), nil},
 		"a cross-site caller":         {originQuery(shop, "https://shop.example"), func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "cross-site") }},
 		"apps to approve":             {merge(originQuery(shop, "https://shop.example"), url.Values{"app_hosts": {""}}), nil},

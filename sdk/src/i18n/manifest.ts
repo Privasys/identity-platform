@@ -5,7 +5,7 @@
 // a pack only when its SHA-256 is the one pinned here.
 
 /** The packs' version: their path is /i18n/sdk/<version>/<tag>.json. */
-export const PACKS_VERSION = "96fa0c957421ef27";
+export const PACKS_VERSION = "86dc9d697626a97f";
 
 /** Each pack's SHA-256 (hex), by tag. */
 export const PACK_DIGESTS: Readonly<Record<string, string>> = Object.freeze({
@@ -26,7 +26,7 @@ export const PACK_DIGESTS: Readonly<Record<string, string>> = Object.freeze({
     "lt": "abefbe3ae452758d4798f8a440fc03dbbefd05d5a0f70e8a8471c6cf22f88edb",
     "lv": "3ac2b653c7b432bc3b6b7a43e5dbf7fe731fa580a1013bc79491c9522b73e0ca",
     "mt": "0b21f98b82659e5add478193d4b7c45f4ba136356180ee13d377f5f52d666192",
-    "nl": "9cba1caf7ff42a9b8c362b8a6db04d662deb245cc2846f1b3ad11c1871613510",
+    "nl": "3dd14577c15a366d3f257a898d243742891e16be4d326d8f1afacd61dab80329",
     "pl": "0c9493b96b5ba9e4aa403cc4eb20cb668ffa4b13d452f0d2f6af9179c6103c38",
     "pt": "56436af4a6de9a971f8822c1c865b4d73f1d1247f9d7891b6c5d021d4d1db272",
     "ro": "8257b00cdc2fa187c7439f55c932b1ad1ae6ee577444808f8f007968687d94e6",

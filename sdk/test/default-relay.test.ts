@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { DEFAULT_RELAY_URL, relayOf } from '../src/default-relay';
+import { isRelayToken } from '../src/reach-handle';
 
 test('a page that names no relay gets the default one', () => {
     assert.equal(relayOf({}), DEFAULT_RELAY_URL);
@@ -27,4 +28,22 @@ test('the gate and the frame take the relay from the same place', () => {
     assert.match(ceremony, /config\.brokerUrl = relayOf\(config\);/);
     assert.match(gate, /brokerUrl: relayOf\(config\),/);
     assert.doesNotMatch(gate, /wss:\/\/relay\.privasys\.org/);
+});
+
+// With the default relay every session has a relay, so the voucher push must
+// itself refuse a reach handle: it is for privasys.id's /session/notify only.
+test('only a phone token goes to the relay, never a reach handle', () => {
+    assert.ok(isRelayToken('ExponentPushToken[abc]'));
+    for (const v of ['prh1.AAAAAAAAAAAAAAAAAAAAAA', 'prh1.', 'prh1.short', '', undefined, null, 42]) {
+        assert.equal(isRelayToken(v), false, String(v));
+    }
+});
+
+test('the voucher push refuses what is not a phone token before it sends anything', () => {
+    const bridge = readFileSync(new URL('../src/frame-host/sealed-bridge.ts', import.meta.url), 'utf8');
+    const guard = bridge.indexOf("if (!isRelayToken(session.pushToken) || !session.brokerUrl) throw new Error('no-push');");
+    const fn = bridge.indexOf('export async function requestVoucherPush');
+    const send = bridge.indexOf('/notify`', fn);
+    assert.ok(fn >= 0 && guard > fn && send > guard);
+    assert.equal(bridge.slice(fn).split('/notify`').length, 2, 'one relay send in the voucher push and after');
 });

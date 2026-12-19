@@ -10,6 +10,7 @@
 
 import { RequestRefusedError, UnsealedAnswerError } from '../client/types';
 import { PrivasysSession, type EncAuthEnvelope, type SealedWebSocket } from '../enclave-session';
+import { isRelayToken } from '../reach-handle';
 import { base64UrlEncode } from '../sealed-encoding';
 import { sessionKeyId, type SessionKey } from '../session';
 import type { AuthSession } from '../types';
@@ -267,7 +268,9 @@ export const VOUCHER_WAIT_MS = 120_000;
 export async function requestVoucherPush(opts: { key: SessionKey; appName: string; host: string; spendCap?: number }): Promise<void> {
     const session = sessions.get(opts.key);
     if (!session?.token) throw new Error('no-session');
-    if (!session.pushToken || !session.brokerUrl) throw new Error('no-push');
+    // A reach handle is privasys.id's own: the relay cannot use it, and it
+    // is never sent there.
+    if (!isRelayToken(session.pushToken) || !session.brokerUrl) throw new Error('no-push');
     const sid = tokenSid(session.token);
     if (!sid) throw new Error('no-session');
 

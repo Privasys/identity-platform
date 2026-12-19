@@ -112,11 +112,21 @@ describe('the credential presented', () => {
         expect(await findPresentable(req, now)).toBeNull();
     });
 
-    it('holds the value the holder chose, or is not presented', async () => {
+    it('holds the value the holder chose, proven, or is not presented', async () => {
         const req = readPresentationRequest(request())!;
-        const other = { ...credential(), signatures: [{ ...credential().signatures[0], header: { disclosures: [disc('email', 'z@b.example'), D.jti] } }, credential().signatures[1]] };
-        (listCredentials as jest.Mock).mockResolvedValue([entry('newer-other-address', '', 5), entry('chosen-address', '', 1)]);
-        (readCredential as jest.Mock).mockImplementation(async (id: string) => JSON.stringify(id === 'newer-other-address' ? other : credential()));
+        // As the verifier discloses an attribute: {value, method, source}.
+        const attr = (value: string, method = 'proven') => ({ value, method, source: 'privasys_mail' });
+        const withEmail = (email: unknown) => ({
+            ...credential(),
+            signatures: [{ ...credential().signatures[0], header: { disclosures: [disc('email', email), disc('name', attr('Ada')), D.jti] } }, credential().signatures[1]],
+        });
+        const byId: Record<string, unknown> = {
+            'newer-other-address': withEmail(attr('z@b.example')),
+            'newest-observed-only': withEmail(attr('a@b.example', 'observed')),
+            'chosen-address': withEmail(attr('a@b.example')),
+        };
+        (listCredentials as jest.Mock).mockResolvedValue([entry('newer-other-address', '', 5), entry('newest-observed-only', '', 9), entry('chosen-address', '', 1)]);
+        (readCredential as jest.Mock).mockImplementation(async (id: string) => JSON.stringify(byId[id]));
         const p = await findPresentable(req, now, { email: 'A@B.example ' });
         expect(p?.entry.id).toBe('chosen-address');
         // Only the claims chosen: name is asked for and held, but not chosen.

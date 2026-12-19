@@ -67,6 +67,17 @@ describe('before the passkey', () => {
         expect(HolderWindow.open).toHaveBeenCalledWith('p', 'c');
     });
 
+    it('does not fill again within the hour when the credentials issued still match nothing chosen', async () => {
+        const mine = { email: 'unmatched@b.example' };
+        (findPresentable as jest.Mock).mockResolvedValue(null);
+        (fillPoolForValue as jest.Mock).mockResolvedValueOnce(true);
+        const first = await preparePresentation(request, mine, 'p', 'c');
+        expect(first.why).toMatch(/issued, but none holds/);
+        await preparePresentation(request, mine, 'p', 'c');
+        expect(fillPoolForValue).toHaveBeenCalledTimes(1);
+        expect(HolderWindow.open).not.toHaveBeenCalled();
+    });
+
     it('asks for no Face ID when nothing could be issued either, and says why', async () => {
         (findPresentable as jest.Mock).mockResolvedValue(null);
         const p = await preparePresentation(request, chosen, 'p', 'c');

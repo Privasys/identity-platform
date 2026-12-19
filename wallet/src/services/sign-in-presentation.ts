@@ -25,6 +25,11 @@ import { deregisterPending, openStoreChecked } from './credential-reset';
 import { buildPresentation, findPresentable, HolderWindow, postPresentation, type Presentable } from './oid4vp';
 import type { PresentationRequest } from './presentation-request';
 
+/** After a fill whose credentials matched nothing chosen, how long no fill is tried for that value. */
+export const UNMATCHED_FILL_BACKOFF_MS = 60 * 60 * 1000;
+const unmatchedFillAt = new Map<string, number>();
+const fillMemo = (claim: string, value: string) => `${claim}\u0000${value.trim().toLowerCase()}`;
+
 export interface PreparedPresentation {
     request: PresentationRequest;
     presentable: Presentable | null;
@@ -73,15 +78,30 @@ export async function preparePresentation(
         if (names.length === 0) return nothing('the holder shares none of the claims asked for');
         await openStoreChecked();
         let presentable = await findPresentable(request, undefined, chosen);
+        let filled = '';
         if (!presentable) {
             // The pool ran out, or never had one for this value: the check the
-            // wallet keeps is issued from again until it expires.
+            // wallet keeps is issued from again until it expires. A fill whose
+            // credentials still did not match is not repeated within the hour:
+            // the verifier issues a limited number a day.
             for (const name of names) {
-                if (await fillPoolForValue(name, chosen[name])) break;
+                const memo = fillMemo(name, chosen[name]);
+                if (Date.now() - (unmatchedFillAt.get(memo) ?? -Infinity) < UNMATCHED_FILL_BACKOFF_MS) continue;
+                if (await fillPoolForValue(name, chosen[name])) {
+                    filled = memo;
+                    break;
+                }
             }
             presentable = await findPresentable(request, undefined, chosen);
+            if (!presentable && filled) unmatchedFillAt.set(filled, Date.now());
         }
-        if (!presentable) return nothing(`no credential holds the chosen ${names.join(', ')}, and none could be issued`);
+        if (!presentable) {
+            return nothing(
+                filled
+                    ? `credentials were issued, but none holds the chosen ${names.join(', ')} as proven`
+                    : `no credential holds the chosen ${names.join(', ')}, and none could be issued`,
+            );
+        }
         const window = await HolderWindow.open(prompt, cancel);
         if (!window) return nothing('the holder declined the Face ID');
         console.log(`[sign-in-presentation] presenting ${presentable.claims.map((c) => c.name).join(', ')}`);

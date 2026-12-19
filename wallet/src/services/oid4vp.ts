@@ -64,18 +64,24 @@ export function sdHash(c: CredentialObject, disclosures: readonly string[]): str
 }
 
 /**
- * A credential's claim value against the value the holder chose: strings
- * compared as the verifier compares them (trimmed, case ignored), anything
- * else as JSON.
+ * A credential's claim against the value the holder chose.
+ *
+ * The verifier discloses each attribute as {value, method, source}, and
+ * privasys.id takes only a "proven" one (an "observed" value is what a
+ * provider's API said, unsigned): so the claim matches when it is proven and
+ * its value is the chosen one. Strings are compared as the verifier compares
+ * them (trimmed, case ignored), anything else as JSON.
  *
  * Case ignored on purpose: privasys.id gives the app the presented value, so
  * the app receives the spelling the verifier checked, which may differ in case
  * from the one on the sign-in card. That is expected, not a bug.
  */
-export function sameClaimValue(claimValue: unknown, chosen: string): boolean {
-    if (typeof claimValue === 'string') return claimValue.trim().toLowerCase() === chosen.trim().toLowerCase();
+export function sameClaimValue(claim: unknown, chosen: string): boolean {
+    const c = claim as { value?: unknown; method?: unknown } | null;
+    if (!c || typeof c !== 'object' || c.method !== 'proven' || c.value === undefined || c.value === null) return false;
+    if (typeof c.value === 'string') return c.value.trim().toLowerCase() === chosen.trim().toLowerCase();
     try {
-        return JSON.stringify(claimValue) === JSON.stringify(JSON.parse(chosen));
+        return JSON.stringify(c.value) === JSON.stringify(JSON.parse(chosen));
     } catch {
         return false;
     }

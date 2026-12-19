@@ -390,7 +390,7 @@
     "attested": "Verified in a secure enclave",
     "resourceAttested": "{{service}} verified in a secure enclave",
     "resourceLine": "{{permissions}} {{resource}} in your {{service}}",
-    "permissionJoin": " and ",
+    "permissionJoin": ", ",
     "permission": {
       "read": "Read",
       "write": "Create and change",

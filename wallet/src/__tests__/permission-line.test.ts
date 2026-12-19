@@ -14,14 +14,14 @@ const en: Record<string, string> = {
     'capability.permissionInline.read': 'read',
     'capability.permissionInline.write': 'create and change',
     'capability.permissionInline.delete': 'delete',
-    'capability.permissionJoin': ' and ',
+    'capability.permissionJoin': ', ',
 };
 const t = ((k: string) => en[k] ?? k) as unknown as TFunction;
 
 describe('permissionLine', () => {
     it('keeps the capital only where the phrase starts', () => {
-        expect(permissionLine(['read', 'write', 'delete'], t)).toBe('Read and create and change and delete');
-        expect(permissionLine(['write', 'read'], t)).toBe('Create and change and read');
+        expect(permissionLine(['read', 'write', 'delete'], t)).toBe('Read, create and change, delete');
+        expect(permissionLine(['write', 'read'], t)).toBe('Create and change, read');
         expect(permissionLine(['delete'], t)).toBe('Delete');
         expect(permissionLine([], t)).toBe('');
     });

@@ -543,6 +543,14 @@ type AuthSession struct {
 	// (notify.go); handleMinted, that the wallet took its reach handle.
 	notify       *notifyState
 	handleMinted bool
+
+	// For a browser handle (browser_handle.go): frameKey is the key the
+	// sign-in's frame proved when it redeemed the code; inBrowser, that the
+	// person completed it in the browser with no wallet; browserMinted, that
+	// its one browser handle was given.
+	frameKey      string
+	inBrowser     bool
+	browserMinted bool
 }
 
 // SessionStore manages pending authorization sessions.
@@ -1382,7 +1390,9 @@ func handleAuthorizationCodeGrant(w http.ResponseWriter, r *http.Request,
 		ac.VP, ac.VPValues = vp, values
 	}
 
-	issueTokensForCode(w, ac, reg, issuer, db, sess, frames, frames.keyForCode(ac, jkt))
+	frameKey := frames.keyForCode(ac, jkt)
+	authSessions.noteFrameKey(ac.SessionID, frameKey)
+	issueTokensForCode(w, ac, reg, issuer, db, sess, frames, frameKey)
 }
 
 // issueTokensForCode mints the ID/access/refresh tokens for a consumed,

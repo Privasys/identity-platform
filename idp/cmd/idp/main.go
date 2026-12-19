@@ -651,6 +651,11 @@ func main() {
 	oidc.SetReachStore(db)
 	mux.HandleFunc("POST /session/notify", oidc.HandleNotify(sessionStore, db, signinpush.Ringer(db)))
 	mux.HandleFunc("POST /session/reach-handle/forget", oidc.HandleForgetReachHandle(db))
+	// The browser's own entry, for a site it has not signed in to yet
+	// (plans/signin-push-first-visit.md).
+	mux.HandleFunc("POST /session/browser-handle", oidc.HandleBrowserHandle(sessionStore, db, frameVerifier))
+	mux.HandleFunc("POST /session/browser-handle/replaces", oidc.HandleBrowserHandleReplaces(db))
+	mux.HandleFunc("POST /session/browser-handle/forget", oidc.HandleForgetBrowserHandle(db))
 	mux.HandleFunc("POST /wallet/reach-handle", oidc.HandleReachHandle(sessionStore, db, fido2Handler.WalletSessionEntry()))
 	mux.HandleFunc("DELETE /wallet/reach-handles", oidc.HandleForgetMyReachHandles(db, fido2Handler.WalletSessionEntry()))
 	// A wallet that lost its credential store deregisters what its device registered.

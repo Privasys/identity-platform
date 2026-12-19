@@ -64,6 +64,15 @@ func (f *fakeReach) ForgetReachHandles(userID string) {
 	}
 }
 
+// The fake keeps site handles only: browser handles are tested on the real
+// database (browser_handle_test.go).
+func (f *fakeReach) MintBrowserHandle(string) (string, error)   { return "", nil }
+func (f *fakeReach) ResolveBrowserHandle(string) (string, bool) { return "", false }
+func (f *fakeReach) ForgetBrowserHandle(string)                 {}
+func (f *fakeReach) ReplacedBy(string, []string, []string) ([]string, []string) {
+	return nil, nil
+}
+
 func (f *fakeReach) PushBinding(userID, token string) (string, bool) {
 	k, ok := f.binds[userID+"|"+token]
 	return k, ok
@@ -253,7 +262,7 @@ func TestNotifiedRequestOnlyForTheNotifiedIdentity(t *testing.T) {
 func TestMayComplete(t *testing.T) {
 	ss := NewSessionStore()
 	pendingAt(ss, "sid", siteA)
-	ss.ring("sid", alice, "privasys-cli", siteA, nil, time.Now())
+	ss.ring("sid", reached{userID: alice, clientID: "privasys-cli", origin: siteA}, nil, time.Now())
 	if ss.MayComplete("sid", bob) == nil {
 		t.Fatal("another identity passed")
 	}
@@ -261,7 +270,7 @@ func TestMayComplete(t *testing.T) {
 		t.Fatal("the sign-in lives on after another identity")
 	}
 	pendingAt(ss, "sid2", siteA)
-	ss.ring("sid2", alice, "privasys-cli", siteA, nil, time.Now())
+	ss.ring("sid2", reached{userID: alice, clientID: "privasys-cli", origin: siteA}, nil, time.Now())
 	if err := ss.MayComplete("sid2", alice); err != nil {
 		t.Fatal(err)
 	}
@@ -382,7 +391,7 @@ func TestNotifyAnswerTellsNothingAboutTheHandle(t *testing.T) {
 func TestNotifiedSignInCompletesOnlyThroughMayComplete(t *testing.T) {
 	ss := NewSessionStore()
 	pendingAt(ss, "sid", siteA)
-	ss.ring("sid", alice, "privasys-cli", siteA, nil, time.Now())
+	ss.ring("sid", reached{userID: alice, clientID: "privasys-cli", origin: siteA}, nil, time.Now())
 	if ss.CompleteIfPending("sid", alice, "c1") || ss.Complete("sid", alice, "c2") {
 		t.Fatal("completed without MayComplete")
 	}
@@ -397,7 +406,7 @@ func TestNotifiedSignInCompletesOnlyThroughMayComplete(t *testing.T) {
 	}
 	// A social sign-in in the browser drops the notification first.
 	pendingAt(ss, "sid-social", siteA)
-	ss.ring("sid-social", alice, "privasys-cli", siteA, nil, time.Now())
+	ss.ring("sid-social", reached{userID: alice, clientID: "privasys-cli", origin: siteA}, nil, time.Now())
 	ss.DropNotify("sid-social")
 	if !ss.Complete("sid-social", "provider:someone", "c4") {
 		t.Fatal("a social sign-in after a notification")

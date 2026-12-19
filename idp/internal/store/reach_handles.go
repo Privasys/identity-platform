@@ -21,9 +21,23 @@ import (
 // bound to the sign-in's client too: an origin alone may be privasys.id's own,
 // which any client may state.
 // Only its hash is kept.
+//
+// A browser handle is the second kind (plans/signin-push-first-visit.md): it
+// is bound to an identity only, and kept in privasys.id's own unpartitioned
+// storage in place of a phone's push token, for a site this browser has not
+// signed in to yet. The kind is what the row says, never what a caller's
+// prefix claims: each path resolves one kind and refuses the other.
 
 // ReachHandlePrefix starts every handle, so the frame knows which path it is.
 const ReachHandlePrefix = "prh1."
+
+// BrowserHandlePrefix starts every browser handle.
+const BrowserHandlePrefix = "prb1."
+
+const (
+	kindSite    = "site"
+	kindBrowser = "browser"
+)
 
 // ReachHandleTTL is how long an unused handle lasts.
 const ReachHandleTTL = 180 * 24 * time.Hour
@@ -39,6 +53,12 @@ func migrateReachHandles(db *sql.DB) error {
 			last_used_at DATETIME NOT NULL
 		);
 		CREATE INDEX IF NOT EXISTS idx_reach_handles_user ON reach_handles(user_id)`)
+	if err != nil {
+		return err
+	}
+	if !hasColumn(db, "reach_handles", "kind") {
+		_, err = db.Exec("ALTER TABLE reach_handles ADD COLUMN kind TEXT NOT NULL DEFAULT 'site'")
+	}
 	return err
 }
 
@@ -57,23 +77,39 @@ func (db *DB) MintReachHandle(userID, clientID, origin string) (string, error) {
 	}
 	handle := ReachHandlePrefix + base64.RawURLEncoding.EncodeToString(b)
 	now := time.Now().UTC()
-	if _, err := db.Exec(`INSERT INTO reach_handles (handle_hash, user_id, client_id, origin, created_at, last_used_at) VALUES (?, ?, ?, ?, ?, ?)`,
-		ReachHandleHash(handle), userID, clientID, origin, now, now); err != nil {
+	if _, err := db.Exec(`INSERT INTO reach_handles (handle_hash, user_id, client_id, origin, created_at, last_used_at, kind) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		ReachHandleHash(handle), userID, clientID, origin, now, now, kindSite); err != nil {
 		return "", err
 	}
 	return handle, nil
 }
 
-// ResolveReachHandle is the identity, client and origin a live handle names,
-// and marks it used. ok is false for an unknown or lapsed handle.
-func (db *DB) ResolveReachHandle(handle string) (userID, clientID, origin string, ok bool) {
-	if !strings.HasPrefix(handle, ReachHandlePrefix) || len(handle) > 64 {
+// MintBrowserHandle makes a browser handle for an identity: 128 random bits,
+// derived from nothing, bound to no client and no origin.
+func (db *DB) MintBrowserHandle(userID string) (string, error) {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	handle := BrowserHandlePrefix + base64.RawURLEncoding.EncodeToString(b)
+	now := time.Now().UTC()
+	if _, err := db.Exec(`INSERT INTO reach_handles (handle_hash, user_id, client_id, origin, created_at, last_used_at, kind) VALUES (?, ?, '', '', ?, ?, ?)`,
+		ReachHandleHash(handle), userID, now, now, kindBrowser); err != nil {
+		return "", err
+	}
+	return handle, nil
+}
+
+// resolve is the live row of a handle of one kind, marked used. A handle of
+// the other kind, whatever its prefix, is unknown here.
+func (db *DB) resolve(handle, prefix, kind string) (userID, clientID, origin string, ok bool) {
+	if !strings.HasPrefix(handle, prefix) || len(handle) > 64 {
 		return "", "", "", false
 	}
 	hash := ReachHandleHash(handle)
 	now := time.Now().UTC()
 	var last time.Time
-	if db.QueryRow(`SELECT user_id, client_id, origin, last_used_at FROM reach_handles WHERE handle_hash = ?`, hash).Scan(&userID, &clientID, &origin, &last) != nil {
+	if db.QueryRow(`SELECT user_id, client_id, origin, last_used_at FROM reach_handles WHERE handle_hash = ? AND kind = ?`, hash, kind).Scan(&userID, &clientID, &origin, &last) != nil {
 		return "", "", "", false
 	}
 	if now.Sub(last) > ReachHandleTTL {
@@ -84,12 +120,54 @@ func (db *DB) ResolveReachHandle(handle string) (userID, clientID, origin string
 	return userID, clientID, origin, true
 }
 
-// ForgetReachHandle deletes one handle; holding it is the authority.
-func (db *DB) ForgetReachHandle(handle string) {
-	db.Exec(`DELETE FROM reach_handles WHERE handle_hash = ?`, ReachHandleHash(handle))
+// ResolveReachHandle is the identity, client and origin a live handle names,
+// and marks it used. ok is false for an unknown or lapsed handle.
+func (db *DB) ResolveReachHandle(handle string) (userID, clientID, origin string, ok bool) {
+	return db.resolve(handle, ReachHandlePrefix, kindSite)
 }
 
-// ForgetReachHandles deletes every handle of an identity.
+// ResolveBrowserHandle is the identity a live browser handle names, and marks
+// it used. ok is false for an unknown or lapsed handle, and for a site handle.
+func (db *DB) ResolveBrowserHandle(handle string) (userID string, ok bool) {
+	userID, _, _, ok = db.resolve(handle, BrowserHandlePrefix, kindBrowser)
+	return userID, ok
+}
+
+// ForgetReachHandle deletes one handle; holding it is the authority.
+func (db *DB) ForgetReachHandle(handle string) {
+	db.Exec(`DELETE FROM reach_handles WHERE handle_hash = ? AND kind = ?`, ReachHandleHash(handle), kindSite)
+}
+
+// ForgetBrowserHandle deletes one browser handle; holding it is the authority.
+func (db *DB) ForgetBrowserHandle(handle string) {
+	db.Exec(`DELETE FROM reach_handles WHERE handle_hash = ? AND kind = ?`, ReachHandleHash(handle), kindBrowser)
+}
+
+// ReplacedBy says which of the values a browser already holds belong to
+// userID: the other browser handles (which are then deleted) and the phone
+// tokens registered to it. It returns values the caller sent, and no other.
+func (db *DB) ReplacedBy(userID string, handles, tokens []string) (sameHandles, sameTokens []string) {
+	for _, h := range handles {
+		if !strings.HasPrefix(h, BrowserHandlePrefix) || len(h) > 64 {
+			continue
+		}
+		hash := ReachHandleHash(h)
+		var n int
+		if db.QueryRow(`SELECT COUNT(*) FROM reach_handles WHERE handle_hash = ? AND kind = ? AND user_id = ?`, hash, kindBrowser, userID).Scan(&n) == nil && n == 1 {
+			db.Exec(`DELETE FROM reach_handles WHERE handle_hash = ? AND kind = ? AND user_id = ?`, hash, kindBrowser, userID)
+			sameHandles = append(sameHandles, h)
+		}
+	}
+	for _, t := range tokens {
+		var n int
+		if t != "" && db.QueryRow(`SELECT COUNT(*) FROM push_tokens WHERE user_id = ? AND push_token = ?`, userID, t).Scan(&n) == nil && n > 0 {
+			sameTokens = append(sameTokens, t)
+		}
+	}
+	return sameHandles, sameTokens
+}
+
+// ForgetReachHandles deletes every handle of an identity, of both kinds.
 func (db *DB) ForgetReachHandles(userID string) {
 	db.Exec(`DELETE FROM reach_handles WHERE user_id = ?`, userID)
 }

@@ -48,6 +48,11 @@ type ReachStore interface {
 	ResolveReachHandle(handle string) (userID, clientID, origin string, ok bool)
 	ForgetReachHandle(handle string)
 	ForgetReachHandles(userID string)
+	// A browser handle names an identity only (browser_handle.go).
+	MintBrowserHandle(userID string) (string, error)
+	ResolveBrowserHandle(handle string) (userID string, ok bool)
+	ForgetBrowserHandle(handle string)
+	ReplacedBy(userID string, handles, tokens []string) (sameHandles, sameTokens []string)
 	// PushBinding is the key a phone's registration of token for userID came
 	// with, and whether that registration is bound to it.
 	PushBinding(userID, token string) (bindPub string, bound bool)
@@ -61,6 +66,10 @@ const (
 	// notifyPerHandle in notifyHandleWindow.
 	notifyPerHandle    = 10
 	notifyHandleWindow = 10 * time.Minute
+	// notifyPerBrowserHandle in the same window: a browser handle rings for
+	// any site, and a sign-in at a site with no registered client costs its
+	// caller nothing, so it gets fewer.
+	notifyPerBrowserHandle = 4
 	// notifyPerIPMinute is per caller address and minute.
 	notifyPerIPMinute = 30
 	// requestProofWindow bounds |now - issued_at| of a request proof.
@@ -84,16 +93,27 @@ type notifyState struct {
 	lastRing time.Time
 }
 
-// ring is a notify call for sign-in id by a handle that resolved to userID,
-// clientID and origin (all "" for a handle that did not). It says whether to
-// notify now: only for a pending sign-in of the handle's client and origin,
-// by its first identity, within the ring limits.
-func (ss *SessionStore) ring(id, userID, clientID, origin string, relay map[string]string, now time.Time) (exp time.Time, send bool) {
+// reached is what a handle resolved to: an identity, and for a site handle
+// its client and origin. browser is the stored kind of the row, never a
+// caller's prefix. The zero value is a handle that did not resolve.
+type reached struct {
+	userID, clientID, origin string
+	browser                  bool
+}
+
+// ring is a notify call for sign-in id by a handle that resolved to to. It
+// says whether to notify now: only for a pending sign-in, by its first
+// identity, within the ring limits; and for a site handle, only of the
+// handle's client and origin. A browser handle rings a sign-in of any site.
+func (ss *SessionStore) ring(id string, to reached, relay map[string]string, now time.Time) (exp time.Time, send bool) {
+	userID := to.userID
 	ss.mu.Lock()
 	defer ss.mu.Unlock()
 	s, ok := ss.sessions[id]
-	if !ok || now.After(s.ExpiresAt) || userID == "" || s.Authenticated || s.Facts.Device ||
-		s.Facts.Page == "" || s.ClientID != clientID || s.Facts.Page != origin {
+	if !ok || now.After(s.ExpiresAt) || userID == "" || s.Authenticated || s.Facts.Device || s.Facts.Page == "" {
+		return time.Time{}, false
+	}
+	if !to.browser && (s.ClientID != to.clientID || s.Facts.Page != to.origin) {
 		return time.Time{}, false
 	}
 	if s.notify == nil {
@@ -158,6 +178,16 @@ func (ss *SessionStore) mintable(id, userID string) (clientID, origin string, ok
 	return s.ClientID, s.Facts.Page, true
 }
 
+// clientOf is the client of a sign-in, "" for an unknown one.
+func (ss *SessionStore) clientOf(id string) string {
+	ss.mu.Lock()
+	defer ss.mu.Unlock()
+	if s, ok := ss.sessions[id]; ok {
+		return s.ClientID
+	}
+	return ""
+}
+
 // DropNotify ends a sign-in's notification: only for a path
 // where the person completes it in this browser themselves (a social
 // provider), never for one a phone answers.
@@ -166,6 +196,8 @@ func (ss *SessionStore) DropNotify(id string) {
 	defer ss.mu.Unlock()
 	if s, ok := ss.sessions[id]; ok {
 		s.notify = nil
+		// No wallet completed it: it gives no browser handle.
+		s.inBrowser = true
 	}
 }
 
@@ -218,6 +250,7 @@ func validRelay(m map[string]string) bool {
 func HandleNotify(ss *SessionStore, reach ReachStore, ringer SignInRinger) http.HandlerFunc {
 	perIP := newCallerLimit(notifyPerIPMinute)
 	perHandle := newWindowLimit(notifyPerHandle, notifyHandleWindow)
+	perBrowserHandle := newWindowLimit(notifyPerBrowserHandle, notifyHandleWindow)
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		var body struct {
@@ -230,16 +263,23 @@ func HandleNotify(ss *SessionStore, reach ReachStore, ringer SignInRinger) http.
 			errorResponse(w, http.StatusBadRequest, "invalid_request", "session_id, handle and relay are required")
 			return
 		}
-		var userID, clientID, origin string
+		var to reached
 		if ringer != nil && perIP.allow(caller.Address(r)) && perHandle.allow(handleKey(body.Handle)) {
 			// A site with no registered client is limited per site too.
-			if u, c, o, ok := reach.ResolveReachHandle(body.Handle); ok && (!clients.IsOriginClientID(c) || originNotifies.allow(c)) {
-				userID, clientID, origin = u, c, o
+			if u, c, o, ok := reach.ResolveReachHandle(body.Handle); ok {
+				if !clients.IsOriginClientID(c) || originNotifies.allow(c) {
+					to = reached{userID: u, clientID: c, origin: o}
+				}
+			} else if u, ok := reach.ResolveBrowserHandle(body.Handle); ok && perBrowserHandle.allow(handleKey(body.Handle)) {
+				// The kind is the row's. The site is the sign-in's own.
+				if c := ss.clientOf(body.SessionID); !clients.IsOriginClientID(c) || originNotifies.allow(c) {
+					to = reached{userID: u, browser: true}
+				}
 			}
 		}
-		exp, send := ss.ring(body.SessionID, userID, clientID, origin, body.Relay, time.Now())
+		exp, send := ss.ring(body.SessionID, to, body.Relay, time.Now())
 		if send {
-			go ringer(userID, body.SessionID, exp)
+			go ringer(to.userID, body.SessionID, exp)
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})

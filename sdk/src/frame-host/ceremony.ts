@@ -13,14 +13,14 @@ import { RP_ID, type SessionKey } from '../session';
 import { sanitiseTheme } from '../theme';
 import type { AuthSession } from '../types';
 import { AuthUI, type AuthUIConfig, type SignInResult } from '../ui';
-import { DEVICE_POPUP_URL, deviceLabels, shown, askDevicePopup } from './device-popup';
-import { postToken } from './frame-key';
+import { DEVICE_POPUP_URL, deviceLabels, shown, askDevicePopup, holdDevicePopup, browserEntryAsked, type HeldPopup } from './device-popup';
+import { postToken, postWithProof } from './frame-key';
 import { type DeviceRequest, type SigninRequest, deviceGate, lookupDeviceRequest, lookupSigninRequest, operationGate, sanitiseOperation, sanitiseSigninRequest, signinAllowed, waitAuthenticated } from './idp-approvals';
 import { sessions, sessionForPage } from './page-scope';
 import { beginPageApproval, collectApprovalToken, sanitiseApprovalRequest } from './page-approvals';
 import { servedPageOrigin } from './served-page';
 import type { MessageContext } from './router';
-import { isReachHandle } from '../reach-handle';
+import { forSiteStorage, isBrowserHandle, isReachHandle, isRelayToken } from '../reach-handle';
 import { relayOf } from '../default-relay';
 import { sanitisePitch, sanitiseApp, sanitiseLinkNonce, sanitiseDeviceUserCode, sanitiseAudience, sanitiseMethods, sanitisePresentation, sanitiseSpend } from './sanitise';
 import { SAME_DEVICE_VOUCHER_WINDOW_MS, CEREMONY_VOUCHER_WINDOW_MS, generateSdkKeyPair, sanitiseHost } from './sealed-bridge';
@@ -177,6 +177,12 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
     // on a page that names no relay too.
     config.brokerUrl = relayOf(config);
     const parentOrigin = e.origin;
+    // The popup a press on "Trust this device" opened, waiting to be told
+    // what to store (browser-entry below), and the phone's name for it.
+    let held: HeldPopup | null = null;
+    let heldLabel: string | undefined;
+    // The phone tokens the list every site shares gave in this ceremony.
+    const fromSharedList = new Set<string>();
     // What a sign-in that hands the page no session never takes.
     const signInOnly = (): void => {
         delete config.apps;
@@ -818,7 +824,10 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
             devices: sessions.getDevices().map(shown),
             lookupDevice: async () => {
                 const found = await askDevicePopup(openDevicePopup, { op: 'read' });
-                for (const d of found) deviceLabels.set(d.pushToken, d.label);
+                for (const d of found) {
+                    deviceLabels.set(d.pushToken, d.label);
+                    fromSharedList.add(d.pushToken);
+                }
                 return found;
             },
             forgetDevice: async (token: string) => {
@@ -831,12 +840,18 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
                 }
                 await askDevicePopup(openDevicePopup, { op: 'forget', pushToken: token });
             },
-            rememberDevice: async (token: string, label?: string) => {
-                // A reach handle works for this site only: the popup, which
-                // every site reads, keeps phone tokens alone.
-                if (isReachHandle(token)) return;
-                await askDevicePopup(openDevicePopup, { op: 'store', pushToken: token, brokerUrl: config.brokerUrl || '', ...(label ? { label } : {}) });
+            rememberDevice: (_token: string, label?: string) => {
+                // The list every site reads keeps a browser handle, which
+                // privasys.id gives this frame only after it has redeemed the
+                // sign-in's code. The click is now, so the popup opens now and
+                // waits (settleBrowserEntry). A site's reach handle and a
+                // phone's token are never stored there.
+                held?.cancel();
+                held = holdDevicePopup(openDevicePopup);
+                heldLabel = label;
             },
+            offerAllPhones: (token: string) =>
+                isRelayToken(token) && fromSharedList.has(token) && !browserEntryAsked(),
             headless,
             onGateState,
             requestedAttributes,
@@ -869,6 +884,8 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
             window.parent.postMessage({ type: 'privasys:gate', options: activeUI.gateOptions() }, parentOrigin);
         }
         uiResult = await activeUI.signIn();
+        // A browser handle is not this site's to keep, whatever the gate returns.
+        uiResult.pushToken = forSiteStorage(uiResult.pushToken);
 
         // 5. Get the auth code:
         //    - Passkey: the IdP's FIDO2 handler already marked the session
@@ -912,6 +929,12 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
         } // end full ceremony (skipped when the step-up push completed)
 
         // 5. Exchange code for JWT tokens.
+        // A sign-in this frame does not redeem records no key of it, so it
+        // gives no browser handle: the popup of a press closes with nothing.
+        if (signin || device) {
+            (held as HeldPopup | null)?.cancel();
+            held = null;
+        }
         // A hosted sign-in is done: the page reads its code with its own
         // cookie and goes to the app's callback. This frame redeems nothing.
         if (signin) {
@@ -935,6 +958,10 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
             return;
         }
         const tokens = await exchangeCode(idpBase, code, clientId, codeVerifier);
+        // The frame's key is now recorded for this sign-in: what the person
+        // pressed for can be asked for and stored.
+        await settleBrowserEntry(idpBase, oidcSessionId, held, config.brokerUrl || '', heldLabel);
+        held = null;
         const rememberWallet = (): void => {
             if (uiResult?.pushToken && config.brokerUrl && (uiResult.trustDevice || deviceTrusted)) {
                 // The wallet's own name for the phone wins: it is current.
@@ -1026,6 +1053,7 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
             parentOrigin,
         );
     } catch (err) {
+        (held as HeldPopup | null)?.cancel();
         const msg = err instanceof Error ? err.message : 'Authentication failed';
         if (isGateOutcome(msg)) {
             // The gate shows how it ended and stays on it.
@@ -1057,6 +1085,41 @@ export async function onGateStart({ data }: MessageContext): Promise<void> {
 
 /** Tells privasys.id to forget reach handles this browser no longer keeps.
  *  Best effort: an unused handle lapses on its own. */
+/** How long the result waits for the browser handle. */
+const BROWSER_ENTRY_WAIT_MS = 6_000;
+
+/**
+ * The person pressed to have this browser remembered for every site: ask
+ * privasys.id for the account's browser handle, with a proof by this frame's
+ * key, and hand it to the waiting popup, which keeps it in the storage every
+ * site shares. The handle goes from privasys.id to this frame and from this
+ * frame to the popup of this same origin: never to the page, the relay or
+ * this site's storage. Any refusal closes the popup and stores nothing.
+ */
+async function settleBrowserEntry(idpBase: string, sessionId: string, held: HeldPopup | null, brokerUrl: string, label?: string): Promise<void> {
+    if (!held) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+        const asked = (async (): Promise<string | undefined> => {
+            const resp = await postWithProof(`${idpBase}/session/browser-handle`, {
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ session_id: sessionId }),
+            });
+            if (!resp.ok) return undefined;
+            const out = await resp.json() as { handle?: unknown };
+            return isBrowserHandle(out.handle) ? out.handle : undefined;
+        })();
+        const late = new Promise<undefined>((resolve) => { timer = setTimeout(() => resolve(undefined), BROWSER_ENTRY_WAIT_MS); });
+        const handle = await Promise.race([asked, late]);
+        if (!handle) { held.cancel(); return; }
+        await Promise.race([held.send({ op: 'store', pushToken: handle, brokerUrl, ...(label ? { label } : {}) }), late]);
+    } catch {
+        held.cancel();
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 function forgetHandles(idpBase: string, handles: string[]): void {
     for (const handle of handles) {
         void fetch(`${idpBase}/session/reach-handle/forget`, {

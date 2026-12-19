@@ -2,7 +2,7 @@
 // Licensed under the GNU Affero General Public License v3.0.
 
 import type { AuthSession } from './types';
-import { isReachHandle } from './reach-handle';
+import { isBrowserHandle, isReachHandle } from './reach-handle';
 
 /** The relying party of every session: the wallet keys a person's credential
  *  by rpId, so another value would be another person. */
@@ -43,7 +43,10 @@ export function cleanDeviceLabel(raw: unknown): string | undefined {
 }
 
 /** What to call a remembered wallet on the gate. */
-export function deviceLabel(d: Pick<DeviceHint, 'label' | 'addedAt' | 'updatedAt'>): string {
+export function deviceLabel(d: Pick<DeviceHint, 'label' | 'addedAt' | 'updatedAt'> & { pushToken?: string }): string {
+    // A browser handle rings every phone of an account, so the entry is the
+    // account's, and the phone is only how it was added.
+    if (isBrowserHandle(d.pushToken)) return d.label ? `Privasys ID \u00b7 added with ${d.label}` : 'Privasys ID';
     if (d.label) return d.label;
     const added = new Date(d.addedAt ?? d.updatedAt);
     return `Phone added ${added.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`;
@@ -188,6 +191,20 @@ export class SessionManager {
      *  of its identity) and a phone token kept under the same name; the
      *  handles it replaces are returned, for privasys.id to forget. */
     saveDeviceHint(pushToken: string, brokerUrl: string, label?: string): string[] {
+        // A browser handle has one place, the list every site shares, and
+        // one way in: saveBrowserEntry, which only the device popup calls.
+        if (pushToken.startsWith('prb1.')) return [];
+        return this.putHint(pushToken, brokerUrl, label);
+    }
+
+    /** Keep an account's browser handle in the list every site of this
+     *  browser shares. Only the device popup calls this, on privasys.id's own
+     *  unpartitioned storage; anything but a browser handle is refused. */
+    saveBrowserEntry(handle: string, brokerUrl: string, label?: string): void {
+        if (isBrowserHandle(handle)) this.putHint(handle, brokerUrl, label);
+    }
+
+    private putHint(pushToken: string, brokerUrl: string, label?: string): string[] {
         const now = Date.now();
         const devices = this.getDevices();
         const known = devices.find((d) => d.pushToken === pushToken);

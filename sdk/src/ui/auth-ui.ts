@@ -12,6 +12,7 @@ import type { AuthState, AttestationInfo, SessionRelayBinding } from '../types';
 import { type WebAuthnState, WebAuthnClient } from '../webauthn';
 import type { AuthUIConfig, SignInResult, UIState } from './config';
 import { relayOf } from '../default-relay';
+import { forSiteStorage } from '../reach-handle';
 import { el, isMobileDevice, walletSchemeUrl } from './dom';
 import { ICON_LOGO, ICON_PASSKEY, ICON_CHECK_CIRCLE, ICON_X_CIRCLE, ICON_PHONE, ICON_GITHUB, ICON_GOOGLE, ICON_MICROSOFT, ICON_LINKEDIN, SOCIAL_ICONS, ICON_CLOSE, ICON_SHIELD, ICON_ARROW_LEFT, ICON_PITCH_CHECK } from './icons';
 import { renderQRSvg } from './qr-render';
@@ -1069,8 +1070,11 @@ export class AuthUI {
         // approval (cfg.pushToken) — the device already behaves as trusted,
         // so the question is contradictory. Only first-time wallet auth
         // (QR) on an untrusted device earns the prompt.
+        // The same holds for a notification the person did not answer: they
+        // scanned the code instead, maybe with another phone or account.
         const showTrust = !this.finished
-            && !!this.pushToken && (!this.cfg.deviceTrusted || this.addingDevice) && !this.cfg.pushToken;
+            && !!this.pushToken && (!this.cfg.deviceTrusted || this.addingDevice) && !this.pushedTo;
+        const showAllPhones = !this.finished && !showTrust && this.offersAllPhones();
         const methodLabel = this.methodLabel();
 
         return el('div', null,
@@ -1105,6 +1109,21 @@ export class AuthUI {
                     style: 'margin-top: 12px; font-size: 13px; display: block; text-align: center; width: 100%;',
                     onClick: () => this.finishWithTrust(false),
                 }, 'Not now'),
+            ) : showAllPhones ? el('div', { style: 'width: 100%;' },
+                el('p', { className: 'scan-hint', style: 'margin-bottom: 16px; max-width: none;' },
+                    'Sign-in notifications from this browser now reach all your phones.',
+                ),
+                el('button', { className: 'btn-provider primary', onClick: () => {
+                    if (this.lookingUp) return;
+                    this.lookingUp = true;
+                    const stored = this.pushedTo ? this.cfg.rememberDevice?.(this.pushedTo, this.deviceLabel) : undefined;
+                    void Promise.resolve(stored).catch(() => undefined).then(() => {
+                        this.lookingUp = false;
+                        this.finishWithTrust(true);
+                    });
+                } },
+                    el('span', { className: 'btn-label' }, 'OK'),
+                ),
             ) : el('div', { className: 'footer' },
                 this.cfg.finalScreen
                     ? this.cfg.finalScreen.message
@@ -1216,7 +1235,8 @@ export class AuthUI {
                 this.sessionId = result.sessionId;
                 // The wallet reached by this push: its answer may come before
                 // it has loaded its own push token.
-                this.pushToken = result.pushToken || this.pushedTo;
+                // Never a browser handle: it is not this site's to keep.
+                this.pushToken = result.pushToken || forSiteStorage(this.pushedTo);
                 this.deviceLabel = result.deviceLabel;
                 this.attributes = result.attributes;
                 this.sessionRelay = result.sessionRelay;
@@ -1318,6 +1338,14 @@ export class AuthUI {
         }
     }
 
+    /** A wallet sign-in answered through one phone's token from the list
+     *  every site shares, in a gate the person sees: say once that the
+     *  browser can reach all their phones. */
+    private offersAllPhones(): boolean {
+        return !this.cfg.headless && this.method === 'wallet' && !!this.pushedTo
+            && !!this.cfg.offerAllPhones?.(this.pushedTo);
+    }
+
     private complete(): void {
         this.stopCompleteWatch();
         this.state = 'success';
@@ -1332,8 +1360,9 @@ export class AuthUI {
         const end = finishOnSuccess({
             pushToken: this.pushToken,
             deviceTrusted: this.cfg.deviceTrusted && !this.addingDevice,
-            viaPush: !!this.cfg.pushToken,
+            viaPush: !!this.pushedTo,
             headless: this.cfg.headless,
+            offer: this.offersAllPhones(),
         });
         if (end.now) {
             setTimeout(() => this.finishWithTrust(end.trust), 1200);
@@ -1462,7 +1491,7 @@ export class AuthUI {
         }
         this.method = 'wallet';
         this.viaPoll = true;
-        this.pushToken = this.pushedTo;
+        this.pushToken = forSiteStorage(this.pushedTo);
         this.complete();
     }
 

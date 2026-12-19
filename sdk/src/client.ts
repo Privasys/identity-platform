@@ -4,7 +4,7 @@
 import type { AuthConfig, AuthEvents, AuthResult, AuthState, AttestationInfo, SessionRelayBinding } from './types';
 import { generateQRPayload } from './qr';
 import { cleanDeviceLabel } from './session';
-import { isReachHandle } from './reach-handle';
+import { isNotifyHandle, isReachHandle, isRelayToken } from './reach-handle';
 
 const DEFAULT_TIMEOUT = 120_000;
 
@@ -208,7 +208,7 @@ export class PrivasysAuth {
         // it names, sealed per phone, and serves these fields only to one
         // of them. It answers the same whatever the handle, so nothing here
         // says whether a phone was reached: the page waits as for any push.
-        if (isReachHandle(pushToken)) {
+        if (isNotifyHandle(pushToken)) {
             if (!this.config.notifyUrl) throw new Error("Push notification failed: no notify endpoint for a reach handle");
             const resp = await fetch(this.config.notifyUrl, {
                 method: 'POST',
@@ -221,7 +221,8 @@ export class PrivasysAuth {
             return this.waitForResult(sid);
         }
 
-        // A phone's push token: the relay's /notify.
+        // A phone's push token: the relay's /notify. Nothing else goes there.
+        if (!isRelayToken(pushToken)) throw new Error('Push notification failed: not a phone token');
         const brokerBase = this.config.brokerUrl
             .replace('wss://', 'https://')
             .replace('ws://', 'http://')

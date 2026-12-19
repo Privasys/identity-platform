@@ -171,10 +171,15 @@ export interface AuthUIConfig {
     /** Forget a remembered wallet, here and for every site. Called inside
      *  the click on "Forget". */
     forgetDevice?: (pushToken: string) => Promise<void> | void;
-    /** Remember the phone for every site in this browser, the same way.
-     *  Called inside the click on "Trust this device"; the gate waits for it
-     *  before it finishes, so the frame is still there to answer the popup. */
+    /** Remember the account for every site in this browser. Called inside
+     *  the click on "Trust this device" (or on the "all your phones" button),
+     *  since a browser only allows a popup then; what is stored is settled
+     *  by the frame after the sign-in's code is redeemed. */
     rememberDevice?: (pushToken: string, label?: string) => Promise<void> | void;
+    /** Whether a sign-in answered through `pushToken` should end by telling
+     *  the person, once, that this browser can reach all their phones: the
+     *  entry it came from is one phone's token in the list every site shares. */
+    offerAllPhones?: (pushToken: string) => boolean;
     /** Headless: the gate renders nothing the person sees; the embedding
      *  page draws the buttons from `gateOptions()` and calls `start()`.
      *  No flow starts on its own except a re-approval. */

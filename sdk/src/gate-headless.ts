@@ -121,8 +121,13 @@ export function finishOnSuccess(o: {
     /** The ceremony itself ran over a push notification. */
     viaPush?: boolean;
     headless?: boolean;
+    /** The gate has one thing to tell the person first, with a button: that
+     *  this browser's entry can reach all their phones. Never headless. */
+    offer?: boolean;
 }): { now: true; trust: boolean } | { now: false } {
     const trust = !!o.viaPush || !!o.deviceTrusted;
-    if (!o.pushToken || trust || o.headless) return { now: true, trust };
+    if (o.headless) return { now: true, trust };
+    if (o.offer) return { now: false };
+    if (!o.pushToken || trust) return { now: true, trust };
     return { now: false };
 }

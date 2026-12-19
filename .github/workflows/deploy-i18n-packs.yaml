@@ -1,9 +1,12 @@
 # Copyright (c) Privasys. All rights reserved.
 # Licensed under the GNU Affero General Public License v3.0.
 
-name: Deploy wallet i18n packs
+name: Deploy wallet and Auth SDK i18n packs
 
-# Publishes the wallet's locale packs to https://privasys.id/i18n/.
+# Publishes the wallet's locale packs to https://privasys.id/i18n/, and the
+# Auth SDK's to https://privasys.id/i18n/sdk/ (the sign-in frame fetches
+# `/i18n/sdk/<version>/<tag>.json` and checks each against the SHA-256 pinned
+# in sdk/src/i18n/manifest.ts, the same rule as the wallet).
 #
 # The wallet fetches `${IDP}/i18n/<manifest-version>/<tag>.json` and rejects
 # any body whose SHA-256 is not pinned in its bundle, so this deploy is only
@@ -24,6 +27,9 @@ on:
       - 'wallet/src/i18n/locales/**'
       - 'wallet/src/i18n/manifest.ts'
       - 'wallet/scripts/build-i18n-packs.mjs'
+      - 'sdk/src/i18n/**'
+      - 'sdk/scripts/i18n.ts'
+      - 'sdk/scripts/i18n-build.ts'
       - 'idp/caddy/**'
       - '.github/workflows/deploy-i18n-packs.yaml'
   workflow_dispatch:
@@ -68,6 +74,30 @@ jobs:
           echo "PACK_VERSION=${VERSION}" >> "$GITHUB_ENV"
           echo "Version: ${VERSION}"
           ls -1 "dist-i18n/${VERSION}" | tr '\n' ' '; echo
+
+      # The Auth SDK's packs: checked against en-GB and the committed manifest
+      # (--check fails on a stale manifest), then written as served, under
+      # sdk/<version>/, beside the wallet's versions. No packs, nothing added.
+      - name: Install SDK dependencies
+        working-directory: sdk
+        run: npm ci
+
+      - name: Build and verify SDK packs
+        working-directory: sdk
+        run: |
+          set -euo pipefail
+          npm run i18n -- --check --out ../wallet/dist-i18n/sdk
+          rm -rf ../wallet/dist-i18n/sdk/none
+          if [ -z "$(ls -A ../wallet/dist-i18n/sdk)" ]; then
+            rmdir ../wallet/dist-i18n/sdk
+            echo "SDK_PACK_VERSION=" >> "$GITHUB_ENV"
+            echo "No SDK packs"
+          else
+            V=$(ls ../wallet/dist-i18n/sdk)
+            echo "SDK_PACK_VERSION=${V}" >> "$GITHUB_ENV"
+            echo "SDK version: ${V}"
+            ls -1 "../wallet/dist-i18n/sdk/${V}" | tr '\n' ' '; echo
+          fi
 
       - name: Create tarball
         working-directory: wallet
@@ -127,6 +157,28 @@ jobs:
               FAIL=1
             else
               echo "ok   ${TAG}"
+            fi
+          done
+          test "$FAIL" = "0"
+
+      - name: Verify served SDK digests
+        if: ${{ env.SDK_PACK_VERSION != '' && (github.event_name == 'push' || inputs.smoke) }}
+        working-directory: wallet
+        run: |
+          set -euo pipefail
+          VERSION="${SDK_PACK_VERSION}"
+          FAIL=0
+          for F in dist-i18n/sdk/"${VERSION}"/*.json; do
+            TAG=$(basename "$F" .json)
+            URL="https://privasys.id/i18n/sdk/${VERSION}/${TAG}.json"
+            STATUS=$(curl -sS -o /tmp/pack.json -w '%{http_code}' "$URL")
+            WANT=$(sha256sum "$F" | cut -d' ' -f1)
+            GOT=$(sha256sum /tmp/pack.json | cut -d' ' -f1)
+            if [ "$STATUS" != "200" ] || [ "$WANT" != "$GOT" ]; then
+              echo "FAIL sdk ${TAG}: HTTP ${STATUS} want ${WANT} got ${GOT}"
+              FAIL=1
+            else
+              echo "ok   sdk ${TAG}"
             fi
           done
           test "$FAIL" = "0"

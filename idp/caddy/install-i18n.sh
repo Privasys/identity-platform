@@ -123,7 +123,12 @@ log "Pruning Caddyfile backups (keep 5)"
 sudo bash -c "ls -1t ${CADDYFILE}.bak.* 2>/dev/null | tail -n +6 | xargs -r rm -f"
 
 log "Pruning old pack versions (keep ${KEEP_VERSIONS})"
-sudo bash -c "cd '${WEBROOT}' && ls -1t | tail -n +$((KEEP_VERSIONS + 1)) | xargs -r rm -rf"
+# sdk/ holds the Auth SDK's versions: never a wallet version to prune, and
+# pruned on its own, so wallet deploys can never remove the SDK's packs.
+sudo bash -c "cd '${WEBROOT}' && ls -1t | grep -vx sdk | tail -n +$((KEEP_VERSIONS + 1)) | xargs -r rm -rf"
+if sudo test -d "${WEBROOT}/sdk"; then
+    sudo bash -c "cd '${WEBROOT}/sdk' && ls -1t | tail -n +$((KEEP_VERSIONS + 1)) | xargs -r rm -rf"
+fi
 
 rm -f "$TARBALL" "$SNIPPET_SRC"
 log "Done"

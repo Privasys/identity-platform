@@ -6,6 +6,10 @@
  * proxy (bound: services/vault-egress recomputed it against what the passkey
  * signs), and a warning when it drops a confinement a live version has.
  *
+ * A new version with no network rules says so plainly, from the bound profile
+ * alone, whether or not the key's current profiles were relayed (Security's
+ * conditions, 2026-12-19).
+ *
  * Shown on every promote, changed or not. The warning only ever adds: nothing
  * here says "unchanged" or anything else reassuring from the key's current
  * profiles, which are relayed and bound by nothing. A value this wallet does
@@ -48,6 +52,12 @@ export function PromoteEgressRows({
                     <Text style={[valueStyle, warn && { color: p.warnText }]}>{t(MODE_KEY[egress.mode])}</Text>
                 </RNView>
             </RNView>
+            {egress.mode === 'open' ? (
+                <RNView style={local.drops} testID="promote-egress-none">
+                    <Ionicons name="warning-outline" size={16} color={p.warnText} />
+                    <Text style={[local.dropsText, { color: p.warnText }]}>{t('vaultApprovals.networkNone')}</Text>
+                </RNView>
+            ) : null}
             {egress.drops ? (
                 <RNView style={local.drops} testID="promote-egress-drops">
                     <Ionicons name="warning-outline" size={16} color={p.warnText} />

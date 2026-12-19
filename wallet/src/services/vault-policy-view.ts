@@ -630,10 +630,82 @@ export function policyDiff(current: unknown, next: unknown): PolicyDiff {
     if (a.followsUpdates !== b.followsUpdates) {
         changes.push({ kind: 'followsUpdates', before: a.followsUpdates, after: b.followsUpdates });
     }
-    const other = conditionsOnly || buildChanged || a.uncovered !== b.uncovered;
-    // Rules that differ, as the approval binds them, never read as no change:
-    // when no fact above shows the difference, the card says something else
-    // changes and points at the full rules.
-    const differ = canonicalPolicy(current) !== canonicalPolicy(next);
-    return { changes, other: other || (differ && changes.length === 0) };
+    // "Nothing else changes" is proven, never assumed: the listed facts must
+    // account for every byte of difference between the bound rules. The proof
+    // covers what `uncovered` compared, exactly and with a build's references
+    // followed to its entry, so a retire that renumbers them still reads as
+    // the builds it removes and nothing else.
+    const proven = accountedFor(current, next, changes, removedAt, addedAt);
+    return { changes, other: conditionsOnly || buildChanged || !proven };
+}
+
+const canon = (v: unknown): string => canonicalPolicy({ v });
+
+/** A reference to a build by its place in `principals.tees` (the vault's PrincipalRef::Tee). */
+const isTeeRef = (v: unknown): v is { Tee: number } => isObject(v) && Object.keys(v).length === 1 && Number.isSafeInteger(v.Tee);
+
+/**
+ * Whether the changes listed account for every byte by which two sets of rules
+ * differ (Security's conditions, 2026-12-19). Each set is projected: its
+ * builds are taken out, every reference to a build by its place is replaced by
+ * that build's whole entry, and the parts a listed fact shows in full (the
+ * owner, the approvers, the providers, following updates; the machines of each
+ * build) are left out. The projections must be equal, byte for byte, and the
+ * builds must differ, entry for entry, by exactly the builds listed as removed
+ * and added. Anything else, a changed rule the facts do not cover included,
+ * is not accounted for, and the card says other details change.
+ */
+function accountedFor(current: unknown, next: unknown, changes: PolicyChange[], removedAt: number[], addedAt: number[]): boolean {
+    try {
+        const listed = new Set(changes.map((c) => c.kind));
+        const entry = (t: unknown): string => {
+            if (listed.has('machines') && isObject(t) && isObject(t.Tee)) {
+                const { allowed_platform_ids: _m, ...rest } = t.Tee;
+                return canon({ ...t, Tee: rest });
+            }
+            return canon(t);
+        };
+        const teesOf = (p: unknown): unknown[] => {
+            const principals = isObject(p) && isObject(p.principals) ? p.principals : {};
+            return Array.isArray(principals.tees) ? principals.tees : [];
+        };
+        const project = (p: unknown, tees: string[]): string => {
+            if (!isObject(p)) return canon(p);
+            const out: Record<string, unknown> = { ...p };
+            if (isObject(p.principals)) {
+                const principals: Record<string, unknown> = { ...p.principals };
+                delete principals.tees;
+                if (listed.has('owner')) delete principals.owner;
+                if (listed.has('approvers')) delete principals.managers;
+                out.principals = principals;
+            }
+            if (listed.has('providers')) delete out.providers;
+            if (listed.has('followsUpdates') && isObject(p.lifecycle)) {
+                const lifecycle: Record<string, unknown> = { ...p.lifecycle };
+                delete lifecycle.auto_migrate_to_next_attestation_profile;
+                out.lifecycle = lifecycle;
+            }
+            const walk = (v: unknown): unknown => {
+                if (isTeeRef(v)) return { TeeEntry: tees[v.Tee] ?? `missing ${v.Tee}` };
+                if (Array.isArray(v)) return v.map(walk);
+                if (!isObject(v)) return v;
+                const o: Record<string, unknown> = {};
+                for (const k of Object.keys(v)) o[k] = walk(v[k]);
+                return o;
+            };
+            return canon(walk(out));
+        };
+        const ta = teesOf(current).map(entry);
+        const tb = teesOf(next).map(entry);
+        if (project(current, ta) !== project(next, tb)) return false;
+        // What stays, entry for entry and in its order: the rules in force
+        // less the builds removed must be the new rules less the builds added.
+        // A reordering is a difference no fact lists.
+        const less = (all: string[], out: number[]) => all.filter((_, i) => !out.includes(i));
+        const keptA = less(ta, removedAt);
+        const keptB = less(tb, addedAt);
+        return keptA.length === keptB.length && keptA.every((x, i) => x === keptB[i]);
+    } catch {
+        return false;
+    }
 }

@@ -154,7 +154,9 @@ describe('what changes between two sets of rules', () => {
         const open = clone(rules());
         for (const r of open.operations as any[]) if (r.principals.includes('Owner')) r.requires = [];
         const d = policyDiff(open, rules());
-        expect(d.other).toBe(false);
+        // The gates read approval or open; the exact conditions are in the full
+        // rules, so the card does not claim that nothing else changes.
+        expect(d.other).toBe(true);
         expect(d.changes.map((c) => (c.kind === 'gate' ? `${c.op}:${c.before}>${c.after}` : c.kind))).toEqual([
             'rulesChange',
             'PromoteProfile:open>approval',
@@ -254,7 +256,8 @@ describe('the same rules written two ways', () => {
                 lookalikes: [],
             },
         ]);
-        expect(d.other).toBe(false);
+        // The two are written differently besides: not every byte is accounted for.
+        expect(d.other).toBe(true);
     });
 
     it('show no change when the two say the same, but never that nothing changes', () => {
@@ -528,6 +531,35 @@ describe('two builds of one image that differ in what they require', () => {
         expect(buildViews(f.builds, f.buildReqs, f.buildReqs).map((v) => v.others)).toEqual([[], []]);
     });
 
+    it('says other details change when a build is removed and something unshown changes too', () => {
+        const base = policy([tee2, tee3]);
+        const rule = (ops: string[]) => ({ ops, principals: [{ Tee: 1 }], requires: [] });
+        const cur = { ...base, operations: [rule(['Wrap', 'Unwrap'])] };
+        // tee2 retired: the rule's reference renumbered, as it must be, and
+        // its acts reordered, which no fact shows.
+        const next = { ...policy([tee3]), operations: [rule(['Unwrap', 'Wrap'])] };
+        const d = policyDiff(cur, next);
+        expect(d.changes.map((c) => c.kind)).toEqual(['builds']);
+        expect(d.other).toBe(true);
+        // A changed condition outside the facts, likewise.
+        const cond = { ...policy([tee3]), operations: [{ ...rule(['Wrap', 'Unwrap']), requires: [{ Fresh: 60 }] }] };
+        expect(policyDiff(cur, { ...cond, operations: [{ ...cond.operations[0], principals: [{ Tee: 0 }] }] }).other).toBe(true);
+    });
+
+    it('says nothing else changes for the plain tee2 retire, its references renumbered', () => {
+        const rule = (i: number) => ({ ops: ['Wrap', 'Unwrap'], principals: [{ Tee: i }], requires: [] });
+        const cur = { ...policy([tee2, tee3]), operations: [rule(1), { ops: ['Sign'], principals: ['AnyTee'], requires: [] }] };
+        const next = { ...policy([tee3]), operations: [rule(0), { ops: ['Sign'], principals: ['AnyTee'], requires: [] }] };
+        const d = policyDiff(cur, next);
+        expect(d.changes).toEqual([expect.objectContaining({ kind: 'builds', removed: [expect.anything()], kept: [expect.anything()] })]);
+        expect(d.other).toBe(false);
+        // A reference left pointing at the wrong build is not the same rules.
+        const wrong = { ...next, operations: [rule(1), next.operations[1]] };
+        expect(policyDiff(cur, wrong).other).toBe(true);
+        // Nor is a reordering of the builds that stay.
+        expect(policyDiff(policy([tee2, tee3, tee([WORKLOAD, PROXY, { oid: '1.2.3', value: '00' }])]), policy([tee([WORKLOAD, PROXY, { oid: '1.2.3', value: '00' }]), tee3])).other).toBe(true);
+    });
+
     it('shows a build listed twice and kept once as a removal', () => {
         const d = policyDiff(policy([tee3, tee3]), policy([tee3]));
         expect(d.changes).toEqual([expect.objectContaining({ kind: 'builds', removed: [expect.anything()], kept: [expect.anything()] })]);
@@ -554,6 +586,10 @@ describe('two builds of one image that differ in what they require', () => {
                 const differ = canonicalPolicy(x) !== canonicalPolicy(y);
                 const d = policyDiff(x, y);
                 if (differ) expect(d.changes.length > 0 || d.other).toBe(true);
+                // And never "nothing else" unless the listed builds are the whole difference.
+                if (differ && !d.other) {
+                    expect(d.changes.map((c) => c.kind)).toEqual(['builds']);
+                }
             }
         }
         expect(policyDiff(base, JSON.parse(JSON.stringify(base)))).toEqual({ changes: [], other: false });

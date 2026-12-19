@@ -80,3 +80,33 @@ describe('retiring the build with no network rules', () => {
         expect(all).not.toContain('vaultApprovals.policyNothingElse');
     });
 });
+
+describe('a promote to a version with no network rules', () => {
+    // Required here so the mocks above apply to it.
+    const { PromoteEgressRows } = require('@/components/PromoteEgressRows');
+    const show = (egress: unknown) => {
+        let r!: ReactTestRenderer;
+        act(() => {
+            r = TestRenderer.create(h(PromoteEgressRows, { egress, rowStyle: {}, labelStyle: {}, valueStyle: {} }));
+        });
+        return (id: string) => r.root.findAllByProps({ testID: id }).length > 0;
+    };
+
+    it('says so plainly from the bound profile, with no current profiles relayed', () => {
+        const has = show({ mode: 'open', drops: false });
+        expect(has('promote-egress-none')).toBe(true);
+        expect(has('promote-egress-drops')).toBe(false);
+    });
+
+    it('adds the stronger line when a relayed current profile was proxy only', () => {
+        const has = show({ mode: 'open', drops: true });
+        expect(has('promote-egress-none')).toBe(true);
+        expect(has('promote-egress-drops')).toBe(true);
+    });
+
+    it('says nothing of the kind for a proxy-only version', () => {
+        const has = show({ mode: 'proxy-only', drops: false });
+        expect(has('promote-egress-none')).toBe(false);
+        expect(has('promote-egress-drops')).toBe(false);
+    });
+});

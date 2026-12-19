@@ -361,7 +361,7 @@
     "filledByIdCheck": "Vyplnené overením vášho dokladu totožnosti, nie napísané.",
     "selectLanguage": "Vyberte jazyk",
     "emailPlaceholder": "vy@priklad.sk",
-    "attributePlaceholder": "Vaše {{label}}",
+    "attributePlaceholder": "Vaše: {{label}}",
     "importInstead": "← Radšej importovať z účtu"
   },
   "consent": {
@@ -389,7 +389,7 @@
     "unnamedApp": "Nepomenovaná aplikácia",
     "attested": "Overené v zabezpečenom enkláve",
     "resourceAttested": "{{service}} overená v zabezpečenom enkláve",
-    "resourceLine": "{{permissions}} {{resource}} vo vašom {{service}}",
+    "resourceLine": "{{permissions}} {{resource}} vo vašej službe {{service}}",
     "resourceLineByKind": {
       "app_storage": "{{resource}}",
       "mail.mailbox": "{{permissions}} poštu v {{resource}} prostredníctvom {{service}}",
@@ -1246,8 +1246,8 @@
     "signOutFailedBody": "Relácie sa nepodarilo zrušiť.",
     "removeTitle": "Odstrániť službu",
     "removeBody": "Odpojiť sa od {{app}}? Na opätovné pripojenie budete musieť znova naskenovať QR kód.",
-    "removeFailedTitle": "{{app}} sa nepodarilo odobrať",
-    "removeFailedBody": "{{app}} nebolo odobraté a stále vás môže kontaktovať. Skontrolujte pripojenie a skúste to znova."
+    "removeFailedTitle": "Aplikáciu {{app}} sa nepodarilo odstrániť",
+    "removeFailedBody": "Aplikácia {{app}} nebola odstránená a stále vás môže kontaktovať. Skontrolujte pripojenie a skúste to znova."
   },
   "sessionKind": {
     "signIn": "Prihlásenie",

@@ -325,7 +325,7 @@
     "filledByIdCheck": "Preenchido através da verificação do seu documento de identificação, não escrito.",
     "selectLanguage": "Escolher um idioma",
     "emailPlaceholder": "voce@exemplo.pt",
-    "attributePlaceholder": "O seu {{label}}",
+    "attributePlaceholder": "{{label}}",
     "importInstead": "← Importar de uma conta em vez disso"
   },
 
@@ -356,7 +356,7 @@
     "unnamedApp": "Aplicação sem nome",
     "attested": "Verificado num enclave seguro",
     "resourceAttested": "{{service}} verificado num enclave seguro",
-    "resourceLine": "{{permissions}} {{resource}} no seu {{service}}",
+    "resourceLine": "{{permissions}} {{resource}} em {{service}}",
     "resourceLineByKind": {
       "app_storage": "{{resource}}",
       "mail.mailbox": "{{permissions}} o correio em {{resource}}, através de {{service}}",
@@ -465,7 +465,7 @@
     "credentialsNone": "Ainda sem credenciais de início de sessão",
     "sharingHistory": "Histórico de partilha",
     "seeAll": "Ver tudo",
-    "inService": "{{resource}} no seu {{service}}",
+    "inService": "{{resource}} em {{service}}",
     "stateRevoked": "Removeu isto",
     "stateEnded": "Isto terminou",
     "stateChecking": "A verificar junto do serviço",
@@ -498,7 +498,7 @@
     "signInBody": "Iniciou sessão com {{provider}} para trazer os seus dados para esta carteira.",
     "forgetSignIn": "Esquecer este início de sessão",
     "forgetSignInTitle": "Esquecer o início de sessão {{provider}}?",
-    "forgetSignInBody": "Esta carteira deixa de estar ligada à sua conta {{provider}}. Os dados importados mantêm-se. Para o retirar também na {{provider}}, remova a Privasys das aplicações ligadas à sua conta {{provider}}.",
+    "forgetSignInBody": "Esta carteira deixa de estar ligada à sua conta {{provider}}. Os dados importados mantêm-se. Para o retirar também em {{provider}}, remova a Privasys das aplicações ligadas à sua conta {{provider}}.",
     "appsUsing": "Aplicações que o usam",
     "disconnectProduct": "Desligar {{product}}",
     "disconnectProductTitle": "Desligar {{product}}?",

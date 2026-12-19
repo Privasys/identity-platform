@@ -325,7 +325,7 @@
     "filledByIdCheck": "Udfyldes ved at verificere dit id-dokument, ikke ved indtastning.",
     "selectLanguage": "Vælg et sprog",
     "emailPlaceholder": "dig@eksempel.dk",
-    "attributePlaceholder": "Dit {{label}}",
+    "attributePlaceholder": "{{label}}",
     "importInstead": "← Importer fra en konto i stedet"
   },
 
@@ -356,7 +356,7 @@
     "unnamedApp": "App uden navn",
     "attested": "Bekræftet i en sikker enklave",
     "resourceAttested": "{{service}} bekræftet i en sikker enklave",
-    "resourceLine": "{{permissions}} {{resource}} i dit {{service}}",
+    "resourceLine": "{{permissions}} {{resource}} i {{service}}",
     "resourceLineByKind": {
       "app_storage": "{{resource}}",
       "mail.mailbox": "{{permissions}} posten i {{resource}} via {{service}}",
@@ -465,7 +465,7 @@
     "credentialsNone": "Ingen loginoplysninger endnu",
     "sharingHistory": "Delingshistorik",
     "seeAll": "Se alle",
-    "inService": "{{resource}} i dit {{service}}",
+    "inService": "{{resource}} i {{service}}",
     "stateRevoked": "Du fjernede dette",
     "stateEnded": "Dette er ophørt",
     "stateChecking": "Tjekker med tjenesten",

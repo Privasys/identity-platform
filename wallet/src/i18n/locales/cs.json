@@ -356,7 +356,7 @@
     "unnamedApp": "Nepojmenovaná aplikace",
     "attested": "Ověřeno v zabezpečeném enklávu",
     "resourceAttested": "{{service}} ověřena v zabezpečeném enklávu",
-    "resourceLine": "{{permissions}} {{resource}} ve vašem {{service}}",
+    "resourceLine": "{{permissions}} {{resource}} ve vaší službě {{service}}",
     "resourceLineByKind": {
       "app_storage": "{{resource}}",
       "mail.mailbox": "{{permissions}} poštu v {{resource}} prostřednictvím {{service}}",

@@ -325,7 +325,7 @@
     "filledByIdCheck": "Compilato verificando il tuo documento d'identità, non digitato.",
     "selectLanguage": "Scegli una lingua",
     "emailPlaceholder": "tu@esempio.it",
-    "attributePlaceholder": "Il tuo {{label}}",
+    "attributePlaceholder": "{{label}}",
     "importInstead": "← Importa invece da un account"
   },
 
@@ -356,7 +356,7 @@
     "unnamedApp": "App senza nome",
     "attested": "Verificato in un enclave sicuro",
     "resourceAttested": "{{service}} verificato in un enclave sicuro",
-    "resourceLine": "{{permissions}} {{resource}} nel tuo {{service}}",
+    "resourceLine": "{{permissions}} {{resource}} in {{service}}",
     "resourceLineByKind": {
       "app_storage": "{{resource}}",
       "mail.mailbox": "{{permissions}} la posta in {{resource}}, tramite {{service}}",
@@ -465,7 +465,7 @@
     "credentialsNone": "Ancora nessuna credenziale di accesso",
     "sharingHistory": "Cronologia delle condivisioni",
     "seeAll": "Vedi tutto",
-    "inService": "{{resource}} nel tuo {{service}}",
+    "inService": "{{resource}} in {{service}}",
     "stateRevoked": "Hai rimosso questo",
     "stateEnded": "Questo è terminato",
     "stateChecking": "Verifica con il servizio",
@@ -797,8 +797,8 @@
     "noDrivingLicences": "Le patenti di guida non hanno un chip d'identità NFC e non possono essere verificate in questo modo.",
     "nfcUnavailable": "L'NFC non è disponibile su questo dispositivo, quindi il chip non può essere letto.",
     "nfcUnavailableWithReason": "L'NFC non è disponibile su questo dispositivo ({{reason}}), quindi il chip non può essere letto.",
-    "inputDocPage": "La pagina con foto del tuo {{doc}}",
-    "inputNfcChip": "Il chip del tuo {{doc}}, letto via NFC",
+    "inputDocPage": "La pagina con foto del documento ({{doc}})",
+    "inputNfcChip": "Il chip del documento ({{doc}}), letto via NFC",
     "inputSelfie": "Un selfie dal vivo",
     "agreeAndContinue": "Accetta e continua",
     "cameraNeededBody": "Consenti l'accesso alla fotocamera per fotografare il tuo documento.",

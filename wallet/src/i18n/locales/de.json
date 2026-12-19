@@ -325,7 +325,7 @@
     "filledByIdCheck": "Wird durch die Prüfung Ihres Ausweisdokuments ausgefüllt, nicht getippt.",
     "selectLanguage": "Sprache auswählen",
     "emailPlaceholder": "sie@beispiel.de",
-    "attributePlaceholder": "Ihr {{label}}",
+    "attributePlaceholder": "{{label}}",
     "importInstead": "← Stattdessen aus einem Konto importieren"
   },
 
@@ -356,7 +356,7 @@
     "unnamedApp": "App ohne Namen",
     "attested": "In einer sicheren Enklave geprüft",
     "resourceAttested": "{{service}} in einer sicheren Enklave geprüft",
-    "resourceLine": "{{permissions}} {{resource}} in Ihrem {{service}}",
+    "resourceLine": "{{permissions}} {{resource}} in {{service}}",
     "resourceLineByKind": {
       "app_storage": "{{resource}}",
       "mail.mailbox": "{{permissions}} die E-Mails in {{resource}}, über {{service}}",
@@ -465,7 +465,7 @@
     "credentialsNone": "Noch keine Anmeldedaten",
     "sharingHistory": "Freigabeverlauf",
     "seeAll": "Alle anzeigen",
-    "inService": "{{resource}} in Ihrem {{service}}",
+    "inService": "{{resource}} in {{service}}",
     "stateRevoked": "Sie haben dies entfernt",
     "stateEnded": "Dies ist beendet",
     "stateChecking": "Wird beim Dienst geprüft",

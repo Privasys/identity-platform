@@ -389,7 +389,7 @@
     "unnamedApp": "App bla isem",
     "attested": "Ivverifikat f'enklavi sigura",
     "resourceAttested": "{{service}} ivverifikat f'enklavi sigura",
-    "resourceLine": "{{permissions}} {{resource}} fil-{{service}} tiegħek",
+    "resourceLine": "{{permissions}} {{resource}} fis-servizz {{service}}",
     "resourceLineByKind": {
       "app_storage": "{{resource}}",
       "mail.mailbox": "{{permissions}} il-posta f'{{resource}}, permezz ta' {{service}}",
@@ -498,7 +498,7 @@
     "credentialsNone": "Għadhom l-ebda kredenzjali tal-illoggjar",
     "sharingHistory": "Storja tal-qsim",
     "seeAll": "Ara kollox",
-    "inService": "{{resource}} fis-{{service}} tiegħek",
+    "inService": "{{resource}} fis-servizz {{service}}",
     "stateRevoked": "Int neħħejt dan",
     "stateEnded": "Dan intemm",
     "stateChecking": "Qed jiġi ċċekkjat mas-servizz",
@@ -973,9 +973,9 @@
     "systemDefault": "Uża l-lingwa tal-apparat",
     "downloading": "Qed titniżżel {{language}}",
     "downloadFailedTitle": "Il-lingwa ma setgħetx titniżżel",
-    "downloadFailedBody": "{{language}} ma setgħetx titniżżel, allura l-kartiera għadha bil-{{current}}. Iċċekkja l-konnessjoni tiegħek u erġa' pprova.",
+    "downloadFailedBody": "{{language}} ma setgħetx titniżżel, allura l-kartiera għadha fil-lingwa {{current}}. Iċċekkja l-konnessjoni tiegħek u erġa' pprova.",
     "verificationFailedTitle": "Il-pakkett tal-lingwa ġie rifjutat",
-    "verificationFailedBody": "Il-pakkett {{language}} ma qabilx ma' dak li tistenna din il-verżjoni tal-kartiera, allura ntrema. Il-kartiera għadha bil-{{current}}. Aġġorna l-app u erġa' pprova.",
+    "verificationFailedBody": "Il-pakkett {{language}} ma qabilx ma' dak li tistenna din il-verżjoni tal-kartiera, allura ntrema. Il-kartiera għadha fil-lingwa {{current}}. Aġġorna l-app u erġa' pprova.",
     "offlineNotice": "Biex tniżżel lingwa hemm bżonn konnessjoni. Ladarba titniżżel, tinżamm fuq l-apparat."
   },
   "personalData": {
@@ -1285,7 +1285,7 @@
     "removeTitle": "Neħħi s-servizz",
     "removeBody": "Tiskonnettja minn {{app}}? Se jkollok terġa' tiskennja l-kodiċi QR biex terġa' tikkonnettja.",
     "removeFailedTitle": "Ma setax jitneħħa {{app}}",
-    "removeFailedBody": "{{app}} ma tneħħiex u għadu jista' jikkuntattjak. Iċċekkja l-konnessjoni tiegħek u erġa' pprova."
+    "removeFailedBody": "L-app {{app}} ma tneħħietx u għadha tista' tikkuntattjak. Iċċekkja l-konnessjoni tiegħek u erġa' pprova."
   },
   "sessionKind": {
     "signIn": "Login",

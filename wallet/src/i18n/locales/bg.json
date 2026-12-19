@@ -361,7 +361,7 @@
     "filledByIdCheck": "Попълнено чрез проверка на документа ви за самоличност, а не въведено ръчно.",
     "selectLanguage": "Изберете език",
     "emailPlaceholder": "vie@example.com",
-    "attributePlaceholder": "Вашето {{label}}",
+    "attributePlaceholder": "{{label}}",
     "importInstead": "← По-добре внесете от профил"
   },
   "consent": {
@@ -389,7 +389,7 @@
     "unnamedApp": "Приложение без име",
     "attested": "Проверено в защитен анклав",
     "resourceAttested": "{{service}} е проверена в защитен анклав",
-    "resourceLine": "{{permissions}} {{resource}} във вашия {{service}}",
+    "resourceLine": "{{permissions}} {{resource}} в {{service}}",
     "resourceLineByKind": {
       "app_storage": "{{resource}}",
       "mail.mailbox": "{{permissions}} пощата в {{resource}}, чрез {{service}}",
@@ -498,7 +498,7 @@
     "credentialsNone": "Все още няма данни за вход",
     "sharingHistory": "История на споделянето",
     "seeAll": "Вижте всички",
-    "inService": "{{resource}} във вашия {{service}}",
+    "inService": "{{resource}} в {{service}}",
     "stateRevoked": "Вие премахнахте това",
     "stateEnded": "Това приключи",
     "stateChecking": "Проверява се с услугата",
@@ -810,8 +810,8 @@
     "noDrivingLicences": "Шофьорските книжки нямат NFC чип за самоличност и не могат да бъдат проверени по този начин.",
     "nfcUnavailable": "NFC не е достъпен на това устройство, затова чипът не може да бъде разчетен.",
     "nfcUnavailableWithReason": "NFC не е достъпен на това устройство ({{reason}}), затова чипът не може да бъде разчетен.",
-    "inputDocPage": "Страницата със снимка на вашия {{doc}}",
-    "inputNfcChip": "Чипът на вашия {{doc}}, разчетен по NFC",
+    "inputDocPage": "Страницата със снимка на документа ви ({{doc}})",
+    "inputNfcChip": "Чипът на документа ви ({{doc}}), разчетен по NFC",
     "inputSelfie": "Селфи на живо",
     "agreeAndContinue": "Съгласявам се и продължавам",
     "cameraNeededBody": "Разрешете достъп до камерата, за да снимате документа си.",
@@ -1228,7 +1228,7 @@
     "removeTitle": "Премахване на услугата",
     "removeBody": "Да се прекъсне ли връзката с {{app}}? Ще трябва да сканирате QR кода отново, за да се свържете пак.",
     "removeFailedTitle": "Неуспешно премахване на {{app}}",
-    "removeFailedBody": "{{app}} не беше премахнато и все още може да се свързва с вас. Проверете връзката си и опитайте отново."
+    "removeFailedBody": "Приложението {{app}} не беше премахнато и все още може да се свързва с вас. Проверете връзката си и опитайте отново."
   },
   "sessionKind": {
     "signIn": "Влизане",
@@ -1619,8 +1619,8 @@
     "revokeBody": "То вече няма да влиза от ваше име, да получава известията ви или да отваря данните ви. Направете го, ако устройството е изгубено или вече не е ваше.",
     "revokeConfirm": "Премахване на устройството",
     "revoking": "{{done}} от {{total}}",
-    "revoked": "{{name}} беше премахнат.",
-    "revokePartial": "{{name}} не можа да бъде премахнат от всички влизания (остават {{count}}). Остава в списъка: опитайте отново.",
+    "revoked": "Устройството {{name}} беше премахнато.",
+    "revokePartial": "Устройството {{name}} не можа да бъде премахнато от всички влизания (остават {{count}}). Остава в списъка: опитайте отново.",
     "revokeFailed": "Устройството не можа да бъде премахнато: {{reason}}",
     "removeThis": "Премахване на това устройство",
     "removeThisTitle": "Да се премахне ли това устройство?",

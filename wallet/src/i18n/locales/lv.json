@@ -389,7 +389,7 @@
     "unnamedApp": "Lietotne bez nosaukuma",
     "attested": "Pārbaudīts drošā anklāvā",
     "resourceAttested": "{{service}} pārbaudīta drošā anklāvā",
-    "resourceLine": "{{permissions}} {{resource}} jūsu {{service}}",
+    "resourceLine": "{{permissions}} {{resource}} jūsu pakalpojumā {{service}}",
     "resourceLineByKind": {
       "app_storage": "{{resource}}",
       "mail.mailbox": "{{permissions}} pastu kontā {{resource}}, izmantojot {{service}}",

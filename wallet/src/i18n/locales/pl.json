@@ -356,7 +356,7 @@
     "unnamedApp": "Aplikacja bez nazwy",
     "attested": "Zweryfikowano w bezpiecznej enklawie",
     "resourceAttested": "{{service}} zweryfikowano w bezpiecznej enklawie",
-    "resourceLine": "{{permissions}} {{resource}} w Twoim {{service}}",
+    "resourceLine": "{{permissions}} {{resource}} w Twojej usłudze {{service}}",
     "resourceLineByKind": {
       "app_storage": "{{resource}}",
       "mail.mailbox": "{{permissions}} pocztę w {{resource}}, przez {{service}}",

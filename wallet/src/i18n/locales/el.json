@@ -356,7 +356,7 @@
     "unnamedApp": "Εφαρμογή χωρίς όνομα",
     "attested": "Επαληθεύτηκε σε ασφαλή θύλακα",
     "resourceAttested": "{{service}} επαληθεύτηκε σε ασφαλή θύλακα",
-    "resourceLine": "{{permissions}} {{resource}} στο δικό σας {{service}}",
+    "resourceLine": "{{permissions}} {{resource}} σε {{service}}",
     "resourceLineByKind": {
       "app_storage": "{{resource}}",
       "mail.mailbox": "{{permissions}} την αλληλογραφία στο {{resource}}, μέσω {{service}}",
@@ -465,7 +465,7 @@
     "credentialsNone": "Δεν υπάρχουν ακόμη διαπιστευτήρια σύνδεσης",
     "sharingHistory": "Ιστορικό κοινοποιήσεων",
     "seeAll": "Δείτε όλα",
-    "inService": "{{resource}} στο {{service}} σας",
+    "inService": "{{resource}} σε {{service}}",
     "stateRevoked": "Το αφαιρέσατε",
     "stateEnded": "Αυτό έχει λήξει",
     "stateChecking": "Γίνεται έλεγχος με την υπηρεσία",
@@ -917,9 +917,9 @@
     "systemDefault": "Χρήση γλώσσας συσκευής",
     "downloading": "Λήψη: {{language}}",
     "downloadFailedTitle": "Δεν ήταν δυνατή η λήψη της γλώσσας",
-    "downloadFailedBody": "Δεν ήταν δυνατή η λήψη της γλώσσας {{language}}, οπότε το πορτοφόλι παραμένει στα {{current}}. Ελέγξτε τη σύνδεσή σας και δοκιμάστε ξανά.",
+    "downloadFailedBody": "Δεν ήταν δυνατή η λήψη της γλώσσας {{language}}, οπότε το πορτοφόλι παραμένει στη γλώσσα {{current}}. Ελέγξτε τη σύνδεσή σας και δοκιμάστε ξανά.",
     "verificationFailedTitle": "Το πακέτο γλώσσας απορρίφθηκε",
-    "verificationFailedBody": "Το πακέτο {{language}} δεν αντιστοιχούσε σε αυτό που αναμένει αυτή η έκδοση του πορτοφολιού, οπότε απορρίφθηκε. Το πορτοφόλι παραμένει στα {{current}}. Ενημερώστε την εφαρμογή και δοκιμάστε ξανά.",
+    "verificationFailedBody": "Το πακέτο {{language}} δεν αντιστοιχούσε σε αυτό που αναμένει αυτή η έκδοση του πορτοφολιού, οπότε απορρίφθηκε. Το πορτοφόλι παραμένει στη γλώσσα {{current}}. Ενημερώστε την εφαρμογή και δοκιμάστε ξανά.",
     "offlineNotice": "Η λήψη μιας γλώσσας απαιτεί σύνδεση. Μόλις ληφθεί, παραμένει στη συσκευή."
   },
 

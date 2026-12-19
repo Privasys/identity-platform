@@ -361,7 +361,7 @@
     "filledByIdCheck": "Completat prin verificarea actului tău de identitate, nu tastat.",
     "selectLanguage": "Alege o limbă",
     "emailPlaceholder": "tu@exemplu.com",
-    "attributePlaceholder": "{{label}} al tău",
+    "attributePlaceholder": "{{label}}",
     "importInstead": "← Mai bine importă dintr-un cont"
   },
   "consent": {
@@ -389,7 +389,7 @@
     "unnamedApp": "Aplicație fără nume",
     "attested": "Verificat într-o enclavă securizată",
     "resourceAttested": "{{service}} verificat într-o enclavă securizată",
-    "resourceLine": "{{permissions}} {{resource}} în {{service}} tău",
+    "resourceLine": "{{permissions}} {{resource}} în {{service}}",
     "resourceLineByKind": {
       "app_storage": "{{resource}}",
       "mail.mailbox": "{{permissions}} corespondența din {{resource}}, prin {{service}}",
@@ -498,7 +498,7 @@
     "credentialsNone": "Încă nu există credențiale de conectare",
     "sharingHistory": "Istoric de partajare",
     "seeAll": "Vezi tot",
-    "inService": "{{resource}} în {{service}} al tău",
+    "inService": "{{resource}} în {{service}}",
     "stateRevoked": "Ai eliminat acest lucru",
     "stateEnded": "Acest lucru s-a încheiat",
     "stateChecking": "Se verifică la serviciu",

@@ -325,7 +325,7 @@
     "filledByIdCheck": "Fylls i genom att din id-handling verifieras, skrivs inte in.",
     "selectLanguage": "Välj ett språk",
     "emailPlaceholder": "du@exempel.se",
-    "attributePlaceholder": "Ditt {{label}}",
+    "attributePlaceholder": "{{label}}",
     "importInstead": "← Importera från ett konto i stället"
   },
 
@@ -356,7 +356,7 @@
     "unnamedApp": "App utan namn",
     "attested": "Verifierad i en säker enklav",
     "resourceAttested": "{{service}} verifierad i en säker enklav",
-    "resourceLine": "{{permissions}} {{resource}} i ditt {{service}}",
+    "resourceLine": "{{permissions}} {{resource}} i {{service}}",
     "resourceLineByKind": {
       "app_storage": "{{resource}}",
       "mail.mailbox": "{{permissions}} posten i {{resource}}, via {{service}}",
@@ -465,7 +465,7 @@
     "credentialsNone": "Inga inloggningsuppgifter än",
     "sharingHistory": "Delningshistorik",
     "seeAll": "Visa alla",
-    "inService": "{{resource}} i din {{service}}",
+    "inService": "{{resource}} i {{service}}",
     "stateRevoked": "Du tog bort detta",
     "stateEnded": "Detta har upphört",
     "stateChecking": "Kontrollerar med tjänsten",

@@ -389,7 +389,7 @@
     "unnamedApp": "Neimenovana aplikacija",
     "attested": "Preverjeno v varni enklavi",
     "resourceAttested": "{{service}} preverjena v varni enklavi",
-    "resourceLine": "{{permissions}} {{resource}} v vašem {{service}}",
+    "resourceLine": "{{permissions}} {{resource}} v vaši storitvi {{service}}",
     "resourceLineByKind": {
       "app_storage": "{{resource}}",
       "mail.mailbox": "{{permissions}} pošto v {{resource}} prek {{service}}",

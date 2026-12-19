@@ -389,7 +389,7 @@
     "unnamedApp": "Aplikacija bez naziva",
     "attested": "Provjereno u sigurnoj enklavi",
     "resourceAttested": "{{service}} provjerena u sigurnoj enklavi",
-    "resourceLine": "{{permissions}} {{resource}} u vašem {{service}}",
+    "resourceLine": "{{permissions}} {{resource}} u vašoj usluzi {{service}}",
     "resourceLineByKind": {
       "app_storage": "{{resource}}",
       "mail.mailbox": "{{permissions}} poštu u {{resource}}, putem {{service}}",
@@ -1247,7 +1247,7 @@
     "removeTitle": "Ukloni uslugu",
     "removeBody": "Prekinuti vezu s {{app}}? Za ponovno povezivanje morat ćete opet skenirati QR kod.",
     "removeFailedTitle": "Uklanjanje {{app}} nije uspjelo",
-    "removeFailedBody": "{{app}} nije uklonjen i još vas može kontaktirati. Provjerite vezu i pokušajte ponovno."
+    "removeFailedBody": "Aplikacija {{app}} nije uklonjena i još vas može kontaktirati. Provjerite vezu i pokušajte ponovno."
   },
   "sessionKind": {
     "signIn": "Prijava",

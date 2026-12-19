@@ -389,7 +389,7 @@
     "unnamedApp": "Programėlė be pavadinimo",
     "attested": "Patikrinta saugiame anklave",
     "resourceAttested": "{{service}} patikrinta saugiame anklave",
-    "resourceLine": "{{permissions}} {{resource}} jūsų {{service}}",
+    "resourceLine": "{{permissions}} {{resource}} jūsų paslaugoje {{service}}",
     "resourceLineByKind": {
       "app_storage": "{{resource}}",
       "mail.mailbox": "{{permissions}} paštą {{resource}} per {{service}}",
@@ -531,7 +531,7 @@
     "signInBody": "Prisijungėte su {{provider}}, kad perkeltumėte savo duomenis į šią piniginę.",
     "forgetSignIn": "Pamiršti šį prisijungimą",
     "forgetSignInTitle": "Pamiršti {{provider}} prisijungimą?",
-    "forgetSignInBody": "Ši piniginė nebebus susieta su jūsų {{provider}} paskyra. Importuoti duomenys lieka. Norėdami tai atšaukti ir {{provider}}, pašalinkite Privasys iš programėlių, susietų su jūsų {{provider}} paskyra.",
+    "forgetSignInBody": "Ši piniginė nebebus susieta su jūsų {{provider}} paskyra. Importuoti duomenys lieka. Norėdami tai atšaukti ir pas {{provider}}, pašalinkite Privasys iš programėlių, susietų su jūsų {{provider}} paskyra.",
     "appsUsing": "Tai naudojančios programėlės",
     "disconnectProduct": "Atjungti {{product}}",
     "disconnectProductTitle": "Atjungti {{product}}?",

@@ -590,14 +590,23 @@ export function policyDiff(current: unknown, next: unknown): PolicyDiff {
     }
     // By identity, never by label: two builds whose labels agree are still two.
     // Matched one for one, so a build listed twice and kept once is a removal.
+    // An entry kept exactly is matched first, then one kept by identity, so
+    // the places listed are the places in the rules as bound, which the proof
+    // below follows (two entries can share an identity and differ in bytes).
+    const entriesA = rawTees(current).map((t) => canon(t));
+    const entriesB = rawTees(next).map((t) => canon(t));
     const unmatched = b.buildIds.map((_, j) => j);
-    const removedAt: number[] = [];
-    const keptAt: number[] = [];
-    a.buildIds.forEach((id, i) => {
-        const k = unmatched.findIndex((j) => b.buildIds[j] === id);
-        if (k < 0) removedAt.push(i);
-        else keptAt.push(...unmatched.splice(k, 1));
-    });
+    const matched = new Map<number, number>();
+    const pass = (same: (i: number, j: number) => boolean) =>
+        a.buildIds.forEach((_, i) => {
+            if (matched.has(i)) return;
+            const k = unmatched.findIndex((j) => same(i, j));
+            if (k >= 0) matched.set(i, unmatched.splice(k, 1)[0]);
+        });
+    pass((i, j) => entriesA[i] === entriesB[j]);
+    pass((i, j) => a.buildIds[i] === b.buildIds[j]);
+    const removedAt = a.buildIds.map((_, i) => i).filter((i) => !matched.has(i));
+    const keptAt = [...matched.values()];
     const addedAt = unmatched;
     keptAt.sort((x, y) => x - y);
     const inView = [...a.buildReqs, ...b.buildReqs];
@@ -641,6 +650,12 @@ export function policyDiff(current: unknown, next: unknown): PolicyDiff {
 
 const canon = (v: unknown): string => canonicalPolicy({ v });
 
+/** The builds as the rules list them, at their places: what policyFacts reads too. */
+function rawTees(p: unknown): unknown[] {
+    const principals = isObject(p) && isObject(p.principals) ? p.principals : {};
+    return Array.isArray(principals.tees) ? principals.tees : [];
+}
+
 /** A reference to a build by its place in `principals.tees` (the vault's PrincipalRef::Tee). */
 const isTeeRef = (v: unknown): v is { Tee: number } => isObject(v) && Object.keys(v).length === 1 && Number.isSafeInteger(v.Tee);
 
@@ -665,10 +680,7 @@ function accountedFor(current: unknown, next: unknown, changes: PolicyChange[], 
             }
             return canon(t);
         };
-        const teesOf = (p: unknown): unknown[] => {
-            const principals = isObject(p) && isObject(p.principals) ? p.principals : {};
-            return Array.isArray(principals.tees) ? principals.tees : [];
-        };
+        const teesOf = rawTees;
         const project = (p: unknown, tees: string[]): string => {
             if (!isObject(p)) return canon(p);
             const out: Record<string, unknown> = { ...p };

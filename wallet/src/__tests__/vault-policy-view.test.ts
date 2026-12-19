@@ -560,6 +560,20 @@ describe('two builds of one image that differ in what they require', () => {
         expect(policyDiff(policy([tee2, tee3, tee([WORKLOAD, PROXY, { oid: '1.2.3', value: '00' }])]), policy([tee([WORKLOAD, PROXY, { oid: '1.2.3', value: '00' }]), tee3])).other).toBe(true);
     });
 
+    it('reads builds at their places in the raw list, so the places the proof follows are the same', () => {
+        // Entries normalisation would empty or drop fields from are still one
+        // build each, at their place: none reordered, dropped or added.
+        const odd = [tee2, { Tee: { name: 'y', measurements: [], required_oids: [], allowed_platform_ids: [] } }, null, {}, tee3];
+        const f = policyFacts(policy(odd));
+        expect(f.builds).toHaveLength(odd.length);
+        odd.forEach((t, i) => expect(policyFacts(policy([t])).buildIds[0]).toBe(f.buildIds[i]));
+        // Removing the entry at place 2 is that removal, and nothing else.
+        const next = policy(odd.filter((_, i) => i !== 2));
+        const d = policyDiff(policy(odd), next);
+        expect(d.changes).toEqual([expect.objectContaining({ kind: 'builds', removed: [expect.anything()], kept: Array(4).fill(expect.anything()) })]);
+        expect(d.other).toBe(false);
+    });
+
     it('shows a build listed twice and kept once as a removal', () => {
         const d = policyDiff(policy([tee3, tee3]), policy([tee3]));
         expect(d.changes).toEqual([expect.objectContaining({ kind: 'builds', removed: [expect.anything()], kept: [expect.anything()] })]);

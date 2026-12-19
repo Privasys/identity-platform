@@ -1,7 +1,8 @@
 // Copyright (c) Privasys. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { machineLimit, policyDiff, policyFacts } from '@/services/vault-policy-view';
+import { buildViews, machineLimit, normalise, policyDiff, policyFacts } from '@/services/vault-policy-view';
+import { canonicalPolicy } from '@/services/vault-identity';
 
 const stepUp = { OidcStepUp: { required_amr: ['webauthn'], operation_bound: true, fresh_for_seconds: 300, binding: 2 } };
 
@@ -139,7 +140,9 @@ describe('what changes between two sets of rules', () => {
         (next.principals.tees as unknown[]).shift();
         const d = policyDiff(rules(), next);
         expect(d.other).toBe(false);
-        expect(d.changes).toEqual([{ kind: 'builds', added: [], removed: [expect.stringMatching(/^v0\.1\.1 /)], lookalikes: [] }]);
+        expect(d.changes).toEqual([
+            { kind: 'builds', added: [], removed: [{ label: expect.stringMatching(/^v0\.1\.1 /), others: [] }], kept: [{ label: expect.stringMatching(/^v0\.1\.2 /), others: [] }], lookalikes: [] },
+        ]);
     });
 
     it('is only following updates when that is switched on', () => {
@@ -242,17 +245,28 @@ describe('the same rules written two ways', () => {
 
     it('show only what really changes: one build removed, nothing added', () => {
         const d = policyDiff(stored, typed);
-        expect(d.changes).toEqual([{ kind: 'builds', added: [], removed: [expect.stringMatching(/^90227e2e0565a390 · [0-9a-f]{16}$/)], lookalikes: [] }]);
+        expect(d.changes).toEqual([
+            {
+                kind: 'builds',
+                added: [],
+                removed: [{ label: expect.stringMatching(/^90227e2e0565a390 · [0-9a-f]{16}$/), others: [] }],
+                kept: [{ label: expect.stringMatching(/^237a912e68476ade · [0-9a-f]{16}$/), others: [] }],
+                lookalikes: [],
+            },
+        ]);
         expect(d.other).toBe(false);
     });
 
-    it('show nothing when the two say the same', () => {
+    it('show no change when the two say the same, but never that nothing changes', () => {
         const same = clone(stored);
         // The typed form of the very same rules: defaults dropped.
         const dropped = normalise(same);
         expect(JSON.stringify(dropped)).not.toEqual(JSON.stringify(same));
-        expect(policyDiff(same, dropped)).toEqual({ changes: [], other: false });
-        expect(policyDiff(dropped, same)).toEqual({ changes: [], other: false });
+        // The bound rules differ byte for byte: the card says something else
+        // changes and points at the full rules (Security, 2026-12-19).
+        expect(policyDiff(same, dropped)).toEqual({ changes: [], other: true });
+        expect(policyDiff(dropped, same)).toEqual({ changes: [], other: true });
+        expect(policyDiff(same, clone(same))).toEqual({ changes: [], other: false });
     });
 
     it('name a build by the code it runs and the machine image under it', () => {
@@ -281,7 +295,8 @@ describe('the same rules written two ways', () => {
         expect(policyDiff(strict, none).other).toBe(true);
         expect(policyDiff(strict, absent).other).toBe(true);
         // null and absent are the same thing said two ways.
-        expect(policyDiff(none, absent)).toEqual({ changes: [], other: false });
+        // Byte for byte they differ, so never "nothing else changes".
+        expect(policyDiff(none, absent)).toEqual({ changes: [], other: true });
     });
 
     it('keep an empty value that is not on the list as it was sent', () => {
@@ -300,8 +315,9 @@ describe('the same rules written two ways', () => {
         const d = policyDiff(stored, next);
         expect(d.changes).toEqual([{
             kind: 'builds',
-            added: [policyFacts(next).builds[0]],
-            removed: [policyFacts(stored).builds[0]],
+            added: [{ label: policyFacts(next).builds[0], others: [] }],
+            removed: [{ label: policyFacts(stored).builds[0], others: [] }],
+            kept: [{ label: policyFacts(next).builds[1], others: [] }],
             lookalikes: [policyFacts(next).buildFull[0]],
         }]);
         expect(policyFacts(next).buildFull[0]).toContain(oid.value);
@@ -314,7 +330,7 @@ describe('the same rules written two ways', () => {
         oid.value = oid.value.slice(0, 16) + '0'.repeat(oid.value.length - 16);
         next.principals.tees.push(copy);
         const d = policyDiff(stored, next);
-        const c = d.changes.find((x) => x.kind === 'builds') as { lookalikes: string[]; removed: string[] };
+        const c = d.changes.find((x) => x.kind === 'builds') as { lookalikes: string[]; removed: unknown[] };
         expect(c.removed).toEqual([]);
         expect(c.lookalikes).toEqual([expect.stringContaining(oid.value)]);
     });
@@ -349,7 +365,7 @@ describe('the machines a key is released to', () => {
         expect(machineLimit(policyFacts(rules()))).toEqual({ kind: 'any' });
         // As a vault writes it back: an empty list is no list.
         expect(machineLimit(policyFacts(pinned([], [])))).toEqual({ kind: 'any' });
-        expect(policyDiff(rules(), pinned([], []))).toEqual({ changes: [], other: false });
+        expect(policyDiff(rules(), pinned([], []))).toEqual({ changes: [], other: true });
     });
 
     it('names the machines once when every build names the same, in any order', () => {
@@ -373,7 +389,7 @@ describe('the machines a key is released to', () => {
         expect(policyDiff(pinned([A], [A]), pinned([A, B], [A, B])).changes).toEqual([
             { kind: 'machines', before: { kind: 'only', machines: [A] }, after: { kind: 'only', machines: [A, B] } },
         ]);
-        expect(policyDiff(pinned([A, B], [B, A]), pinned([B, A], [A, B]))).toEqual({ changes: [], other: false });
+        expect(policyDiff(pinned([A, B], [B, A]), pinned([B, A], [A, B]))).toEqual({ changes: [], other: true });
     });
 
     it('reads the vault\'s own pinned rules', () => {
@@ -455,3 +471,91 @@ describe('names written with characters that are not seen', () => {
 function withoutHidden(s: string): string {
     return s.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '');
 }
+
+describe('two builds of one image that differ in what they require', () => {
+    const hexOf = (x: string) => Buffer.from(x, 'utf8').toString('hex');
+    const WORKLOAD = { oid: '1.3.6.1.4.1.65230.4.2', value: 'c'.repeat(64) };
+    const PROXY = { oid: '1.3.6.1.4.1.65230.5.3', value: hexOf(`proxy-only sha256:${'e'.repeat(64)}`) };
+    const m = [{ Tdx: { mrtd: 'a'.repeat(96), rtmr1: 'b'.repeat(96), rtmr2: 'd'.repeat(96) } }];
+    const tee = (oids: unknown[]) => ({ Tee: { name: 'x', measurements: m, attestation_servers: [], required_oids: oids } });
+    const policy = (tees: unknown[]) => ({ version: 1, principals: { owner: 'Owner', tees }, operations: [], lifecycle: { ttl_seconds: 1 } });
+    const tee2 = tee([WORKLOAD]);
+    const tee3 = tee([WORKLOAD, PROXY]);
+
+    it('takes them for two builds, and shows the one removed and the one kept with their network rules', () => {
+        for (const order of [[tee2, tee3], [tee3, tee2]]) {
+            const d = policyDiff(policy(order), policy([tee3]));
+            expect(d.changes).toEqual([
+                {
+                    kind: 'builds',
+                    added: [],
+                    removed: [{ label: expect.any(String), network: { mode: 'open' }, others: [] }],
+                    kept: [{ label: expect.any(String), network: { mode: 'proxy-only', proxy: 'e'.repeat(64) }, others: [] }],
+                    lookalikes: [],
+                },
+            ]);
+            expect(d.other).toBe(false);
+        }
+    });
+
+    it('shows the network rules on every build once one names them, and on none otherwise', () => {
+        const f = policyFacts(policy([tee2, tee3]));
+        expect(buildViews(f.builds, f.buildReqs, f.buildReqs).map((v) => v.network?.mode)).toEqual(['open', 'proxy-only']);
+        const g = policyFacts(policy([tee2]));
+        expect(buildViews(g.builds, g.buildReqs, g.buildReqs)[0].network).toBeUndefined();
+    });
+
+    it('reads network rules it does not know as not recognised', () => {
+        const odd = tee([WORKLOAD, { ...PROXY, value: hexOf('open') }]);
+        const d = policyDiff(policy([odd, tee3]), policy([tee3]));
+        const c = d.changes[0] as { removed: { network?: { mode: string } }[] };
+        expect(c.removed[0].network).toEqual({ mode: 'unrecognised' });
+    });
+
+    it('names any other required field that tells two builds apart, by its OID', () => {
+        const extra = tee([WORKLOAD, PROXY, { oid: '1.3.6.1.4.1.65230.9.9', value: '01' }]);
+        const d = policyDiff(policy([extra, tee3]), policy([tee3]));
+        expect(d.changes).toEqual([
+            expect.objectContaining({
+                kind: 'builds',
+                removed: [expect.objectContaining({ others: ['1.3.6.1.4.1.65230.9.9'] })],
+                kept: [expect.objectContaining({ others: [] })],
+            }),
+        ]);
+        // A field every build carries the same tells nothing apart, and is not named.
+        const both = tee([WORKLOAD, PROXY, { oid: '1.3.6.1.4.1.65230.9.9', value: '01' }]);
+        const f = policyFacts(policy([extra, both]));
+        expect(buildViews(f.builds, f.buildReqs, f.buildReqs).map((v) => v.others)).toEqual([[], []]);
+    });
+
+    it('shows a build listed twice and kept once as a removal', () => {
+        const d = policyDiff(policy([tee3, tee3]), policy([tee3]));
+        expect(d.changes).toEqual([expect.objectContaining({ kind: 'builds', removed: [expect.anything()], kept: [expect.anything()] })]);
+    });
+
+    it('never says nothing else changes when the bound rules differ', () => {
+        // Each change to the rules as they are bound, byte for byte.
+        const base = policy([tee2, tee3]);
+        const variants: unknown[] = [
+            policy([tee3]),
+            policy([tee3, tee2]),
+            policy([tee2, tee3, tee3]),
+            policy([tee([PROXY, WORKLOAD]), tee3]),
+            policy([tee([WORKLOAD, { ...PROXY, value: PROXY.value.toUpperCase() }]), tee3]),
+            { ...base, lifecycle: { ttl_seconds: 2 } },
+            { ...base, lifecycle: { ttl_seconds: 1, auto_migrate_to_next_attestation_profile: false } },
+            { ...base, operations: [{ ops: ['Wrap'], principals: ['Owner'], requires: [] }] },
+            { ...base, principals: { ...base.principals, auditors: [] } },
+            { ...base, extra: null },
+            normalise(base),
+        ];
+        for (const next of variants) {
+            for (const [x, y] of [[base, next], [next, base]]) {
+                const differ = canonicalPolicy(x) !== canonicalPolicy(y);
+                const d = policyDiff(x, y);
+                if (differ) expect(d.changes.length > 0 || d.other).toBe(true);
+            }
+        }
+        expect(policyDiff(base, JSON.parse(JSON.stringify(base)))).toEqual({ changes: [], other: false });
+    });
+});

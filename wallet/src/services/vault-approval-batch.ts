@@ -29,6 +29,7 @@ import { APPROVAL_MAX_SECONDS, verifyBoundEntry } from './vault-bound-check';
 import { canonicalPolicy, type VaultIdentity } from './vault-identity';
 import { checkAppPolicyV2 } from './app-approval';
 import { promoteEgress, type PromoteEgress } from './vault-egress';
+import { policyDiff, type BuildView } from './vault-policy-view';
 import { bytesToBase64url as base64url, dashedUuid } from '@/utils/encoding';
 import { hasHiddenChars } from '@/utils/hidden-chars';
 
@@ -81,8 +82,12 @@ export class VaultBatchRefused extends Error {
 
 export interface VerifiedVaultBatchEntry {
     operation: 'promote' | 'app_policy' | 'revoke_pending' | 'delete_after' | 'retire_tee' | 'update_policy_from';
-    /** An update_policy_from in a retiring batch: how many builds it takes away, and nothing else. */
-    narrowing?: { removed: number };
+    /**
+     * An update_policy_from in a retiring batch: how many builds it takes
+     * away, and nothing else; which builds go and which stay, each with its
+     * network rules, from the bound rules in force and the new ones.
+     */
+    narrowing?: { removed: number; removedBuilds: BuildView[]; keptBuilds: BuildView[] };
     /** A promote: the new version's network line (bound) and whether it drops a live confinement (advisory). */
     egress?: PromoteEgress;
     /** An app policy on the current text: its document, exactly as signed, which the check found to hash to what it binds. */
@@ -229,11 +234,21 @@ function verifyV2Entry(
     const successor = checked.successor;
     // A change to a key's rules is batched only when it takes builds away
     // and changes nothing else.
-    let narrowing: { removed: number } | undefined;
+    let narrowing: VerifiedVaultBatchEntry['narrowing'];
     if (checked.op === 'update_policy_from') {
         const removed = teesRemovedOnly(checked.currentPolicy, checked.newPolicy);
         if (removed === null) throw new VaultBatchRefused('operation');
-        narrowing = { removed };
+        let builds;
+        try {
+            builds = policyDiff(checked.currentPolicy, checked.newPolicy).changes.find((c) => c.kind === 'builds');
+        } catch {
+            throw new VaultBatchRefused('operation');
+        }
+        // A narrowing always removes a build, so its lines are never missing.
+        if (!builds || builds.kind !== 'builds' || builds.removed.length !== removed || builds.added.length !== 0) {
+            throw new VaultBatchRefused('operation');
+        }
+        narrowing = { removed, removedBuilds: builds.removed, keptBuilds: builds.kept };
     }
     const context = (e.context ?? {}) as Record<string, unknown>;
     const hint = context.version_id;

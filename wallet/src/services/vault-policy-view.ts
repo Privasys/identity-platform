@@ -36,6 +36,7 @@
 
 import { sha256 } from '@/services/crypto';
 
+import { EGRESS_OID, egressFactOf, type EgressFact } from './vault-egress';
 import { canonicalPolicy } from './vault-identity';
 import { bytesToHex as hex } from '@/utils/encoding';
 import { hasHiddenChars, withoutHiddenChars } from '@/utils/hidden-chars';
@@ -99,6 +100,8 @@ export interface PolicyFacts {
     buildFull: string[];
     /** For each build's identity: the digest of everything its entry says but its machines. */
     buildDetails: Record<string, string>;
+    /** What each build requires besides its code, in the order of `builds`. */
+    buildReqs: BuildReqs[];
     /**
      * The machines each build may be released to, in the order of `builds`:
      * the identities the attestation server reports for a machine, sorted. An
@@ -264,7 +267,14 @@ const WORKLOAD_OID = '1.3.6.1.4.1.65230.4.2';
  * but changes anything else (which patch levels it accepts, where it is
  * attested) is not passed off as unchanged.
  */
-function build(tee: unknown): { id: string; label: string; full: string; details: string; machines: string[] } {
+function build(tee: unknown): {
+    id: string;
+    label: string;
+    full: string;
+    details: string;
+    machines: string[];
+    reqs: BuildReqs;
+} {
     const profile = isObject(tee) && isObject(tee.Tee) ? tee.Tee : tee;
     const p = isObject(profile) ? profile : {};
     const oids = Array.isArray(p.required_oids) ? p.required_oids : [];
@@ -280,7 +290,60 @@ function build(tee: unknown): { id: string; label: string; full: string; details
     const machines = [...new Set(listed.map((m) => String(m)))].sort();
     const { allowed_platform_ids: _machines, ...rest } = p;
     const full = workloadValue !== '' ? `${workloadValue} · ${measured}` : measured;
-    return { id: digest([workloadValue, measured]), label, full: shown(full, measured), details: digest(rest), machines };
+    // Every required field, exactly as written, is part of what the build IS:
+    // two entries with the same code and measurements that require different
+    // fields (one held to its network rules at 5.3, one not) are two builds.
+    const required = oids.map((o) => JSON.stringify(normalise(o) ?? null)).sort();
+    const others = oids
+        .filter((o) => !(isObject(o) && (o.oid === WORKLOAD_OID || o.oid === EGRESS_OID)))
+        .map((o) => ({ key: JSON.stringify(normalise(o) ?? null), oid: oidName(o) }));
+    const reqs: BuildReqs = {
+        network: egressFactOf(p),
+        hasNetwork: oids.some((o) => isObject(o) && o.oid === EGRESS_OID),
+        others,
+    };
+    return { id: digest([workloadValue, measured, required]), label, full: shown(full, measured), details: digest(rest), machines, reqs };
+}
+
+/** A required field's OID as the card shows it: printable ASCII, or replaced. */
+function oidName(o: unknown): string {
+    const oid = isObject(o) ? o.oid : undefined;
+    return typeof oid === 'string' && /^[0-9.]{1,64}$/.test(oid) ? oid : `${REPLACED_MARK}${short(digest(o))}`;
+}
+
+/** What a build requires besides its code: its network rules, and any other required field. */
+export interface BuildReqs {
+    network: EgressFact;
+    /** The build names OID 5.3 at all (one value or several). */
+    hasNetwork: boolean;
+    /** Required fields other than the code (4.2) and the network rules (5.3), each exactly and by OID. */
+    others: { key: string; oid: string }[];
+}
+
+/** A build as the card lists it. */
+export interface BuildView {
+    /** Short code and machine digests, e.g. "0f3a… · 9c2b…". */
+    label: string;
+    /** Its network rules: shown when any build in view names them. */
+    network?: EgressFact;
+    /** OIDs of required fields that tell it apart from another build in view. */
+    others: string[];
+}
+
+/**
+ * Builds as the card lists them, each read beside all the builds in view (the
+ * rules in force and the new ones, on a change). The network rules are shown
+ * on every build once one names them, so a build with none says so; a required
+ * field that not every build in view carries, as written, is named by its OID.
+ */
+export function buildViews(labels: string[], reqs: BuildReqs[], inView: BuildReqs[]): BuildView[] {
+    const anyNetwork = inView.some((r) => r.hasNetwork);
+    const everywhere = (key: string) => inView.every((r) => r.others.some((o) => o.key === key));
+    return labels.map((label, i) => {
+        const r = reqs[i];
+        const others = r ? [...new Set(r.others.filter((o) => !everywhere(o.key)).map((o) => o.oid))] : [];
+        return { label, network: anyNetwork && r ? r.network : undefined, others };
+    });
 }
 
 /** Whether a rule's principal list names a person (the owner or a manager). */
@@ -422,6 +485,7 @@ export function policyFacts(policy: unknown): PolicyFacts {
         buildIds: builds.map((b) => b.id),
         buildFull: builds.map((b) => b.full),
         buildDetails,
+        buildReqs: builds.map((b) => b.reqs),
         machines: builds.map((b) => b.machines),
         gates,
         conditions,
@@ -437,10 +501,10 @@ export type PolicyChange =
     | { kind: 'providers'; before: string[]; after: string[] }
     | { kind: 'rulesChange'; before: RulesChange | null; after: RulesChange | null }
     /**
-     * Builds added and removed. `lookalikes`: added builds whose label reads
+     * Builds added, removed and kept, each beside the others. `lookalikes`: added builds whose label reads
      * like another build's (one kept or removed), each shown in full.
      */
-    | { kind: 'builds'; added: string[]; removed: string[]; lookalikes: string[] }
+    | { kind: 'builds'; added: BuildView[]; removed: BuildView[]; kept: BuildView[]; lookalikes: string[] }
     | { kind: 'machines'; before: MachineLimit; after: MachineLimit }
     | { kind: 'gate'; op: PersonOp; before: Gate; after: Gate }
     | { kind: 'followsUpdates'; before: boolean; after: boolean };
@@ -525,14 +589,33 @@ export function policyDiff(current: unknown, next: unknown): PolicyDiff {
         changes.push({ kind: 'rulesChange', before: a.rulesChange, after: b.rulesChange });
     }
     // By identity, never by label: two builds whose labels agree are still two.
-    const addedAt = b.buildIds.map((id, i) => (a.buildIds.includes(id) ? -1 : i)).filter((i) => i >= 0);
-    const added = addedAt.map((i) => b.builds[i]);
-    const removed = a.builds.filter((_, i) => !b.buildIds.includes(a.buildIds[i]));
+    // Matched one for one, so a build listed twice and kept once is a removal.
+    const unmatched = b.buildIds.map((_, j) => j);
+    const removedAt: number[] = [];
+    const keptAt: number[] = [];
+    a.buildIds.forEach((id, i) => {
+        const k = unmatched.findIndex((j) => b.buildIds[j] === id);
+        if (k < 0) removedAt.push(i);
+        else keptAt.push(...unmatched.splice(k, 1));
+    });
+    const addedAt = unmatched;
+    keptAt.sort((x, y) => x - y);
+    const inView = [...a.buildReqs, ...b.buildReqs];
+    const viewA = buildViews(a.builds, a.buildReqs, inView);
+    const viewB = buildViews(b.builds, b.buildReqs, inView);
     // An added build whose label reads like another build's, kept or removed,
     // or like another added one's: shown in full.
     const others = (i: number) => [...a.builds, ...b.builds.filter((_, j) => j !== i)].map(withoutHiddenChars);
     const lookalikes = addedAt.filter((i) => others(i).includes(withoutHiddenChars(b.builds[i]))).map((i) => b.buildFull[i]);
-    if (added.length > 0 || removed.length > 0) changes.push({ kind: 'builds', added, removed, lookalikes });
+    if (addedAt.length > 0 || removedAt.length > 0) {
+        changes.push({
+            kind: 'builds',
+            added: addedAt.map((i) => viewB[i]),
+            removed: removedAt.map((i) => viewA[i]),
+            kept: keptAt.map((i) => viewB[i]),
+            lookalikes,
+        });
+    }
     if (machinesKey(a) !== machinesKey(b)) changes.push({ kind: 'machines', before: machineLimit(a), after: machineLimit(b) });
     // A build that stays but whose entry says something else now (the patch
     // levels it accepts, where it is attested): a change the facts do not show.
@@ -547,5 +630,10 @@ export function policyDiff(current: unknown, next: unknown): PolicyDiff {
     if (a.followsUpdates !== b.followsUpdates) {
         changes.push({ kind: 'followsUpdates', before: a.followsUpdates, after: b.followsUpdates });
     }
-    return { changes, other: conditionsOnly || buildChanged || a.uncovered !== b.uncovered };
+    const other = conditionsOnly || buildChanged || a.uncovered !== b.uncovered;
+    // Rules that differ, as the approval binds them, never read as no change:
+    // when no fact above shows the difference, the card says something else
+    // changes and points at the full rules.
+    const differ = canonicalPolicy(current) !== canonicalPolicy(next);
+    return { changes, other: other || (differ && changes.length === 0) };
 }

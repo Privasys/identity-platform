@@ -159,7 +159,33 @@ describe('A batch that retires access', () => {
         const ans = answer(retireCard());
         const got = verifyVaultBatch(ans.batch_id, ans);
         expect(got.entries.map((e) => e.operation).sort()).toEqual(['retire_tee', 'update_policy_from']);
-        expect(got.entries.find((e) => e.operation === 'update_policy_from')?.narrowing).toEqual({ removed: 1 });
+        expect(got.entries.find((e) => e.operation === 'update_policy_from')?.narrowing).toEqual({
+            removed: 1,
+            removedBuilds: [{ label: expect.stringMatching(/^build-1 /), others: [] }],
+            keptBuilds: [
+                { label: expect.stringMatching(/^build-2 /), others: [] },
+                { label: expect.stringMatching(/^build-3 /), others: [] },
+            ],
+        });
+    });
+
+    it('tells apart two builds of one image that differ only in their network rules', () => {
+        // As on harness: tee2 has no network rules, tee3 is proxy only.
+        const hexOf = (x: string) => Buffer.from(x, 'utf8').toString('hex');
+        const workload = { oid: '1.3.6.1.4.1.65230.4.2', value: 'c'.repeat(64) };
+        const proxy = { oid: '1.3.6.1.4.1.65230.5.3', value: hexOf(`proxy-only sha256:${'e'.repeat(64)}`) };
+        const m = [{ Tdx: { mrtd: 'a'.repeat(96), rtmr1: 'b'.repeat(96), rtmr2: 'd'.repeat(96) } }];
+        const tee2 = { Tee: { name: 'tee2', measurements: m, required_oids: [workload] } };
+        const tee3 = { Tee: { name: 'tee3', measurements: m, required_oids: [workload, proxy] } };
+        const cur = { version: 1, principals: { owner: 'Owner', tees: [tee2, tee3] }, operations: [] };
+        const next = { version: 1, principals: { owner: 'Owner', tees: [tee3] }, operations: [] };
+        const ans = answer(retireCard(rules(`apps.privasys.org/${av}/data/owner/mek/1`, cur, next)));
+        const got = verifyVaultBatch(ans.batch_id, ans).entries.find((e) => e.operation === 'update_policy_from')?.narrowing;
+        expect(got?.removed).toBe(1);
+        expect(got?.removedBuilds).toEqual([{ label: expect.any(String), network: { mode: 'open' }, others: [] }]);
+        expect(got?.keptBuilds).toEqual([{ label: expect.any(String), network: { mode: 'proxy-only', proxy: 'e'.repeat(64) }, others: [] }]);
+        // The same code and image: only the network rules tell them apart.
+        expect(got?.removedBuilds[0].label).toBe(got?.keptBuilds[0].label);
     });
 
     it('refuses a promote beside it', () => {

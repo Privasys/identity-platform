@@ -38,6 +38,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SubPageHeader } from '@/components/SubPageHeader';
 import { MONO } from '@/constants/fonts';
 import { PromoteEgressRows } from '@/components/PromoteEgressRows';
+import { BuildLines } from '@/components/VaultBuildText';
 import type { PromoteEgress } from '@/services/vault-egress';
 import { taskStyles } from '@/components/task-styles';
 import { Text, usePalette } from '@/components/Themed';
@@ -450,6 +451,27 @@ function GroupBlock({
                             this entry binds. Nothing is behind a summary. It
                             sits under the labels' row, not in it: there it
                             could be left the sliver beside them. */}
+                        {/* A narrowing of a key's rules: which builds go and
+                            which stay, each with its network rules, so two
+                            builds of one image are told apart. */}
+                        {entry.narrowing ? (
+                            <RNView testID="vault-batch-narrowing">
+                                <BuildLines
+                                    builds={entry.narrowing.removedBuilds}
+                                    line={(builds) => t('vaultApprovals.policyBuildRemoved', { builds })}
+                                    style={styles.lineLabel}
+                                    align="start"
+                                    testID="vault-batch-removed"
+                                />
+                                <BuildLines
+                                    builds={entry.narrowing.keptBuilds}
+                                    line={(builds) => t('vaultApprovals.policyBuildKept', { builds })}
+                                    style={styles.lineLabel}
+                                    align="start"
+                                    testID="vault-batch-kept"
+                                />
+                            </RNView>
+                        ) : null}
                         {typeof entry.document === 'string' ? (
                             <ScrollView style={extra.document} nestedScrollEnabled testID="vault-batch-document">
                                 <Text style={[extra.documentText, { color: p.textPrimary }]} selectable>

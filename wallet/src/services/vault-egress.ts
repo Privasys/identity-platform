@@ -90,23 +90,33 @@ export function profileBindingDigest(profile: unknown): string | null {
     return hex(sha256(new TextEncoder().encode(parts.join('\n'))));
 }
 
+/** What a profile says about the network, with its proxy's digest (64 hex) when it is proxy only. */
+export interface EgressFact {
+    mode: EgressMode;
+    proxy?: string;
+}
+
 /** What a profile says about the network: no 5.3 is open; one proxy-only fact is proxy only; anything else is not recognised. */
-export function egressOf(profile: unknown): EgressMode {
+export function egressFactOf(profile: unknown): EgressFact {
     const p = profileOf(profile);
     const oids = p && Array.isArray(p.required_oids) ? p.required_oids : [];
     const facts = oids.filter((o) => isObject(o) && o.oid === EGRESS_OID);
-    if (facts.length === 0) return 'open';
-    if (facts.length > 1) return 'unrecognised';
+    if (facts.length === 0) return { mode: 'open' };
+    if (facts.length > 1) return { mode: 'unrecognised' };
     const value = (facts[0] as Record<string, unknown>).value;
     const bytes = typeof value === 'string' ? hexToBytesOrNull(value) : null;
-    if (!bytes) return 'unrecognised';
+    if (!bytes) return { mode: 'unrecognised' };
     let fact: string;
     try {
         fact = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     } catch {
-        return 'unrecognised';
+        return { mode: 'unrecognised' };
     }
-    return PROXY_ONLY.test(fact) ? 'proxy-only' : 'unrecognised';
+    return PROXY_ONLY.test(fact) ? { mode: 'proxy-only', proxy: fact.slice('proxy-only sha256:'.length) } : { mode: 'unrecognised' };
+}
+
+export function egressOf(profile: unknown): EgressMode {
+    return egressFactOf(profile).mode;
 }
 
 /** The approval context is text to text, so a profile arrives as JSON text; an object is taken as it is. */

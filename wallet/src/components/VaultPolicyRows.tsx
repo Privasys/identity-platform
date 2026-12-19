@@ -13,12 +13,15 @@ import { ScrollView, View as RNView } from 'react-native';
 
 import { Text, usePalette } from '@/components/Themed';
 import { vaultApprovalStyles, type VaultApprovalStyles } from '@/components/vault-approval-styles';
+import { BuildLines } from '@/components/VaultBuildText';
 import {
+    buildViews,
     machineLimit,
     PERSON_OPS,
     policyDiff,
     policyFacts,
     type Approver,
+    type BuildView,
     type Gate,
     type MachineLimit,
     type PersonOp,
@@ -142,7 +145,18 @@ function PolicyFactRows({ policy, t, styles }: { policy: unknown; t: TFunction; 
                 ? row('approvers', t('vaultApprovals.policyApprovers'), facts.approverList.map((a) => approverText(a, t)).join(', '))
                 : null}
             {row('rulesChange', t('vaultApprovals.policyRulesChange'), rulesChangeText(facts.rulesChange, t))}
-            {row('builds', t('vaultApprovals.policyBuilds'), facts.builds.length > 0 ? facts.builds.join(', ') : t('common.none'))}
+            {facts.builds.length > 0 ? (
+                <RNView key="builds" style={styles.row} testID="vault-policy-builds">
+                    <Text style={styles.label}>{t('vaultApprovals.policyBuilds')}</Text>
+                    <BuildLines
+                        builds={buildViews(facts.builds, facts.buildReqs, facts.buildReqs)}
+                        line={(text) => text}
+                        style={styles.value}
+                    />
+                </RNView>
+            ) : (
+                row('builds', t('vaultApprovals.policyBuilds'), t('common.none'))
+            )}
             {/* Shown only when the rules limit the machines: with no limit,
                 any machine running one of the builds above may have the key. */}
             {(() => {
@@ -179,6 +193,12 @@ function PolicyChangeRows({ current, next, t, styles }: { current: unknown; next
         </RNView>
     );
     const yesNo = (v: boolean) => t(v ? 'common.yes' : 'common.no');
+    const buildRow = (key: string, builds: BuildView[], line: (text: string) => string) => (
+        <RNView key={key} style={styles.row} testID={`vault-policy-builds-${key}`}>
+            <Text style={styles.label}>{t('vaultApprovals.policyBuilds')}</Text>
+            <BuildLines builds={builds} line={line} style={styles.value} />
+        </RNView>
+    );
     return (
         <RNView style={styles.summaryBox} testID="vault-policy-changes">
             <Text style={styles.summaryLabel}>{t('vaultApprovals.batchWhatChanges')}</Text>
@@ -207,11 +227,17 @@ function PolicyChangeRows({ current, next, t, styles }: { current: unknown; next
                     case 'builds':
                         return (
                             <RNView key="builds">
-                                {c.added.length > 0
-                                    ? row('added', t('vaultApprovals.policyBuilds'), t('vaultApprovals.policyBuildAdded', { builds: c.added.join(', ') }))
-                                    : null}
+                                {/* Each build on its line, with its network rules:
+                                    what goes and what stays, so two builds of one
+                                    image that differ only there are told apart. */}
                                 {c.removed.length > 0
-                                    ? row('removed', t('vaultApprovals.policyBuilds'), t('vaultApprovals.policyBuildRemoved', { builds: c.removed.join(', ') }))
+                                    ? buildRow('removed', c.removed, (builds) => t('vaultApprovals.policyBuildRemoved', { builds }))
+                                    : null}
+                                {c.added.length > 0
+                                    ? buildRow('added', c.added, (builds) => t('vaultApprovals.policyBuildAdded', { builds }))
+                                    : null}
+                                {c.kept.length > 0
+                                    ? buildRow('kept', c.kept, (builds) => t('vaultApprovals.policyBuildKept', { builds }))
                                     : null}
                                 {/* An added build whose short label reads like another
                                     build's: said plainly, with its full digests. */}

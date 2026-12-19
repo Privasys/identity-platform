@@ -89,18 +89,23 @@ test('every call fills exactly the placeholders its value has', () => {
             for (const name of placeholders(EN_GB[k])) assert.ok(name === 'app' || name === 'time', `${k}: {${name}}`);
         }
     }
+    // Words with no group fill {app}; the seal alone puts its brand in.
     for (const k of keys.filter((x) => !x.includes('.'))) {
-        for (const name of placeholders(EN_GB[k])) assert.equal(name, 'app', `${k}: {${name}}`);
+        for (const name of placeholders(EN_GB[k])) assert.ok(name === 'app' || (k === 'secured-by' && name === 'brand'), `${k}: {${name}}`);
     }
+    // Every request line is a whole sentence that names the app.
+    for (const id of SCREEN_IDS) assert.ok(EN_GB[`${id}.request`].includes('{app}'), `${id}.request names the app`);
+    // No em or en dashes in the English.
+    for (const k of keys) assert.ok(!/[\u2013\u2014]/.test(EN_GB[k]), `${k}: a dash`);
 });
 
 test('the English words are the ones the code had', () => {
     assert.equal(t('gate.trust-question'), 'Trust this device?');
     assert.equal(t('gate.sign-in-to', { app: 'Drive' }), 'Sign in to Drive');
-    assert.equal(t('gate.desc-push'), 'Check your phone — tap the notification from Privasys ID to approve this sign-in.');
+    assert.equal(t('gate.desc-push'), 'Check your phone and tap the notification from Privasys Wallet to approve this sign-in.');
     assert.equal(screenCopy('new-version', 'Drive').title, 'Drive has a new version');
     assert.equal(screenCopy('restoring', 'Drive').text, '');
-    assert.equal(word('secured-by', 'X'), 'Secured by ');
+    assert.equal(word('secured-by', 'X'), 'Secured by {brand}');
     assert.equal(reasonText(null, 'Drive'), 'The secure connection to Drive needs your approval again. Your phone may ask you to approve it.');
     assert.equal(reasonText({ needs: 'approval', reason: 'constructor' } as never, 'Drive'), reasonText(null, 'Drive'));
 });

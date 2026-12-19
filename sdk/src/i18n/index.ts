@@ -67,7 +67,12 @@ export function t(key: string, vars?: Readonly<Record<string, string>>): string 
  * node, the rest stays text. Empty text between parts is left out.
  */
 export function tParts(key: string, parts: Readonly<Record<string, Node | string>>): (Node | string)[] {
-    const s = lookup(key) ?? key;
+    return splice(lookup(key) ?? key, parts);
+}
+
+/** {@link tParts} for a sentence that is not a key of the catalogue (a
+ *  page's own words): each `{name}` that `parts` names becomes that node. */
+export function splice(s: string, parts: Readonly<Record<string, Node | string>>): (Node | string)[] {
     const out: (Node | string)[] = [];
     let last = 0;
     for (const m of s.matchAll(PLACEHOLDER)) {

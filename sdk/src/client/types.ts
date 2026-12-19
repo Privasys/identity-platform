@@ -143,8 +143,15 @@ export interface HeadlessScreen {
     title: string;
     description: string;
     bullets: string[];
-    /** The action side: the request line (after the app's name), the heading and a line under it. */
+    /** The action side: the request line, a whole sentence with the app's
+     *  name in it ("My App asks for your approval"). Draw it as it is. */
+    requestLine: string;
+    /** The request line's words after the app's name ("asks for your
+     *  approval"), for a page that puts the name first itself. Kept for
+     *  pages written before `requestLine`: in a language that puts the name
+     *  elsewhere, it is the whole sentence, name included. */
     request: string;
+    /** The heading and a line under it. */
     heading: string;
     text: string;
     steps?: { label: string; state: 'done' | 'now' | 'todo' }[];

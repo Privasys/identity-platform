@@ -23,8 +23,17 @@ export interface ScreenCopy {
     title: string;
     description: string;
     bullets: string[];
-    /** Right panel: the request line after the app's name, the heading, a line under it. */
+    /** Right panel: the request line, a whole sentence with the app's name
+     *  in it ("My App asks for your approval"). */
+    requestLine: string;
+    /** The request line as it was before it became a whole sentence: the
+     *  words after the app's name ("asks for your approval"), for headless
+     *  pages that put the name first themselves. In a language that puts the
+     *  name elsewhere, this is the whole sentence. */
     request: string;
+    /** The request line with `{app}` kept, for drawing the name in bold; a
+     *  page's own words without `{app}` come after the name, as before. */
+    requestTemplate: string;
     heading: string;
     text: string;
 }
@@ -75,10 +84,40 @@ export function screenCopy(id: string, app: string, texts?: Texts, extra?: Recor
         title: fill(part('title') ?? '', vars),
         description: fill(part('description') ?? '', vars),
         bullets: bullets.map((b) => fill(b, vars)),
-        request: fill(part('request') ?? '', vars),
+        ...requestCopy(part('request') ?? '', app, extra),
         heading: fill(part('heading') ?? '', vars),
         text: fill(part('text') ?? '', vars),
     };
+}
+
+const APP = '{app}';
+
+/** The request line's forms (see {@link ScreenCopy}). The `{app}` in a value
+ *  is kept for last, so a value put in for another placeholder cannot add one. */
+function requestCopy(raw: string, app: string, extra?: Record<string, string>): Pick<ScreenCopy, 'requestLine' | 'request' | 'requestTemplate'> {
+    const others = { ...extra };
+    delete others.app;
+    const parts = raw.split(APP).map((p) => fill(p, others));
+    const requestTemplate = parts.join(APP);
+    if (parts.length === 1) {
+        // A page's own words from before: they follow the app's name.
+        return { requestTemplate, request: requestTemplate, requestLine: requestTemplate ? `${app} ${requestTemplate}` : app };
+    }
+    const requestLine = parts.join(app);
+    const request = parts.length === 2 && parts[0] === '' ? parts[1].replace(/^ /, '') : requestLine;
+    return { requestTemplate, request, requestLine };
+}
+
+/** The request line as text and the app's name as `name`, a node. */
+export function requestNodes(template: string, name: Node): (Node | string)[] {
+    const parts = template.split(APP);
+    if (parts.length === 1) return template ? [name, ` ${template}`] : [name];
+    const out: (Node | string)[] = [];
+    parts.forEach((p, i) => {
+        if (i > 0) out.push(i === 1 ? name : name.cloneNode(true));
+        if (p) out.push(p);
+    });
+    return out;
 }
 
 /** A button's, link's or banner's words. */

@@ -10,6 +10,14 @@ import type { OwnRegistration } from '../providers';
 import type { AuthTheme } from '../theme';
 import type { AttestationInfo, SessionRelayBinding } from '../types';
 
+/** Why a decline could not be made, as a whole sentence to show. */
+export class DeclineRefused extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = 'DeclineRefused';
+    }
+}
+
 /** Configuration for the built-in auth UI. */
 export interface AuthUIConfig {
     /** App name or UUID as registered on the platform. */
@@ -116,7 +124,9 @@ export interface AuthUIConfig {
     finalScreen?: { title: string; message: string };
     /** A way to refuse the request from the gate itself, under the
      *  ceremony: `run` refuses it, and the gate then stays on `title` and
-     *  `message`. */
+     *  `message`. When `run` cannot, it rejects with a {@link DeclineRefused}
+     *  to have its whole sentence shown; any other error shows the gate's
+     *  own "could not decline". */
     decline?: { label: string; title: string; message: string; run: () => Promise<void> };
     /** Push token from a previous session. When present the UI will offer
      *  to send a push notification instead of showing a QR code. */

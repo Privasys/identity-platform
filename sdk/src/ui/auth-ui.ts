@@ -10,7 +10,7 @@ import { providerButtonLabel, providerName } from '../providers';
 import { themeClasses, themeProperties, themeStylesheet } from '../theme';
 import type { AuthState, AttestationInfo, SessionRelayBinding } from '../types';
 import { type WebAuthnState, WebAuthnClient } from '../webauthn';
-import type { AuthUIConfig, SignInResult, UIState } from './config';
+import { type AuthUIConfig, type SignInResult, type UIState, DeclineRefused } from './config';
 import { relayOf } from '../default-relay';
 import { forSiteStorage } from '../reach-handle';
 import { el, isMobileDevice, walletSchemeUrl } from './dom';
@@ -516,7 +516,7 @@ export class AuthUI {
                 el('span', { className: 'gate-seal' },
                     el('span', { className: 'gate-seal-logo', trustedHtml: ICON_LOGO }),
                     el('span', { className: 'gate-seal-text' },
-                        ...tParts('gate.secured-by', { brand: el('strong', null, 'Privasys ID') }),
+                        ...tParts('secured-by', { brand: el('strong', null, 'Privasys ID') }),
                     ),
                 ),
                 // Once the outcome is on screen for good there is nothing to close.
@@ -1157,7 +1157,9 @@ export class AuthUI {
                 this.cleanup();
                 this.state = 'error';
                 this.finished = true;
-                this.errorMsg = t('gate.decline-failed', { reason: (err as Error)?.message || t('gate.decline-gone') });
+                // Only a refusal the decline itself put in words is shown;
+                // any other error (the network, say) reads the same way.
+                this.errorMsg = err instanceof DeclineRefused ? err.message : t('gate.decline-failed');
                 this.settleOnScreen('decline-failed');
             },
         ).finally(() => {

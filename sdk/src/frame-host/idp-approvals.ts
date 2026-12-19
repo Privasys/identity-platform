@@ -7,6 +7,7 @@
  */
 
 import type { AuthUIConfig } from '../ui';
+import { DeclineRefused } from '../ui/config';
 import { b64urlJson } from './tokens';
 import { t } from '../i18n/full';
 
@@ -196,7 +197,7 @@ export function deviceGate(userCode: string): Pick<AuthUIConfig, 'finalScreen' |
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ user_code: userCode }),
                 });
-                if (!resp.ok) throw new Error(t('approvals.request-gone'));
+                if (!resp.ok) throw new DeclineRefused(t('approvals.request-gone'));
             },
         },
     };
@@ -219,7 +220,7 @@ export function operationGate(
             message: operation.messages.declined,
             run: async () => {
                 const resp = await fetch(operation.declineUrl, { method: 'POST' });
-                if (resp.status !== 204) throw new Error(t('approvals.approval-gone'));
+                if (resp.status !== 204) throw new DeclineRefused(t('approvals.approval-gone'));
             },
         },
         operationApproval: {

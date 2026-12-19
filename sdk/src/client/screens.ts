@@ -20,8 +20,8 @@ import {
 } from '../ui/illustrations';
 import { MODAL_CSS } from '../ui/styles';
 import { themeClasses, themeProperties, themeStylesheet, type AuthTheme } from '../theme';
-import { word, type ScreenCopy, type Texts } from './screen-copy';
-import { t, tParts } from '../i18n/page';
+import { requestNodes, word, type ScreenCopy, type Texts } from './screen-copy';
+import { splice, t, tParts } from '../i18n/page';
 import type { HeadlessBanner, HeadlessScreen } from './types';
 
 const ILLUSTRATIONS: Record<string, string> = {
@@ -81,6 +81,13 @@ export interface ScreenAction {
     /** Carries the Privasys mark (an action that asks the wallet). */
     wallet?: boolean;
     run: () => void;
+}
+
+/** The seal's words with the brand in bold. A page's own words without
+ *  `{brand}` come before it, as before. */
+function securedBy(s: string): (Node | string)[] {
+    const brand = el('strong', null, 'Privasys ID');
+    return s.includes('{brand}') ? splice(s, { brand }) : [s, brand];
 }
 
 export interface ScreenLink {
@@ -155,6 +162,7 @@ export class HeadlessScreens implements ScreenSurface {
             title: view.title,
             description: view.description,
             bullets: [...view.bullets],
+            requestLine: view.requestLine,
             request: view.request,
             heading: view.heading,
             text: view.text,
@@ -294,7 +302,7 @@ export class Screens implements ScreenSurface {
                 el('span', { className: 'gate-header-brand' }, appDisplay),
                 el('span', { className: 'gate-seal' },
                     el('span', { className: 'gate-seal-logo', trustedHtml: ICON_LOGO }),
-                    el('span', { className: 'gate-seal-text' }, word('secured-by', app, this.o.texts), el('strong', null, 'Privasys ID')),
+                    el('span', { className: 'gate-seal-text' }, ...securedBy(word('secured-by', app, this.o.texts))),
                 ),
                 this.onClose ? el('button', { type: 'button', className: 'gate-close', onClick: () => this.onClose?.() },
                     el('span', { className: 'gate-close-x' }, '✕'),
@@ -314,7 +322,7 @@ export class Screens implements ScreenSurface {
                 ),
             ),
             el('div', { className: 'auth-panel auth-panel--centered' },
-                el('p', { className: 'gate-request' }, el('strong', null, appDisplay), ` ${v.request}`),
+                el('p', { className: 'gate-request' }, ...requestNodes(v.requestTemplate, el('strong', null, appDisplay))),
                 el('div', { className: 'screen-illus', trustedHtml: icon }),
                 el('h2', { className: 'screen-heading' }, v.heading),
                 v.text ? el('p', { className: 'screen-text' }, v.text) : null,

@@ -12,8 +12,8 @@ The page creates an `AuthFrame` with a `headless` option. The frame on
 1. **Options.** `onOptions(options, controls)` reports what this client offers:
    the client's own registrations (`options.own`, such as an organisation's staff
    sign-in), the platform's providers (`options.providers`), and whether the
-   Privasys Wallet is offered (`options.wallet`, with `options.push` when the
-   device can be notified). The page draws them.
+   Privasys Wallet is offered (`options.wallet`, with `options.push` when this
+   browser knows a Privasys ID whose phones can be notified). The page draws them.
 2. **Start.** A click calls `controls.start(choice)`. The frame only starts a
    choice it offered.
 3. **Progress.** `onState(state)` reports where the sign-in is. These are the

@@ -130,12 +130,13 @@ const jwt = (n) => `${b64({ alg: 'none' })}.${b64({ aud: 'privasys-platform', ex
   assert.equal(await stored(), 0, 'the page itself can sign out');
   assert.equal(await page.evaluate(() => window.auth.session), null, 'the session is gone');
 
-  // A sign-in is always for a client: AuthFrame needs one, and the frame
-  // refuses a gate that names none.
+  // A sign-in is always for a client: the frame
+  // refuses a gate that names none. A page with no clientId signs in as its
+  // own origin (origin:<origin>), so the client fills one in.
   const noClient = await page.evaluate(() => {
-    try { new Privasys.AuthFrame({ authOrigin: 'https://idp.test', appName: 'app' }); return 'constructed'; } catch (e) { return e.message; }
+    try { const a = new Privasys.AuthFrame({ authOrigin: 'https://idp.test', appName: 'app' }); return a.config && a.config.clientId; } catch (e) { return e.message; }
   });
-  assert.equal(noClient, 'AuthFrame: clientId is required', 'AuthFrame without a client: ' + noClient);
+  assert.equal(noClient, 'origin:https://site-a.test', 'AuthFrame without a client: ' + noClient);
   const frameRefuses = await page.evaluate(() => new Promise((resolve) => {
     const f = document.createElement('iframe');
     f.src = 'https://idp.test/auth/v1/';

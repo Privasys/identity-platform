@@ -4,9 +4,12 @@
 package oidc
 
 import (
+	"log"
 	"maps"
 	"net/http"
 	"net/url"
+	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -134,5 +137,19 @@ func TestClaimStringsMethods(t *testing.T) {
 		if _, err := claimStrings(map[string]any{"email": v}); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+// A withheld attribute is logged by name and reason, never by value.
+func TestWithheldLogsNoValue(t *testing.T) {
+	var buf strings.Builder
+	log.SetOutput(&buf)
+	defer log.SetOutput(os.Stderr)
+	out := map[string]string{"email": "secret.person@example.org"}
+	releaseVerifiable(out, &AuthCode{ClientID: "origin:https://shop.example", VPValues: map[string]string{"email": "other@example.org"}}, nil)
+	got := buf.String()
+	if _, kept := out["email"]; kept || strings.Contains(got, "secret.person") || strings.Contains(got, "other@") ||
+		!strings.Contains(got, "email withheld from client origin:https://shop.example") || !strings.Contains(got, "the presentation's value differs, no email_proof") {
+		t.Fatalf("kept %v, log %q", out, got)
 	}
 }

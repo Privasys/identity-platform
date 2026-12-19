@@ -72,6 +72,10 @@ func releaseVerifiable(out map[string]string, ac *AuthCode, proved func(addr str
 		if p, ok := ac.VPValues[k]; ok && p == v {
 			continue
 		}
+		why := "no presentation carried it"
+		if _, ok := ac.VPValues[k]; ok {
+			why = "the presentation's value differs"
+		}
 		if k == "email" {
 			if ac.EmailVerified && sameAddress(ac.ProviderEmail, v) {
 				continue
@@ -79,7 +83,14 @@ func releaseVerifiable(out map[string]string, ac *AuthCode, proved func(addr str
 			if proved != nil && proved(v) {
 				continue
 			}
+			if proved == nil {
+				why += ", no email_proof"
+			} else {
+				why += ", the email_proof does not prove it"
+			}
 		}
+		// Names and reasons only: never a value.
+		log.Printf("token: %s withheld from client %s: not verified in this sign-in (%s)", k, ac.ClientID, why)
 		delete(out, k)
 	}
 }

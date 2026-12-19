@@ -11,7 +11,9 @@ import (
 	"errors"
 	"io"
 	"log"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -270,6 +272,7 @@ func HandlePresentation(ss *SessionStore, entry WalletSessionEntry, tagOf Device
 			return
 		}
 		if body.None {
+			log.Printf("f5: the wallet presented nothing for client %s", client)
 			ss.finishF5(body.SessionID, f5None, nil, nil)
 			writePresentation(w, "none")
 			return
@@ -281,6 +284,8 @@ func HandlePresentation(ss *SessionStore, entry WalletSessionEntry, tagOf Device
 			errorResponse(w, http.StatusForbidden, "invalid_presentation", err.Error())
 			return
 		}
+		// Claim names only: never a value.
+		log.Printf("f5: presentation accepted for client %s (claims %s)", client, strings.Join(slices.Sorted(maps.Keys(values)), " "))
 		ss.finishF5(body.SessionID, f5Presented, vp, values)
 		writePresentation(w, "accepted")
 	}

@@ -59,7 +59,7 @@
     "spend.text": "Set a monthly limit in your Privasys Wallet.",
     "waiting.title": "Approve on your phone",
     "waiting.description": "We sent a request to your Privasys Wallet. Open the notification and approve {app}. This page carries on by itself once you approve.",
-    "waiting.bullet1": "No notification? Open the wallet and go to Approvals.",
+    "waiting.bullet1": "No notification? Open the wallet and go to Access.",
     "waiting.bullet2": "The request expires after a few minutes; you can send it again.",
     "waiting.request": "{app} is waiting for your approval",
     "waiting.heading": "Check your phone",

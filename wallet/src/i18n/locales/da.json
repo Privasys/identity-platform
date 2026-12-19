@@ -365,11 +365,16 @@
       "files.cloud": "{{permissions}} filerne i {{resource}}, via {{service}}",
       "files.ai": "Læs og søg i de filer, du har gjort tilgængelige for AI i dit Privasys Drive"
     },
-    "permissionJoin": " og ",
+    "permissionJoin": ", ",
     "permission": {
       "read": "Læse",
       "write": "Oprette og ændre",
       "delete": "Slette"
+    },
+    "permissionInline": {
+      "read": "læse",
+      "write": "oprette og ændre",
+      "delete": "slette"
     },
     "explain": {
       "app_storage": "{{app}} opbevarer disse filer i sit eget lager, låst med en nøgle, som din enhed har. Den kan kun læse dem, så længe du tillader det.",
@@ -1050,7 +1055,8 @@
     "enterCodeTitle": "Indtast gendannelseskoden",
     "enterCodeBody": "Indtast din gendannelsessætning på 24 ord for at starte kontogendannelsen.",
     "recoveryPhrase": "Gendannelsessætning",
-    "phrasePlaceholder": "ord1 ord2 ord3 ... ord24",
+    "phrasePlaceholder": "word1 word2 word3 ... word24",
+    "phraseInEnglish": "Ordene er på engelsk, uanset appens sprog.",
     "wordProgress_one": "{{count}} / 24 ord",
     "wordProgress_other": "{{count}} / 24 ord",
     "fixRedWords": " · ret de røde ord",

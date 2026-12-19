@@ -365,11 +365,16 @@
       "files.cloud": "{{permissions}} tiedostot kohteessa {{resource}} palvelun {{service}} kautta",
       "files.ai": "Lukea ja hakea tiedostoja, jotka olet antanut tekoälyn käyttöön Privasys Drivessasi"
     },
-    "permissionJoin": " ja ",
+    "permissionJoin": ", ",
     "permission": {
       "read": "Lukea",
       "write": "Luoda ja muuttaa",
       "delete": "Poistaa"
+    },
+    "permissionInline": {
+      "read": "lukea",
+      "write": "luoda ja muuttaa",
+      "delete": "poistaa"
     },
     "explain": {
       "app_storage": "{{app}} säilyttää nämä tiedostot omassa tallennustilassaan lukittuna avaimella, joka on laitteessasi. Se voi lukea niitä vain niin kauan kuin sallit.",
@@ -1050,7 +1055,8 @@
     "enterCodeTitle": "Syötä palautuskoodi",
     "enterCodeBody": "Syötä 24 sanan palautuslauseesi aloittaaksesi tilin palautuksen.",
     "recoveryPhrase": "Palautuslause",
-    "phrasePlaceholder": "sana1 sana2 sana3 ... sana24",
+    "phrasePlaceholder": "word1 word2 word3 ... word24",
+    "phraseInEnglish": "Sanat ovat englanniksi sovelluksen kielestä riippumatta.",
     "wordProgress_one": "{{count}} / 24 sanaa",
     "wordProgress_other": "{{count}} / 24 sanaa",
     "fixRedWords": " · korjaa punaiset sanat",

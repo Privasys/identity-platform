@@ -356,17 +356,22 @@
     "unnamedApp": "App ohne Namen",
     "attested": "In einer sicheren Enklave geprüft",
     "resourceAttested": "{{service}} in einer sicheren Enklave geprüft",
-    "resourceLine": "{{permissions}} {{resource}} in {{service}}",
+    "resourceLine": "{{resource}} in {{service}}: {{permissions}}",
     "resourceLineByKind": {
       "app_storage": "{{resource}}",
-      "mail.mailbox": "{{permissions}} die E-Mails in {{resource}}, über {{service}}",
-      "meeting.transcripts": "{{permissions}} die Transkripte Ihrer Besprechungen in {{resource}}",
+      "mail.mailbox": "Die E-Mails in {{resource}}, über {{service}}: {{permissions}}",
+      "meeting.transcripts": "Die Transkripte Ihrer Besprechungen in {{resource}}: {{permissions}}",
       "meeting.recording": "Aufzeichnung und Transkription für Besprechungen einschalten, die Sie in {{resource}} leiten",
-      "files.cloud": "{{permissions}}: die Dateien in {{resource}}, über {{service}}",
+      "files.cloud": "Die Dateien in {{resource}}, über {{service}}: {{permissions}}",
       "files.ai": "Die Dateien lesen und durchsuchen, die Sie in Ihrem Privasys Drive für KI freigegeben haben"
     },
-    "permissionJoin": " und ",
+    "permissionJoin": ", ",
     "permission": {
+      "read": "Lesen",
+      "write": "Erstellen und ändern",
+      "delete": "Löschen"
+    },
+    "permissionInline": {
       "read": "Lesen",
       "write": "Erstellen und ändern",
       "delete": "Löschen"
@@ -1050,7 +1055,8 @@
     "enterCodeTitle": "Wiederherstellungscode eingeben",
     "enterCodeBody": "Geben Sie Ihre Wiederherstellungsphrase aus 24 Wörtern ein, um die Kontowiederherstellung zu starten.",
     "recoveryPhrase": "Wiederherstellungsphrase",
-    "phrasePlaceholder": "wort1 wort2 wort3 ... wort24",
+    "phrasePlaceholder": "word1 word2 word3 ... word24",
+    "phraseInEnglish": "Die Wörter sind auf Englisch, unabhängig von der Sprache der App.",
     "wordProgress_one": "{{count}} / 24 Wörter",
     "wordProgress_other": "{{count}} / 24 Wörter",
     "fixRedWords": " · korrigieren Sie die roten Wörter",

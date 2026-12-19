@@ -389,20 +389,25 @@
     "unnamedApp": "Aplicație fără nume",
     "attested": "Verificat într-o enclavă securizată",
     "resourceAttested": "{{service}} verificat într-o enclavă securizată",
-    "resourceLine": "{{permissions}} {{resource}} în {{service}}",
+    "resourceLine": "{{resource}} în {{service}}: {{permissions}}",
     "resourceLineByKind": {
       "app_storage": "{{resource}}",
-      "mail.mailbox": "{{permissions}} corespondența din {{resource}}, prin {{service}}",
-      "meeting.transcripts": "{{permissions}} transcrierile ședințelor tale din {{resource}}",
+      "mail.mailbox": "Corespondența din {{resource}}, prin {{service}}: {{permissions}}",
+      "meeting.transcripts": "Transcrierile ședințelor tale din {{resource}}: {{permissions}}",
       "meeting.recording": "Activarea înregistrării și transcrierii pentru ședințele pe care le organizezi în {{resource}}",
-      "files.cloud": "{{permissions}} fișierele din {{resource}}, prin {{service}}",
+      "files.cloud": "Fișierele din {{resource}}, prin {{service}}: {{permissions}}",
       "files.ai": "Citește și caută în fișierele pe care le-ai pus la dispoziția IA în Privasys Drive"
     },
-    "permissionJoin": " și ",
+    "permissionJoin": ", ",
     "permission": {
       "read": "Citire",
       "write": "Creare și modificare",
       "delete": "Ștergere"
+    },
+    "permissionInline": {
+      "read": "citire",
+      "write": "creare și modificare",
+      "delete": "ștergere"
     },
     "explain": {
       "app_storage": "{{app}} păstrează aceste fișiere în propriul spațiu de stocare, încuiate cu o cheie pe care o are dispozitivul tău. Le poate citi doar cât timp îi permiți.",
@@ -1085,7 +1090,8 @@
     "enterCodeTitle": "Introdu codul de recuperare",
     "enterCodeBody": "Introdu fraza ta de recuperare de 24 de cuvinte pentru a începe procesul de recuperare a contului.",
     "recoveryPhrase": "Frază de recuperare",
-    "phrasePlaceholder": "cuvânt1 cuvânt2 cuvânt3 ... cuvânt24",
+    "phrasePlaceholder": "word1 word2 word3 ... word24",
+    "phraseInEnglish": "Cuvintele sunt în engleză, indiferent de limba aplicației.",
     "wordProgress_one": "{{count}} / 24 de cuvinte",
     "wordProgress_few": "{{count}} / 24 de cuvinte",
     "wordProgress_other": "{{count}} / 24 de cuvinte",

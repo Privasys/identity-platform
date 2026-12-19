@@ -398,11 +398,16 @@
       "files.cloud": "{{permissions}} datoteke u {{resource}}, putem {{service}}",
       "files.ai": "Čitati i pretraživati datoteke koje ste na svom Privasys Driveu učinili dostupnima umjetnoj inteligenciji"
     },
-    "permissionJoin": " i ",
+    "permissionJoin": ", ",
     "permission": {
       "read": "Čitati",
       "write": "Stvarati i mijenjati",
       "delete": "Brisati"
+    },
+    "permissionInline": {
+      "read": "čitati",
+      "write": "stvarati i mijenjati",
+      "delete": "brisati"
     },
     "explain": {
       "app_storage": "{{app}} čuva ove datoteke u vlastitoj pohrani, zaključane ključem koji ima vaš uređaj. Može ih čitati samo dok mu to dopuštate.",
@@ -1085,7 +1090,8 @@
     "enterCodeTitle": "Unesite kod za oporavak",
     "enterCodeBody": "Unesite svoju frazu za oporavak od 24 riječi da biste započeli postupak oporavka računa.",
     "recoveryPhrase": "Fraza za oporavak",
-    "phrasePlaceholder": "riječ1 riječ2 riječ3 ... riječ24",
+    "phrasePlaceholder": "word1 word2 word3 ... word24",
+    "phraseInEnglish": "Riječi su na engleskom, bez obzira na jezik aplikacije.",
     "wordProgress_one": "{{count}} / 24 riječi",
     "wordProgress_few": "{{count}} / 24 riječi",
     "wordProgress_other": "{{count}} / 24 riječi",

@@ -356,20 +356,25 @@
     "unnamedApp": "Εφαρμογή χωρίς όνομα",
     "attested": "Επαληθεύτηκε σε ασφαλή θύλακα",
     "resourceAttested": "{{service}} επαληθεύτηκε σε ασφαλή θύλακα",
-    "resourceLine": "{{permissions}} {{resource}} σε {{service}}",
+    "resourceLine": "{{resource}} σε {{service}}: {{permissions}}",
     "resourceLineByKind": {
       "app_storage": "{{resource}}",
-      "mail.mailbox": "{{permissions}} την αλληλογραφία στο {{resource}}, μέσω {{service}}",
-      "meeting.transcripts": "{{permissions}} τα κείμενα των συσκέψεών σας στο {{resource}}",
+      "mail.mailbox": "Η αλληλογραφία στο {{resource}}, μέσω {{service}}: {{permissions}}",
+      "meeting.transcripts": "Τα κείμενα των συσκέψεών σας στο {{resource}}: {{permissions}}",
       "meeting.recording": "Ενεργοποίηση καταγραφής και απομαγνητοφώνησης για συσκέψεις που διοργανώνετε στο {{resource}}",
-      "files.cloud": "{{permissions}} τα αρχεία στο {{resource}}, μέσω {{service}}",
+      "files.cloud": "Τα αρχεία στο {{resource}}, μέσω {{service}}: {{permissions}}",
       "files.ai": "Ανάγνωση και αναζήτηση στα αρχεία που κάνατε διαθέσιμα στην ΤΝ στο Privasys Drive σας"
     },
-    "permissionJoin": " και ",
+    "permissionJoin": ", ",
     "permission": {
       "read": "Ανάγνωση",
       "write": "Δημιουργία και αλλαγή",
       "delete": "Διαγραφή"
+    },
+    "permissionInline": {
+      "read": "ανάγνωση",
+      "write": "δημιουργία και αλλαγή",
+      "delete": "διαγραφή"
     },
     "explain": {
       "app_storage": "Το {{app}} κρατά αυτά τα αρχεία στον δικό του χώρο αποθήκευσης, κλειδωμένα με ένα κλειδί που έχει η συσκευή σας. Μπορεί να τα διαβάζει μόνο όσο το επιτρέπετε.",
@@ -1050,7 +1055,8 @@
     "enterCodeTitle": "Εισαγάγετε τον κωδικό ανάκτησης",
     "enterCodeBody": "Εισαγάγετε τη φράση ανάκτησης 24 λέξεων για να ξεκινήσει η διαδικασία ανάκτησης λογαριασμού.",
     "recoveryPhrase": "Φράση ανάκτησης",
-    "phrasePlaceholder": "leksi1 leksi2 leksi3 ... leksi24",
+    "phrasePlaceholder": "word1 word2 word3 ... word24",
+    "phraseInEnglish": "Οι λέξεις είναι στα αγγλικά, ανεξάρτητα από τη γλώσσα της εφαρμογής.",
     "wordProgress_one": "{{count}} / 24 λέξεις",
     "wordProgress_other": "{{count}} / 24 λέξεις",
     "fixRedWords": " · διορθώστε τις κόκκινες λέξεις",

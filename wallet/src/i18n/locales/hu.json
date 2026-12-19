@@ -356,20 +356,25 @@
     "unnamedApp": "Névtelen alkalmazás",
     "attested": "Ellenőrizve egy biztonságos enklávéban",
     "resourceAttested": "{{service}} ellenőrizve egy biztonságos enklávéban",
-    "resourceLine": "{{permissions}} {{resource}} az Ön {{service}} szolgáltatásában",
+    "resourceLine": "{{resource}} az Ön {{service}} szolgáltatásában: {{permissions}}",
     "resourceLineByKind": {
       "app_storage": "{{resource}}",
-      "mail.mailbox": "{{permissions}} a leveleket itt: {{resource}}, a(z) {{service}} szolgáltatáson keresztül",
-      "meeting.transcripts": "{{permissions}} a megbeszélései átiratait itt: {{resource}}",
+      "mail.mailbox": "A(z) {{resource}} levelei, a(z) {{service}} szolgáltatáson keresztül: {{permissions}}",
+      "meeting.transcripts": "A megbeszélései átiratai ({{resource}}): {{permissions}}",
       "meeting.recording": "Rögzítés és átiratkészítés bekapcsolása az Ön által szervezett megbeszélésekhez itt: {{resource}}",
-      "files.cloud": "{{permissions}}: a(z) {{resource}} fájljai, a(z) {{service}} révén",
+      "files.cloud": "A(z) {{resource}} fájljai, a(z) {{service}} révén: {{permissions}}",
       "files.ai": "Olvasás és keresés azokban a fájlokban, amelyeket a Privasys Drive-ban elérhetővé tett az MI számára"
     },
-    "permissionJoin": " és ",
+    "permissionJoin": ", ",
     "permission": {
       "read": "Olvasás",
       "write": "Létrehozás és módosítás",
       "delete": "Törlés"
+    },
+    "permissionInline": {
+      "read": "olvasás",
+      "write": "létrehozás és módosítás",
+      "delete": "törlés"
     },
     "explain": {
       "app_storage": "A(z) {{app}} a saját tárhelyén őrzi ezeket a fájlokat, egy olyan kulccsal lezárva, amely az eszközén van. Csak addig olvashatja őket, amíg Ön engedi.",
@@ -1050,7 +1055,8 @@
     "enterCodeTitle": "Adja meg a helyreállítási kódot",
     "enterCodeBody": "Adja meg a 24 szavas helyreállítási kifejezését a fiók-helyreállítás megkezdéséhez.",
     "recoveryPhrase": "Helyreállítási kifejezés",
-    "phrasePlaceholder": "szo1 szo2 szo3 ... szo24",
+    "phrasePlaceholder": "word1 word2 word3 ... word24",
+    "phraseInEnglish": "A szavak angolul vannak, függetlenül az alkalmazás nyelvétől.",
     "wordProgress_one": "{{count}} / 24 szó",
     "wordProgress_other": "{{count}} / 24 szó",
     "fixRedWords": " · javítsa a piros szavakat",

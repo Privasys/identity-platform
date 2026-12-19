@@ -365,11 +365,16 @@
       "files.cloud": "{{permissions}} soubory v {{resource}}, přes {{service}}",
       "files.ai": "Číst a prohledávat soubory, které jste ve svém Privasys Drive zpřístupnili AI"
     },
-    "permissionJoin": " a ",
+    "permissionJoin": ", ",
     "permission": {
       "read": "Číst",
       "write": "Vytvářet a měnit",
       "delete": "Mazat"
+    },
+    "permissionInline": {
+      "read": "číst",
+      "write": "vytvářet a měnit",
+      "delete": "mazat"
     },
     "explain": {
       "app_storage": "{{app}} uchovává tyto soubory ve vlastním úložišti, zamčené klíčem, který má vaše zařízení. Může je číst jen tehdy, když mu to dovolíte.",
@@ -1065,7 +1070,8 @@
     "enterCodeTitle": "Zadejte kód pro obnovu",
     "enterCodeBody": "Zadejte svou obnovovací frázi z 24 slov a zahajte proces obnovy účtu.",
     "recoveryPhrase": "Obnovovací fráze",
-    "phrasePlaceholder": "slovo1 slovo2 slovo3 ... slovo24",
+    "phrasePlaceholder": "word1 word2 word3 ... word24",
+    "phraseInEnglish": "Slova jsou anglicky, bez ohledu na jazyk aplikace.",
     "wordProgress_one": "{{count}} / 24 slov",
     "wordProgress_few": "{{count}} / 24 slov",
     "wordProgress_other": "{{count}} / 24 slov",

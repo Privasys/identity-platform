@@ -389,20 +389,25 @@
     "unnamedApp": "Приложение без име",
     "attested": "Проверено в защитен анклав",
     "resourceAttested": "{{service}} е проверена в защитен анклав",
-    "resourceLine": "{{permissions}} {{resource}} в {{service}}",
+    "resourceLine": "{{resource}} в {{service}}: {{permissions}}",
     "resourceLineByKind": {
       "app_storage": "{{resource}}",
-      "mail.mailbox": "{{permissions}} пощата в {{resource}}, чрез {{service}}",
-      "meeting.transcripts": "{{permissions}} преписите на вашите срещи в {{resource}}",
+      "mail.mailbox": "Пощата в {{resource}}, чрез {{service}}: {{permissions}}",
+      "meeting.transcripts": "Преписите на вашите срещи в {{resource}}: {{permissions}}",
       "meeting.recording": "Включване на запис и препис за срещите, които домакинствате в {{resource}}",
-      "files.cloud": "{{permissions}} файловете в {{resource}}, чрез {{service}}",
+      "files.cloud": "Файловете в {{resource}}, чрез {{service}}: {{permissions}}",
       "files.ai": "Четене и търсене във файловете, които сте направили достъпни за ИИ във вашия Privasys Drive"
     },
-    "permissionJoin": " и ",
+    "permissionJoin": ", ",
     "permission": {
       "read": "Четене",
       "write": "Създаване и промяна",
       "delete": "Изтриване"
+    },
+    "permissionInline": {
+      "read": "четене",
+      "write": "създаване и промяна",
+      "delete": "изтриване"
     },
     "explain": {
       "app_storage": "{{app}} пази тези файлове в собственото си хранилище, заключени с ключ, който държи устройството ви. Може да ги чете само докато му позволявате.",
@@ -1070,7 +1075,8 @@
     "enterCodeTitle": "Въведете код за възстановяване",
     "enterCodeBody": "Въведете фразата си за възстановяване от 24 думи, за да започнете процеса по възстановяване на профила.",
     "recoveryPhrase": "Фраза за възстановяване",
-    "phrasePlaceholder": "дума1 дума2 дума3 ... дума24",
+    "phrasePlaceholder": "word1 word2 word3 ... word24",
+    "phraseInEnglish": "Думите са на английски, независимо от езика на приложението.",
     "wordProgress_one": "{{count}} / 24 думи",
     "wordProgress_other": "{{count}} / 24 думи",
     "fixRedWords": " · поправете думите в червено",

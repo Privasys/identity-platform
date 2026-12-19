@@ -356,20 +356,25 @@
     "unnamedApp": "Aplikacja bez nazwy",
     "attested": "Zweryfikowano w bezpiecznej enklawie",
     "resourceAttested": "{{service}} zweryfikowano w bezpiecznej enklawie",
-    "resourceLine": "{{permissions}} {{resource}} w Twojej usłudze {{service}}",
+    "resourceLine": "{{resource}} w usłudze {{service}}: {{permissions}}",
     "resourceLineByKind": {
       "app_storage": "{{resource}}",
-      "mail.mailbox": "{{permissions}} pocztę w {{resource}}, przez {{service}}",
-      "meeting.transcripts": "{{permissions}} transkrypcje Twoich spotkań w {{resource}}",
+      "mail.mailbox": "Poczta w {{resource}}, przez {{service}}: {{permissions}}",
+      "meeting.transcripts": "Transkrypcje Twoich spotkań w {{resource}}: {{permissions}}",
       "meeting.recording": "Włączyć nagrywanie i transkrypcję dla spotkań, które prowadzisz w {{resource}}",
-      "files.cloud": "{{permissions}} pliki w {{resource}}, przez {{service}}",
+      "files.cloud": "Pliki w {{resource}}, przez {{service}}: {{permissions}}",
       "files.ai": "Odczyt i przeszukiwanie plików, które udostępniłeś AI w swoim Privasys Drive"
     },
-    "permissionJoin": " i ",
+    "permissionJoin": ", ",
     "permission": {
       "read": "Odczyt",
       "write": "Tworzenie i zmiana",
       "delete": "Usuwanie"
+    },
+    "permissionInline": {
+      "read": "odczyt",
+      "write": "tworzenie i zmiana",
+      "delete": "usuwanie"
     },
     "explain": {
       "app_storage": "{{app}} przechowuje te pliki we własnej pamięci, zamknięte kluczem, który ma Twoje urządzenie. Może je czytać tylko wtedy, gdy na to pozwalasz.",
@@ -1080,7 +1085,8 @@
     "enterCodeTitle": "Wprowadź kod odzyskiwania",
     "enterCodeBody": "Wprowadź swoją frazę odzyskiwania z 24 słów, aby rozpocząć odzyskiwanie konta.",
     "recoveryPhrase": "Fraza odzyskiwania",
-    "phrasePlaceholder": "slowo1 slowo2 slowo3 ... slowo24",
+    "phrasePlaceholder": "word1 word2 word3 ... word24",
+    "phraseInEnglish": "Słowa są po angielsku, niezależnie od języka aplikacji.",
     "wordProgress_one": "{{count}} / 24 słowa",
     "wordProgress_few": "{{count}} / 24 słowa",
     "wordProgress_many": "{{count}} / 24 słowa",

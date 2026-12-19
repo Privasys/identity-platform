@@ -398,11 +398,16 @@
       "files.cloud": "{{permissions}} y ffeiliau yn {{resource}}, drwy {{service}}",
       "files.ai": "Darllen a chwilio'r ffeiliau a wnaethoch ar gael i AI yn eich Privasys Drive"
     },
-    "permissionJoin": " a ",
+    "permissionJoin": ", ",
     "permission": {
       "read": "Darllen",
       "write": "Creu a newid",
       "delete": "Dileu"
+    },
+    "permissionInline": {
+      "read": "darllen",
+      "write": "creu a newid",
+      "delete": "dileu"
     },
     "explain": {
       "app_storage": "Mae {{app}} yn cadw’r ffeiliau hyn yn ei storfa ei hun, wedi’u cloi ag allwedd sydd gan eich dyfais. Dim ond tra byddwch yn caniatáu hynny y gall eu darllen.",
@@ -1130,7 +1135,8 @@
     "enterCodeTitle": "Rhowch y cod adfer",
     "enterCodeBody": "Rhowch eich ymadrodd adfer o 24 gair i ddechrau'r broses o adfer y cyfrif.",
     "recoveryPhrase": "Ymadrodd adfer",
-    "phrasePlaceholder": "gair1 gair2 gair3 ... gair24",
+    "phrasePlaceholder": "word1 word2 word3 ... word24",
+    "phraseInEnglish": "Mae’r geiriau yn Saesneg, beth bynnag fo iaith yr ap.",
     "wordProgress_zero": "{{count}} / 24 gair",
     "wordProgress_one": "{{count}} / 24 gair",
     "wordProgress_two": "{{count}} / 24 gair",

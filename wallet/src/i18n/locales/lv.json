@@ -398,11 +398,16 @@
       "files.cloud": "{{permissions}} failus vietnē {{resource}}, izmantojot {{service}}",
       "files.ai": "Lasīt un meklēt failos, ko savā Privasys Drive esat padarījis pieejamus MI"
     },
-    "permissionJoin": " un ",
+    "permissionJoin": ", ",
     "permission": {
       "read": "Lasīt",
       "write": "Veidot un mainīt",
       "delete": "Dzēst"
+    },
+    "permissionInline": {
+      "read": "lasīt",
+      "write": "veidot un mainīt",
+      "delete": "dzēst"
     },
     "explain": {
       "app_storage": "{{app}} glabā šos failus savā krātuvē, aizslēgtus ar atslēgu, kas ir jūsu ierīcē. Tā var tos lasīt tikai tik ilgi, kamēr jūs to atļaujat.",
@@ -1085,7 +1090,8 @@
     "enterCodeTitle": "Ievadiet atkopšanas kodu",
     "enterCodeBody": "Ievadiet savu 24 vārdu atkopšanas frāzi, lai sāktu konta atkopšanas procesu.",
     "recoveryPhrase": "Atkopšanas frāze",
-    "phrasePlaceholder": "vārds1 vārds2 vārds3 ... vārds24",
+    "phrasePlaceholder": "word1 word2 word3 ... word24",
+    "phraseInEnglish": "Vārdi ir angļu valodā neatkarīgi no lietotnes valodas.",
     "wordProgress_zero": "{{count}} / 24 vārdi",
     "wordProgress_one": "{{count}} / 24 vārdi",
     "wordProgress_other": "{{count}} / 24 vārdi",

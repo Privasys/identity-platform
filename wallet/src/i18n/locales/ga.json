@@ -389,20 +389,25 @@
     "unnamedApp": "Aip gan ainm",
     "attested": "Fíoraithe in iamhchríoch shlán",
     "resourceAttested": "{{service}} fíoraithe in iamhchríoch shlán",
-    "resourceLine": "{{permissions}} {{resource}} i do {{service}}",
+    "resourceLine": "{{resource}} i do {{service}}: {{permissions}}",
     "resourceLineByKind": {
       "app_storage": "{{resource}}",
-      "mail.mailbox": "{{permissions}} an post i {{resource}}, trí {{service}}",
-      "meeting.transcripts": "{{permissions}} tras-scríbhinní do chruinnithe i {{resource}}",
+      "mail.mailbox": "An post i {{resource}}, trí {{service}}: {{permissions}}",
+      "meeting.transcripts": "Tras-scríbhinní do chruinnithe i {{resource}}: {{permissions}}",
       "meeting.recording": "Taifeadadh agus tras-scríobh a chur ar siúl do chruinnithe a eagraíonn tú i {{resource}}",
-      "files.cloud": "{{permissions}} na comhaid in {{resource}}, trí {{service}}",
+      "files.cloud": "Na comhaid in {{resource}}, trí {{service}}: {{permissions}}",
       "files.ai": "Na comhaid a chuir tú ar fáil do AI i do Privasys Drive a léamh agus a chuardach"
     },
-    "permissionJoin": " agus ",
+    "permissionJoin": ", ",
     "permission": {
       "read": "Léamh",
       "write": "Cruthú agus athrú",
       "delete": "Scriosadh"
+    },
+    "permissionInline": {
+      "read": "léamh",
+      "write": "cruthú agus athrú",
+      "delete": "scriosadh"
     },
     "explain": {
       "app_storage": "Coinníonn {{app}} na comhaid seo ina stóras féin, faoi ghlas le heochair atá ag do ghléas. Ní féidir leis iad a léamh ach fad a cheadaíonn tú é.",
@@ -1115,7 +1120,8 @@
     "enterCodeTitle": "Cuir isteach an cód aisghabhála",
     "enterCodeBody": "Cuir isteach d'fhrása aisghabhála 24 focal chun próiseas aisghabhála an chuntais a thosú.",
     "recoveryPhrase": "Frása aisghabhála",
-    "phrasePlaceholder": "focal1 focal2 focal3 ... focal24",
+    "phrasePlaceholder": "word1 word2 word3 ... word24",
+    "phraseInEnglish": "Tá na focail i mBéarla, cibé teanga atá ar an aip.",
     "wordProgress_one": "{{count}} / 24 focal",
     "wordProgress_two": "{{count}} / 24 focal",
     "wordProgress_few": "{{count}} / 24 focal",

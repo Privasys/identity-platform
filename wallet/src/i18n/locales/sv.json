@@ -365,11 +365,16 @@
       "files.cloud": "{{permissions}} filerna i {{resource}}, via {{service}}",
       "files.ai": "Läsa och söka i filerna du har gjort tillgängliga för AI i din Privasys Drive"
     },
-    "permissionJoin": " och ",
+    "permissionJoin": ", ",
     "permission": {
       "read": "Läsa",
       "write": "Skapa och ändra",
       "delete": "Ta bort"
+    },
+    "permissionInline": {
+      "read": "läsa",
+      "write": "skapa och ändra",
+      "delete": "ta bort"
     },
     "explain": {
       "app_storage": "{{app}} förvarar de här filerna i sin egen lagring, låsta med en nyckel som din enhet har. Den kan bara läsa dem så länge du tillåter det.",
@@ -1050,7 +1055,8 @@
     "enterCodeTitle": "Ange återställningskoden",
     "enterCodeBody": "Ange din återställningsfras på 24 ord för att påbörja kontoåterställningen.",
     "recoveryPhrase": "Återställningsfras",
-    "phrasePlaceholder": "ord1 ord2 ord3 ... ord24",
+    "phrasePlaceholder": "word1 word2 word3 ... word24",
+    "phraseInEnglish": "Orden är på engelska, oavsett appens språk.",
     "wordProgress_one": "{{count}} / 24 ord",
     "wordProgress_other": "{{count}} / 24 ord",
     "fixRedWords": " · rätta de röda orden",

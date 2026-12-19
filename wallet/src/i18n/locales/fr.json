@@ -365,11 +365,16 @@
       "files.cloud": "{{permissions}} les fichiers de {{resource}}, via {{service}}",
       "files.ai": "Lire et rechercher dans les fichiers que vous avez rendus accessibles à l'IA dans votre Privasys Drive"
     },
-    "permissionJoin": " et ",
+    "permissionJoin": ", ",
     "permission": {
       "read": "Lire",
       "write": "Créer et modifier",
       "delete": "Supprimer"
+    },
+    "permissionInline": {
+      "read": "lire",
+      "write": "créer et modifier",
+      "delete": "supprimer"
     },
     "explain": {
       "app_storage": "{{app}} conserve ces fichiers dans son propre stockage, verrouillés par une clé que détient votre appareil. Il ne peut les lire que tant que vous l'autorisez.",
@@ -1065,7 +1070,8 @@
     "enterCodeTitle": "Saisir le code de récupération",
     "enterCodeBody": "Saisissez votre phrase de récupération de 24 mots pour lancer la procédure de récupération de compte.",
     "recoveryPhrase": "Phrase de récupération",
-    "phrasePlaceholder": "mot1 mot2 mot3 ... mot24",
+    "phrasePlaceholder": "word1 word2 word3 ... word24",
+    "phraseInEnglish": "Les mots sont en anglais, quelle que soit la langue de l’application.",
     "wordProgress_one": "{{count}} / 24 mots",
     "wordProgress_many": "{{count}} / 24 mots",
     "wordProgress_other": "{{count}} / 24 mots",

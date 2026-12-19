@@ -398,11 +398,16 @@
       "files.cloud": "{{permissions}} failus {{resource}}, per {{service}}",
       "files.ai": "Skaityti ir ieškoti failuose, kuriuos savo Privasys Drive padarėte prieinamus DI"
     },
-    "permissionJoin": " ir ",
+    "permissionJoin": ", ",
     "permission": {
       "read": "Skaityti",
       "write": "Kurti ir keisti",
       "delete": "Ištrinti"
+    },
+    "permissionInline": {
+      "read": "skaityti",
+      "write": "kurti ir keisti",
+      "delete": "ištrinti"
     },
     "explain": {
       "app_storage": "{{app}} laiko šiuos failus savo saugykloje, užrakintus raktu, kurį turi jūsų įrenginys. Skaityti juos ji gali tik tol, kol leidžiate.",
@@ -1085,7 +1090,8 @@
     "enterCodeTitle": "Įveskite atkūrimo kodą",
     "enterCodeBody": "Įveskite savo 24 žodžių atkūrimo frazę, kad pradėtumėte paskyros atkūrimo procesą.",
     "recoveryPhrase": "Atkūrimo frazė",
-    "phrasePlaceholder": "žodis1 žodis2 žodis3 ... žodis24",
+    "phrasePlaceholder": "word1 word2 word3 ... word24",
+    "phraseInEnglish": "Žodžiai yra anglų kalba, nepaisant programėlės kalbos.",
     "wordProgress_one": "{{count}} / 24 žodžiai",
     "wordProgress_few": "{{count}} / 24 žodžiai",
     "wordProgress_other": "{{count}} / 24 žodžiai",

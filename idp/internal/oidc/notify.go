@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/Privasys/idp/internal/caller"
+	"github.com/Privasys/idp/internal/clients"
 )
 
 // A sign-in by notification (plans/signin-push-every-phone.md).
@@ -230,7 +231,8 @@ func HandleNotify(ss *SessionStore, reach ReachStore, ringer SignInRinger) http.
 		}
 		var userID, clientID, origin string
 		if ringer != nil && perIP.allow(caller.Address(r)) && perHandle.allow(handleKey(body.Handle)) {
-			if u, c, o, ok := reach.ResolveReachHandle(body.Handle); ok {
+			// A site with no registered client is limited per site too.
+			if u, c, o, ok := reach.ResolveReachHandle(body.Handle); ok && (!clients.IsOriginClientID(c) || originNotifies.allow(c)) {
 				userID, clientID, origin = u, c, o
 			}
 		}

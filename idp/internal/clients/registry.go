@@ -49,6 +49,9 @@ type Client struct {
 	// account and its roles even when it has its own subjects, because the
 	// platform is Privasys itself, not a relying party. Operator-set only.
 	Platform bool `json:"platform,omitempty"`
+	// Origin marks an origin client (origin.go): built from its id, never
+	// stored, its page's origin its only one.
+	Origin bool `json:"origin,omitempty"`
 	// SocialProviders is the external identity providers this client's
 	// users may sign in with (github, google, microsoft, linkedin), or
 	// empty for every provider the identity provider is configured with.
@@ -133,6 +136,9 @@ func NewRegistry(db *store.DB) *Registry {
 
 // Get retrieves a client by ID.
 func (reg *Registry) Get(clientID string) (*Client, error) {
+	if IsOriginClientID(clientID) {
+		return originClient(clientID)
+	}
 	var name, secretHash, redirectURIsJSON, requiredAttrsJSON, billingAccountID, rpID, sector, socialJSON, originsJSON, appIDs, relaysJSON, privacyURL string
 	var billableRP, platform int
 	err := reg.db.QueryRow(
@@ -858,6 +864,9 @@ func (reg *Registry) Register(name string, redirectURIs []string, secret string,
 
 // RegisterWithID creates a client with a specific client_id (for pre-known clients).
 func (reg *Registry) RegisterWithID(clientID, name string, redirectURIs []string, secret string, requiredAttributes []string) (*Client, error) {
+	if IsOriginClientID(clientID) {
+		return nil, errors.New("an origin: id names an origin client, which is never registered")
+	}
 	if err := validateRequiredAttributes(requiredAttributes); err != nil {
 		return nil, err
 	}

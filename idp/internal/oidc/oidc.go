@@ -854,6 +854,15 @@ func HandleAuthorize(reg *clients.Registry, sessionStore *SessionStore, issuerUR
 			return
 		}
 
+		// A site with no registered client: the frame's flow only, for the
+		// origin its id names (origin_clients.go).
+		if client.Origin {
+			if status, err := originClientMayStart(r, client, redirectURI, issuerURL, q); err != nil {
+				errorResponse(w, status, "unauthorized_client", err.Error())
+				return
+			}
+		}
+
 		// Validate redirect_uri when provided.
 		if redirectURI != "" && !client.ValidRedirectURI(redirectURI) {
 			errorResponse(w, http.StatusBadRequest, "invalid_request",

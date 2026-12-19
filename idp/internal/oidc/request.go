@@ -195,6 +195,12 @@ func HandleSessionRequest(reg *clients.Registry, ss *SessionStore) http.HandlerF
 			"acr_values":             s.ACRValues,
 			"privacy_policy_url":     client.PrivacyPolicyURL,
 		}
+		// A site with no registered client: the card shows its domain large,
+		// the full host beneath, "Not registered with Privasys", and for
+		// localhost "Development site on this computer" (clients/origin.go).
+		if site, ok := clients.SiteOf(client); ok {
+			out["origin_site"] = site
+		}
 		if s.Facts.Requirements == nil {
 			out["attribute_requirements"] = map[string]AttributeRequirement{}
 		}

@@ -18,9 +18,9 @@ export interface I18nManifest {
 }
 
 export const I18N_MANIFEST: I18nManifest = {
-    version: 'a2b900066e60a18b',
+    version: 'd7c9df4b9b41d638',
     digests: {
-        'bg': 'd47297fb83f7742570e26f8d94d8937f2357437bf46cb63d7e6253a85f63bbc4',
+        'bg': '04c7aa7041d272a456b267635bb70288168f82733dc4f9d102fd6ec76c10d345',
         'cs': '08c055a2d7aec4e3f578891d11c312a6e4ef6da70fba1371d4007e48d2d2467a',
         'cy': '4cd5cc2dc845556c06168f1caf50c0e5940f47ceb5f8340f2392bf9f35478eac',
         'da': '8878cc9ae1e5d9739f12d06a4dfb28eb4e3689116d04e50cdbacf1299d7176fa',
@@ -41,7 +41,7 @@ export const I18N_MANIFEST: I18nManifest = {
         'pl': 'a1fc0c1b8c0c96d338de5b3633689f34516bc56129620c90a54187a764c283a3',
         'pt': 'a148ca67175a104348775f047b11d5eed472cef5c646d2000dbd1cd9bbf8ec12',
         'ro': '1f18435a9069cbeb48f1e4c1aa67a98356be2388bf3a2a5a1b5f202884e435a8',
-        'ru': '5165ff0dd80caf82713a586bb288479b2461c1bb4e84d02e4f9645b156310f04',
+        'ru': 'b53eadc3d9519843b7e65e1d36412419980d8881b21a0eda3526047b95c16885',
         'sk': '2a0833ddeaebc37a90e658cbc0e96c8a0041d3d404c20f4a971537463f61aa19',
         'sl': 'be0149c4cb7e62811ffe0b019dba72c04382f7844ed3e76f2bb12223ab7e84dd',
         'sv': 'ca9e4a9019f08c4fa4469396972e85de329d6f9a10f27f822586a78e7665621e',

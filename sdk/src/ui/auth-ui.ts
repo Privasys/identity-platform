@@ -11,6 +11,7 @@ import { themeClasses, themeProperties, themeStylesheet } from '../theme';
 import type { AuthState, AttestationInfo, SessionRelayBinding } from '../types';
 import { type WebAuthnState, WebAuthnClient } from '../webauthn';
 import type { AuthUIConfig, SignInResult, UIState } from './config';
+import { relayOf } from '../default-relay';
 import { el, isMobileDevice, walletSchemeUrl } from './dom';
 import { ICON_LOGO, ICON_PASSKEY, ICON_CHECK_CIRCLE, ICON_X_CIRCLE, ICON_PHONE, ICON_GITHUB, ICON_GOOGLE, ICON_MICROSOFT, ICON_LINKEDIN, SOCIAL_ICONS, ICON_CLOSE, ICON_SHIELD, ICON_ARROW_LEFT, ICON_PITCH_CHECK } from './icons';
 import { renderQRSvg } from './qr-render';
@@ -102,9 +103,9 @@ export class AuthUI {
 
     constructor(config: AuthUIConfig) {
         this.cfg = {
-            brokerUrl: 'wss://relay.privasys.org/relay',
             timeout: 120_000,
             ...config,
+            brokerUrl: relayOf(config),
         };
     }
 

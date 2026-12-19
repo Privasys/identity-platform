@@ -21,6 +21,7 @@ import { beginPageApproval, collectApprovalToken, sanitiseApprovalRequest } from
 import { servedPageOrigin } from './served-page';
 import type { MessageContext } from './router';
 import { isReachHandle } from '../reach-handle';
+import { relayOf } from '../default-relay';
 import { sanitisePitch, sanitiseApp, sanitiseLinkNonce, sanitiseDeviceUserCode, sanitiseAudience, sanitiseMethods, sanitisePresentation, sanitiseSpend } from './sanitise';
 import { SAME_DEVICE_VOUCHER_WINDOW_MS, CEREMONY_VOUCHER_WINDOW_MS, generateSdkKeyPair, sanitiseHost } from './sealed-bridge';
 import { b64urlJson, tokenSaysWallet, isTokenExpired } from './tokens';
@@ -172,6 +173,9 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
         /** Run a sign-in the hosted page /signin opened; sanitised below. */
         signinRequest?: unknown;
     } = data.config;
+    // The relay the gate will use, so a wallet that signs in is remembered
+    // on a page that names no relay too.
+    config.brokerUrl = relayOf(config);
     const parentOrigin = e.origin;
     // What a sign-in that hands the page no session never takes.
     const signInOnly = (): void => {

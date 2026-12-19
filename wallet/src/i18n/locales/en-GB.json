@@ -260,6 +260,8 @@
     "signInRequest": "Sign-in request",
     "thisService": "This service",
     "requestedByAgent": "Requested by “{{agent}}”. Approving lets it act as you until you revoke it in Settings.",
+    "originNotRegistered": "Not registered with Privasys",
+    "originDevelopment": "Development site on this computer",
     "insightsSee": "See usage of {{app}}, returning to {{host}}",
     "deny": "Deny",
     "authenticate": "Authenticate",

@@ -260,6 +260,8 @@
     "signInRequest": "Zahteva za prijavo",
     "thisService": "Ta storitev",
     "requestedByAgent": "Zahteval »{{agent}}«. Če odobrite, lahko deluje v vašem imenu, dokler mu dostopa ne prekličete v Nastavitvah.",
+    "originNotRegistered": "Ni registrirano pri Privasys",
+    "originDevelopment": "Razvojno spletno mesto na tem računalniku",
     "insightsSee": "Ogled uporabe aplikacije {{app}} in vrnitev na {{host}}",
     "deny": "Zavrni",
     "authenticate": "Overi",

@@ -224,6 +224,8 @@
     "signInRequest": "Prośba o zalogowanie",
     "thisService": "Ta usługa",
     "requestedByAgent": "Zażądane przez „{{agent}}”. Zatwierdzenie pozwala mu działać w Twoim imieniu, dopóki nie cofniesz tego w Ustawieniach.",
+    "originNotRegistered": "Niezarejestrowana w Privasys",
+    "originDevelopment": "Witryna deweloperska na tym komputerze",
     "insightsSee": "Zobacz użycie {{app}} i wróć do {{host}}",
     "deny": "Odmów",
     "authenticate": "Uwierzytelnianie",

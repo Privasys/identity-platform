@@ -224,6 +224,8 @@
     "signInRequest": "Aanmeldverzoek",
     "thisService": "Deze dienst",
     "requestedByAgent": "Aangevraagd door “{{agent}}”. Met goedkeuring mag deze namens jou handelen totdat je hem intrekt in Instellingen.",
+    "originNotRegistered": "Niet geregistreerd bij Privasys",
+    "originDevelopment": "Ontwikkelsite op deze computer",
     "insightsSee": "Gebruik van {{app}} bekijken en teruggaan naar {{host}}",
     "deny": "Weigeren",
     "authenticate": "Authenticatie",

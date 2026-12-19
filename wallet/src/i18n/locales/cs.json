@@ -224,6 +224,8 @@
     "signInRequest": "Žádost o přihlášení",
     "thisService": "Tato služba",
     "requestedByAgent": "Vyžádáno agentem „{{agent}}“. Schválením mu umožníte jednat vaším jménem, dokud jej neodvoláte v Nastavení.",
+    "originNotRegistered": "Není registrováno u Privasys",
+    "originDevelopment": "Vývojový web na tomto počítači",
     "insightsSee": "Zobrazit využití {{app}} a vrátit se na {{host}}",
     "deny": "Zamítnout",
     "authenticate": "Ověření",

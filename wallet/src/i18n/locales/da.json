@@ -224,6 +224,8 @@
     "signInRequest": "Loginanmodning",
     "thisService": "Denne tjeneste",
     "requestedByAgent": "Anmodet af “{{agent}}”. Hvis du godkender, må den handle som dig, indtil du tilbagekalder den i Indstillinger.",
+    "originNotRegistered": "Ikke registreret hos Privasys",
+    "originDevelopment": "Udviklingswebsted på denne computer",
     "insightsSee": "Se forbruget for {{app}} og vend tilbage til {{host}}",
     "deny": "Afvis",
     "authenticate": "Godkendelse",

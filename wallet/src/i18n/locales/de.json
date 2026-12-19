@@ -224,6 +224,8 @@
     "signInRequest": "Anmeldeanforderung",
     "thisService": "Dieser Dienst",
     "requestedByAgent": "Angefordert von „{{agent}}“. Mit der Freigabe darf dieser Agent in Ihrem Namen handeln, bis Sie ihn in den Einstellungen widerrufen.",
+    "originNotRegistered": "Nicht bei Privasys registriert",
+    "originDevelopment": "Entwicklungsseite auf diesem Computer",
     "insightsSee": "Nutzung von {{app}} ansehen, zurück zu {{host}}",
     "deny": "Ablehnen",
     "authenticate": "Authentifizierung",

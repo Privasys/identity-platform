@@ -224,6 +224,8 @@
     "signInRequest": "Bejelentkezési kérelem",
     "thisService": "Ez a szolgáltatás",
     "requestedByAgent": "Kérelmező: „{{agent}}”. A jóváhagyással engedélyezi, hogy az Ön nevében járjon el, amíg vissza nem vonja a Beállításokban.",
+    "originNotRegistered": "Nincs regisztrálva a Privasysnál",
+    "originDevelopment": "Fejlesztői webhely ezen a számítógépen",
     "insightsSee": "{{app}} használatának megtekintése, visszatérés ide: {{host}}",
     "deny": "Elutasítás",
     "authenticate": "Hitelesítés",

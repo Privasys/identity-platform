@@ -260,6 +260,8 @@
     "signInRequest": "Pieteikšanās pieprasījums",
     "thisService": "Šis pakalpojums",
     "requestedByAgent": "Pieprasīja „{{agent}}”. Ja apstiprināsiet, tas varēs rīkoties jūsu vārdā, līdz atsauksiet piekļuvi sadaļā Iestatījumi.",
+    "originNotRegistered": "Nav reģistrēts Privasys",
+    "originDevelopment": "Izstrādes vietne šajā datorā",
     "insightsSee": "Skatīt {{app}} lietojumu un atgriezties {{host}}",
     "deny": "Noraidīt",
     "authenticate": "Autentificēties",

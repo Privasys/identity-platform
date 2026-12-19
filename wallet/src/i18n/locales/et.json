@@ -260,6 +260,8 @@
     "signInRequest": "Sisselogimistaotlus",
     "thisService": "See teenus",
     "requestedByAgent": "Taotles „{{agent}}”. Heakskiitmisel saab see tegutseda teie nimel, kuni tühistate selle Sätetes.",
+    "originNotRegistered": "Pole Privasysis registreeritud",
+    "originDevelopment": "Arendussait selles arvutis",
     "insightsSee": "Vaata rakenduse {{app}} kasutust ja naase aadressile {{host}}",
     "deny": "Keeldu",
     "authenticate": "Autendi",

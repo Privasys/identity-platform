@@ -224,6 +224,8 @@
     "signInRequest": "Solicitud de inicio de sesión",
     "thisService": "Este servicio",
     "requestedByAgent": "Solicitado por «{{agent}}». Al aprobarlo, le permites actuar en tu nombre hasta que lo revoques en Ajustes.",
+    "originNotRegistered": "No registrado en Privasys",
+    "originDevelopment": "Sitio de desarrollo en este ordenador",
     "insightsSee": "Ver el uso de {{app}} y volver a {{host}}",
     "deny": "Denegar",
     "authenticate": "Autenticación",

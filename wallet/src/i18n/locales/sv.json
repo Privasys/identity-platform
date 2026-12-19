@@ -224,6 +224,8 @@
     "signInRequest": "Inloggningsbegäran",
     "thisService": "Den här tjänsten",
     "requestedByAgent": "Begärt av ”{{agent}}”. Om du godkänner får den agera som du tills du återkallar den i Inställningar.",
+    "originNotRegistered": "Inte registrerad hos Privasys",
+    "originDevelopment": "Utvecklingswebbplats på den här datorn",
     "insightsSee": "Se användningen av {{app}} och gå tillbaka till {{host}}",
     "deny": "Neka",
     "authenticate": "Autentisering",

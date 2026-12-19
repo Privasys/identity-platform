@@ -703,6 +703,13 @@ func HandleSetAnyAppAudience(reg *Registry, adminToken string) http.HandlerFunc 
 
 // SectorOf returns a client's sector, or "" (shared) for an unknown client.
 func (reg *Registry) SectorOf(clientID string) string {
+	// An origin client is never stored: its sector is its own id, as Get says.
+	if IsOriginClientID(clientID) {
+		if c, err := originClient(clientID); err == nil {
+			return c.Sector
+		}
+		return ""
+	}
 	var sector string
 	_ = reg.db.QueryRow("SELECT sector FROM clients WHERE client_id = ?", clientID).Scan(&sector)
 	return sector
@@ -905,6 +912,14 @@ func (reg *Registry) RegisterWithID(clientID, name string, redirectURIs []string
 // VerifySecret checks whether the provided secret matches the client's stored hash.
 // Returns true for public clients (no secret set) when secret is empty.
 func (reg *Registry) VerifySecret(clientID, secret string) (bool, error) {
+	// An origin client is never stored and has no secret: a public client
+	// when its id names a valid origin.
+	if IsOriginClientID(clientID) {
+		if _, err := originClient(clientID); err != nil {
+			return false, err
+		}
+		return secret == "", nil
+	}
 	var secretHash string
 	err := reg.db.QueryRow("SELECT client_secret FROM clients WHERE client_id = ?", clientID).Scan(&secretHash)
 	if err != nil {

@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Privasys/idp/internal/clients"
 )
@@ -126,4 +127,62 @@ func TestOriginClientIsNeverRegisteredAndOwnsItsTokens(t *testing.T) {
 		t.Fatal("the device grant took an origin client")
 	}
 	_ = clients.OriginClientPrefix
+}
+
+// An origin client redeems its code at /token as a public client, and its
+// tokens carry the person's id for that site only (its own sector), on the
+// code grant and on refresh alike.
+func TestOriginClientRedeemsItsCodeInItsOwnSubject(t *testing.T) {
+	reg, db, iss := newSignInEnv(t)
+	if _, err := db.Exec("INSERT OR IGNORE INTO users (user_id) VALUES ('acct-1')"); err != nil {
+		t.Fatal(err)
+	}
+	codes := NewCodeStore()
+	h := HandleToken(reg, codes, NewDeviceStore(), NewSessionStore(), iss, db, nil, nil)
+	authCode := codes.Create(&AuthCode{ClientID: shop, UserID: "acct-1", Scope: "openid offline_access email",
+		CodeChallenge: testPKCEChallenge, CodeChallengeMethod: "S256", AuthTime: time.Now(),
+		AMR: []string{"webauthn"}, Attributes: map[string]string{"email": "a@example.org"}})
+	form := url.Values{"grant_type": {"authorization_code"}, "code": {authCode}, "client_id": {shop}, "code_verifier": {testPKCEVerifier}}
+	code, body := postForm(t, h, "/token", form)
+	if code != http.StatusOK {
+		t.Fatalf("token: %d %v", code, body)
+	}
+	want := iss.SubjectFor("acct-1", shop)
+	if want == "acct-1" || want == iss.SubjectFor("acct-1", "origin:https://other.example") {
+		t.Fatalf("not a per-site subject: %s", want)
+	}
+	claims, err := iss.VerifyAccessTokenFor(body["access_token"].(string), func(aud string) bool { return aud == shop })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if claims["sub"] != want || claims["typ"] != "at+jwt" {
+		t.Fatalf("claims %v", claims)
+	}
+	// Refresh: the same subject, never the account id.
+	rt, _ := body["refresh_token"].(string)
+	if rt == "" {
+		t.Fatal("no refresh token")
+	}
+	code, body = postForm(t, h, "/token", url.Values{"grant_type": {"refresh_token"}, "refresh_token": {rt}, "client_id": {shop}})
+	if code != http.StatusOK {
+		t.Fatalf("refresh: %d %v", code, body)
+	}
+	claims, err = iss.VerifyAccessTokenFor(body["access_token"].(string), func(aud string) bool { return aud == shop })
+	if err != nil || claims["sub"] != want {
+		t.Fatalf("refresh claims %v %v", claims, err)
+	}
+	// Another site cannot redeem it, and a secret is never accepted.
+	other := codes.Create(&AuthCode{ClientID: shop, UserID: "acct-1", Scope: "openid", CodeChallenge: testPKCEChallenge, CodeChallengeMethod: "S256", AuthTime: time.Now()})
+	if code, _ := postForm(t, h, "/token", url.Values{"grant_type": {"authorization_code"}, "code": {other}, "client_id": {"origin:https://other.example"}, "code_verifier": {testPKCEVerifier}}); code == http.StatusOK {
+		t.Fatal("another site redeemed the code")
+	}
+	if ok, _ := reg.VerifySecret(shop, "a-secret"); ok {
+		t.Fatal("a secret was accepted")
+	}
+	if _, err := reg.VerifySecret("origin:https://Shop.example", ""); err == nil {
+		t.Fatal("a non-canonical origin id")
+	}
+	if reg.SectorOf(shop) != shop || reg.SectorOf("origin:http://shop.example") != "" {
+		t.Fatal("sector")
+	}
 }

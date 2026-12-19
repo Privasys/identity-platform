@@ -20,6 +20,7 @@
  */
 
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useIsFocused } from '@react-navigation/native';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -57,6 +58,7 @@ export default function DeviceAddScreen() {
     const styles = useMemo(() => makeStyles(p), [p]);
     const insets = useSafeAreaInsets();
     const router = useRouter();
+    const focused = useIsFocused();
 
     const [phase, setPhase] = useState<Phase>('opening');
     const [session, setSession] = useState<PairingSession | null>(null);
@@ -199,13 +201,14 @@ export default function DeviceAddScreen() {
                         <Text style={styles.lede}>{t('devices.addScanLede')}</Text>
                         {permission?.granted ? (
                             <RNView style={styles.cameraWrap}>
-                                <CameraView
+                                {/* Only while this screen is shown: a mounted camera keeps running. */}
+                                {focused && <CameraView
                                     style={styles.camera}
                                     facing="back"
                                     autofocus="on"
                                     onBarcodeScanned={(r) => void onScanned(r)}
                                     barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-                                />
+                                />}
                             </RNView>
                         ) : permission ? (
                             <Text style={[styles.lede, styles.spaced]}>{t('devices.addCameraDenied')}</Text>

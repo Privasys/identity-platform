@@ -1,4 +1,4 @@
-﻿import { useFocusEffect } from '@react-navigation/native';
+﻿import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { CameraView, CameraType, useCameraPermissions, BarcodeScanningResult } from 'expo-camera';
 import { useRouter } from 'expo-router';
@@ -22,6 +22,11 @@ export default function TabScanScreen() {
     const [rerenderTrigger, setRerenderTrigger] = useState(0);
     const navigating = useRef(false);
     const [cameraKey, setCameraKey] = useState(0);
+    // The scanner stays mounted under the screen a scan opens (a sign-in, an
+    // approval), and a mounted camera keeps running: the camera indicator
+    // stayed on long after the scan. The camera exists only while this screen
+    // is the one shown.
+    const focused = useIsFocused();
 
     useFocusEffect(
         useCallback(() => {
@@ -240,14 +245,14 @@ export default function TabScanScreen() {
 
     return (
         <View style={styles.container}>
-            <CameraView
+            {focused && <CameraView
                 key={cameraKey}
                 style={styles.camera}
                 facing={facing}
                 autofocus="on"
                 onBarcodeScanned={handleBarcode}
                 barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-            />
+            />}
             <Pressable
                 style={[styles.closeButton, { top: insets.top + 12 }]}
                 onPress={() => {

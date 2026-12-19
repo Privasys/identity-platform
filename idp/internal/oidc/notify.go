@@ -19,6 +19,7 @@ import (
 
 	"github.com/Privasys/idp/internal/caller"
 	"github.com/Privasys/idp/internal/clients"
+	"github.com/Privasys/idp/internal/walletsession"
 )
 
 // A sign-in by notification (plans/signin-push-every-phone.md).
@@ -315,6 +316,9 @@ func HandleReachHandle(ss *SessionStore, reach ReachStore, entry WalletSessionEn
 			return
 		}
 		clientID, origin, ok := ss.mintable(body.SessionID, userID)
+		if ok && !walletsession.ForThisSignIn(r.Context(), clientID) {
+			ok = false
+		}
 		if !ok {
 			errorResponse(w, http.StatusNotFound, "invalid_request", "no sign-in of yours to remember")
 			return

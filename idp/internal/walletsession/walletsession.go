@@ -23,6 +23,11 @@ var signInRoutes = func() *http.ServeMux {
 		"POST /push-token/bind",
 		"PUT /recovery/identity-key",
 		"POST /spend/consents",
+		// The sign-in's own presentation and reach handle: each handler binds
+		// the request to this sign-in (its account, and the client the
+		// session was opened for, ForThisSignIn).
+		"POST /session/presentation",
+		"POST /wallet/reach-handle",
 	} {
 		m.Handle(p, http.NotFoundHandler())
 	}
@@ -46,6 +51,14 @@ func FromSignIn(ctx context.Context) bool {
 func SignInClient(ctx context.Context) string {
 	v, _ := ctx.Value(signInKey{}).(signIn)
 	return v.client
+}
+
+// ForThisSignIn says whether the session that authenticates the request may
+// act on a sign-in for client: any session that is not a sign-in's, and a
+// sign-in's only for the client it was opened for (or one not known here).
+func ForThisSignIn(ctx context.Context, client string) bool {
+	v, ok := ctx.Value(signInKey{}).(signIn)
+	return !ok || v.client == "" || v.client == client
 }
 
 // Guard keeps the session of a sign-in to signInRoutes. of says whether token

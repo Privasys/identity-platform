@@ -17,6 +17,7 @@ import (
 
 	"github.com/Privasys/idp/internal/f5/holders"
 	"github.com/Privasys/idp/internal/f5/present"
+	"github.com/Privasys/idp/internal/walletsession"
 )
 
 // F5 presentations (design f5-verifier-proofs, section 4).
@@ -261,6 +262,9 @@ func HandlePresentation(ss *SessionStore, entry WalletSessionEntry, tagOf Device
 			return
 		}
 		client, req, err := ss.claimF5(body.SessionID, userID, credID)
+		if err == nil && !walletsession.ForThisSignIn(r.Context(), client) {
+			err = errF5NotHere
+		}
 		if err != nil {
 			errorResponse(w, http.StatusForbidden, "access_denied", err.Error())
 			return

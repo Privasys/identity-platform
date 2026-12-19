@@ -4,6 +4,7 @@
 package walletsession
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -29,6 +30,8 @@ func TestGuard(t *testing.T) {
 	for _, rt := range [][2]string{
 		{"POST", "/sessions/encauth"}, {"PUT", "/sessions/abc/encauth"}, {"POST", "/push-token"},
 		{"POST", "/push-token/bind"}, {"PUT", "/recovery/identity-key"}, {"POST", "/spend/consents"},
+		// The sign-in's presentation and reach handle (each bound to its sign-in).
+		{"POST", "/session/presentation"}, {"POST", "/wallet/reach-handle"},
 	} {
 		if ok, marked, _ := do(rt[0], rt[1], signIn); !ok || !marked || client != "site" {
 			t.Errorf("%v: reached %t, marked %t, client %q", rt, ok, marked, client)
@@ -41,6 +44,7 @@ func TestGuard(t *testing.T) {
 		{"GET", "/spend/consents"}, {"DELETE", "/spend/consents/x"}, {"POST", "/spend/token"},
 		{"POST", "/fido2/vault-approval/begin"}, {"GET", "/push-token"}, {"GET", "/a-route-added-later"},
 		{"PUT", "/sessions/encauth"}, {"POST", "/push-token/"}, {"POST", "/sessions/encauth/x"},
+		{"DELETE", "/wallet/reach-handles"}, {"GET", "/session/presentation"}, {"POST", "/wallet/reach-handle/x"},
 	} {
 		if ok, _, code := do(rt[0], rt[1], signIn); ok || code != http.StatusUnauthorized {
 			t.Errorf("%v: reached %t, status %d", rt, ok, code)
@@ -50,5 +54,21 @@ func TestGuard(t *testing.T) {
 				t.Errorf("%v with %q: reached %t, marked %t, client %q", rt, auth, ok, marked, client)
 			}
 		}
+	}
+}
+
+// A sign-in's session acts only on sign-ins for its own client; other
+// sessions are not limited here.
+func TestForThisSignIn(t *testing.T) {
+	ctx := context.Background()
+	if !ForThisSignIn(ctx, "any") {
+		t.Fatal("a session that is no sign-in's")
+	}
+	site := context.WithValue(ctx, signInKey{}, signIn{"origin:https://shop.example"})
+	if !ForThisSignIn(site, "origin:https://shop.example") || ForThisSignIn(site, "origin:https://other.example") || ForThisSignIn(site, "") {
+		t.Fatal("a sign-in's session")
+	}
+	if !ForThisSignIn(context.WithValue(ctx, signInKey{}, signIn{""}), "x") {
+		t.Fatal("a sign-in whose client is not known here")
 	}
 }

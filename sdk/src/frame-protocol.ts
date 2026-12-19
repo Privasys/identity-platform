@@ -18,7 +18,7 @@
  */
 
 /** What this build speaks. */
-export const FRAME_PROTOCOL = 1;
+export const FRAME_PROTOCOL = 2;
 /** The oldest client protocol a frame of this build serves. */
 export const MIN_CLIENT_PROTOCOL = 1;
 /** The oldest frame protocol a client of this build works with. */

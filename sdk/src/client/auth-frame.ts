@@ -32,6 +32,9 @@ import { ApprovalRequiredError, ConnectError, InsufficientCreditsError, type App
 import { showReconnectPrompt, type ReconnectPromptOptions } from './reconnect-prompt';
 import { HeadlessScreens, Screens, drawable, type ScreenSurface, type ScreenView } from './screens';
 import { approvalScreen, clock, screenCopy, word } from './screen-copy';
+import { EN_GB_PAGE, setCatalogue } from '../i18n/page';
+import { negotiate } from '../i18n/locales';
+import { checkPack } from '../i18n/pack';
 
 /** How long the wallet has to approve an app (the frame's own wait is 120 s). */
 const APPROVAL_WAIT_MS = 120_000;
@@ -80,6 +83,7 @@ export class AuthFrame {
         if (typeof config.clientId !== 'string' || !config.clientId) {
             throw new Error('AuthFrame: clientId is a non-empty string');
         }
+        if (config.locale !== undefined) checkLocale(config.locale);
         const { authOrigin, framePath, container, headless, ...rest } = config;
         if (framePath !== undefined && !/^\/([A-Za-z0-9_-]+\/)*$/.test(framePath)) {
             throw new Error('AuthFrame: framePath is a path that starts and ends with "/"');
@@ -457,7 +461,38 @@ export class AuthFrame {
         }
     }
 
+    /**
+     * Use another language for the gate and the SDK's screens: a BCP-47 tag
+     * such as `'fr'`. An open gate is drawn again in it. A language the SDK
+     * does not speak reads in English.
+     */
+    setLocale(locale: string): void {
+        this.alive();
+        checkLocale(locale);
+        this.config = { ...this.config, locale };
+        this.askTexts();
+        this.gate?.setLocale(locale);
+    }
+
+    /** Ask the frame for the screens' words in the page's language. */
+    private askTexts(): void {
+        if (this.config.screens === 'app' && !this.headless?.onScreen) return;
+        void this.frame.post({ type: 'privasys:locale', locale: this.config.locale ?? null, clientId: this.config.clientId })
+            .catch(() => undefined);
+    }
+
     private onFrameEvent(data: Record<string, unknown>): void {
+        if (data.type === 'privasys:ready') {
+            this.askTexts();
+            return;
+        }
+        if (data.type === 'privasys:texts') {
+            // The frame's words for the screens, checked like a pack: the
+            // page's English keys exactly, plain text, the same placeholders.
+            const texts = checkPack(data.texts, EN_GB_PAGE);
+            if (texts) setCatalogue(texts, negotiate(data.locale));
+            return;
+        }
         if (data.type === 'privasys:session-changed') {
             if (data.clientId === this.config.clientId) this.apply(parseView(data.session));
             return;
@@ -519,6 +554,7 @@ export class AuthFrame {
                 ...(c.billingGrant ? { billingGrant: c.billingGrant } : {}),
                 ...(c.spend ? { spend: c.spend } : {}),
                 ...(c.apps?.length ? { apps: [...c.apps] } : {}),
+                ...(c.locale ? { locale: c.locale } : {}),
                 ...extra,
             },
         });
@@ -881,6 +917,13 @@ export class AuthFrame {
 
 /** Live AuthFrame instances per identity provider and client; see the constructor. */
 const liveFrames = new Map<string, number>();
+
+/** A language as a page names it: a BCP-47 tag, at most 35 characters. */
+function checkLocale(locale: unknown): void {
+    if (typeof locale !== 'string' || !/^[A-Za-z]{2,8}(?:[-_][A-Za-z0-9]{1,8})*$/.test(locale) || locale.length > 35) {
+        throw new Error('AuthFrame: locale is a BCP-47 language tag, such as "fr" or "de-AT"');
+    }
+}
 
 /** Why a channel stopped, from the frame's report of a sealed session's status. */
 function channelEnd(status: unknown, reason: unknown): ChannelEnd | undefined {

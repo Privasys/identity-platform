@@ -10,6 +10,7 @@ import { platformScopeOf } from '../platforms';
 import type { PlatformScope, SessionKey } from '../session';
 import { loadPlatforms, messageKey } from './page-scope';
 import { onInit, onGateStart } from './ceremony';
+import { onLocale } from './locale';
 import { onCheckSession, onRenewSession, onClearSession, onGetTokenForAudience } from './renewal';
 import { fromServedPage } from './served-page';
 import { messageAllowed } from './origin-client';
@@ -30,6 +31,7 @@ export interface MessageContext {
 const handlers: Record<string, (ctx: MessageContext) => Promise<void>> = {
     'privasys:init': onInit,
     'privasys:gate:start': onGateStart,
+    'privasys:locale': onLocale,
     'privasys:check-session': onCheckSession,
     'privasys:renew-session': onRenewSession,
     'privasys:clear-session': onClearSession,

@@ -3,33 +3,48 @@
 
 /**
  * The SDK's words. Every string the gate, the device window and the SDK's
- * screens show is a key of the catalogue; en-GB is built in. Values are
- * plain text: `{name}` placeholders are replaced with plain text, or, through
- * {@link tParts}, with nodes the caller built, and nothing is ever parsed as
- * markup.
+ * screens show is a key of the catalogue. Values are plain text: `{name}`
+ * placeholders are replaced with plain text, or, through {@link tParts}, with
+ * nodes the caller built, and nothing is ever parsed as markup.
+ *
+ * The English comes from the bundle's own words (full.ts in the frame,
+ * page.ts in the page's copy); a verified pack, or the words the frame sends
+ * the page, go on top with {@link setCatalogue}.
  */
 
-import EN_GB_JSON from './en-GB.json';
+import { FALLBACK_LOCALE } from './locales';
+import type { Catalogue } from './pack';
 
-export type Catalogue = Readonly<Record<string, string>>;
-
-/** The built-in catalogue (en-GB). */
-export const EN_GB: Catalogue = EN_GB_JSON;
-
-let active: Catalogue = EN_GB;
+export type { Catalogue } from './pack';
 
 const own = (o: object, k: string): boolean => Object.prototype.hasOwnProperty.call(o, k);
 
-/** Use a catalogue (a verified pack), or the built-in one with none. A key
- *  the catalogue lacks still reads in English. */
-export function setCatalogue(catalogue: Catalogue | null): void {
-    active = catalogue ?? EN_GB;
+/** The built-in English of this bundle. */
+let base: Record<string, string> = {};
+let active: Catalogue = {};
+let activeLocale = FALLBACK_LOCALE;
+
+/** Add built-in English (full.ts, page.ts). Keys only ever gain values. */
+export function setBase(words: Catalogue): void {
+    base = { ...base, ...words };
+}
+
+/** Use a catalogue (a verified pack) for `locale`, or English with none. A
+ *  key the catalogue lacks still reads in English. */
+export function setCatalogue(catalogue: Catalogue | null, locale: string = FALLBACK_LOCALE): void {
+    active = catalogue ?? {};
+    activeLocale = catalogue ? locale : FALLBACK_LOCALE;
+}
+
+/** The language of the words in use: a tag of the locale list. */
+export function currentLocale(): string {
+    return activeLocale;
 }
 
 /** The raw value of a key, placeholders kept, or undefined for an unknown key. */
 export function lookup(key: string): string | undefined {
     if (own(active, key)) return active[key];
-    return own(EN_GB, key) ? EN_GB[key] : undefined;
+    return own(base, key) ? base[key] : undefined;
 }
 
 const PLACEHOLDER = /\{([a-z][a-z0-9-]*)\}/g;

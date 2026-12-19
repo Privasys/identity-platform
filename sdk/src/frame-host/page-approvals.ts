@@ -11,7 +11,7 @@
  */
 
 import type { OperationRequest } from './idp-approvals';
-import { t } from '../i18n';
+import { t } from '../i18n/full';
 
 /** The most a page's request may weigh (its policy documents included). */
 const MAX_REQUEST_BYTES = 64 * 1024;

@@ -11,7 +11,7 @@
 import { themeProperties, type AuthTheme } from '../theme';
 import type { AppChannel, ChannelEnd } from './types';
 import { ConnectError } from './types';
-import { fill, lookup } from '../i18n';
+import { fill, lookup } from '../i18n/page';
 
 /** What a page can change on the card. */
 export interface ReconnectPromptOptions {

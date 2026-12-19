@@ -9,7 +9,7 @@
 import { isBrowserHandle } from '../reach-handle';
 import { cleanDeviceLabel, deviceLabel, type DeviceHint } from '../session';
 import { sessions } from './page-scope';
-import { t } from '../i18n';
+import { t } from '../i18n/full';
 
 // ── The device popup ─────────────────────────────────────────────────────
 //

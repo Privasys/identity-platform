@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { EN_GB, fill, lookup, setCatalogue, t, tParts } from '../src/i18n';
+import { EN_GB, fill, lookup, setCatalogue, t, tParts } from '../src/i18n/full';
 import { SCREEN_BULLETS, SCREEN_IDS, SCREEN_PARTS, screenCopy, word } from '../src/client/screen-copy';
 import { RECONNECT_TEXTS, reasonText } from '../src/client/reconnect-prompt';
 import { el } from '../src/ui/dom';

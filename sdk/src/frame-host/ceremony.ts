@@ -22,12 +22,19 @@ import { servedPageOrigin } from './served-page';
 import type { MessageContext } from './router';
 import { forSiteStorage, isBrowserHandle, isReachHandle, isRelayToken } from '../reach-handle';
 import { relayOf } from '../default-relay';
-import { t } from '../i18n';
+import { t } from '../i18n/full';
+import { useLocale } from '../i18n/load';
+import { popupFailure } from './popup-failure';
 import { sanitisePitch, sanitiseApp, sanitiseLinkNonce, sanitiseDeviceUserCode, sanitiseAudience, sanitiseMethods, sanitisePresentation, sanitiseSpend } from './sanitise';
 import { SAME_DEVICE_VOUCHER_WINDOW_MS, CEREMONY_VOUCHER_WINDOW_MS, generateSdkKeyPair, sanitiseHost } from './sealed-bridge';
 import { b64urlJson, tokenSaysWallet, isTokenExpired } from './tokens';
 
 let activeUI: AuthUI | null = null;
+
+/** Draw the open gate again in the language now in use. */
+export function relocaliseGate(): void {
+    activeUI?.relocalise();
+}
 
 /**
  * How long the step-up approve gate waits for the holder to act on the
@@ -173,6 +180,8 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
         appApproval?: unknown;
         /** Run a sign-in the hosted page /signin opened; sanitised below. */
         signinRequest?: unknown;
+        /** The page's language, a tag; resolved against the list below. */
+        locale?: unknown;
     } = data.config;
     // The relay the gate will use, so a wallet that signs in is remembered
     // on a page that names no relay too.
@@ -184,6 +193,11 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
     let heldLabel: string | undefined;
     // The phone tokens the list every site shares gave in this ceremony.
     const fromSharedList = new Set<string>();
+    // The page names a language, never words: the gate's words are this
+    // frame's own, in English unless a pinned pack loads.
+    const requestedLocale = config.locale;
+    delete config.locale;
+    await useLocale(requestedLocale);
     // What a sign-in that hands the page no session never takes.
     const signInOnly = (): void => {
         delete config.apps;
@@ -781,7 +795,7 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
                     if (ev.data?.type !== 'privasys:gate:popup-result' || ev.data.id !== id) return;
                     window.removeEventListener('message', onMessage);
                     if (ev.data.ok === true) resolve();
-                    else reject(new Error(String(ev.data.error || 'Authentication cancelled')));
+                    else reject(new Error(popupFailure(ev.data.error)));
                 };
                 window.addEventListener('message', onMessage);
                 window.parent.postMessage({ type: 'privasys:gate:popup', id, url }, parentOrigin);

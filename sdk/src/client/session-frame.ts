@@ -34,8 +34,13 @@ export class SessionFrame {
         if (!data || typeof data.type !== 'string') return;
         if (data.type === 'privasys:ready') {
             const mismatch = checkFrame(data, this.authOrigin + this.framePath);
-            if (mismatch) this.failReady?.(mismatch);
-            else this.markReady?.();
+            if (mismatch) {
+                this.failReady?.(mismatch);
+            } else {
+                this.markReady?.();
+                // Each load of the frame, the page says its language again.
+                this.onEvent({ type: 'privasys:ready' });
+            }
             return;
         }
         if (data.type === 'privasys:renewal') {

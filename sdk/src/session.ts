@@ -3,7 +3,7 @@
 
 import type { AuthSession } from './types';
 import { isBrowserHandle, isReachHandle } from './reach-handle';
-import { t } from './i18n';
+import { currentLocale, t } from './i18n/full';
 
 /** The relying party of every session: the wallet keys a person's credential
  *  by rpId, so another value would be another person. */
@@ -50,7 +50,7 @@ export function deviceLabel(d: Pick<DeviceHint, 'label' | 'addedAt' | 'updatedAt
     if (isBrowserHandle(d.pushToken)) return d.label ? `Privasys ID \u00b7 added with ${d.label}` : 'Privasys ID';
     if (d.label) return d.label;
     const added = new Date(d.addedAt ?? d.updatedAt);
-    const date = added.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+    const date = added.toLocaleDateString(currentLocale(), { day: 'numeric', month: 'short' });
     return t('device.phone-added', { date });
 }
 

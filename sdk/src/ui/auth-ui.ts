@@ -17,7 +17,7 @@ import { el, isMobileDevice, walletSchemeUrl } from './dom';
 import { ICON_LOGO, ICON_PASSKEY, ICON_CHECK_CIRCLE, ICON_X_CIRCLE, ICON_PHONE, ICON_GITHUB, ICON_GOOGLE, ICON_MICROSOFT, ICON_LINKEDIN, SOCIAL_ICONS, ICON_CLOSE, ICON_SHIELD, ICON_ARROW_LEFT, ICON_PITCH_CHECK } from './icons';
 import { renderQRSvg } from './qr-render';
 import { MODAL_CSS } from './styles';
-import { t, tParts } from '../i18n';
+import { currentLocale, t, tParts } from '../i18n/full';
 
 /** How long a sign-in the status poll saw complete waits for the wallet's
  *  relay answer. The wallet first uploads its voucher and gives its attribute
@@ -206,6 +206,12 @@ export class AuthUI {
         }
     }
 
+    /** Draw again in the language now in use (the page called setLocale). */
+    relocalise(): void {
+        this.host?.setAttribute('lang', currentLocale());
+        if (this.host || (this.cfg.onGateState && this.resolve)) this.render();
+    }
+
     /** Destroy the instance. */
     destroy(): void {
         this.close();
@@ -221,6 +227,7 @@ export class AuthUI {
     private mount(): void {
         this.host = document.createElement('div');
         this.host.setAttribute('data-privasys-auth', '');
+        this.host.setAttribute('lang', currentLocale());
         if (this.cfg.presentation === 'inline') this.host.classList.add('inline');
         else if (this.cfg.presentation === 'page') this.host.classList.add('page-mode');
         this.shadow = this.host.attachShadow({ mode: 'closed' });

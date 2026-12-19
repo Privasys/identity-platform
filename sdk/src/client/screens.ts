@@ -21,7 +21,7 @@ import {
 import { MODAL_CSS } from '../ui/styles';
 import { themeClasses, themeProperties, themeStylesheet, type AuthTheme } from '../theme';
 import { word, type ScreenCopy, type Texts } from './screen-copy';
-import { t, tParts } from '../i18n';
+import { t, tParts } from '../i18n/page';
 import type { HeadlessBanner, HeadlessScreen } from './types';
 
 const ILLUSTRATIONS: Record<string, string> = {

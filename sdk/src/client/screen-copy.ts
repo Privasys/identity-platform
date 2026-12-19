@@ -8,7 +8,7 @@
  * `new-version.heading`. Plain text only: every value is set as text.
  */
 
-import { fill, lookup } from '../i18n';
+import { fill, lookup } from '../i18n/page';
 
 /** The art a screen shows (an own key of the illustration table). */
 export type ScreenArt =

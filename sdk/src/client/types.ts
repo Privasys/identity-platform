@@ -267,6 +267,14 @@ export interface AuthFrameConfig extends GateAppearance {
      * app's name. Plain text only.
      */
     screenTexts?: Partial<Record<string, string>>;
+    /**
+     * The language of the gate and the SDK's screens, as a BCP-47 tag
+     * (`'fr'`, `'de-AT'`). Default: the browser's languages. A language
+     * the SDK does not speak reads in English. Change it later with
+     * {@link AuthFrame.setLocale}. The page picks a language only: the words
+     * are Privasys's, and `screenTexts` still rewords the screens.
+     */
+    locale?: string;
 }
 
 /**

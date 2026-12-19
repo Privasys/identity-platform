@@ -13,7 +13,7 @@
  * here, like `methods` and `pitch`.
  */
 
-import { t } from './i18n';
+import { t } from './i18n/full';
 
 /** The external identity providers the identity provider can federate. */
 export const SOCIAL_PROVIDERS = ['github', 'google', 'microsoft', 'linkedin'] as const;

@@ -33,6 +33,8 @@ export interface GateResult {
 export interface GateRun {
     done: Promise<GateResult>;
     cancel: () => void;
+    /** Draw the gate in another language (a tag). */
+    setLocale: (locale: string) => void;
 }
 
 const HIDDEN = 'position:fixed;width:0;height:0;border:none;opacity:0;pointer-events:none;';
@@ -71,6 +73,9 @@ export function openGate(opts: {
 
     let settle: { resolve: (r: GateResult) => void; reject: (e: Error) => void } | null = null;
     const done = new Promise<GateResult>((resolve, reject) => { settle = { resolve, reject }; });
+    // Whether the frame has said it is ready: until then a language goes in
+    // the init's config, after it in a message.
+    let ready = false;
     const post = (msg: Record<string, unknown>): void => {
         iframe.contentWindow?.postMessage(msg, authOrigin);
     };
@@ -132,6 +137,7 @@ export function openGate(opts: {
         if (!data || typeof data.type !== 'string') return;
         switch (data.type) {
             case 'privasys:ready': {
+                ready = true;
                 const mismatch = checkFrame(data, frameUrl);
                 if (mismatch) {
                     console.error('[privasys]', mismatch.message);
@@ -206,5 +212,12 @@ export function openGate(opts: {
     };
     window.addEventListener('message', handler);
 
-    return { done, cancel: () => fail(new Error('Authentication cancelled')) };
+    return {
+        done,
+        cancel: () => fail(new Error('Authentication cancelled')),
+        setLocale: (locale: string) => {
+            if (!ready) opts.config.locale = locale;
+            else post({ type: 'privasys:locale', locale, clientId: opts.config.clientId });
+        },
+    };
 }

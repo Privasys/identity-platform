@@ -8,7 +8,7 @@
 
 import type { AuthUIConfig } from '../ui';
 import { b64urlJson } from './tokens';
-import { t } from '../i18n';
+import { t } from '../i18n/full';
 
 /** A sign-in another device started and waits on (RFC 8628). */
 export interface DeviceRequest {

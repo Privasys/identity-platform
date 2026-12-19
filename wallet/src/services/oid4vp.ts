@@ -67,6 +67,10 @@ export function sdHash(c: CredentialObject, disclosures: readonly string[]): str
  * A credential's claim value against the value the holder chose: strings
  * compared as the verifier compares them (trimmed, case ignored), anything
  * else as JSON.
+ *
+ * Case ignored on purpose: privasys.id gives the app the presented value, so
+ * the app receives the spelling the verifier checked, which may differ in case
+ * from the one on the sign-in card. That is expected, not a bug.
  */
 export function sameClaimValue(claimValue: unknown, chosen: string): boolean {
     if (typeof claimValue === 'string') return claimValue.trim().toLowerCase() === chosen.trim().toLowerCase();

@@ -204,3 +204,27 @@ func TestAppKey(t *testing.T) {
 		t.Fatalf("own audience: %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+// A site with no registered client never gets an API key: its tokens come
+// from the sign-in frame only.
+func TestAPIKeyRefusesOriginClients(t *testing.T) {
+	s := newTestStore(t)
+	s.sectorOf = func(c string) string { return c } // as the registry answers for an origin: id
+	iss, err := tokens.NewIssuer(filepath.Join(t.TempDir(), "key.pem"), "https://privasys.id")
+	if err != nil {
+		t.Fatalf("issuer: %v", err)
+	}
+	userTok, err := iss.IssueAccessToken("user-1", "privasys-platform", nil, nil)
+	if err != nil {
+		t.Fatalf("user token: %v", err)
+	}
+	for _, c := range []string{"origin:https://anysite.example", " origin:http://localhost:3000"} {
+		r := httptest.NewRequest("POST", "/api-keys", strings.NewReader(`{"label":"k","client_id":"`+c+`"}`))
+		r.Header.Set("Authorization", "Bearer "+userTok)
+		rec := httptest.NewRecorder()
+		s.HandleCreateAPIKey(iss, "privasys-inference")(rec, r)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("%q: %d %s", c, rec.Code, rec.Body.String())
+		}
+	}
+}

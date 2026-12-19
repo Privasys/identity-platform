@@ -112,6 +112,12 @@ func (s *Store) HandleCreateAPIKey(issuer *tokens.Issuer, defaultAudience string
 			AppID string `json:"app_id"`
 		}
 		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body)
+		// A site with no registered client (clients.OriginClientPrefix) signs
+		// in through the sign-in frame only: never a year-long key for it.
+		if strings.HasPrefix(strings.TrimSpace(body.ClientID), "origin:") {
+			httpErr(w, http.StatusBadRequest, "a site with no registered client signs in through the Privasys sign-in frame only")
+			return
+		}
 		label := strings.TrimSpace(body.Label)
 		if label == "" {
 			label = "API key"

@@ -910,7 +910,7 @@
     "scanTryFrontCover": "If nothing happens, try the front cover.",
     "linesAgain": "Photograph the lines again",
     "mrzMismatchTitle": "The code didn't match the chip",
-    "mrzMismatchBody": "This usually means a look-alike character was misread (I vs 1, O vs 0, S vs 5, B vs 8, Z vs 2). Tap Photograph the lines again, hold the page flat and steady, then try again.",
+    "mrzMismatchBody": "This usually means a look-alike character was misread (I vs 1, O vs 0, S vs 5, B vs 8, Z vs 2). Tap ‘Photograph the lines again’, hold the page flat and steady, then try again.",
     "chipReadFailedTitle": "Could not read the chip",
     "unavailableTitle": "ID check unavailable",
     "unavailableBody": "{{reason}}\n\nThis is not a problem with your photo. Try again in a moment; if it persists, contact support.",

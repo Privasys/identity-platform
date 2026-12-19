@@ -943,7 +943,7 @@
     "scanTryFrontCover": "Jekk ma jiġri xejn, ipprova l-qoxra ta' quddiem.",
     "linesAgain": "Erġa' ħu ritratt tal-linji",
     "mrzMismatchTitle": "Il-kodiċi ma qabilx maċ-ċippa",
-    "mrzMismatchBody": "Dan normalment ifisser li karattru li jixbah lil ieħor inqara ħażin (I flok 1, O flok 0, S flok 5, B flok 8, Z flok 2). Agħfas Erġa' ħu ritratt tal-linji, żomm il-paġna ċatta u soda, u erġa' pprova.",
+    "mrzMismatchBody": "Dan normalment ifisser li karattru li jixbah lil ieħor inqara ħażin (I flok 1, O flok 0, S flok 5, B flok 8, Z flok 2). Agħfas “Erġa' ħu ritratt tal-linji”, żomm il-paġna ċatta u soda, u erġa' pprova.",
     "chipReadFailedTitle": "Iċ-ċippa ma setgħetx tinqara",
     "unavailableTitle": "Il-verifika tad-dokument mhijiex disponibbli",
     "unavailableBody": "{{reason}}\n\nDin mhijiex problema bir-ritratt tiegħek. Erġa' pprova fi ftit mumenti; jekk tibqa' sseħħ, ikkuntattja lis-sapport.",

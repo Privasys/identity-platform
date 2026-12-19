@@ -932,7 +932,7 @@
     "scanTryFrontCover": "Če se nič ne zgodi, poskusite s sprednjo platnico.",
     "linesAgain": "Znova fotografiraj vrstice",
     "mrzMismatchTitle": "Koda se ni ujemala s čipom",
-    "mrzMismatchBody": "To običajno pomeni, da je bil napačno prebran podobno videti znak (I proti 1, O proti 0, S proti 5, B proti 8, Z proti 2). Dotaknite se Znova fotografiraj vrstice, držite stran ravno in pri miru ter poskusite znova.",
+    "mrzMismatchBody": "To običajno pomeni, da je bil napačno prebran podobno videti znak (I proti 1, O proti 0, S proti 5, B proti 8, Z proti 2). Dotaknite se „Znova fotografiraj vrstice“, držite stran ravno in pri miru ter poskusite znova.",
     "chipReadFailedTitle": "Čipa ni bilo mogoče prebrati",
     "unavailableTitle": "Preverjanje dokumenta ni na voljo",
     "unavailableBody": "{{reason}}\n\nTo ni težava z vašo fotografijo. Poskusite znova čez trenutek; če se ponavlja, se obrnite na podporo.",

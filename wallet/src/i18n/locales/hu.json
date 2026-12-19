@@ -886,7 +886,7 @@
     "scanTryFrontCover": "Ha semmi sem történik, próbálja az első borítóval.",
     "linesAgain": "Sorok újrafényképezése",
     "mrzMismatchTitle": "A kód nem egyezett a chippel",
-    "mrzMismatchBody": "Ez rendszerint azt jelenti, hogy egy hasonló karaktert rosszul olvastunk be (I és 1, O és 0, S és 5, B és 8, Z és 2). Koppintson a Sorok újrafényképezése lehetőségre, tartsa az oldalt laposan és mozdulatlanul, majd próbálja újra.",
+    "mrzMismatchBody": "Ez rendszerint azt jelenti, hogy egy hasonló karaktert rosszul olvastunk be (I és 1, O és 0, S és 5, B és 8, Z és 2). Koppintson a „Sorok újrafényképezése” lehetőségre, tartsa az oldalt laposan és mozdulatlanul, majd próbálja újra.",
     "chipReadFailedTitle": "A chipet nem sikerült beolvasni",
     "unavailableTitle": "Az okmányellenőrzés nem érhető el",
     "unavailableBody": "{{reason}}\n\nEz nem a fényképével van összefüggésben. Próbálja meg újra egy pillanat múlva; ha továbbra is fennáll, forduljon a támogatáshoz.",

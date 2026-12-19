@@ -908,7 +908,7 @@
     "scanTryFrontCover": "Jeśli nic się nie dzieje, spróbuj z przednią okładką.",
     "linesAgain": "Sfotografuj wiersze ponownie",
     "mrzMismatchTitle": "Kod nie pasował do chipa",
-    "mrzMismatchBody": "Zwykle oznacza to, że podobnie wyglądający znak został źle odczytany (I i 1, O i 0, S i 5, B i 8, Z i 2). Dotknij Sfotografuj wiersze ponownie, przytrzymaj stronę płasko i nieruchomo, a następnie spróbuj jeszcze raz.",
+    "mrzMismatchBody": "Zwykle oznacza to, że podobnie wyglądający znak został źle odczytany (I i 1, O i 0, S i 5, B i 8, Z i 2). Dotknij „Sfotografuj wiersze ponownie”, przytrzymaj stronę płasko i nieruchomo, a następnie spróbuj jeszcze raz.",
     "chipReadFailedTitle": "Nie udało się odczytać chipa",
     "unavailableTitle": "Weryfikacja dokumentu niedostępna",
     "unavailableBody": "{{reason}}\n\nTo nie jest problem z Twoim zdjęciem. Spróbuj ponownie za chwilę; jeśli problem się utrzyma, skontaktuj się ze wsparciem.",

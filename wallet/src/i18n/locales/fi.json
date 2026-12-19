@@ -886,7 +886,7 @@
     "scanTryFrontCover": "Jos mitään ei tapahdu, kokeile etukantta.",
     "linesAgain": "Kuvaa rivit uudelleen",
     "mrzMismatchTitle": "Koodi ei vastannut sirua",
-    "mrzMismatchBody": "Yleensä tämä tarkoittaa, että toista muistuttava merkki luettiin väärin (I ja 1, O ja 0, S ja 5, B ja 8, Z ja 2). Napauta Kuvaa rivit uudelleen, pidä sivu tasaisena ja paikallaan, ja yritä uudestaan.",
+    "mrzMismatchBody": "Yleensä tämä tarkoittaa, että toista muistuttava merkki luettiin väärin (I ja 1, O ja 0, S ja 5, B ja 8, Z ja 2). Napauta ”Kuvaa rivit uudelleen”, pidä sivu tasaisena ja paikallaan, ja yritä uudestaan.",
     "chipReadFailedTitle": "Sirua ei voitu lukea",
     "unavailableTitle": "Henkilöllisyystarkistus ei ole käytettävissä",
     "unavailableBody": "{{reason}}\n\nTämä ei johdu kuvastasi. Yritä hetken kuluttua uudelleen; jos ongelma jatkuu, ota yhteyttä tukeen.",

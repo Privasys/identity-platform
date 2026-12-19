@@ -943,7 +943,7 @@
     "scanTryFrontCover": "Mura dtarlaíonn aon rud, bain triail as an gclúdach tosaigh.",
     "linesAgain": "Tóg grianghraf de na línte arís",
     "mrzMismatchTitle": "Níor mheaitseáil an cód leis an tsliseog",
-    "mrzMismatchBody": "Ciallaíonn sé seo de ghnáth gur léadh carachtar cosúil leis mícheart (I in aghaidh 1, O in aghaidh 0, S in aghaidh 5, B in aghaidh 8, Z in aghaidh 2). Tapáil Tóg grianghraf de na línte arís, coinnigh an leathanach cothrom agus socair, agus bain triail eile as.",
+    "mrzMismatchBody": "Ciallaíonn sé seo de ghnáth gur léadh carachtar cosúil leis mícheart (I in aghaidh 1, O in aghaidh 0, S in aghaidh 5, B in aghaidh 8, Z in aghaidh 2). Tapáil “Tóg grianghraf de na línte arís”, coinnigh an leathanach cothrom agus socair, agus bain triail eile as.",
     "chipReadFailedTitle": "Níorbh fhéidir an tsliseog a léamh",
     "unavailableTitle": "Níl seiceáil cáipéise ar fáil",
     "unavailableBody": "{{reason}}\n\nNí fadhb le do ghrianghraf é seo. Bain triail eile as i gceann nóiméid; má leanann sé ar aghaidh, déan teagmháil leis an tacaíocht.",

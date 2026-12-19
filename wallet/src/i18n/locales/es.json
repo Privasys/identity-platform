@@ -897,7 +897,7 @@
     "scanTryFrontCover": "Si no pasa nada, prueba con la cubierta delantera.",
     "linesAgain": "Volver a fotografiar las líneas",
     "mrzMismatchTitle": "El código no coincidía con el chip",
-    "mrzMismatchBody": "Normalmente significa que se ha leído mal un carácter parecido a otro (I y 1, O y 0, S y 5, B y 8, Z y 2). Toca Repetir la foto, sujeta la página plana y quieta, e inténtalo de nuevo.",
+    "mrzMismatchBody": "Normalmente significa que se ha leído mal un carácter parecido a otro (I y 1, O y 0, S y 5, B y 8, Z y 2). Toca Volver a fotografiar las líneas, sujeta la página plana y quieta, e inténtalo de nuevo.",
     "chipReadFailedTitle": "No se ha podido leer el chip",
     "unavailableTitle": "Verificación de identidad no disponible",
     "unavailableBody": "{{reason}}\n\nNo es un problema de tu foto. Inténtalo de nuevo en un momento; si persiste, ponte en contacto con soporte.",

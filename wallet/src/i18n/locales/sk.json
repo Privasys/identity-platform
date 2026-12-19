@@ -921,7 +921,7 @@
     "scanTryFrontCover": "Ak sa nič nedeje, skúste prednú stranu obalu.",
     "linesAgain": "Odfotiť riadky znova",
     "mrzMismatchTitle": "Kód sa nezhodoval s čipom",
-    "mrzMismatchBody": "Zvyčajne to znamená, že bol nesprávne prečítaný podobne vyzerajúci znak (I vs 1, O vs 0, S vs 5, B vs 8, Z vs 2). Ťuknite na Odfotiť znova, držte stranu rovno a nehybne a skúste to opäť.",
+    "mrzMismatchBody": "Zvyčajne to znamená, že bol nesprávne prečítaný podobne vyzerajúci znak (I vs 1, O vs 0, S vs 5, B vs 8, Z vs 2). Ťuknite na Odfotiť riadky znova, držte stranu rovno a nehybne a skúste to opäť.",
     "chipReadFailedTitle": "Čip sa nepodarilo načítať",
     "unavailableTitle": "Overenie dokladu nie je dostupné",
     "unavailableBody": "{{reason}}\n\nNie je to problém s vašou fotografiou. Skúste to o chvíľu znova; ak to pretrváva, kontaktujte podporu.",

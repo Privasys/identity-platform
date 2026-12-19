@@ -921,7 +921,7 @@
     "scanTryFrontCover": "Ako se ništa ne dogodi, pokušajte s prednjim koricama.",
     "linesAgain": "Ponovno fotografiraj retke",
     "mrzMismatchTitle": "Kod se nije podudarao s čipom",
-    "mrzMismatchBody": "To obično znači da je slično izgledajući znak pogrešno pročitan (I naspram 1, O naspram 0, S naspram 5, B naspram 8, Z naspram 2). Dodirnite Snimi ponovno, držite stranicu ravno i mirno pa pokušajte opet.",
+    "mrzMismatchBody": "To obično znači da je slično izgledajući znak pogrešno pročitan (I naspram 1, O naspram 0, S naspram 5, B naspram 8, Z naspram 2). Dodirnite Ponovno fotografiraj retke, držite stranicu ravno i mirno pa pokušajte opet.",
     "chipReadFailedTitle": "Čip nije bilo moguće pročitati",
     "unavailableTitle": "Provjera dokumenta nije dostupna",
     "unavailableBody": "{{reason}}\n\nOvo nije problem s vašom fotografijom. Pokušajte ponovno za koji trenutak; ako se nastavi, obratite se podršci.",

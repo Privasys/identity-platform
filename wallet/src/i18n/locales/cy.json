@@ -954,7 +954,7 @@
     "scanTryFrontCover": "Os nad oes dim yn digwydd, rhowch gynnig ar y clawr blaen.",
     "linesAgain": "Tynnu llun o'r llinellau eto",
     "mrzMismatchTitle": "Nid oedd y cod yn cyfateb i'r sglodyn",
-    "mrzMismatchBody": "Fel rheol mae hyn yn golygu bod nod tebyg wedi'i gamddarllen (I yn erbyn 1, O yn erbyn 0, S yn erbyn 5, B yn erbyn 8, Z yn erbyn 2). Tapiwch Tynnu llun eto, daliwch y dudalen yn wastad ac yn llonydd, yna ceisiwch eto.",
+    "mrzMismatchBody": "Fel rheol mae hyn yn golygu bod nod tebyg wedi'i gamddarllen (I yn erbyn 1, O yn erbyn 0, S yn erbyn 5, B yn erbyn 8, Z yn erbyn 2). Tapiwch Tynnu llun o'r llinellau eto, daliwch y dudalen yn wastad ac yn llonydd, yna ceisiwch eto.",
     "chipReadFailedTitle": "Methwyd â darllen y sglodyn",
     "unavailableTitle": "Nid yw'r gwiriad dogfen ar gael",
     "unavailableBody": "{{reason}}\n\nNid problem gyda'ch llun yw hon. Ceisiwch eto mewn eiliad; os yw'n parhau, cysylltwch â'r tîm cymorth.",

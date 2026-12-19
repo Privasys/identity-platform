@@ -897,7 +897,7 @@
     "scanTryFrontCover": "Si rien ne se passe, essayez la couverture avant.",
     "linesAgain": "Rephotographier les lignes",
     "mrzMismatchTitle": "Le code ne correspondait pas à la puce",
-    "mrzMismatchBody": "Cela signifie généralement qu'un caractère ressemblant à un autre a été mal lu (I et 1, O et 0, S et 5, B et 8, Z et 2). Touchez Reprendre la photo, tenez la page à plat sans bouger, puis réessayez.",
+    "mrzMismatchBody": "Cela signifie généralement qu'un caractère ressemblant à un autre a été mal lu (I et 1, O et 0, S et 5, B et 8, Z et 2). Touchez Rephotographier les lignes, tenez la page à plat sans bouger, puis réessayez.",
     "chipReadFailedTitle": "Impossible de lire la puce",
     "unavailableTitle": "Contrôle d'identité indisponible",
     "unavailableBody": "{{reason}}\n\nCela ne vient pas de votre photo. Réessayez dans un instant ; si le problème persiste, contactez le support.",

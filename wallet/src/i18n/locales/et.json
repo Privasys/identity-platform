@@ -910,7 +910,7 @@
     "scanTryFrontCover": "Kui midagi ei juhtu, proovige esikaant.",
     "linesAgain": "Pildista read uuesti",
     "mrzMismatchTitle": "Kood ei sobinud kiibiga",
-    "mrzMismatchBody": "Tavaliselt tähendab see, et sarnase kujuga märk loeti valesti (I vs 1, O vs 0, S vs 5, B vs 8, Z vs 2). Puudutage Tee foto uuesti, hoidke lehekülg tasaselt ja paigal ning proovige uuesti.",
+    "mrzMismatchBody": "Tavaliselt tähendab see, et sarnase kujuga märk loeti valesti (I vs 1, O vs 0, S vs 5, B vs 8, Z vs 2). Puudutage Pildista read uuesti, hoidke lehekülg tasaselt ja paigal ning proovige uuesti.",
     "chipReadFailedTitle": "Kiipi ei õnnestunud lugeda",
     "unavailableTitle": "Dokumendi kontroll pole saadaval",
     "unavailableBody": "{{reason}}\n\nTegemist pole teie fotoga seotud probleemiga. Proovige hetke pärast uuesti; kui see jätkub, võtke ühendust toega.",

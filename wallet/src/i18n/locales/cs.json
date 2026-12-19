@@ -897,7 +897,7 @@
     "scanTryFrontCover": "Pokud se nic neděje, zkuste přední desky.",
     "linesAgain": "Vyfotit řádky znovu",
     "mrzMismatchTitle": "Kód neodpovídal čipu",
-    "mrzMismatchBody": "Obvykle to znamená, že byl špatně načten podobně vypadající znak (I a 1, O a 0, S a 5, B a 8, Z a 2). Klepněte na Pořídit snímek znovu, držte stránku naplocho a bez pohybu a zkuste to znovu.",
+    "mrzMismatchBody": "Obvykle to znamená, že byl špatně načten podobně vypadající znak (I a 1, O a 0, S a 5, B a 8, Z a 2). Klepněte na Vyfotit řádky znovu, držte stránku naplocho a bez pohybu a zkuste to znovu.",
     "chipReadFailedTitle": "Čip se nepodařilo načíst",
     "unavailableTitle": "Ověření dokladu není dostupné",
     "unavailableBody": "{{reason}}\n\nNení to problém vaší fotografie. Zkuste to za chvíli znovu; pokud potíže přetrvávají, obraťte se na podporu.",

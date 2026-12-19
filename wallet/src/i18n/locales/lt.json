@@ -921,7 +921,7 @@
     "scanTryFrontCover": "Jei nieko nevyksta, pabandykite priekinį viršelį.",
     "linesAgain": "Fotografuoti eilutes iš naujo",
     "mrzMismatchTitle": "Kodas neatitiko lusto",
-    "mrzMismatchBody": "Paprastai tai reiškia, kad panašiai atrodantis simbolis buvo nuskaitytas neteisingai (I ir 1, O ir 0, S ir 5, B ir 8, Z ir 2). Bakstelėkite Fotografuoti iš naujo, laikykite puslapį lygiai ir nejudindami, tada bandykite dar kartą.",
+    "mrzMismatchBody": "Paprastai tai reiškia, kad panašiai atrodantis simbolis buvo nuskaitytas neteisingai (I ir 1, O ir 0, S ir 5, B ir 8, Z ir 2). Bakstelėkite Fotografuoti eilutes iš naujo, laikykite puslapį lygiai ir nejudindami, tada bandykite dar kartą.",
     "chipReadFailedTitle": "Nepavyko nuskaityti lusto",
     "unavailableTitle": "Dokumento patikra nepasiekiama",
     "unavailableBody": "{{reason}}\n\nTai ne jūsų nuotraukos problema. Bandykite dar kartą po akimirkos; jei kartojasi, kreipkitės į pagalbos tarnybą.",

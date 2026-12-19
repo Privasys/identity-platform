@@ -886,7 +886,7 @@
     "scanTryFrontCover": "Wenn nichts passiert, versuchen Sie es mit dem vorderen Umschlag.",
     "linesAgain": "Zeilen erneut fotografieren",
     "mrzMismatchTitle": "Der Code stimmte nicht mit dem Chip überein",
-    "mrzMismatchBody": "Meist wurde ein ähnlich aussehendes Zeichen falsch gelesen (I und 1, O und 0, S und 5, B und 8, Z und 2). Tippen Sie auf Foto wiederholen, halten Sie die Seite flach und ruhig, und versuchen Sie es erneut.",
+    "mrzMismatchBody": "Meist wurde ein ähnlich aussehendes Zeichen falsch gelesen (I und 1, O und 0, S und 5, B und 8, Z und 2). Tippen Sie auf Zeilen erneut fotografieren, halten Sie die Seite flach und ruhig, und versuchen Sie es erneut.",
     "chipReadFailedTitle": "Der Chip konnte nicht gelesen werden",
     "unavailableTitle": "Ausweisprüfung nicht verfügbar",
     "unavailableBody": "{{reason}}\n\nDas liegt nicht an Ihrem Foto. Versuchen Sie es gleich noch einmal; wenn es weiterhin auftritt, wenden Sie sich an den Support.",

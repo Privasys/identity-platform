@@ -886,7 +886,7 @@
     "scanTryFrontCover": "Om inget händer, prova det främre omslaget.",
     "linesAgain": "Fotografera raderna igen",
     "mrzMismatchTitle": "Koden matchade inte chippet",
-    "mrzMismatchBody": "Oftast betyder det att ett tecken som liknar ett annat lästes fel (I och 1, O och 0, S och 5, B och 8, Z och 2). Tryck på Ta om bilden, håll sidan plan och stilla, och försök igen.",
+    "mrzMismatchBody": "Oftast betyder det att ett tecken som liknar ett annat lästes fel (I och 1, O och 0, S och 5, B och 8, Z och 2). Tryck på Fotografera raderna igen, håll sidan plan och stilla, och försök igen.",
     "chipReadFailedTitle": "Chippet kunde inte läsas",
     "unavailableTitle": "Id-kontrollen är inte tillgänglig",
     "unavailableBody": "{{reason}}\n\nDet beror inte på din bild. Försök igen om en stund; om det fortsätter, kontakta supporten.",

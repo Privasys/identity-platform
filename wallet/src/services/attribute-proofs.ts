@@ -21,7 +21,7 @@
 
 import { sha256 } from '@/services/crypto';
 
-import { attest, disclose, proofMaterial, reverifiesProof, verifierPastCutOff, type AttestKind, type AttributeProof } from '@/services/attribute-verifier';
+import { attest, proofMaterial, reverifiesProof, verifierPastCutOff, type AttestKind, type AttributeProof } from '@/services/attribute-verifier';
 import { useProfileStore, type ProfileAttribute, type VerificationRecord } from '@/stores/profile';
 import { isDisclosableProof } from '@/services/attribute-verified';
 import { oldProofsCheckedAt, retireProofJti, setOldProofsCheckedAt } from '@/services/retired-artefacts';
@@ -144,33 +144,37 @@ async function proofForThisDevice(key: string, value: string, record: Verificati
 }
 
 /**
- * A fresh disclosure of the proof for `key` = `value`, addressed to one app
- * (its client id), for privasys.id to relay inside the sign-in. Undefined when
- * there is no proof, or it could not be disclosed: the sign-in goes on, the
- * value is then simply not verified for that app.
+ * The source check for `key` = `value` as a credential request sends it: the
+ * verifier's dual-signed proof object, bound to this device. Null when the
+ * wallet holds none in the form signed since the verifier's cut-off, or it
+ * could not be had. A check made on another of the holder's devices is
+ * rebound first; the verifier's answer is itself a new source proof, which
+ * starts a pool fill by itself (credential-pool), so 'rebound' is returned and
+ * the caller waits for that fill instead of starting another.
  */
-export async function disclosureFor(key: string, value: string, clientId: string, sub: string, nonce: string): Promise<string | undefined> {
+export async function sourceProofFor(key: string, value: string): Promise<unknown | 'rebound' | null> {
     const record = proofRecordFor(key, value);
-    if (!record?.proof) {
-        // Said out loud: the value then reaches the app unverified, and a
-        // silent miss here is what hid a dropped proof (2026-11-21).
-        console.warn(`[attribute-proofs] no proof for ${key}: disclosed without one`);
-        return undefined;
+    if (!record?.proof || isOldFormProof(record)) {
+        console.warn(`[attribute-proofs] no source check for ${key} in the current form`);
+        return null;
     }
     try {
-        const proof = await proofForThisDevice(key, value, record);
-        return await disclose(proof, clientId, sub, nonce);
+        if (record.proofDevice !== (await thisDeviceBinding())) {
+            await proofForThisDevice(key, value, record);
+            return 'rebound';
+        }
+        return JSON.parse(record.proof);
     } catch (e: any) {
         if (reverifiesProof(e)) {
-            // The verifier no longer accepts this proof's format. Not a
-            // failure for the holder: the proof goes, so the attribute shows
-            // as not verified and offers its usual check again.
+            // The verifier no longer takes this proof. Not a failure for the
+            // holder: the proof goes, so the detail shows as not verified and
+            // offers its usual check again.
             retireProof(key, value, record.proof);
             console.warn(`[attribute-proofs] ${key}: the verifier asks for it to be verified again; the old proof is dropped`);
-            return undefined;
+            return null;
         }
-        console.warn(`[attribute-proofs] ${key} not disclosed:`, e?.message ?? e);
-        return undefined;
+        console.warn(`[attribute-proofs] ${key}: the source check could not be used:`, e?.message ?? e);
+        return null;
     }
 }
 

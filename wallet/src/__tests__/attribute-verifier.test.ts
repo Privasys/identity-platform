@@ -13,7 +13,7 @@ jest.mock('../../modules/native-ratls/src/index', () => ({}));
 
 import { p256 } from '@noble/curves/nist.js';
 
-import { attestMessage, canonicalJson, discloseMessage, materialDigest } from '@/services/attribute-verifier';
+import { attestMessage, canonicalJson, materialDigest } from '@/services/attribute-verifier';
 import { deriveHolderKey } from '@/services/holder-keys';
 
 // Produced by the Attribute Verifier's own Go code (jose.Canonical and
@@ -52,11 +52,5 @@ describe('attribute verifier wire format', () => {
         const sig = p256.sign(msg, secretKey);
         expect(sig).toHaveLength(64);
         expect(p256.verify(sig, msg, publicKey)).toBe(true);
-    });
-
-    it('builds the disclosure message with its fields in order', () => {
-        expect(new TextDecoder().decode(discloseMessage('jti-1', 'client-1', 'sub-1', 'n-1', 1700000000))).toBe(
-            '{"nonce":"n-1","op":"disclose","proof":"jti-1","rp_id":"client-1","sub":"sub-1","ts":1700000000}',
-        );
     });
 });

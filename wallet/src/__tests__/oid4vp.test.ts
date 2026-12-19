@@ -111,6 +111,19 @@ describe('the credential presented', () => {
         (readCredential as jest.Mock).mockResolvedValue(JSON.stringify(credential()));
         expect(await findPresentable(req, now)).toBeNull();
     });
+
+    it('holds the value the holder chose, or is not presented', async () => {
+        const req = readPresentationRequest(request())!;
+        const other = { ...credential(), signatures: [{ ...credential().signatures[0], header: { disclosures: [disc('email', 'z@b.example'), D.jti] } }, credential().signatures[1]] };
+        (listCredentials as jest.Mock).mockResolvedValue([entry('newer-other-address', '', 5), entry('chosen-address', '', 1)]);
+        (readCredential as jest.Mock).mockImplementation(async (id: string) => JSON.stringify(id === 'newer-other-address' ? other : credential()));
+        const p = await findPresentable(req, now, { email: 'A@B.example ' });
+        expect(p?.entry.id).toBe('chosen-address');
+        // Only the claims chosen: name is asked for and held, but not chosen.
+        expect(p?.claims.map((c) => c.name)).toEqual(['email']);
+        expect(await findPresentable(req, now, { email: 'nobody@b.example' })).toBeNull();
+        expect(await findPresentable(req, now, {})).toBeNull();
+    });
 });
 
 describe('the presentation', () => {

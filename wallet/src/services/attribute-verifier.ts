@@ -159,11 +159,6 @@ function mailStartMessage(email: string, challenge: string): Uint8Array {
     return utf8(canonicalJson({ op: 'mail_start', email, challenge }));
 }
 
-/** The message the device key alone signs for a disclosure. */
-export function discloseMessage(proofJti: string, rpId: string, sub: string, nonce: string, ts: number): Uint8Array {
-    return utf8(canonicalJson({ op: 'disclose', proof: proofJti, rp_id: rpId, sub, nonce, ts }));
-}
-
 // ---------------------------------------------------------------- keys
 
 function seed(): string {
@@ -416,32 +411,6 @@ export async function startMailCode(
         maxAttempts: r.max_attempts,
         resendAfter: r.resend_after,
     };
-}
-
-/** The `jti` of a proof JWS, read from its payload. */
-function proofJti(proof: string): string {
-    const payload = JSON.parse(new TextDecoder().decode(base64urlToBytes(proof.split('.')[1] ?? '')));
-    if (typeof payload?.jti !== 'string') throw new Error('attribute verifier: a proof without a jti');
-    return payload.jti;
-}
-
-/**
- * A fresh, audience-bound disclosure of a proof for one relying party, signed
- * by the device key alone. privasys.id relays it inside the sign-in.
- */
-export async function disclose(proof: string, rpId: string, sub: string, nonce: string): Promise<string> {
-    const ts = Math.floor(Date.now() / 1000);
-    const msg = discloseMessage(proofJti(proof), rpId, sub, nonce, ts);
-    const r = await post<{ token: string }>('/disclose', {
-        proof,
-        rp_id: rpId,
-        sub,
-        nonce,
-        ts,
-        device: await deviceBlock(msg),
-        wia: await wia(),
-    });
-    return r.token;
 }
 
 /** Forget the resolved verifier (a new build published, a failed attestation). */

@@ -30,14 +30,14 @@ jest.mock('../../modules/native-ratls/src/index', () => ({ post: jest.fn() }));
 jest.mock('../../modules/native-keys/src/index', () => ({
     getPublicKey: jest.fn(async () => ({ publicKey: 'AQ' })),
 }));
-const mockDisclose = jest.fn();
+const mockAttest = jest.fn();
 jest.mock('@/services/attribute-verifier', () => {
     const actual = jest.requireActual('@/services/attribute-verifier');
-    return { ...actual, disclose: (...a: unknown[]) => mockDisclose(...a), attest: jest.fn() };
+    return { ...actual, attest: (...a: unknown[]) => mockAttest(...a) };
 });
 
 import { AttributeVerifierError, reverifiesProof } from '@/services/attribute-verifier';
-import { disclosureFor, thisDeviceBinding } from '@/services/attribute-proofs';
+import { sourceProofFor, thisDeviceBinding } from '@/services/attribute-proofs';
 import { VerifierHttpError } from '@/services/kyc-errors';
 import { loadKycRecords, retireIvr, saveKycRecord, scrubRetiredArtefacts } from '@/services/kyc';
 import { clearRetiredArtefacts, loadRetired, retireIvrRecord, retireProofJti } from '@/services/retired-artefacts';
@@ -83,10 +83,12 @@ describe('the attribute verifier’s answer', () => {
 });
 
 const OLD_PROOF = 'aGVhZA.eyJqdGkiOiJvbGQifQ.c2ln';
+/** A proof in the form signed since the cut-off, made on another of the holder's devices. */
+const NEW_PROOF = JSON.stringify({ payload: 'cA', signatures: [{ protected: 'aA', signature: 'cw' }] });
 const OTHER = { verifier: 'google', method: 'oidc', assurance: 'provider', verifiedAt: 1 };
 
-async function profileWithProof() {
-    const device = await thisDeviceBinding();
+async function profileWithProof(proof = OLD_PROOF, onDevice?: string) {
+    const device = onDevice ?? (await thisDeviceBinding());
     useProfileStore.setState({
         profile: {
             attributes: [
@@ -94,7 +96,7 @@ async function profileWithProof() {
                     key: 'email',
                     value: 'holder@example.org',
                     verifications: [
-                        { verifier: 'google', method: 'oidc', assurance: 'provider', verifiedAt: 1, proof: OLD_PROOF, proofDevice: device, proofSalt: 's' },
+                        { verifier: 'google', method: 'oidc', assurance: 'provider', verifiedAt: 1, proof, proofDevice: device, proofSalt: 's' },
                         OTHER,
                     ],
                 },
@@ -105,31 +107,32 @@ async function profileWithProof() {
 const verificationsOf = () => useProfileStore.getState().profile!.attributes[0]!.verifications ?? [];
 
 describe('a proof the attribute verifier no longer accepts', () => {
-    beforeEach(() => mockDisclose.mockReset());
+    beforeEach(() => mockAttest.mockReset());
+    const elsewhere = () => profileWithProof(NEW_PROOF, 'another-device');
 
     it('is dropped, and the sign-in goes on without it rather than failing', async () => {
-        await profileWithProof();
-        mockDisclose.mockRejectedValue(new AttributeVerifierError(409, 'verify again', { code: 'reverify', artefact: 'proof' }));
-        await expect(disclosureFor('email', 'holder@example.org', 'client', 'sub', 'nonce')).resolves.toBeUndefined();
-        expect(verificationsOf().some((v) => v.proof === OLD_PROOF)).toBe(false);
+        await elsewhere();
+        mockAttest.mockRejectedValue(new AttributeVerifierError(409, 'verify again', { code: 'reverify', artefact: 'proof' }));
+        await expect(sourceProofFor('email', 'holder@example.org')).resolves.toBeNull();
+        expect(verificationsOf().some((v) => v.proof === NEW_PROOF)).toBe(false);
         // Only that proof: the attribute's other records stay.
         expect(verificationsOf()).toEqual([OTHER]);
     });
 
     it('is kept when the answer names the ID receipt, or no artefact', async () => {
         for (const body of [{ code: 'reverify', artefact: 'ivr' }, { code: 'reverify' }]) {
-            await profileWithProof();
-            mockDisclose.mockRejectedValue(new AttributeVerifierError(409, 'verify again', body));
-            await expect(disclosureFor('email', 'holder@example.org', 'client', 'sub', 'nonce')).resolves.toBeUndefined();
-            expect(verificationsOf().some((v) => v.proof === OLD_PROOF)).toBe(true);
+            await elsewhere();
+            mockAttest.mockRejectedValue(new AttributeVerifierError(409, 'verify again', body));
+            await expect(sourceProofFor('email', 'holder@example.org')).resolves.toBeNull();
+            expect(verificationsOf().some((v) => v.proof === NEW_PROOF)).toBe(true);
         }
     });
 
     it('is kept on any other refusal', async () => {
-        await profileWithProof();
-        mockDisclose.mockRejectedValue(new AttributeVerifierError(422, 'bad tag', { error: 'bad tag' }));
-        await expect(disclosureFor('email', 'holder@example.org', 'client', 'sub', 'nonce')).resolves.toBeUndefined();
-        expect(verificationsOf().some((v) => v.proof === OLD_PROOF)).toBe(true);
+        await elsewhere();
+        mockAttest.mockRejectedValue(new AttributeVerifierError(422, 'bad tag', { error: 'bad tag' }));
+        await expect(sourceProofFor('email', 'holder@example.org')).resolves.toBeNull();
+        expect(verificationsOf().some((v) => v.proof === NEW_PROOF)).toBe(true);
     });
 });
 
@@ -186,7 +189,7 @@ describe('what a verifier no longer accepts does not come back', () => {
 
     beforeEach(() => {
         mockStore.clear();
-        mockDisclose.mockReset();
+        mockAttest.mockReset();
     });
 
     it('an ID check record from another phone or a backup is not saved again', async () => {
@@ -224,8 +227,7 @@ describe('what a verifier no longer accepts does not come back', () => {
 
     it('a dropped proof that comes back with the profile is removed again, and only it', async () => {
         await profileWithProof();
-        mockDisclose.mockRejectedValue(new AttributeVerifierError(409, 'verify again', { code: 'reverify', artefact: 'proof' }));
-        await disclosureFor('email', 'holder@example.org', 'client', 'sub', 'nonce');
+        await retireProofJti(OLD_PROOF);
         await flush();
         expect((await loadRetired()).proofJtis).toEqual(['old']);
         // Device sync brings the old proof back.

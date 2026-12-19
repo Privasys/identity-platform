@@ -6,12 +6,10 @@
  *
  * resolveRequestedAttributes turns the consent-approved set into the values
  * that leave the wallet (raw, a disclosure token, or the presence proof).
- * patchSessionAttributes delivers them, with the email's proof, on the IdP's
- * auth code; patchSessionAttributesFirst bounds how long that may hold the
- * relay.
+ * patchSessionAttributes delivers them on the IdP's auth code;
+ * patchSessionAttributesFirst bounds how long that may hold the relay.
  */
 
-import { disclosureFor } from '@/services/attribute-proofs';
 import {
     selfAssertedValue,
     ATTRIBUTE_MAP,
@@ -152,16 +150,17 @@ export const SESSION_PATCH_GRACE_MS = 8_000;
  * wallet is the only party that can. IdP-brokered payloads only (clientId
  * set, origin = the IdP); best-effort, since the sign-in itself already
  * succeeded.
+ *
+ * These values are what the holder states. Whether a checkable one (an email,
+ * a phone number) is verified for the app is decided by privasys.id from the
+ * sign-in's verifier credential (sign-in-presentation), never from this patch.
  */
 export async function patchSessionAttributes(
     payload: QRPayload,
     attributes: Record<string, string> | undefined,
-    /** The subject the app knows the holder by, for the email's disclosure. */
-    sub?: string,
 ): Promise<void> {
     if (!payload.clientId || !attributes || Object.keys(attributes).length === 0) return;
     if (!payload.origin || !isIdpHost(payload.origin)) return;
-    const body = await withEmailProof(payload, attributes, sub);
     // Bounded: on a slow link an unanswered request must not be left open for
     // minutes (fetch has no timeout of its own).
     const abort = new AbortController();
@@ -170,7 +169,7 @@ export async function patchSessionAttributes(
         await fetch(`${IDP_URL}/session/complete`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ session_id: payload.sessionId, attributes: body }),
+            body: JSON.stringify({ session_id: payload.sessionId, attributes }),
             signal: abort.signal,
         });
     } catch (e: any) {
@@ -178,35 +177,6 @@ export async function patchSessionAttributes(
     } finally {
         clearTimeout(timer);
     }
-}
-
-/**
- * The patch body: the attributes, and, when an email is among them, the
- * Attribute Verifier's proof for it as `email_proof`.
- *
- * The proof that the address was checked rides on the patch and nowhere else:
- * privasys.id reads it to decide `email_verified`, and without it that claim
- * is false, which is the truth about an address the holder simply typed. It
- * goes on this direct call to privasys.id rather than through the relay,
- * which the browser can read.
- *
- * The proof is disclosed afresh to this app only, inside the sign-in's
- * biometric grace, so there is no extra prompt; best effort. `sub` is the
- * app's pairwise subject, the one the disclosure names; never the holder's
- * account-wide id, which every app would share.
- */
-export async function withEmailProof(
-    payload: QRPayload,
-    attributes: Record<string, string>,
-    sub?: string,
-): Promise<Record<string, string>> {
-    if (!attributes.email || !payload.clientId) return attributes;
-    if (!sub) {
-        console.warn('[connect] no app subject: the email is sent without its proof, so unverified');
-        return attributes;
-    }
-    const proof = await disclosureFor('email', attributes.email, payload.clientId, sub, payload.sessionId);
-    return proof ? { ...attributes, email_proof: proof } : attributes;
 }
 
 /**
@@ -223,9 +193,8 @@ export async function withEmailProof(
 export async function patchSessionAttributesFirst(
     payload: QRPayload,
     attributes: Record<string, string> | undefined,
-    sub?: string,
 ): Promise<void> {
-    const patch = patchSessionAttributes(payload, attributes, sub).catch((e: any) =>
+    const patch = patchSessionAttributes(payload, attributes).catch((e: any) =>
         console.warn('[CONNECT] session attribute patch failed:', e?.message ?? e),
     );
     let timer: ReturnType<typeof setTimeout> | undefined;

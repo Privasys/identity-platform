@@ -75,7 +75,7 @@ import { issueEncAuthForSignIn, NotThisSession } from '@/services/encauth';
 import { CREDITS_PER_GBP, formatCap, grantSpendConsent, startingSpendCap } from '@/services/spend-api';
 import { bindSpendConsent } from '@/services/spend-binding';
 import * as fido2 from '@/services/fido2';
-import { attributeLabel, profileName } from '@/services/attributes';
+import { attributeLabel, profileName, selfAssertedValue } from '@/services/attributes';
 import {
     buildConsentPlan,
     defaultConsentSelection,
@@ -97,7 +97,7 @@ import {
     signInGate,
 } from '@/services/connect-flow';
 import { answerSignInScreen, commitSignInConsent, rememberedConsent } from '@/services/sign-in-consent';
-import { preparePresentation, sendPresentation } from '@/services/sign-in-presentation';
+import { chosenClaimValues, preparePresentation, sendPresentation } from '@/services/sign-in-presentation';
 import { signsSilently } from '../../modules/native-keys/src/signing-window';
 import { readSignInPayload, type QRPayload, type SealedExtraApp } from '@/services/sign-in-payload';
 import { RequestRefused, resolveSignIn, voucherCardNeeded } from '@/services/sign-in-request';
@@ -265,6 +265,11 @@ function ConnectFlow() {
     }, [qr]);
     /** The set gating this sign-in's disclosures, once the gate has decided it. */
     const approvedAttrsRef = useRef<Set<string> | null>(null);
+    /** The values the holder chose to share for an F5 request's claims, from the profile as it is now. */
+    const chosenForPresentation = (request: NonNullable<QRPayload['presentationRequest']>) => {
+        const profile = useProfileStore.getState().profile;
+        return chosenClaimValues(request, approvedAttrsRef.current, (claim) => (profile ? selfAssertedValue(profile, claim) : undefined));
+    };
     /**
      * The set the app approval screen committed, once the holder has approved
      * it there. That screen decided the request in full, so the gate lets the
@@ -1192,7 +1197,7 @@ function ConnectFlow() {
             // Verifier credentials the sign-in asks for (privasys.id's statement
             // only): prepared, with the sign-in's own Face ID, before the passkey.
             const presentation = payload.presentationRequest
-                ? await preparePresentation(payload.presentationRequest, t('connect.signInRequest'), t('common.cancel'))
+                ? await preparePresentation(payload.presentationRequest, chosenForPresentation(payload.presentationRequest), t('connect.signInRequest'), t('common.cancel'))
                 : null;
             const registerOnce = () =>
                 fido2.register(
@@ -1290,7 +1295,7 @@ function ConnectFlow() {
             // Verifier credentials the sign-in asks for (privasys.id's statement
             // only): prepared, with the sign-in's own Face ID, before the passkey.
             const presentation = payload.presentationRequest
-                ? await preparePresentation(payload.presentationRequest, t('connect.signInRequest'), t('common.cancel'))
+                ? await preparePresentation(payload.presentationRequest, chosenForPresentation(payload.presentationRequest), t('connect.signInRequest'), t('common.cancel'))
                 : null;
             const result = await fido2.authenticate(
                 payload.origin,

@@ -419,7 +419,7 @@ export async function finishSignIn(input: SignInFinish): Promise<SignInFinishOut
     await withinVoucherWait(input.voucher());
 
     // Device-flow attribute delivery, ahead of the relay.
-    await patchSessionAttributesFirst(payload, attributes, ceremony.subject);
+    await patchSessionAttributesFirst(payload, attributes);
 
     // privasys.id's handle for this identity and site, which lets the browser
     // reach every phone of the identity next time. Asked for only with a

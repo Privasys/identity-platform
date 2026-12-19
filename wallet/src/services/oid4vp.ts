@@ -63,6 +63,20 @@ export function sdHash(c: CredentialObject, disclosures: readonly string[]): str
     return bytesToBase64url(sha256(new TextEncoder().encode(S)));
 }
 
+/**
+ * A credential's claim value against the value the holder chose: strings
+ * compared as the verifier compares them (trimmed, case ignored), anything
+ * else as JSON.
+ */
+export function sameClaimValue(claimValue: unknown, chosen: string): boolean {
+    if (typeof claimValue === 'string') return claimValue.trim().toLowerCase() === chosen.trim().toLowerCase();
+    try {
+        return JSON.stringify(claimValue) === JSON.stringify(JSON.parse(chosen));
+    } catch {
+        return false;
+    }
+}
+
 /** A credential the wallet could present for this request: its entry, and the claims it can disclose. */
 export interface Presentable {
     entry: CredentialEntry;
@@ -81,8 +95,17 @@ export interface Presentable {
  * The credential to present: one already given to this app, else one from the
  * pool; with a vct the request accepts, not expired, disclosing at least one
  * claim asked for. Null when there is none (the wallet then answers "none").
+ *
+ * With `chosen` (claim name to the value the holder chose to share on the
+ * sign-in card), only claims named there count, and only where the
+ * credential's value is that value: a credential issued for another of the
+ * holder's addresses is never presented in place of the one chosen.
  */
-export async function findPresentable(req: PresentationRequest, nowSeconds = Math.floor(Date.now() / 1000)): Promise<Presentable | null> {
+export async function findPresentable(
+    req: PresentationRequest,
+    nowSeconds = Math.floor(Date.now() / 1000),
+    chosen?: Readonly<Record<string, string>>,
+): Promise<Presentable | null> {
     const all = await listCredentials();
     const entries = all.filter((e) => e.exp > nowSeconds + 60 && (e.appId === req.clientId || e.appId === ''));
     // The app's own first, then the pool, newest first.
@@ -100,7 +123,8 @@ export async function findPresentable(req: PresentationRequest, nowSeconds = Mat
         if (typeof payload?.vct !== 'string' || !req.vct.includes(payload.vct)) continue;
         const claims = (c.signatures[0].header?.disclosures ?? [])
             .map(disclosed)
-            .filter((d): d is { name: string; value: unknown } => !!d && req.claims.includes(d.name));
+            .filter((d): d is { name: string; value: unknown } => !!d && req.claims.includes(d.name))
+            .filter((d) => !chosen || (Object.prototype.hasOwnProperty.call(chosen, d.name) && sameClaimValue(d.value, chosen[d.name])));
         if (claims.length === 0) continue;
         const live = entry.appId === '' ? all.find((e) => e.appId === req.clientId && e.bound && e.exp > nowSeconds && e.id !== entry.id) : undefined;
         return live ? { entry, claims, replaces: live } : { entry, claims };

@@ -24,6 +24,7 @@ jest.mock('../services/oid4vci', () => {
         }),
     };
 });
+jest.mock('../services/attribute-proofs', () => ({ sourceProofFor: jest.fn() }));
 jest.mock('../services/credential-reset', () => ({ openStoreChecked: jest.fn(async () => 'ready') }));
 jest.mock('../services/attribute-verifier', () => ({ setSourceProofListener: jest.fn() }));
 jest.mock('@/services/wia', () => ({ ensureWia: jest.fn(), signForVerifier: jest.fn(), verifierDevicePublicKey: jest.fn() }));
@@ -33,7 +34,8 @@ jest.mock('@/services/app-attest', () => ({ getAttestationServerToken: jest.fn()
 jest.mock('@/services/attestation', () => ({ attestEnclave: jest.fn(), inspectAttestation: jest.fn() }));
 
 import { setSourceProofListener } from '../services/attribute-verifier';
-import { fillPoolFrom, issuerOf, startCredentialPool } from '../services/credential-pool';
+import { sourceProofFor } from '../services/attribute-proofs';
+import { fillPoolForValue, fillPoolFrom, issuerOf, KEPT_CHECK_BACKOFF_MS, startCredentialPool } from '../services/credential-pool';
 import { openStoreChecked as openStore } from '../services/credential-reset';
 import { IssuanceRefused, requestCredentials } from '../services/oid4vci';
 import { bytesToBase64url } from '@/utils/encoding';
@@ -114,5 +116,55 @@ describe('At start-up', () => {
         // A source check, not a render: the layout pulls in the whole app.
         const src = require('fs').readFileSync(require('path').join(__dirname, '../routes/_layout.tsx'), 'utf8') as string;
         expect(src).toMatch(/^\s*startCredentialPool\(\);/m);
+    });
+});
+
+describe('a pool that ran out, filled from the check the wallet keeps', () => {
+    const AV = 'https://av.example';
+    let quiet: jest.SpyInstance[];
+    // Past any back-off an earlier test left.
+    const t0 = Date.now() + 5 * 60 * 60 * 1000;
+    let clock: jest.SpyInstance;
+    beforeEach(() => {
+        quiet = [jest.spyOn(console, 'log'), jest.spyOn(console, 'warn')].map((s) => s.mockImplementation(() => undefined));
+        clock = jest.spyOn(Date, 'now').mockReturnValue(t0);
+    });
+    afterEach(() => [...quiet, clock].forEach((s) => s.mockRestore()));
+
+    it('asks the verifier with the kept source proof, and says whether credentials were kept', async () => {
+        (sourceProofFor as jest.Mock).mockResolvedValueOnce(source(AV));
+        (requestCredentials as jest.Mock).mockResolvedValueOnce([{ id: 'c1' }]);
+        expect(await fillPoolForValue('email', 'kept@b.example')).toBe(true);
+        expect(sourceProofFor).toHaveBeenCalledWith('email', 'kept@b.example');
+        expect(requestCredentials).toHaveBeenCalledWith(expect.objectContaining({ audience: AV, sourceProof: source(AV) }));
+    });
+
+    it('asks nothing without a kept check in the current form', async () => {
+        (sourceProofFor as jest.Mock).mockResolvedValueOnce(null);
+        expect(await fillPoolForValue('email', 'none@b.example')).toBe(false);
+        expect(requestCredentials).not.toHaveBeenCalled();
+    });
+
+    it('does not ask again within the hour for a check whose fill gave nothing', async () => {
+        (sourceProofFor as jest.Mock).mockResolvedValue(source(AV));
+        (requestCredentials as jest.Mock).mockResolvedValue([]);
+        expect(await fillPoolForValue('email', 'refused@b.example')).toBe(false);
+        expect(await fillPoolForValue('email', 'Refused@b.example')).toBe(false);
+        expect(requestCredentials).toHaveBeenCalledTimes(1);
+        clock.mockReturnValue(t0 + KEPT_CHECK_BACKOFF_MS + 1);
+        await fillPoolForValue('email', 'refused@b.example');
+        expect(requestCredentials).toHaveBeenCalledTimes(2);
+    });
+
+    it('waits for the fill a rebound check started by itself, and starts no other', async () => {
+        startCredentialPool();
+        const listener = (setSourceProofListener as jest.Mock).mock.calls[0][0] as (p: unknown) => void;
+        (requestCredentials as jest.Mock).mockResolvedValueOnce([{ id: 'c1' }]);
+        (sourceProofFor as jest.Mock).mockImplementationOnce(async () => {
+            listener(source(AV)); // the rebind's answer is a new source proof
+            return 'rebound';
+        });
+        expect(await fillPoolForValue('email', 'elsewhere@b.example')).toBe(true);
+        expect(requestCredentials).toHaveBeenCalledTimes(1);
     });
 });

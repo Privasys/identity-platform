@@ -30,10 +30,11 @@ jest.mock('../../modules/native-keys/src/index', () => ({
 }));
 jest.mock('../../modules/native-ratls/src/index', () => ({ post: (...a: unknown[]) => mockPost(...(a as [])) }));
 
-import { disclose, proofMaterial, resetAttributeVerifier } from '@/services/attribute-verifier';
+import { postToAttributeVerifier, proofMaterial, resetAttributeVerifier } from '@/services/attribute-verifier';
 
 const IMAGE_OID = '1.3.6.1.4.1.65230.4.2';
-const PROOF = `x.${Buffer.from(JSON.stringify({ jti: 'j1' })).toString('base64url')}.y`;
+/** Any call on the verifier's attested channel. */
+const call = () => postToAttributeVerifier<{ token: string }>('/oid4vci/nonce', {}).then((r) => r.token);
 
 let published: string;
 const leaf = (digest: string) => ({ tee_type: 'tdx', custom_oids: [{ oid: IMAGE_OID, value_hex: digest }] });
@@ -51,13 +52,13 @@ beforeEach(() => {
 describe('attribute verifier channel', () => {
     it('follows an upgrade made while the wallet runs', async () => {
         mockInspect.mockResolvedValue(leaf('aa'));
-        await expect(disclose(PROOF, 'rp', 'sub', 'n')).resolves.toBe('tok');
+        await expect(call()).resolves.toBe('tok');
 
         // The verifier is upgraded; the wallet's next attestation is due.
         published = 'bb';
         mockInspect.mockResolvedValue(leaf('bb'));
         jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 11 * 60 * 1000);
-        await expect(disclose(PROOF, 'rp', 'sub', 'n')).resolves.toBe('tok');
+        await expect(call()).resolves.toBe('tok');
         (Date.now as jest.Mock).mockRestore();
     });
 
@@ -67,12 +68,12 @@ describe('attribute verifier channel', () => {
             .fn()
             .mockResolvedValueOnce({ ok: true, json: async () => ({ hostname: 'verifier.example', image_digest: 'aa' }) })
             .mockResolvedValueOnce({ ok: true, json: async () => ({ hostname: 'verifier.example', image_digest: 'bb' }) });
-        await expect(disclose(PROOF, 'rp', 'sub', 'n')).resolves.toBe('tok');
+        await expect(call()).resolves.toBe('tok');
     });
 
     it('refuses an enclave that is not the published build, and sends nothing', async () => {
         mockInspect.mockResolvedValue(leaf('cc'));
-        await expect(disclose(PROOF, 'rp', 'sub', 'n')).rejects.toThrow('not the published build');
+        await expect(call()).rejects.toThrow('not the published build');
         expect(mockPost).not.toHaveBeenCalled();
     });
 });

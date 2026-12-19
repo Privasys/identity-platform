@@ -7,6 +7,7 @@
  * portrait. The holder may skip it; the relying party then sees the absence.
  */
 
+import { useIsFocused } from '@react-navigation/native';
 import { CameraView, type PermissionResponse } from 'expo-camera';
 import { useMemo, useRef } from 'react';
 import { Alert, Pressable, StyleSheet, View as RNView } from 'react-native';
@@ -39,6 +40,9 @@ export function PresenceSelfieStep({
     const p = usePalette();
     const styles = useMemo(() => makeStyles(p), [p]);
     const cameraRef = useRef<CameraView>(null);
+    // Only while the sign-in is the screen shown: a screen pushed over it
+    // leaves it mounted, and a mounted camera keeps running.
+    const focused = useIsFocused();
 
     const capture = async () => {
         try {
@@ -65,7 +69,7 @@ export function PresenceSelfieStep({
 
     return (
         <RNView style={styles.selfieContainer}>
-            <CameraView ref={cameraRef} style={styles.selfieCamera} facing="front" />
+            {focused && <CameraView ref={cameraRef} style={styles.selfieCamera} facing="front" />}
             <RNView style={[styles.selfieOverlay, { paddingBottom: insets.bottom + 24 }]}>
                 <Text style={styles.selfieTitle}>{t('connect.selfieTitle')}</Text>
                 <Text style={styles.selfieText}>

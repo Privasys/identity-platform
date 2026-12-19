@@ -13,6 +13,7 @@
  */
 
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useIsFocused } from '@react-navigation/native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -210,6 +211,10 @@ function rememberVerifier(v: VerifierAttestation) {
 export default function KycCaptureScreen() {
     const { t } = useTranslation();
     const router = useRouter();
+    // A screen pushed over this one (a sign-in from a notification, say)
+    // leaves it mounted, and a mounted camera keeps running: each camera here
+    // exists only while this screen is the one shown.
+    const focused = useIsFocused();
     const { from } = useLocalSearchParams<{ from?: string }>();
     const insets = useSafeAreaInsets();
     const p = usePalette();
@@ -1023,7 +1028,7 @@ export default function KycCaptureScreen() {
 
             {step === 'capture' && (
                 <NativeView style={[styles.flex, { backgroundColor: '#000' }]}>
-                    {MrzScanner && (
+                    {MrzScanner && focused && (
                         <MrzScanner
                             ref={scannerRef}
                             style={styles.camera}
@@ -1192,7 +1197,7 @@ export default function KycCaptureScreen() {
 
             {step === 'selfie' && (
                 <View style={styles.flex}>
-                    <CameraView ref={cameraRef} style={styles.camera} facing="front" />
+                    {focused && <CameraView ref={cameraRef} style={styles.camera} facing="front" />}
                     {/* Head outline so the user centres their face for the
                         enclave's match against the document photo. */}
                     <NativeView pointerEvents="none" style={styles.selfieFaceGuide} />

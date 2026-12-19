@@ -34,6 +34,7 @@ import { isFolderBusy, listCapabilities, serviceUrlHost } from '@/services/capab
 import { syncGrantsIndex } from '@/services/grants-index';
 import { capabilityKey, useCapabilitiesStore, type CapabilityRecord } from '@/stores/capabilities';
 import { groupOf, isLive } from '@/utils/access-rows';
+import { permissionLine } from '@/utils/permission-line';
 import { MONO } from '@/constants/fonts';
 
 /** What the wallet has managed to learn about this grant from the service. */
@@ -195,9 +196,7 @@ export default function AccessGrantScreen() {
         );
     }
 
-    const permissions = record.permissions
-        .map((perm) => t(`capability.permission.${perm}`))
-        .join(t('capability.permissionJoin'));
+    const permissions = permissionLine(record.permissions, t);
 
     return (
         <RNView style={styles.screen}>

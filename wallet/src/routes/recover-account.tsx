@@ -689,6 +689,12 @@ export default function RecoverAccountScreen() {
                                 autoFocus
                                 multiline
                             />
+                            {/* The phrase words are English in every
+                                language (BIP39): a translated word is never
+                                one of them. */}
+                            <Text style={styles.phraseHint} testID="recover-phrase-english">
+                                {t('recover.phraseInEnglish')}
+                            </Text>
                             {/* Live word-by-word validation: green = recovery
                                 word, red = not one (check your transcription),
                                 grey = still being typed. */}
@@ -1010,6 +1016,12 @@ const makeStyles = (p: Palette) => StyleSheet.create({
         borderRadius: 12,
         padding: 16,
         marginBottom: 16,
+    },
+    phraseHint: {
+        fontSize: 13,
+        lineHeight: 18,
+        color: p.textMuted,
+        marginTop: 8,
     },
     fieldLabel: {
         fontSize: 12,

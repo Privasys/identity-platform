@@ -396,6 +396,11 @@
       "write": "Create and change",
       "delete": "Delete"
     },
+    "permissionInline": {
+      "read": "read",
+      "write": "create and change",
+      "delete": "delete"
+    },
     "explain": {
       "app_storage": "{{app}} keeps these files in its own storage, locked with a key your device holds. It can read them only while you allow it.",
       "storage": {
@@ -1071,6 +1076,7 @@
     "enterCodeBody": "Enter your 24-word recovery phrase to begin the account recovery process.",
     "recoveryPhrase": "Recovery Phrase",
     "phrasePlaceholder": "word1 word2 word3 ... word24",
+    "phraseInEnglish": "The words are in English, whatever the language of the app.",
     "wordProgress_one": "{{count}} / 24 words",
     "wordProgress_other": "{{count}} / 24 words",
     "fixRedWords": " · fix the red words",

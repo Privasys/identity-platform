@@ -93,6 +93,7 @@ import { useProfileStore } from '@/stores/profile';
 import { ATTRIBUTE_MAP, attributeLabel, primaryEmail } from '@/services/attributes';
 import { recordChainOutcome, takeChainOutcome } from '@/utils/capability-chain';
 import { idLabel } from '@/utils/id-label';
+import { permissionLine as joinPermissions } from '@/utils/permission-line';
 import { MONO } from '@/constants/fonts';
 
 type Phase = 'loading' | 'prerequisite' | 'ready' | 'refused' | 'working' | 'done';
@@ -412,9 +413,7 @@ export default function CapabilityRequestScreen() {
 
     const permissionLine = useMemo(() => {
         if (!pending) return '';
-        return pending.capability.permissions
-            .map((perm) => t(`capability.permission.${perm}`))
-            .join(t('capability.permissionJoin'));
+        return joinPermissions(pending.capability.permissions, t);
     }, [pending, t]);
 
     const onApprove = async () => {

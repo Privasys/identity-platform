@@ -45,7 +45,7 @@ const DEFAULT_AUTH_ORIGIN = 'https://privasys.id';
 export class AuthFrame {
     private readonly authOrigin: string;
     private readonly framePath: string;
-    private config: Omit<AuthFrameConfig, 'container' | 'headless' | 'authOrigin' | 'framePath'>;
+    private config: Omit<AuthFrameConfig, 'container' | 'headless' | 'authOrigin' | 'framePath'> & { clientId: string };
     private container: HTMLElement | null;
     private readonly headless: HeadlessGate | null;
     private readonly frame: SessionFrame;
@@ -68,8 +68,17 @@ export class AuthFrame {
     private loadTries = 0;
 
     constructor(config: AuthFrameConfig) {
-        if (!config || typeof config.clientId !== 'string' || !config.clientId) {
-            throw new Error('AuthFrame: clientId is required');
+        if (!config) throw new Error('AuthFrame: a config is required');
+        if (config.clientId === undefined) {
+            // No registered client: the site signs in as its own origin.
+            const origin = globalThis.location?.origin;
+            if (!origin || origin === 'null') {
+                throw new Error('AuthFrame: a page with no origin needs a registered clientId');
+            }
+            config = { ...config, clientId: `origin:${origin}` };
+        }
+        if (typeof config.clientId !== 'string' || !config.clientId) {
+            throw new Error('AuthFrame: clientId is a non-empty string');
         }
         const { authOrigin, framePath, container, headless, ...rest } = config;
         if (framePath !== undefined && !/^\/([A-Za-z0-9_-]+\/)*$/.test(framePath)) {
@@ -79,7 +88,7 @@ export class AuthFrame {
         this.authOrigin = authOrigin ?? DEFAULT_AUTH_ORIGIN;
         this.container = container ?? null;
         this.headless = headless ?? null;
-        this.config = rest;
+        this.config = { ...rest, clientId: config.clientId };
         this.frame = new SessionFrame(this.authOrigin, this.framePath, (data) => this.onFrameEvent(data));
         this.sealed = new SealedBridge(this.frame);
         // A headless page gets the screens as data when it asks for them

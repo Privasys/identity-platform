@@ -199,8 +199,14 @@ export interface GateAppearance {
 }
 
 export interface AuthFrameConfig extends GateAppearance {
-    /** This website's client at the identity provider. One per website. */
-    clientId: string;
+    /**
+     * This website's client at the identity provider, when it registered one.
+     * Without it the site signs in as its own origin (`origin:https://…`):
+     * the wallet shows the site's domain, and only the free, basic
+     * attributes can be asked for. A registered client is needed for a
+     * display name, priced attributes, app approvals and spending.
+     */
+    clientId?: string;
     /**
      * Enclave hosts the wallet approves within the sign-in itself: one tap
      * signs the person in and approves these apps, so {@link AuthFrame.app}

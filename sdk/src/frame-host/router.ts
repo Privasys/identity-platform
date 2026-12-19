@@ -12,6 +12,7 @@ import { loadPlatforms, messageKey } from './page-scope';
 import { onInit, onGateStart } from './ceremony';
 import { onCheckSession, onRenewSession, onClearSession, onGetTokenForAudience } from './renewal';
 import { fromServedPage } from './served-page';
+import { namedClient, originClientAllowed } from './origin-client';
 import { onVoucherRequest, onSessionRequest, onSessionResume, onSessionStreamCancel, onSessionStreamRequest, onSessionWsOpen, onSessionWsSend, onSessionWsClose } from './sealed-bridge';
 
 export { fromServedPage, servedPageOrigin } from './served-page';
@@ -49,6 +50,11 @@ export function startRouter(): void {
         const data = e.data;
         if (!data || typeof data.type !== 'string' || !data.type.startsWith('privasys:')) return;
         if (!fromServedPage(e)) return;
+        // A site with no registered client: only its own origin, at the top.
+        if (!originClientAllowed(namedClient(data), e.origin)) {
+            console.warn('[privasys] a client named origin:<origin> is served only to that origin, in the top window');
+            return;
+        }
         // The page's platform, from the origin the browser reports for it. A
         // platform that cannot be told matches no session.
         const list = await loadPlatforms();

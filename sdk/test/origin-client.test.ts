@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { namedClient, originClientAllowed } from '../src/frame-host/origin-client';
+import { messageAllowed, namedClient, originClientAllowed, resetServedOriginClient } from '../src/frame-host/origin-client';
 
 // A frame directly under the top page, or nested deeper.
 function frameUnder(depth: 1 | 2, ancestors?: string[]): Window {
@@ -44,4 +44,23 @@ test('the client a message names', () => {
     assert.equal(namedClient({ config: { clientId: 'b' } }), 'b');
     assert.equal(namedClient({}), undefined);
     assert.equal(namedClient(null), undefined);
+});
+
+test('a message that names no client is checked as the served origin client', () => {
+    resetServedOriginClient();
+    const top = frameUnder(1, ['https://shop.example']);
+    // Before any origin client: a clientless message passes (registered clients).
+    assert.equal(messageAllowed({}, 'https://evil.example', top), true);
+    // An origin client's init, from its own origin at the top.
+    assert.equal(messageAllowed({ config: { clientId: 'origin:https://shop.example' } }, 'https://shop.example', top), true);
+    // Clientless check and token messages after it: only from that origin, at the top.
+    assert.equal(messageAllowed({ type: 'privasys:check-session' }, 'https://evil.example', top), false);
+    assert.equal(messageAllowed({ type: 'privasys:get-token-for-audience' }, 'https://evil.example', top), false);
+    assert.equal(messageAllowed({ type: 'privasys:session:request' }, 'https://shop.example', frameUnder(2)), false);
+    assert.equal(messageAllowed({ type: 'privasys:session:request' }, 'https://shop.example', top), true);
+    // A refused origin client is not remembered.
+    resetServedOriginClient();
+    assert.equal(messageAllowed({ clientId: 'origin:https://shop.example' }, 'https://evil.example', top), false);
+    assert.equal(messageAllowed({}, 'https://evil.example', top), true);
+    resetServedOriginClient();
 });

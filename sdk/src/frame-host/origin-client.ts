@@ -29,3 +29,24 @@ export function originClientAllowed(clientId: unknown, origin: string, win: Wind
     const ancestors = win.location.ancestorOrigins;
     return !ancestors || ancestors.length === 1;
 }
+
+/** The origin client this frame serves, once a message named one. */
+let servedOriginClient: string | null = null;
+
+/**
+ * The guard the router runs on every message. A message that names no client
+ * is checked as the frame's origin client, when it serves one, so no handler
+ * that falls back on earlier state skips the check (it fails closed).
+ */
+export function messageAllowed(data: Parameters<typeof namedClient>[0], origin: string, win: Window = window): boolean {
+    const named = namedClient(data);
+    const client = named ?? servedOriginClient;
+    if (!originClientAllowed(client, origin, win)) return false;
+    if (typeof named === 'string' && named.startsWith(ORIGIN_CLIENT_PREFIX)) servedOriginClient = named;
+    return true;
+}
+
+/** For tests: forget the served origin client. */
+export function resetServedOriginClient(): void {
+    servedOriginClient = null;
+}

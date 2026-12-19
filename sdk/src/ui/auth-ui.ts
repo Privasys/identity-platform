@@ -17,6 +17,7 @@ import { el, isMobileDevice, walletSchemeUrl } from './dom';
 import { ICON_LOGO, ICON_PASSKEY, ICON_CHECK_CIRCLE, ICON_X_CIRCLE, ICON_PHONE, ICON_GITHUB, ICON_GOOGLE, ICON_MICROSOFT, ICON_LINKEDIN, SOCIAL_ICONS, ICON_CLOSE, ICON_SHIELD, ICON_ARROW_LEFT, ICON_PITCH_CHECK } from './icons';
 import { renderQRSvg } from './qr-render';
 import { MODAL_CSS } from './styles';
+import { t, tParts } from '../i18n';
 
 /** How long a sign-in the status poll saw complete waits for the wallet's
  *  relay answer. The wallet first uploads its voucher and gives its attribute
@@ -73,7 +74,7 @@ export class AuthUI {
 
     /** How the gate names the method on its outcome. */
     private methodLabel(): string {
-        return this.method === 'wallet' ? 'Privasys ID' : this.method === 'passkey' ? 'Passkey' : this.socialName;
+        return this.method === 'wallet' ? 'Privasys ID' : this.method === 'passkey' ? t('gate.passkey') : this.socialName;
     }
     private qrPayload = '';
     // True when signIn() skipped idle and went straight into a flow — the
@@ -385,31 +386,31 @@ export class AuthUI {
         let brandDesc: (string | Node)[] | string;
         switch (this.state) {
             case 'qr-scanning':
-                brandDesc = 'Open Privasys Wallet on your phone and scan the QR code displayed on the right to authenticate.';
+                brandDesc = t('gate.desc-qr');
                 break;
             case 'push-waiting':
-                brandDesc = 'Check your phone \u2014 tap the notification from Privasys ID to approve this sign-in.';
+                brandDesc = t('gate.desc-push');
                 break;
             case 'approve-waiting':
-                brandDesc = 'Check your phone \u2014 approve the connection to continue.';
+                brandDesc = t('gate.desc-approve');
                 break;
             case 'wallet-connected':
             case 'authenticating':
-                brandDesc = 'Verifying your identity\u2026 This will only take a moment.';
+                brandDesc = t('gate.verifying');
                 break;
             case 'passkey-requesting':
             case 'passkey-ceremony':
             case 'passkey-verifying':
-                brandDesc = 'Complete the biometric prompt on your device to verify your identity.';
+                brandDesc = t('gate.desc-passkey');
                 break;
             case 'success':
                 brandDesc = '';
                 break;
             case 'error':
-                brandDesc = 'Something went wrong. You can try again or choose a different method.';
+                brandDesc = t('gate.desc-error');
                 break;
             default:
-                brandDesc = [el('strong', null, displayName), ' needs to verify your identity. Please choose one of the authentication options.'];
+                brandDesc = tParts('gate.desc-idle', { app: el('strong', null, displayName) });
         }
 
         // Get auth panel content based on state
@@ -463,9 +464,9 @@ export class AuthUI {
         // Without a generic brand panel to carry context (inline and page
         // modes), flow states get a heading of their own above the tile.
         const flowHeading = (inline || isPage) && !isIdle && this.state !== 'success' && this.state !== 'error'
-            ? (this.cfg.operationApproval ? 'Approve in your Privasys Wallet'
-                : this.method === 'passkey' ? 'Sign in with a passkey'
-                    : this.method === 'social' ? `Signing in with ${this.socialName}` : 'Connecting you to Privasys ID')
+            ? (this.cfg.operationApproval ? t('gate.heading-approve')
+                : this.method === 'passkey' ? t('gate.heading-passkey')
+                    : this.method === 'social' ? t('gate.heading-social', { provider: this.socialName }) : t('gate.heading-wallet'))
             : null;
 
         // Left panel content: the adopter's pitch (page mode — that panel is
@@ -508,14 +509,13 @@ export class AuthUI {
                 el('span', { className: 'gate-seal' },
                     el('span', { className: 'gate-seal-logo', trustedHtml: ICON_LOGO }),
                     el('span', { className: 'gate-seal-text' },
-                        'Secured by ',
-                        el('strong', null, 'Privasys ID'),
+                        ...tParts('gate.secured-by', { brand: el('strong', null, 'Privasys ID') }),
                     ),
                 ),
                 // Once the outcome is on screen for good there is nothing to close.
                 this.finished ? null : el('button', { className: 'gate-close', onClick: () => this.handleCancel() },
                     el('span', { className: 'gate-close-x' }, '✕'),
-                    'Close',
+                    t('gate.close'),
                 ),
             ) : null,
             // Close button — modal overlays only (a page is not dismissable
@@ -533,14 +533,13 @@ export class AuthUI {
                     && !(this.autoStarted && this.state === this.autoFirstScreen))
                     ? el('button', { className: 'btn-back', onClick: () => this.goBack() },
                         el('span', { trustedHtml: ICON_ARROW_LEFT }),
-                        'Back',
+                        t('gate.back'),
                     ) : null,
                 // Page mode: the request statement sits right above the
                 // ceremony heading — where the user is already looking —
                 // answering WHY this screen is shown.
                 (isPage && flowHeading) ? el('p', { className: 'gate-request' },
-                    el('strong', null, appDisplay),
-                    this.cfg.operationApproval ? ' asks for your approval' : ' wants to authenticate you',
+                    ...tParts(this.cfg.operationApproval ? 'gate.request-approval' : 'gate.request-signin', { app: el('strong', null, appDisplay) }),
                 ) : null,
                 flowHeading ? el('h2', { className: 'auth-panel-heading' }, flowHeading) : null,
                 // Shown when the brand panel carries no progress steps:
@@ -554,16 +553,15 @@ export class AuthUI {
                     ? el('button', {
                         className: 'link-btn decline-btn',
                         onClick: () => this.runDecline(),
-                    }, this.declining ? 'Declining…' : this.cfg.decline.label)
+                    }, this.declining ? t('gate.declining') : this.cfg.decline.label)
                     : null,
             ),
             // Footer spans both columns
             (this.cfg.legal === false && (inline || isPage)) ? null : el('div', { className: 'footer' },
-                'By continuing, you agree to the ',
-                el('a', { href: 'https://privasys.org/legal/terms', target: '_blank', className: 'link-btn', style: 'font-size:inherit' }, 'Terms of Service'),
-                ' and ',
-                el('a', { href: 'https://privasys.org/legal/privacy', target: '_blank', className: 'link-btn', style: 'font-size:inherit' }, 'Privacy Policy'),
-                '.',
+                ...tParts('legal.agree', {
+                    terms: el('a', { href: 'https://privasys.org/legal/terms', target: '_blank', className: 'link-btn', style: 'font-size:inherit' }, t('legal.terms')),
+                    privacy: el('a', { href: 'https://privasys.org/legal/privacy', target: '_blank', className: 'link-btn', style: 'font-size:inherit' }, t('legal.privacy')),
+                }),
             ),
         );
 
@@ -602,19 +600,19 @@ export class AuthUI {
                     el('button', { className: `btn-provider ${i === 0 ? 'primary' : ''}`, onClick: () => this.pushTo(d) },
                         el('span', { trustedHtml: ICON_PHONE }),
                         el('span', { className: 'btn-label' }, d.label),
-                        el('span', { className: 'btn-hint' }, 'Notification'),
+                        el('span', { className: 'btn-hint' }, t('gate.hint-notification')),
                     ),
                     this.cfg.forgetDevice ? el('button', {
                         className: 'link-btn',
                         style: 'font-size: 12px; display: block; margin: 0 2px 12px auto; padding: 2px 0;',
                         onClick: () => this.forget(d),
-                    }, 'Forget') : null,
+                    }, t('gate.forget')) : null,
                 );
             });
             buttons.push(
                 el('button', { className: 'btn-provider', onClick: () => this.useAnotherWallet() },
                     el('span', { trustedHtml: ICON_LOGO }),
-                    el('span', { className: 'btn-label' }, 'Use another Privasys ID'),
+                    el('span', { className: 'btn-label' }, t('gate.use-another')),
                 ),
             );
         }
@@ -624,19 +622,19 @@ export class AuthUI {
             buttons.push(
                 el('button', { className: 'btn-provider primary', onClick: () => this.startPush() },
                     el('span', { trustedHtml: ICON_PHONE }),
-                    el('span', { className: 'btn-label' }, 'Sign in with Privasys ID'),
-                    el('span', { className: 'btn-hint' }, 'Notification'),
+                    el('span', { className: 'btn-label' }, t('gate.sign-in-privasys')),
+                    el('span', { className: 'btn-hint' }, t('gate.hint-notification')),
                 ),
             );
         }
 
         // Primary wallet/QR button — Privasys logo in the button
         if (hasWallet && several.length < 2) {
-            const altLabel = isMobileDevice() ? 'Open in Privasys Wallet instead' : 'Scan QR code instead';
+            const altLabel = isMobileDevice() ? t('gate.open-wallet-instead') : t('gate.scan-instead');
             buttons.push(
                 el('button', { className: `btn-provider ${hasPush ? '' : 'primary'}`, onClick: () => { if (hasPush) this.startWallet(); else void this.startWalletFromClick(); } },
                     el('span', { trustedHtml: ICON_LOGO }),
-                    el('span', { className: 'btn-label' }, hasPush ? altLabel : 'Continue with Privasys ID'),
+                    el('span', { className: 'btn-label' }, hasPush ? altLabel : t('gate.continue-privasys')),
                 ),
             );
         }
@@ -647,8 +645,8 @@ export class AuthUI {
             const passkeyOp = this.getWebAuthnClient().sessions.hasPasskeyHint() ? 'authenticate' : 'register';
             passkeyButton = el('button', { className: 'btn-provider', onClick: () => this.startPasskey(passkeyOp) },
                 el('span', { trustedHtml: ICON_PASSKEY }),
-                el('span', { className: 'btn-label' }, 'Passkey'),
-                el('span', { className: 'btn-hint' }, 'Face ID, Touch ID, Windows Hello'),
+                el('span', { className: 'btn-label' }, t('gate.passkey')),
+                el('span', { className: 'btn-hint' }, t('gate.passkey-hint')),
             );
         }
 
@@ -666,7 +664,7 @@ export class AuthUI {
         const ownButtons = ownRegistrations.map((own) =>
             el('button', { className: 'btn-provider', onClick: () => this.startSocial(own.provider, true) },
                 own.iconUrl ? el('img', { src: own.iconUrl, alt: '' }) : el('span', { trustedHtml: socialIcon(own.provider) }),
-                el('span', { className: 'btn-label' }, `Sign in with ${own.displayName}`),
+                el('span', { className: 'btn-label' }, t('gate.sign-in-with', { provider: own.displayName })),
             ));
         const socialButtons = socialProviders.map((provider) => {
             // A client with its own registration may bring its organisation's
@@ -698,7 +696,7 @@ export class AuthUI {
         const walletButtons = buttons.splice(0).filter((b): b is HTMLElement => !!b);
         const walletFirst = gateOrder(this.cfg.methods)[0] === 'wallet' || !alternatives.length;
         const divider = alternatives.length && walletButtons.length
-            ? [el('div', { className: 'divider' }, el('span', null, 'or'))]
+            ? [el('div', { className: 'divider' }, el('span', null, t('gate.or')))]
             : [];
         if (!walletFirst && walletButtons.length) {
             for (const b of walletButtons) b.classList.remove('primary');
@@ -707,7 +705,7 @@ export class AuthUI {
         buttons.push(...(walletFirst ? [...walletButtons, ...divider, ...alternatives] : [...alternatives, ...divider, ...walletButtons]));
 
         return el('div', null,
-            el('h2', { className: 'auth-panel-heading' }, `Sign in to ${displayName}`),
+            el('h2', { className: 'auth-panel-heading' }, t('gate.sign-in-to', { app: displayName })),
             ...buttons,
         );
     }
@@ -748,28 +746,28 @@ export class AuthUI {
                     },
                 },
                     el('span', { trustedHtml: ICON_LOGO }),
-                    el('span', { className: 'btn-label' }, 'Open in Privasys Wallet'),
+                    el('span', { className: 'btn-label' }, t('gate.open-wallet')),
                 ),
                 this.walletOpenFailed
                     ? el('p', { className: 'scan-hint hint-warn', style: 'max-width: none; text-align: center; margin-top: 12px;' },
-                        'The wallet did not open. Install it first, or scan the QR code with another device.',
+                        t('gate.wallet-not-opened'),
                     )
                     : el('p', { className: 'scan-hint', style: 'max-width: none; text-align: center; margin-top: 12px;' },
-                        'Approve there, then come back to this tab.',
+                        t('gate.approve-come-back'),
                     ),
-                el('div', { className: 'divider' }, el('span', null, 'or')),
+                el('div', { className: 'divider' }, el('span', null, t('gate.or'))),
                 el('a', {
                     className: 'link-btn',
                     href: 'https://privasys.id/',
                     target: '_blank',
                     rel: 'noreferrer',
                     style: 'font-size: 13px; display: block; text-align: center; width: 100%; margin-bottom: 10px;',
-                }, 'Don’t have the app? Get the Privasys Wallet'),
+                }, t('gate.get-wallet')),
                 el('button', {
                     className: 'link-btn',
                     style: 'font-size: 13px; display: block; text-align: center; width: 100%;',
                     onClick: () => { this.showQrOnMobile = true; this.render(); },
-                }, 'Scan the QR code with another device'),
+                }, t('gate.scan-other-device')),
             );
         }
 
@@ -778,7 +776,7 @@ export class AuthUI {
                 el('div', { className: 'qr-frame', trustedHtml: renderQRSvg(payload) }),
                 el('div', { className: 'scan-label' },
                     el('span', { className: 'pulse' }),
-                    'Scan with Privasys Wallet',
+                    t('gate.scan-with-wallet'),
                 ),
             ),
         );
@@ -788,18 +786,18 @@ export class AuthUI {
         const hasWebAuthn = WebAuthnClient.isSupported() && this.allowed('passkey');
         return el('div', null,
             el('p', { className: 'btn-provider', style: 'margin-bottom: 20px; max-width: none; text-align: center;' },
-                'Check your phone \u2014 tap the notification to approve this connection.',
+                t('gate.push-check'),
             ),
-            el('div', { className: 'divider' }, el('span', null, 'or')),
+            el('div', { className: 'divider' }, el('span', null, t('gate.or'))),
             el('div', { className: 'alt-actions' },
                 el('button', { className: 'btn-provider', onClick: () => { this.cleanup(); this.startWallet(); } },
                     el('span', { trustedHtml: ICON_LOGO }),
                     el('span', { className: 'btn-label' },
-                        isMobileDevice() ? 'Open in Privasys Wallet instead' : 'Scan QR code instead'),
+                        isMobileDevice() ? t('gate.open-wallet-instead') : t('gate.scan-instead')),
                 ),
                 hasWebAuthn ? el('button', { className: 'btn-provider', onClick: () => { this.cleanup(); this.startPasskey(this.getWebAuthnClient().sessions.hasPasskeyHint() ? 'authenticate' : 'register'); } },
                     el('span', { trustedHtml: ICON_PASSKEY }),
-                    el('span', { className: 'btn-label' }, 'Passkey'),
+                    el('span', { className: 'btn-label' }, t('gate.passkey')),
                 ) : null,
             ),
         );
@@ -810,12 +808,12 @@ export class AuthUI {
         if (this.cfg.operationApproval) return this.renderOperationApproval();
         const flow = this.cfg.approveFlow!;
         const why = flow.reason === 'workload-changed'
-            ? `${flow.appLabel} was updated since you last verified it.`
+            ? t('gate.why-updated', { app: flow.appLabel })
             : flow.reason === 'enc-changed'
-                ? `The platform hosting ${flow.appLabel} changed since you last verified it.`
+                ? t('gate.why-platform', { app: flow.appLabel })
                 : flow.reason === 'attributes-widened'
-                    ? `${flow.appLabel} is asking for more of your data than you previously shared.`
-                    : `A fresh approval is needed to open a sealed channel to ${flow.appLabel}.`;
+                    ? t('gate.why-attributes', { app: flow.appLabel })
+                    : t('gate.why-fresh', { app: flow.appLabel });
         // For a widened request, name exactly what was ADDED \u2014 the holder
         // decides on the difference, never on a re-listing of old grants.
         const delta = flow.reason === 'attributes-widened' && flow.added?.length
@@ -834,13 +832,13 @@ export class AuthUI {
             el('p', { className: 'scan-hint', style: 'margin-bottom: 16px; max-width: none; text-align: center;' }, why),
             delta,
             el('p', { className: 'btn-provider', style: 'margin-bottom: 20px; max-width: none; text-align: center;' },
-                `Check your phone \u2014 approve ${flow.appLabel} to continue.`,
+                t('gate.approve-check', { app: flow.appLabel }),
             ),
             el('button', {
                 className: 'link-btn',
                 style: 'font-size: 13px; display: block; text-align: center; width: 100%;',
                 onClick: () => this.finishApproveFallback(),
-            }, 'Sign in another way'),
+            }, t('gate.sign-in-another-way')),
         );
     }
 
@@ -853,8 +851,8 @@ export class AuthUI {
         return el('div', null,
             el('p', { className: 'scan-hint', style: 'margin-bottom: 16px; max-width: none; text-align: center;' },
                 mobile
-                    ? 'A notification was sent to your phone. Approve it in your Privasys Wallet, or open the wallet here.'
-                    : 'A notification was sent to your phone. Approve it in your Privasys Wallet, or scan this code if it has not arrived.',
+                    ? t('gate.op-notified-mobile')
+                    : t('gate.op-notified-desktop'),
             ),
             mobile
                 ? el('a', {
@@ -869,21 +867,21 @@ export class AuthUI {
                     },
                 },
                     el('span', { trustedHtml: ICON_LOGO }),
-                    el('span', { className: 'btn-label' }, 'Open in Privasys Wallet'),
+                    el('span', { className: 'btn-label' }, t('gate.open-wallet')),
                 )
                 : el('div', { className: 'qr-section' },
                     el('div', { className: 'qr-frame', trustedHtml: renderQRSvg(op.walletLink) }),
                     el('div', { className: 'scan-label' },
                         el('span', { className: 'pulse' }),
-                        'Scan with Privasys Wallet',
+                        t('gate.scan-with-wallet'),
                     ),
                 ),
-            op.onPasskey ? el('div', { className: 'divider' }, el('span', null, 'or')) : null,
+            op.onPasskey ? el('div', { className: 'divider' }, el('span', null, t('gate.or'))) : null,
             op.onPasskey ? el('button', {
                 className: 'link-btn',
                 style: 'font-size: 13px; display: block; text-align: center; width: 100%;',
                 onClick: () => op.onPasskey?.(),
-            }, 'Use a passkey on this computer') : null,
+            }, t('gate.passkey-here')) : null,
         );
     }
 
@@ -898,7 +896,7 @@ export class AuthUI {
                 // Declined from this gate: its own outcome is already shown.
                 if (this.declined) return;
                 this.state = 'error';
-                this.errorMsg = (err as Error)?.message ?? 'The approval was not completed.';
+                this.errorMsg = (err as Error)?.message ?? t('gate.approval-not-completed-msg');
                 this.finished = true;
                 this.render();
                 this.settleOnScreen('approval-failed');
@@ -936,7 +934,7 @@ export class AuthUI {
                     return;
                 }
                 this.state = 'error';
-                this.errorMsg = (err as Error)?.message ?? 'Approval failed';
+                this.errorMsg = (err as Error)?.message ?? t('gate.approval-failed');
                 this.render();
             },
         );
@@ -945,14 +943,14 @@ export class AuthUI {
     private renderWalletProgress(): HTMLElement {
         return el('div', null,
             el('p', { className: 'scan-hint', style: 'max-width: none; text-align: center;' },
-                'Verifying your identity\u2026 This will only take a moment.',
+                t('gate.verifying'),
             ),
         );
     }
 
     private renderPasskeyProgress(): HTMLElement {
         const phase = this.state;
-        const label = phase === 'passkey-requesting' ? 'Preparing\u2026' : 'Complete the biometric prompt on your device.';
+        const label = phase === 'passkey-requesting' ? t('gate.preparing') : t('gate.passkey-prompt');
         return el('div', null,
             el('p', { className: 'scan-hint', style: 'max-width: none; text-align: center;' }, label),
         );
@@ -972,17 +970,17 @@ export class AuthUI {
         // Approve-only flow: its own 3-step shape (no QR/notification steps).
         if (this.cfg.approveFlow) {
             const finalStep = this.cfg.approveFlow.reason === 'attributes-widened'
-                ? 'Session updated'
-                : 'Sealed channel established';
+                ? t('gate.step-session-updated')
+                : t('gate.step-channel');
             return el('div', { className: 'brand-progress' },
                 el('div', { className: 'steps' },
                     el('div', { className: 'step done' },
                         el('span', { className: 'step-icon' }, '✓'),
-                        'Approval requested',
+                        t('gate.step-requested'),
                     ),
                     el('div', { className: `step ${isSuccess ? 'done' : 'active'}` },
                         el('span', { className: 'step-icon' }, isSuccess ? '✓' : '•'),
-                        'Approved on your phone',
+                        t('gate.step-approved-phone'),
                     ),
                     el('div', { className: `step ${isSuccess ? 'done' : ''}` },
                         el('span', { className: 'step-icon' }, isSuccess ? '✓' : '•'),
@@ -993,8 +991,8 @@ export class AuthUI {
         }
         const hasAttestation = this.method === 'wallet' && this.attestation?.valid;
         const methodDetail = this.method === 'passkey'
-            ? 'This device'
-            : (hasAttestation ? 'Attestation verified' : null);
+            ? t('gate.this-device')
+            : (hasAttestation ? t('gate.attestation-verified') : null);
 
         let steps: HTMLElement;
         if (this.method === 'passkey') {
@@ -1002,19 +1000,19 @@ export class AuthUI {
             steps = el('div', { className: 'steps' },
                 el('div', { className: `step ${phase !== 'passkey-requesting' ? 'done' : 'active'}` },
                     el('span', { className: 'step-icon' }, phase !== 'passkey-requesting' ? '\u2713' : '\u2022'),
-                    'Options received from enclave',
+                    t('gate.step-options'),
                 ),
                 el('div', { className: `step ${phase === 'passkey-ceremony' ? 'active' : (phase === 'passkey-verifying' || isSuccess) ? 'done' : ''}` },
                     el('span', { className: 'step-icon' }, (phase === 'passkey-verifying' || isSuccess) ? '\u2713' : '\u2022'),
-                    'Biometric prompt completed',
+                    t('gate.step-biometric-done'),
                 ),
                 el('div', { className: `step ${phase === 'passkey-verifying' ? 'active' : isSuccess ? 'done' : ''}` },
                     el('span', { className: 'step-icon' }, isSuccess ? '\u2713' : '\u2022'),
-                    'Enclave verification',
+                    t('gate.step-enclave'),
                 ),
                 el('div', { className: `step ${isSuccess ? 'done' : ''}` },
                     el('span', { className: 'step-icon' }, isSuccess ? '\u2713' : '\u2022'),
-                    'Session established',
+                    t('gate.step-session'),
                 ),
             );
         } else {
@@ -1028,8 +1026,8 @@ export class AuthUI {
                 ? ['push-waiting', 'wallet-connected', 'authenticating', 'success'].includes(this.state)
                 : isConnected || isAuth;
             const step1Active = !step1Done && this.state === 'qr-scanning';
-            const firstLabel = viaPush ? 'Notification sent' : 'QR code scanned';
-            const secondLabel = viaPush ? 'Approved on Privasys ID' : 'Server attestation verified';
+            const firstLabel = viaPush ? t('gate.step-notified') : t('gate.step-qr');
+            const secondLabel = viaPush ? t('gate.step-approved-privasys') : t('gate.step-attested');
             const step2Active = viaPush
                 ? (this.state === 'push-waiting' || (isConnected && !isAuth))
                 : (isConnected && !isAuth);
@@ -1044,11 +1042,11 @@ export class AuthUI {
                 ),
                 el('div', { className: `step ${this.state === 'authenticating' ? 'active' : isSuccess ? 'done' : ''}` },
                     el('span', { className: 'step-icon' }, isSuccess ? '\u2713' : '\u2022'),
-                    'Biometric authentication',
+                    t('gate.step-biometric'),
                 ),
                 el('div', { className: `step ${isSuccess ? 'done' : ''}` },
                     el('span', { className: 'step-icon' }, isSuccess ? '\u2713' : '\u2022'),
-                    'Session established',
+                    t('gate.step-session'),
                 ),
             );
         }
@@ -1056,7 +1054,7 @@ export class AuthUI {
         if (isSuccess) {
             steps.appendChild(el('div', { className: 'step done' },
                 el('span', { className: 'step-icon' }, '\u2713'),
-                `Authenticated via ${methodLabel}`,
+                t('gate.authenticated-via', { method: methodLabel }),
             ));
         }
 
@@ -1084,13 +1082,13 @@ export class AuthUI {
             el('div', { className: 'success-icon', trustedHtml: ICON_CHECK_CIRCLE }),
             el('div', { className: 'success-title' },
                 this.cfg.finalScreen ? this.cfg.finalScreen.title
-                    : this.cfg.approveFlow ? 'Approved on Privasys ID' : `Authenticated via ${methodLabel}`),
+                    : this.cfg.approveFlow ? t('gate.step-approved-privasys') : t('gate.authenticated-via', { method: methodLabel })),
             showTrust ? el('div', { style: 'width: 100%;' },
                 el('p', { style: 'font-size: 14px; font-weight: 500; margin-bottom: 6px;' },
-                    'Trust this device?',
+                    t('gate.trust-question'),
                 ),
                 el('p', { className: 'scan-hint', style: 'margin-bottom: 16px; max-width: none;' },
-                    'Next time, we\u2019ll send a notification to your phone instead of showing a QR code.',
+                    t('gate.trust-explain'),
                 ),
                 el('button', { className: 'btn-provider primary', onClick: () => {
                     if (this.lookingUp) return;
@@ -1102,13 +1100,13 @@ export class AuthUI {
                     });
                 } },
                     el('span', { trustedHtml: ICON_SHIELD }),
-                    el('span', { className: 'btn-label' }, 'Trust this device'),
+                    el('span', { className: 'btn-label' }, t('gate.trust')),
                 ),
                 el('button', {
                     className: 'link-btn',
                     style: 'margin-top: 12px; font-size: 13px; display: block; text-align: center; width: 100%;',
                     onClick: () => this.finishWithTrust(false),
-                }, 'Not now'),
+                }, t('gate.not-now')),
             ) : showAllPhones ? el('div', { style: 'width: 100%;' },
                 el('p', { className: 'scan-hint', style: 'margin-bottom: 16px; max-width: none;' },
                     'Sign-in notifications from this browser now reach all your phones.',
@@ -1127,7 +1125,7 @@ export class AuthUI {
             ) : el('div', { className: 'footer' },
                 this.cfg.finalScreen
                     ? this.cfg.finalScreen.message
-                    : 'Your session is ready. This dialog will close automatically.',
+                    : t('gate.session-ready'),
             ),
         );
     }
@@ -1152,7 +1150,7 @@ export class AuthUI {
                 this.cleanup();
                 this.state = 'error';
                 this.finished = true;
-                this.errorMsg = `Could not decline: ${(err as Error)?.message || 'the request is no longer open'}`;
+                this.errorMsg = t('gate.decline-failed', { reason: (err as Error)?.message || t('gate.decline-gone') });
                 this.settleOnScreen('decline-failed');
             },
         ).finally(() => {
@@ -1174,8 +1172,8 @@ export class AuthUI {
         if (this.cfg.operationApproval) {
             return el('div', null,
                 el('div', { className: 'error-icon', trustedHtml: ICON_X_CIRCLE }),
-                el('div', { className: 'error-title' }, 'Approval not completed'),
-                el('div', { className: 'error-msg' }, this.errorMsg || 'The approval was not completed.'),
+                el('div', { className: 'error-title' }, t('gate.approval-not-completed')),
+                el('div', { className: 'error-msg' }, this.errorMsg || t('gate.approval-not-completed-msg')),
             );
         }
         // Approve-only flow: retry re-sends the push; there is no idle menu
@@ -1184,31 +1182,31 @@ export class AuthUI {
         if (this.cfg.approveFlow) {
             return el('div', null,
                 el('div', { className: 'error-icon', trustedHtml: ICON_X_CIRCLE }),
-                el('div', { className: 'error-title' }, 'Approval not completed'),
-                el('div', { className: 'error-msg' }, this.errorMsg || 'The approval was not completed in time.'),
+                el('div', { className: 'error-title' }, t('gate.approval-not-completed')),
+                el('div', { className: 'error-msg' }, this.errorMsg || t('gate.approval-not-in-time')),
                 el('button', { className: 'btn-retry', onClick: () => {
                     this.errorMsg = '';
                     this.startApprove();
                 } },
-                    'Try again',
+                    t('gate.try-again'),
                 ),
                 el('button', {
                     className: 'link-btn',
                     style: 'margin-top: 12px; font-size: 13px; display: block; text-align: center; width: 100%;',
                     onClick: () => this.finishApproveFallback(),
-                }, 'Sign in another way'),
+                }, t('gate.sign-in-another-way')),
             );
         }
         return el('div', null,
             el('div', { className: 'error-icon', trustedHtml: ICON_X_CIRCLE }),
-            el('div', { className: 'error-title' }, 'Authentication failed'),
-            el('div', { className: 'error-msg' }, this.errorMsg || 'An unknown error occurred.'),
+            el('div', { className: 'error-title' }, t('gate.auth-failed')),
+            el('div', { className: 'error-msg' }, this.errorMsg || t('gate.unknown-error')),
             el('button', { className: 'btn-retry', onClick: () => {
                 this.errorMsg = '';
                 this.state = 'idle';
                 this.render();
             } },
-                'Try again',
+                t('gate.try-again'),
             ),
         );
     }
@@ -1242,7 +1240,7 @@ export class AuthUI {
                 this.sessionRelay = result.sessionRelay;
                 this.complete();
             },
-            (err) => this.relayFailed(client, err, 'Push authentication failed'),
+            (err) => this.relayFailed(client, err, t('gate.push-failed')),
         );
     }
 
@@ -1261,7 +1259,7 @@ export class AuthUI {
                 this.startCompleteWatch();
                 this.waitForWallet(client, sessionId);
             },
-            (err) => this.relayFailed(client, err, 'Wallet authentication failed'),
+            (err) => this.relayFailed(client, err, t('gate.wallet-failed')),
         );
     }
 
@@ -1277,7 +1275,7 @@ export class AuthUI {
                 this.sessionRelay = result.sessionRelay;
                 this.complete();
             },
-            (err) => this.relayFailed(client, err, 'Wallet authentication failed'),
+            (err) => this.relayFailed(client, err, t('gate.wallet-failed')),
         );
     }
 
@@ -1313,7 +1311,7 @@ export class AuthUI {
             this.complete();
         } catch (err: any) {
             this.state = 'error';
-            this.errorMsg = err?.message ?? 'Passkey authentication failed';
+            this.errorMsg = err?.message ?? t('gate.passkey-failed');
             this.render();
         }
     }
@@ -1333,7 +1331,7 @@ export class AuthUI {
             this.complete();
         } catch (err: any) {
             this.state = 'error';
-            this.errorMsg = err?.message ?? `${provider} authentication failed`;
+            this.errorMsg = err?.message ?? t('gate.provider-failed', { provider });
             this.render();
         }
     }
@@ -1476,7 +1474,7 @@ export class AuthUI {
         // The connection dropped, as when a phone switches to the wallet. The
         // person can still approve: the status poll will see it.
         if (err instanceof RelayLostError && this.completeWatch) {
-            this.relayLost = setTimeout(() => fail('Authentication timed out'), this.cfg.timeout ?? 120_000);
+            this.relayLost = setTimeout(() => fail(t('gate.timed-out')), this.cfg.timeout ?? 120_000);
             return;
         }
         fail(err instanceof Error ? err.message : fallback);

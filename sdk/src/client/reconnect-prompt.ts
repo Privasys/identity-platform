@@ -11,6 +11,7 @@
 import { themeProperties, type AuthTheme } from '../theme';
 import type { AppChannel, ChannelEnd } from './types';
 import { ConnectError } from './types';
+import { fill, lookup } from '../i18n';
 
 /** What a page can change on the card. */
 export interface ReconnectPromptOptions {
@@ -30,18 +31,17 @@ export interface ReconnectPromptOptions {
     texts?: Partial<Record<string, string>>;
 }
 
-const TEXTS: Record<string, string> = {
-    title: 'Your secure connection needs you',
-    button: 'Reconnect',
-    waiting: 'Check your phone and approve in Privasys Wallet.',
-    close: 'Close',
-    'workload-changed': '{app} was updated since you last approved it. Your wallet will ask you to check the new version.',
-    'enc-changed': 'The platform {app} runs on was upgraded since you last approved it. Your wallet will ask you to check it again.',
-    'voucher-expired': 'Your approval of {app} has expired. Your wallet will ask you to approve it again.',
-    'signed-out': 'Your Privasys ID session ended. Sign in again to carry on where you left off.',
-    'signed-in-again': 'You signed in again somewhere else. Reconnect to carry on here.',
-    approval: 'The secure connection to {app} needs your approval again. Your phone may ask you to approve it.',
-};
+/** The card's texts a page can override, each the catalogue's
+ *  `reconnect-prompt.<name>`. */
+export const RECONNECT_TEXTS = ['title', 'button', 'waiting', 'close', 'workload-changed', 'enc-changed',
+    'voucher-expired', 'signed-out', 'signed-in-again', 'approval'] as const;
+
+const TEXT_KEYS: readonly string[] = RECONNECT_TEXTS;
+
+/** The page's text, else the catalogue's, for one of the card's texts. */
+function cardText(k: string, texts?: Partial<Record<string, string>>): string | undefined {
+    return texts?.[k] ?? (TEXT_KEYS.includes(k) ? lookup(`reconnect-prompt.${k}`) : undefined);
+}
 
 interface Inputs extends ReconnectPromptOptions {
     appName: string;
@@ -52,16 +52,16 @@ interface Inputs extends ReconnectPromptOptions {
 
 /** The card's text for why the channel stopped. */
 export function reasonText(ended: ChannelEnd | null, appName: string, texts?: Partial<Record<string, string>>): string {
-    const t = (k: string): string | undefined => texts?.[k] ?? TEXTS[k];
+    const t = (k: string): string | undefined => cardText(k, texts);
     const key = !ended ? 'approval'
         : ended.needs === 'sign-in' ? (ended.reason === 'signed-in-again' ? 'signed-in-again' : 'signed-out')
         : ended.reason;
     const text = t(key) ?? t('approval')!;
-    return text.split('{app}').join(appName);
+    return fill(text, { app: appName });
 }
 
 export function showReconnectPrompt(inputs: Inputs): Promise<AppChannel> {
-    const t = (k: string): string => (inputs.texts?.[k] ?? TEXTS[k]).split('{app}').join(inputs.appName);
+    const t = (k: string): string => fill(cardText(k, inputs.texts) ?? k, { app: inputs.appName });
     const host = document.createElement('div');
     host.setAttribute('role', 'dialog');
     host.setAttribute('aria-modal', inputs.container ? 'false' : 'true');

@@ -9,6 +9,7 @@
 import { isBrowserHandle } from '../reach-handle';
 import { cleanDeviceLabel, deviceLabel, type DeviceHint } from '../session';
 import { sessions } from './page-scope';
+import { t } from '../i18n';
 
 // ── The device popup ─────────────────────────────────────────────────────
 //
@@ -147,7 +148,7 @@ export function askDevicePopup(open: () => boolean | Promise<boolean>, ask: Devi
                         ? [{
                             pushToken: k.pushToken,
                             brokerUrl: typeof k.brokerUrl === 'string' ? k.brokerUrl : '',
-                            label: typeof k.label === 'string' && k.label ? k.label.slice(0, 80) : 'Phone',
+                            label: typeof k.label === 'string' && k.label ? k.label.slice(0, 80) : t('device.phone'),
                         }]
                         : [];
                 }));

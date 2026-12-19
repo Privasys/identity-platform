@@ -8,6 +8,7 @@
 
 import type { AuthUIConfig } from '../ui';
 import { b64urlJson } from './tokens';
+import { t } from '../i18n';
 
 /** A sign-in another device started and waits on (RFC 8628). */
 export interface DeviceRequest {
@@ -157,9 +158,9 @@ export function sanitiseOperation(raw: unknown): OperationRequest | undefined {
         statusUrl,
         declineUrl,
         messages: {
-            approved: sanitiseLine(m.approved, 'You can close this tab.'),
-            declined: sanitiseLine(m.declined, 'You can close this tab.'),
-            expired: sanitiseLine(m.expired, 'This approval has expired.'),
+            approved: sanitiseLine(m.approved, t('approvals.can-close')),
+            declined: sanitiseLine(m.declined, t('approvals.can-close')),
+            expired: sanitiseLine(m.expired, t('approvals.expired')),
         },
     };
 }
@@ -171,7 +172,7 @@ export async function waitOperation(op: OperationRequest, timeoutMs = 300_000): 
         const resp = await fetch(op.statusUrl, { cache: 'no-store' });
         const data = resp.ok ? await resp.json().catch(() => null) : null;
         if (data?.status === 'approved') return;
-        if (data?.status === 'declined') throw new Error('The approval was declined.');
+        if (data?.status === 'declined') throw new Error(t('approvals.was-declined'));
         if (data?.status === 'gone') throw new Error(op.messages.expired);
         await new Promise((r) => setTimeout(r, 1500));
     }
@@ -184,18 +185,18 @@ export async function waitOperation(op: OperationRequest, timeoutMs = 300_000): 
  */
 export function deviceGate(userCode: string): Pick<AuthUIConfig, 'finalScreen' | 'decline'> {
     return {
-        finalScreen: { title: 'Approved', message: 'Your device continues on its own. You can close this tab.' },
+        finalScreen: { title: t('approvals.approved'), message: t('approvals.device-continues') },
         decline: {
-            label: 'Not me, deny',
-            title: 'Request denied',
-            message: 'You rejected this sign-in request. You can close this tab.',
+            label: t('approvals.deny'),
+            title: t('approvals.denied'),
+            message: t('approvals.denied-message'),
             run: async () => {
                 const resp = await fetch(`${globalThis.location.origin}/device/deny`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ user_code: userCode }),
                 });
-                if (!resp.ok) throw new Error('this request is no longer open');
+                if (!resp.ok) throw new Error(t('approvals.request-gone'));
             },
         },
     };
@@ -211,14 +212,14 @@ export function operationGate(
     parentOrigin: string,
 ): Pick<AuthUIConfig, 'finalScreen' | 'decline' | 'operationApproval'> {
     return {
-        finalScreen: { title: 'Approved', message: operation.messages.approved },
+        finalScreen: { title: t('approvals.approved'), message: operation.messages.approved },
         decline: {
-            label: 'Not me, decline',
-            title: 'Declined',
+            label: t('approvals.decline'),
+            title: t('approvals.declined'),
             message: operation.messages.declined,
             run: async () => {
                 const resp = await fetch(operation.declineUrl, { method: 'POST' });
-                if (resp.status !== 204) throw new Error('this approval is no longer open');
+                if (resp.status !== 204) throw new Error(t('approvals.approval-gone'));
             },
         },
         operationApproval: {

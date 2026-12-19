@@ -13,6 +13,8 @@
  * here, like `methods` and `pitch`.
  */
 
+import { t } from './i18n';
+
 /** The external identity providers the identity provider can federate. */
 export const SOCIAL_PROVIDERS = ['github', 'google', 'microsoft', 'linkedin'] as const;
 
@@ -73,9 +75,9 @@ export function providerName(provider: string): string {
 export function providerButtonLabel(provider: string, solo: boolean, displayName?: string): string {
     // A client with its own registration names it (its organisation), which
     // only reads as a call to action.
-    if (displayName) return `Sign in with ${displayName}`;
+    if (displayName) return t('gate.sign-in-with', { provider: displayName });
     const name = providerName(provider);
-    return solo ? `Sign in with ${name}` : name;
+    return solo ? t('gate.sign-in-with', { provider: name }) : name;
 }
 
 /** An https address without credentials, at most 512 characters, or nothing. */

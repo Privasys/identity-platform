@@ -11,6 +11,7 @@
  */
 
 import type { OperationRequest } from './idp-approvals';
+import { t } from '../i18n';
 
 /** The most a page's request may weigh (its policy documents included). */
 const MAX_REQUEST_BYTES = 64 * 1024;
@@ -58,9 +59,9 @@ export async function beginPageApproval(token: string, origin: string, request: 
             statusUrl: `${base}/fido2/vault-approval/status?challenge=${challenge}`,
             declineUrl: `${base}/fido2/vault-approval/decline?challenge=${challenge}`,
             messages: {
-                approved: 'Approved. You can carry on.',
-                declined: 'Declined. Nothing was changed.',
-                expired: 'This approval has expired.',
+                approved: t('approvals.carry-on'),
+                declined: t('approvals.nothing-changed'),
+                expired: t('approvals.expired'),
             },
         },
     };

@@ -21,6 +21,7 @@ import {
 import { MODAL_CSS } from '../ui/styles';
 import { themeClasses, themeProperties, themeStylesheet, type AuthTheme } from '../theme';
 import { word, type ScreenCopy, type Texts } from './screen-copy';
+import { t, tParts } from '../i18n';
 import type { HeadlessBanner, HeadlessScreen } from './types';
 
 const ILLUSTRATIONS: Record<string, string> = {
@@ -342,11 +343,10 @@ export class Screens implements ScreenSurface {
                 v.status ? el('p', { className: 'screen-status', role: 'status' }, v.status) : null,
             ),
             (this.o.legal === false || inPage) ? null : el('div', { className: 'footer' },
-                'By continuing, you agree to the ',
-                el('a', { href: 'https://privasys.org/legal/terms', target: '_blank', rel: 'noopener', className: 'link-btn' }, 'Terms of Service'),
-                ' and ',
-                el('a', { href: 'https://privasys.org/legal/privacy', target: '_blank', rel: 'noopener', className: 'link-btn' }, 'Privacy Policy'),
-                '.',
+                ...tParts('legal.agree', {
+                    terms: el('a', { href: 'https://privasys.org/legal/terms', target: '_blank', rel: 'noopener', className: 'link-btn' }, t('legal.terms')),
+                    privacy: el('a', { href: 'https://privasys.org/legal/privacy', target: '_blank', rel: 'noopener', className: 'link-btn' }, t('legal.privacy')),
+                }),
             ),
         );
         const css = MODAL_CSS + SCREEN_CSS + (this.o.theme ? themeStylesheet(this.o.theme) : '');

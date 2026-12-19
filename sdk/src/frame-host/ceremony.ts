@@ -22,6 +22,7 @@ import { servedPageOrigin } from './served-page';
 import type { MessageContext } from './router';
 import { forSiteStorage, isBrowserHandle, isReachHandle, isRelayToken } from '../reach-handle';
 import { relayOf } from '../default-relay';
+import { t } from '../i18n';
 import { sanitisePitch, sanitiseApp, sanitiseLinkNonce, sanitiseDeviceUserCode, sanitiseAudience, sanitiseMethods, sanitisePresentation, sanitiseSpend } from './sanitise';
 import { SAME_DEVICE_VOUCHER_WINDOW_MS, CEREMONY_VOUCHER_WINDOW_MS, generateSdkKeyPair, sanitiseHost } from './sealed-bridge';
 import { b64urlJson, tokenSaysWallet, isTokenExpired } from './tokens';
@@ -272,8 +273,8 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
         config.appName = signin.appName;
         if (signin.brokerUrl) config.brokerUrl = signin.brokerUrl;
         config.pitch = {
-            title: 'See usage',
-            description: 'Sign in to see the usage of ' + signin.appName + '. You return to ' + signin.returnHost + '.',
+            title: t('usage.title'),
+            description: t('usage.description', { app: signin.appName, host: signin.returnHost }),
         };
         delete config.app;
         delete config.providers;
@@ -735,7 +736,7 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
                 const popup = window.open(popupUrl, 'privasys-social', `width=${w},height=${h},left=${left},top=${top}`);
 
                 if (!popup) {
-                    reject(new Error('Popup blocked — please allow popups for this site'));
+                    reject(new Error(t('gate.popup-blocked')));
                     return;
                 }
 
@@ -753,7 +754,7 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
                     } else if (ev.data?.type === 'privasys:social-error') {
                         cleanup();
                         popup.close();
-                        reject(new Error(ev.data.error || 'Social authentication failed'));
+                        reject(new Error(ev.data.error || t('gate.social-failed')));
                     }
                 };
 

@@ -11,9 +11,11 @@ import (
 	"net/http"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Privasys/idp/internal/push"
+	"github.com/Privasys/idp/internal/signinpush"
 	"github.com/Privasys/idp/internal/store"
 )
 
@@ -45,7 +47,9 @@ var sendDismiss = push.Notify
 // The phone names itself by its push token rather than a session: a holder taps
 // a notification long after the wallet's half-hour session has lapsed, and a
 // fresh one costs a Face ID. The token only selects the holder's other phones;
-// each gets a silent push {type: "notification-dismiss", key} and removes the
+// each gets a silent push {type: "notification-dismiss", key} (for a sign-in's
+// notification, {type: "notification-dismiss", push_id} with the phone's own
+// push ids, dot-separated; signinpush/ring.go) and removes the
 // delivered notification with that key, which is all a caller can cause, and
 // only for a request whose id it already knows. The answer is the same whether
 // the token is known or not.
@@ -71,15 +75,33 @@ func (h *Handler) HandleDismissNotification(w http.ResponseWriter, r *http.Reque
 	if dismissSigned(h.db.PushTokenBindKey(req.PushToken), req.PushToken, req.Key, req.IssuedAt, req.Sig) {
 		peers = h.db.GetPushPeers(req.PushToken)
 	}
+	// A sign-in's notification: each phone it went to is sent back its own
+	// push id rather than the key, which is the same on every phone
+	// (signinpush/ring.go). Any other phone gets the key.
+	var ids map[string][]string
+	if len(peers) > 0 {
+		ids = signinpush.PushIDs(req.Key)
+	}
 	go func() {
+		sent := 0
 		for _, p := range peers {
+			data := map[string]string{"type": "notification-dismiss", "key": req.Key}
+			if own := ids[p.Token]; len(own) > 0 {
+				data = map[string]string{"type": "notification-dismiss", "push_id": strings.Join(own, ".")}
+			}
 			if err := sendDismiss(context.Background(), h.db, p.UserID, push.Message{
 				Token:      p.Token,
 				Background: true,
-				Data:       map[string]string{"type": "notification-dismiss", "key": req.Key},
+				Data:       data,
 			}); err != nil {
 				log.Printf("[push] dismiss: %v", err)
+				continue
 			}
+			sent++
+		}
+		// Only how many: no identity, key or token.
+		if len(peers) > 0 {
+			log.Printf("[push] dismiss: sent to %d phone(s)", sent)
 		}
 	}()
 	writeJSONStatus(w, http.StatusOK, map[string]string{"status": "ok"})

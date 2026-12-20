@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Privasys/idp/internal/push"
+	"github.com/Privasys/idp/internal/signinpush"
 )
 
 const testDismissKey = "AbCdEfGhIjKlMnOpQrStUv"
@@ -186,5 +187,39 @@ func TestDismissRefusesABadRequest(t *testing.T) {
 		if rec := call(mux, "POST", "/push/dismiss", body, ""); rec.Code != http.StatusBadRequest {
 			t.Fatalf("%s: %d", body, rec.Code)
 		}
+	}
+}
+
+// A sign-in's notification: each phone it went to is sent its own push ids,
+// never the key every phone shares; a phone it did not go to gets the key.
+func TestDismissSendsEachPhoneItsOwnSignInPushIDs(t *testing.T) {
+	mux, register := dismissMux(t)
+	register("alice-drive", tagA, "tokA")
+	register("alice-drive", tagB, "tokB")
+	register("alice-drive", "phoneCphoneCphoneCphon", "tokC")
+	ref := "dismiss-test-ref-" + strconv.FormatInt(time.Now().UnixNano(), 10)
+	signinpush.Remember(ref, time.Now().Add(5*time.Minute), map[string]string{"tokA": "idA", "tokB": "idB1"})
+	signinpush.Remember(ref, time.Now().Add(5*time.Minute), map[string]string{"tokB": "idB2"})
+	key := signinpush.DismissKey(ref)
+	wait := captureDismiss(t)
+
+	at := time.Now().Unix()
+	body := `{"push_token":"tokA","key":"` + key + `","issued_at":` + strconv.FormatInt(at, 10) +
+		`,"sig":"` + dismissKeys["tokA"].sign(pushDismissText("tokA", key, at)) + `"}`
+	if rec := call(mux, "POST", "/push/dismiss", body, ""); rec.Code != http.StatusOK {
+		t.Fatalf("dismiss: %d %s", rec.Code, rec.Body)
+	}
+	got := map[string]map[string]string{}
+	for _, m := range wait(2) {
+		got[m.Token] = m.Data
+	}
+	if d := got["tokB"]; len(d) != 2 || d["type"] != "notification-dismiss" || d["push_id"] != "idB1.idB2" {
+		t.Fatalf("tokB sent %v, want its own push ids only", d)
+	}
+	if d := got["tokC"]; len(d) != 2 || d["type"] != "notification-dismiss" || d["key"] != key {
+		t.Fatalf("tokC sent %v, want the key", d)
+	}
+	if _, ok := got["tokA"]; ok {
+		t.Fatal("the answering phone was sent a dismiss")
 	}
 }

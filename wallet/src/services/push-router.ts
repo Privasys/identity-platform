@@ -18,7 +18,7 @@ import { APPROVAL_TYPE } from './approval';
 import { pullRelay } from './device-sync';
 import { driveRouteFor } from './drive-files';
 import { fileDriveNotification } from './drive-share-push';
-import { dismissHere, DISMISS_TYPE, notificationAnswered } from './notification-dismiss';
+import { dismissFromPush, DISMISS_TYPE, notificationAnswered } from './notification-dismiss';
 import { openPushData } from './push-key';
 import { answerBindChallenge, carriesBindChallenge } from './push-bind';
 import { getNotifications, opensAtOnce } from './push-notifications';
@@ -80,7 +80,7 @@ async function openNotifiedSignIn(data: Data, router: Router): Promise<void> {
     const pending =
         usePendingSignInsStore
             .getState()
-            .remember({ type: 'auth-request', sessionId: n.ref, rpId: p.rpId, appHost: p.appHost, appName: p.appName, expiresAt: n.exp }, payload) ??
+            .remember({ type: 'auth-request', sessionId: n.ref, rpId: p.rpId, appHost: p.appHost, appName: p.appName, expiresAt: n.exp }, payload, undefined, true) ??
         undefined;
     router.push({ pathname: '/connect', params: { payload, source: 'push', ...(pending ? { pending } : {}) } });
 }
@@ -266,7 +266,7 @@ function openAttributeApproval(data: Data, router: Router): void {
 const SILENT = new Map<string, Handler>([
     // Answered on another of the holder's phones: off this one too.
     [DISMISS_TYPE, async (data) => {
-        if (typeof data.key === 'string') await dismissHere(data.key).catch(() => 0);
+        await dismissFromPush(data).catch(() => 0);
     }],
     // Another phone of the holder sent an update: fetch it.
     ['device-relay', async () => {

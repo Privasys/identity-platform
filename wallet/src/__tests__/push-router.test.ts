@@ -28,10 +28,10 @@ const mockPullRelay = jest.fn(async () => undefined);
 jest.mock('../services/device-sync', () => ({ pullRelay: () => mockPullRelay() }));
 jest.mock('../services/drive-files', () => ({ driveRouteFor: jest.fn() }));
 jest.mock('../services/drive-share-push', () => ({ fileDriveNotification: jest.fn() }));
-const mockDismissHere = jest.fn(async (_key: string) => undefined);
+const mockDismissFromPush = jest.fn(async (_data: unknown) => 0);
 jest.mock('../services/notification-dismiss', () => ({
     DISMISS_TYPE: 'notification-dismiss',
-    dismissHere: (k: string) => mockDismissHere(k),
+    dismissFromPush: (d: unknown) => mockDismissFromPush(d),
     notificationAnswered: jest.fn(),
     signInExpiresAt: (_d: unknown, at: number) => at + 300_000,
 }));
@@ -66,7 +66,7 @@ describe('silent work', () => {
         await dispatchPush({ type: 'notification-dismiss', key: 'k' }, route, false);
         await dispatchPush({ type: 'device-relay' }, route, false);
         await dispatchPush({ type: 'account-deletion-scheduled' }, route, false);
-        expect(mockDismissHere).toHaveBeenCalledWith('k');
+        expect(mockDismissFromPush).toHaveBeenCalledWith({ type: 'notification-dismiss', key: 'k' });
         expect(mockPullRelay).toHaveBeenCalledTimes(1);
         expect(mockDeletion).toHaveBeenCalledWith('account-deletion-scheduled');
         expect(router.push).not.toHaveBeenCalled();

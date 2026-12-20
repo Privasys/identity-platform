@@ -16,18 +16,18 @@ import * as Notifications from 'expo-notifications';
 import * as TaskManager from 'expo-task-manager';
 import { Platform } from 'react-native';
 
-import { backgroundPushData, dismissHere, DISMISS_TYPE } from './services/notification-dismiss';
+import { backgroundPushData, dismissFromPush, DISMISS_TYPE } from './services/notification-dismiss';
 
 export const NOTIFICATION_TASK = 'privasys-notification';
 
 if (Platform.OS !== 'web') {
     TaskManager.defineTask(NOTIFICATION_TASK, async ({ data }) => {
         const push = backgroundPushData(data);
-        if (push?.type !== DISMISS_TYPE || typeof push.key !== 'string') {
+        if (push?.type !== DISMISS_TYPE) {
             return Notifications.BackgroundNotificationTaskResult.NoData;
         }
         try {
-            const n = await dismissHere(push.key);
+            const n = await dismissFromPush(push);
             return n > 0
                 ? Notifications.BackgroundNotificationTaskResult.NewData
                 : Notifications.BackgroundNotificationTaskResult.NoData;

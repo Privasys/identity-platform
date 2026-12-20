@@ -21,7 +21,7 @@
 
 import { sha256 } from '@/services/crypto';
 
-import { attest, proofMaterial, reverifiesProof, verifierPastCutOff, type AttestKind, type AttributeProof } from '@/services/attribute-verifier';
+import { attest, proofMaterial, rejectsProof, reverifiesProof, verifierPastCutOff, type AttestKind, type AttributeProof } from '@/services/attribute-verifier';
 import { useProfileStore, type ProfileAttribute, type VerificationRecord } from '@/stores/profile';
 import { isDisclosableProof } from '@/services/attribute-verified';
 import { oldProofsCheckedAt, retireProofJti, setOldProofsCheckedAt } from '@/services/retired-artefacts';
@@ -171,6 +171,14 @@ export async function sourceProofFor(key: string, value: string): Promise<unknow
             // offers its usual check again.
             retireProof(key, value, record.proof);
             console.warn(`[attribute-proofs] ${key}: the verifier asks for it to be verified again; the old proof is dropped`);
+            return null;
+        }
+        if (rejectsProof(e)) {
+            // The verifier will never take this proof (a proof signed by
+            // another verifier's key): it goes the same way, and the detail
+            // offers its usual check, rather than failing at every sign-in.
+            retireProof(key, value, record.proof);
+            console.warn(`[attribute-proofs] ${key}: the verifier refused the proof for good; it is dropped`);
             return null;
         }
         console.warn(`[attribute-proofs] ${key}: the source check could not be used:`, e?.message ?? e);

@@ -13,6 +13,13 @@
  * The key is a hash of the notification's type and request id: the id itself
  * (a sign-in session, a vault capability) does not travel again.
  *
+ * privasys.id's own sign-in push is the exception. Its request id is sealed, and
+ * a locked phone cannot open it (its keys stay shut until it is unlocked). So
+ * privasys.id gives each phone its own push id for the sign-in, in the clear,
+ * and sends each other phone back the ids it was given (`push_id`,
+ * dot-separated) rather than the key: a locked phone matches those, and no
+ * value in the clear is the same on two of the holder's phones.
+ *
  * Apple rations silent pushes, so a phone may not hear in time. The tray sweep
  * the wallet runs when it opens takes away what can no longer be answered.
  */
@@ -152,6 +159,43 @@ export async function dismissHere(key: string): Promise<number> {
         }
     }
     return n;
+}
+
+/** A push id as privasys.id draws it: 16 bytes, base64url. */
+const PUSH_ID = /^[A-Za-z0-9_-]{16,64}$/;
+/** A sign-in rings at most twice, so a phone is sent back at most two ids. */
+const MAX_PUSH_IDS = 2;
+
+/** The push ids a dismiss names, or none when it names them badly. */
+export function dismissPushIds(value: unknown): string[] {
+    if (typeof value !== 'string') return [];
+    const ids = value.split('.');
+    return ids.length <= MAX_PUSH_IDS && ids.every((id) => PUSH_ID.test(id)) ? ids : [];
+}
+
+/** Remove this phone's delivered sign-in notifications given any of `ids`:
+ *  read from the push in the clear, so it works on a locked phone. */
+export async function dismissPushIdsHere(ids: readonly string[]): Promise<number> {
+    if (Platform.OS === 'web' || ids.length === 0) return 0;
+    const Notifications = notifications();
+    const presented = await Notifications.getPresentedNotificationsAsync();
+    let n = 0;
+    for (const p of presented) {
+        const data = p.request.content.data as Data;
+        if (data?.type === 'sign-in' && typeof data.push_id === 'string' && ids.includes(data.push_id)) {
+            await Notifications.dismissNotificationAsync(p.request.identifier);
+            n++;
+        }
+    }
+    return n;
+}
+
+/** A dismiss from another phone, as privasys.id sends it: by this phone's own
+ *  push ids for a sign-in, otherwise by the key. */
+export async function dismissFromPush(data: Data): Promise<number> {
+    if (data?.type !== DISMISS_TYPE) return 0;
+    if (data.push_id !== undefined) return dismissPushIdsHere(dismissPushIds(data.push_id));
+    return typeof data.key === 'string' ? dismissHere(data.key) : 0;
 }
 
 /** Requests already answered here, so a tap and the answer that follows it

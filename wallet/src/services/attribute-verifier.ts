@@ -315,6 +315,15 @@ export function reverifiesProof(e: unknown): boolean {
 }
 
 /**
+ * The verifier refused the proof it was given as one it can never take (422:
+ * signed by a key outside its pinned pair, or not a proof it issued). Final for
+ * that proof, unlike a refusal of the request around it.
+ */
+export function rejectsProof(e: unknown): boolean {
+    return e instanceof AttributeVerifierError && e.status === 422;
+}
+
+/**
  * A failure worth trying again: the verifier, or the way to it, was not
  * available. A refusal (any other 4xx) is the verifier's answer and final.
  */

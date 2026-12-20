@@ -108,7 +108,7 @@ async function rememberNotifiedSignIn(data: Record<string, unknown>, at: number)
         const p = JSON.parse(payload) as Record<string, unknown>;
         usePendingSignInsStore
             .getState()
-            .remember({ type: 'auth-request', sessionId: n.ref, rpId: p.rpId, appHost: p.appHost, appName: p.appName, expiresAt: n.exp }, payload, at);
+            .remember({ type: 'auth-request', sessionId: n.ref, rpId: p.rpId, appHost: p.appHost, appName: p.appName, expiresAt: n.exp }, payload, at, true);
     } catch (e) {
         console.warn('[notifications] could not read a sign-in from the tray', e);
     }

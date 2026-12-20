@@ -128,9 +128,22 @@ describe('a proof the attribute verifier no longer accepts', () => {
         }
     });
 
-    it('is kept on any other refusal', async () => {
+    it('is dropped when the verifier refuses it for good (422: e.g. signed outside its pinned pair)', async () => {
         await elsewhere();
-        mockAttest.mockRejectedValue(new AttributeVerifierError(422, 'bad tag', { error: 'bad tag' }));
+        mockAttest.mockRejectedValue(new AttributeVerifierError(422, 'jose: a signature by a kid outside the pinned pair'));
+        await expect(sourceProofFor('email', 'holder@example.org')).resolves.toBeNull();
+        expect(verificationsOf().some((v) => v.proof === NEW_PROOF)).toBe(false);
+        expect(verificationsOf()).toEqual([OTHER]);
+    });
+
+    it.each([
+        ['a refusal of the request', new AttributeVerifierError(400, 'material: bad', { error: 'material: bad' })],
+        ['a signature check that failed', new AttributeVerifierError(401, 'bad signature')],
+        ['the verifier unavailable', new AttributeVerifierError(503, 'unavailable')],
+        ['no answer', new AttributeVerifierError(0, 'network')],
+    ])('is kept on %s', async (_, e) => {
+        await elsewhere();
+        mockAttest.mockRejectedValue(e);
         await expect(sourceProofFor('email', 'holder@example.org')).resolves.toBeNull();
         expect(verificationsOf().some((v) => v.proof === NEW_PROOF)).toBe(true);
     });

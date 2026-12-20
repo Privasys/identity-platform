@@ -213,7 +213,10 @@ function ConnectFlow() {
     // refused or failed. Leaving it for another screen keeps it.
     const pendingId = params.pending;
     useEffect(() => {
-        if (pendingId && ENDED_STEPS.has(step)) usePendingSignInsStore.getState().forget(pendingId);
+        if (!pendingId || !ENDED_STEPS.has(step)) return;
+        const pending = usePendingSignInsStore.getState();
+        if (step === 'done') pending.signedIn(pendingId);
+        else pending.forget(pendingId);
     }, [pendingId, step]);
 
     // Signed in: no page to say so. Home, with the message strip. Only while

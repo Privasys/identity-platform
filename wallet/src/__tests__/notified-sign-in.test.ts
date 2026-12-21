@@ -17,7 +17,12 @@ jest.mock('@/services/push-key', () => ({
 jest.mock('@/services/notify-seal', () => ({
     openSealedNotificationAs: jest.fn(async () => mockX25519),
 }));
-jest.mock('@/services/push-token', () => ({ getPushToken: () => 'ExponentPushToken[abc]' }));
+const mockEnsurePushToken = jest.fn(async () => 'ExponentPushToken[abc]' as string | null);
+jest.mock('@/services/push-token', () => ({
+    // A wallet started by the tap does not hold its token yet: it is read from the system.
+    getPushToken: () => null,
+    ensurePushToken: () => mockEnsurePushToken(),
+}));
 jest.mock('@/services/push-bind', () => ({
     signInRequestProof: jest.fn(async (token: string, ref: string) => `1700000000.sig-${token}-${ref}`),
 }));
@@ -116,6 +121,12 @@ describe('fetching the notified request', () => {
 
     it('adds no proof to a request this phone was not notified of', async () => {
         await expect(notifiedRequestHeaders('sess_scanned_000000')).resolves.toEqual({});
+    });
+
+    it('adds no proof when the system gives no push token', async () => {
+        mockEnsurePushToken.mockResolvedValueOnce(null);
+        await openSignInPush(signInPush);
+        await expect(notifiedRequestHeaders(REF)).resolves.toEqual({});
     });
 });
 

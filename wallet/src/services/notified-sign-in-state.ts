@@ -26,16 +26,25 @@ export function notifiedIdentity(ref: string): string | null {
  * The headers that fetch a notified sign-in's request: this phone's push token
  * and a fresh proof by its push-bind key. Empty for a sign-in this phone was
  * not notified of (a code it scanned), or without a push token.
+ *
+ * The token is read from the system when the wallet does not hold it yet: a
+ * tap on the notification often starts the wallet, and the tap is handled
+ * before the wallet has registered its token. Sent without one, privasys.id
+ * answers the request as not this phone's, and the holder was told it was
+ * already answered or had expired.
  */
 export async function notifiedRequestHeaders(ref: string): Promise<Record<string, string>> {
     if (!notifiedRefs.has(ref)) return {};
     // Loaded only for a notified sign-in.
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { getPushToken } = require('./push-token') as typeof import('./push-token');
+    const { ensurePushToken } = require('./push-token') as typeof import('./push-token');
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { signInRequestProof } = require('./push-bind') as typeof import('./push-bind');
-    const token = getPushToken();
-    if (!token) return {};
+    const token = await ensurePushToken();
+    if (!token) {
+        console.warn('[notifications] no push token: the notified sign-in is asked for without this phone\'s proof');
+        return {};
+    }
     return {
         'X-Privasys-Push-Token': token,
         'X-Privasys-Push-Proof': await signInRequestProof(token, ref),

@@ -1122,7 +1122,7 @@ export class AuthUI {
                         this.finishWithTrust(true);
                     });
                 } },
-                    el('span', { className: 'btn-label' }, 'OK'),
+                    el('span', { className: 'btn-label', style: 'text-align: center;' }, 'OK'),
                 ),
             ) : el('div', { className: 'footer' },
                 this.cfg.finalScreen

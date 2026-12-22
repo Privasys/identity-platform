@@ -311,7 +311,10 @@ function Sidebar({ active, width, styles }: { active: Section; width: number; st
                 testID="side-scan"
             >
                 <Ionicons name="qr-code-outline" size={20} color="#FFFFFF" />
-                <Text style={styles.scanText}>{t('home.scanQrCode')}</Text>
+                {/* Longer in some languages ("Scanner un code QR"): smaller, never past the button. */}
+                <Text style={styles.scanText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+                    {t('home.scanQrCode')}
+                </Text>
             </Pressable>
         </View>
     );
@@ -401,10 +404,11 @@ const makeStyles = (p: Palette) =>
             justifyContent: 'center',
             gap: 10,
             height: 48,
+            paddingHorizontal: 14,
             borderRadius: 12,
             backgroundColor: p.action,
         },
-        scanText: { color: '#FFFFFF', fontSize: 15, fontWeight: '600' },
+        scanText: { color: '#FFFFFF', fontSize: 15, fontWeight: '600', flexShrink: 1 },
         choose: { alignItems: 'center', justifyContent: 'center', gap: 12, padding: 32 },
         chooseText: { fontSize: 16, color: p.textSecondary, textAlign: 'center' },
         backdrop: {

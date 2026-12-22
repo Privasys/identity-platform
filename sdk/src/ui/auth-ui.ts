@@ -1116,7 +1116,7 @@ export class AuthUI {
                 }, t('gate.not-now')),
             ) : showAllPhones ? el('div', { style: 'width: 100%;' },
                 el('p', { className: 'scan-hint', style: 'margin-bottom: 16px; max-width: none;' },
-                    'Sign-in notifications from this browser now reach all your phones.',
+                    t('gate.all-phones'),
                 ),
                 el('button', { className: 'btn-provider primary', onClick: () => {
                     if (this.lookingUp) return;
@@ -1127,7 +1127,7 @@ export class AuthUI {
                         this.finishWithTrust(true);
                     });
                 } },
-                    el('span', { className: 'btn-label', style: 'text-align: center;' }, 'OK'),
+                    el('span', { className: 'btn-label', style: 'text-align: center;' }, t('gate.ok')),
                 ),
             ) : el('div', { className: 'footer' },
                 this.cfg.finalScreen

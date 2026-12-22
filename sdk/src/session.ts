@@ -47,7 +47,7 @@ export function cleanDeviceLabel(raw: unknown): string | undefined {
 export function deviceLabel(d: Pick<DeviceHint, 'label' | 'addedAt' | 'updatedAt'> & { pushToken?: string }): string {
     // A browser handle rings every phone of an account, so the entry is the
     // account's, and the phone is only how it was added.
-    if (isBrowserHandle(d.pushToken)) return d.label ? `Privasys ID \u00b7 added with ${d.label}` : 'Privasys ID';
+    if (isBrowserHandle(d.pushToken)) return d.label ? t('device.account-added', { phone: d.label }) : 'Privasys ID';
     if (d.label) return d.label;
     const added = new Date(d.addedAt ?? d.updatedAt);
     const date = added.toLocaleDateString(currentLocale(), { day: 'numeric', month: 'short' });

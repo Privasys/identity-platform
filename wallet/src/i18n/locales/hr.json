@@ -1371,7 +1371,6 @@
     "avGenesisDigest": "Sažetak odobrenja",
     "avGenesisCrossPlatform": "Novčanik nije mogao potvrditi da su ovi trezori na istoj platformi kao ovaj provjeritelj atributa, pa se ovo ne može odobriti. Odbijte ga.",
     "avGenesisUnpublished": "Ova slika provjeritelja atributa nije objavljena verzija, pa se ovo ne može odobriti. Odbijte ga. Sažetak slike:",
-    "newKeyRules": "Nova pravila",
     "batchDeleteOld": "Briše se nakon što promjena uspije",
     "batchReleaseUnreachable": "Izdanje trezora nije se moglo provjeriti, pa se ovo još ne može odobriti. Ponovno otvorite ovaj zahtjev da pokušate opet.",
     "vaultPlatform": "Platforma",
@@ -1761,5 +1760,18 @@
     "walletNoteApple": "Uz Apple Pay vaša banka provjerava adresu za naplatu spremljenu uz vašu karticu u Novčaniku. Provjerite je li ažurna.",
     "walletNoteGoogle": "Uz Google Pay vaša banka provjerava adresu za naplatu spremljenu uz vašu karticu u Google Walletu. Provjerite je li ažurna.",
     "walletRetry": "Ako ste koristili Apple Pay ili Google Pay, ažurirajte adresu za naplatu na kartici u Novčaniku, a zatim pokušajte ponovno."
+  },
+  "logs": {
+    "entries": "Broj zapisa: {{count}}",
+    "export": "Izvezi",
+    "clear": "Očisti",
+    "empty": "Još nema zapisa",
+    "copiedBody": "Zapisi su kopirani u međuspremnik.",
+    "exportDialog": "Izvezi zapise aplikacije Wallet",
+    "saved": "Spremljeno",
+    "savedBody": "Zapisi su spremljeni u {{path}}",
+    "exportFailed": "Zapisi se nisu mogli izvesti",
+    "clearTitle": "Očistiti zapise?",
+    "clearBody": "Ovo uklanja sve zapise pohranjene na ovom telefonu."
   }
 }

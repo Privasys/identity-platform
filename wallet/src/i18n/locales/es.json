@@ -1360,7 +1360,6 @@
     "avGenesisDigest": "Resumen de la aprobación",
     "avGenesisCrossPlatform": "El monedero no ha podido confirmar que estas bóvedas estén en la misma plataforma que este verificador de atributos, así que no se puede aprobar. Recházalo.",
     "avGenesisUnpublished": "Esta imagen del verificador de atributos no es una versión publicada, así que no se puede aprobar. Recházalo. Resumen de la imagen:",
-    "newKeyRules": "Nuevas reglas",
     "batchDeleteOld": "Se elimina cuando el cambio se haya completado",
     "batchReleaseUnreachable": "No se pudo comprobar la versión de la bóveda, por lo que esto aún no se puede aprobar. Abra esta solicitud de nuevo para reintentarlo.",
     "vaultPlatform": "Plataforma",
@@ -1750,5 +1749,18 @@
     "walletNoteApple": "Con Apple Pay, tu banco comprueba la dirección de facturación guardada con tu tarjeta en Cartera. Asegúrate de que está actualizada.",
     "walletNoteGoogle": "Con Google Pay, tu banco comprueba la dirección de facturación guardada con tu tarjeta en Google Wallet. Asegúrate de que está actualizada.",
     "walletRetry": "Si usaste Apple Pay o Google Pay, actualiza la dirección de facturación de tu tarjeta en Cartera y vuelve a intentarlo."
+  },
+  "logs": {
+    "entries": "Entradas: {{count}}",
+    "export": "Exportar",
+    "clear": "Borrar",
+    "empty": "Aún no hay entradas de registro",
+    "copiedBody": "Los registros se han copiado en el portapapeles.",
+    "exportDialog": "Exportar los registros de Wallet",
+    "saved": "Guardado",
+    "savedBody": "Los registros se han guardado en {{path}}",
+    "exportFailed": "No se han podido exportar los registros",
+    "clearTitle": "¿Borrar los registros?",
+    "clearBody": "Esto elimina todas las entradas de registro guardadas en este teléfono."
   }
 }

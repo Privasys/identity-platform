@@ -1336,7 +1336,6 @@
     "avGenesisDigest": "Godkendelsens digest",
     "avGenesisCrossPlatform": "Wallet kunne ikke bekræfte, at disse bokse er på samme platform som denne attributverifikator, så dette kan ikke godkendes. Afvis det.",
     "avGenesisUnpublished": "Dette billede af attributverifikatoren er ikke en offentliggjort version, så dette kan ikke godkendes. Afvis det. Billedets digest:",
-    "newKeyRules": "Nye regler",
     "batchDeleteOld": "Slettes, når ændringen er lykkedes",
     "batchReleaseUnreachable": "Boksversionen kunne ikke kontrolleres, så dette kan ikke godkendes endnu. Åbn anmodningen igen for at prøve igen.",
     "vaultPlatform": "Platform",
@@ -1721,5 +1720,18 @@
     "walletNoteApple": "Med Apple Pay tjekker din bank den faktureringsadresse, der er gemt med dit kort i Wallet. Sørg for, at den er opdateret.",
     "walletNoteGoogle": "Med Google Pay tjekker din bank den faktureringsadresse, der er gemt med dit kort i Google Wallet. Sørg for, at den er opdateret.",
     "walletRetry": "Hvis du brugte Apple Pay eller Google Pay, så opdater faktureringsadressen på dit kort i Wallet, og prøv igen."
+  },
+  "logs": {
+    "entries": "Poster: {{count}}",
+    "export": "Eksportér",
+    "clear": "Ryd",
+    "empty": "Ingen logposter endnu",
+    "copiedBody": "Logfilerne er kopieret til udklipsholderen.",
+    "exportDialog": "Eksportér logfiler fra Wallet",
+    "saved": "Gemt",
+    "savedBody": "Logfilerne er gemt i {{path}}",
+    "exportFailed": "Logfilerne kunne ikke eksporteres",
+    "clearTitle": "Ryd logfilerne?",
+    "clearBody": "Dette fjerner alle logposter, der er gemt på denne telefon."
   }
 }

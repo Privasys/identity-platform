@@ -1419,7 +1419,6 @@
     "avGenesisDigest": "Sommarju tal-approvazzjoni",
     "avGenesisCrossPlatform": "Il-kartiera ma setgħetx tikkonferma li dawn il-kaxxi forti huma fuq l-istess pjattaforma ta' dan il-verifikatur tal-attributi, għalhekk dan ma jistax jiġi approvat. Irrifjutah.",
     "avGenesisUnpublished": "Din l-immaġni tal-verifikatur tal-attributi mhix verżjoni ppubblikata, għalhekk dan ma jistax jiġi approvat. Irrifjutah. Sommarju tal-immaġni:",
-    "newKeyRules": "Regoli ġodda",
     "batchDeleteOld": "Titħassar ladarba l-bidla tirnexxi",
     "batchReleaseUnreachable": "Il-verżjoni tal-kaxxaforti ma setgħetx tiġi ċċekkjata, għalhekk dan għadu ma jistax jiġi approvat. Erġa’ iftaħ din it-talba biex terġa’ tipprova.",
     "vaultPlatform": "Pjattaforma",
@@ -1819,5 +1818,18 @@
     "walletNoteApple": "Bl-Apple Pay, il-bank tiegħek jiċċekkja l-indirizz tal-kontijiet issejvjat mal-kard tiegħek fil-Wallet. Kun żgur li huwa aġġornat.",
     "walletNoteGoogle": "Bil-Google Pay, il-bank tiegħek jiċċekkja l-indirizz tal-kontijiet issejvjat mal-kard tiegħek fil-Google Wallet. Kun żgur li huwa aġġornat.",
     "walletRetry": "Jekk użajt Apple Pay jew Google Pay, aġġorna l-indirizz tal-kontijiet tal-kard tiegħek fil-Wallet, imbagħad erġa' pprova."
+  },
+  "logs": {
+    "entries": "Entrati: {{count}}",
+    "export": "Esporta",
+    "clear": "Ħassar",
+    "empty": "Għad m'hemm l-ebda entrata fil-logs",
+    "copiedBody": "Il-logs ġew ikkupjati fil-clipboard.",
+    "exportDialog": "Esporta l-logs tal-Wallet",
+    "saved": "Salvat",
+    "savedBody": "Il-logs inħażnu f'{{path}}",
+    "exportFailed": "Il-logs ma setgħux jiġu esportati",
+    "clearTitle": "Ħassar il-logs?",
+    "clearBody": "Dan ineħħi kull entrata tal-log miżmuma fuq dan it-telefon."
   }
 }

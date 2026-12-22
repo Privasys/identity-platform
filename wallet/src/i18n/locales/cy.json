@@ -1443,7 +1443,6 @@
     "avGenesisDigest": "Crynhoad y gymeradwyaeth",
     "avGenesisCrossPlatform": "Nid oedd y waled yn gallu cadarnhau bod y claddgelloedd hyn ar yr un platfform â'r dilyswr priodoleddau hwn, felly ni ellir cymeradwyo hyn. Gwrthodwch ef.",
     "avGenesisUnpublished": "Nid yw delwedd y dilyswr priodoleddau hwn yn fersiwn a gyhoeddwyd, felly ni ellir cymeradwyo hyn. Gwrthodwch ef. Crynhoad y ddelwedd:",
-    "newKeyRules": "Rheolau newydd",
     "batchDeleteOld": "Caiff ei dileu unwaith y bydd y newid wedi llwyddo",
     "batchReleaseUnreachable": "Nid oedd modd gwirio fersiwn y gell, felly ni ellir cymeradwyo hyn eto. Agorwch y cais hwn eto i roi cynnig arall arni.",
     "vaultPlatform": "Platfform",
@@ -1848,5 +1847,18 @@
     "walletNoteApple": "Gydag Apple Pay, mae eich banc yn gwirio'r cyfeiriad bilio sydd wedi'i gadw gyda'ch cerdyn yn Wallet. Gwnewch yn siŵr ei fod yn gyfredol.",
     "walletNoteGoogle": "Gyda Google Pay, mae eich banc yn gwirio'r cyfeiriad bilio sydd wedi'i gadw gyda'ch cerdyn yn Google Wallet. Gwnewch yn siŵr ei fod yn gyfredol.",
     "walletRetry": "Os gwnaethoch ddefnyddio Apple Pay neu Google Pay, diweddarwch y cyfeiriad bilio ar eich cerdyn yn Wallet, yna rhowch gynnig arall arni."
+  },
+  "logs": {
+    "entries": "Cofnodion: {{count}}",
+    "export": "Allforio",
+    "clear": "Clirio",
+    "empty": "Dim cofnodion log eto",
+    "copiedBody": "Mae'r logiau wedi'u copïo i'r clipfwrdd.",
+    "exportDialog": "Allforio logiau Wallet",
+    "saved": "Wedi'i gadw",
+    "savedBody": "Mae'r logiau wedi'u cadw i {{path}}",
+    "exportFailed": "Doedd dim modd allforio'r logiau",
+    "clearTitle": "Clirio'r logiau?",
+    "clearBody": "Mae hyn yn dileu pob cofnod log sydd wedi'i gadw ar y ffôn hwn."
   }
 }

@@ -1347,7 +1347,6 @@
     "avGenesisDigest": "Kinnituse räsi",
     "avGenesisCrossPlatform": "Rahakott ei suutnud kinnitada, et need hoidlad on samal platvormil kui see atribuutide kontrollija, seega ei saa seda kinnitada. Keeldu sellest.",
     "avGenesisUnpublished": "See atribuutide kontrollija tõmmis ei ole avaldatud versioon, seega ei saa seda kinnitada. Keeldu sellest. Tõmmise räsi:",
-    "newKeyRules": "Uued reeglid",
     "batchDeleteOld": "Kustutatakse, kui muudatus on õnnestunud",
     "batchReleaseUnreachable": "Hoidla väljalaset ei õnnestunud kontrollida, seega ei saa seda veel kinnitada. Uuesti proovimiseks avage see taotlus uuesti.",
     "vaultPlatform": "Platvorm",
@@ -1732,5 +1731,18 @@
     "walletNoteApple": "Apple Pay puhul kontrollib teie pank arveldusaadressi, mis on teie kaardiga Walletis salvestatud. Veenduge, et see on ajakohane.",
     "walletNoteGoogle": "Google Pay puhul kontrollib teie pank arveldusaadressi, mis on teie kaardiga Google Walletis salvestatud. Veenduge, et see on ajakohane.",
     "walletRetry": "Kui kasutasite Apple Payd või Google Payd, värskendage oma kaardi arveldusaadressi Walletis ja proovige uuesti."
+  },
+  "logs": {
+    "entries": "Kirjeid: {{count}}",
+    "export": "Ekspordi",
+    "clear": "Tühjenda",
+    "empty": "Logikirjeid veel pole",
+    "copiedBody": "Logid kopeeriti lõikelauale.",
+    "exportDialog": "Ekspordi Walleti logid",
+    "saved": "Salvestatud",
+    "savedBody": "Logid salvestati asukohta {{path}}",
+    "exportFailed": "Logisid ei õnnestunud eksportida",
+    "clearTitle": "Kas tühjendada logid?",
+    "clearBody": "See eemaldab kõik sellesse telefoni salvestatud logikirjed."
   }
 }

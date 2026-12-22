@@ -1360,7 +1360,6 @@
     "avGenesisDigest": "Resumo da aprovação",
     "avGenesisCrossPlatform": "A carteira não conseguiu confirmar que estes cofres estão na mesma plataforma que este verificador de atributos, por isso não pode ser aprovado. Recuse-o.",
     "avGenesisUnpublished": "Esta imagem do verificador de atributos não é uma versão publicada, por isso não pode ser aprovada. Recuse-a. Resumo da imagem:",
-    "newKeyRules": "Novas regras",
     "batchDeleteOld": "Eliminada assim que a alteração for bem-sucedida",
     "batchReleaseUnreachable": "Não foi possível verificar a versão do cofre, pelo que isto ainda não pode ser aprovado. Abra este pedido novamente para tentar outra vez.",
     "vaultPlatform": "Plataforma",
@@ -1750,5 +1749,18 @@
     "walletNoteApple": "Com o Apple Pay, o seu banco verifica o endereço de faturação guardado com o cartão na Wallet. Confirme que está atualizado.",
     "walletNoteGoogle": "Com o Google Pay, o seu banco verifica o endereço de faturação guardado com o cartão na Google Wallet. Confirme que está atualizado.",
     "walletRetry": "Se usou o Apple Pay ou o Google Pay, atualize o endereço de faturação do cartão na Wallet e tente novamente."
+  },
+  "logs": {
+    "entries": "Entradas: {{count}}",
+    "export": "Exportar",
+    "clear": "Limpar",
+    "empty": "Ainda sem entradas de registo",
+    "copiedBody": "Os registos foram copiados para a área de transferência.",
+    "exportDialog": "Exportar os registos do Wallet",
+    "saved": "Guardado",
+    "savedBody": "Os registos foram guardados em {{path}}",
+    "exportFailed": "Não foi possível exportar os registos",
+    "clearTitle": "Limpar os registos?",
+    "clearBody": "Isto remove todas as entradas de registo guardadas neste telefone."
   }
 }

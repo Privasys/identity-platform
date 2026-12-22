@@ -14,6 +14,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { useRouter } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useState, useCallback, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Alert, Pressable, ScrollView, StyleSheet, View as RNView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -25,6 +26,7 @@ import { SubPageHeader } from '@/components/SubPageHeader';
 
 export default function LogsScreen() {
     const router = useRouter();
+    const { t } = useTranslation();
     const insets = useSafeAreaInsets();
     const p = usePalette();
     const bandless = useBandless();
@@ -36,8 +38,8 @@ export default function LogsScreen() {
 
     const onCopy = useCallback(async () => {
         await Clipboard.setStringAsync(buildLogExport());
-        Alert.alert('Copied', 'Logs copied to clipboard.');
-    }, []);
+        Alert.alert(t('common.copied'), t('logs.copiedBody'));
+    }, [t]);
 
     const onExport = useCallback(async () => {
         try {
@@ -49,22 +51,22 @@ export default function LogsScreen() {
             if (await Sharing.isAvailableAsync()) {
                 await Sharing.shareAsync(path, {
                     mimeType: 'text/plain',
-                    dialogTitle: 'Export Wallet Logs',
+                    dialogTitle: t('logs.exportDialog'),
                     UTI: 'public.plain-text',
                 });
             } else {
-                Alert.alert('Saved', `Logs written to ${path}`);
+                Alert.alert(t('logs.saved'), t('logs.savedBody', { path }));
             }
         } catch (e: any) {
-            Alert.alert('Export failed', e?.message ?? String(e));
+            Alert.alert(t('logs.exportFailed'), e?.message ?? String(e));
         }
-    }, []);
+    }, [t]);
 
     const onClear = useCallback(() => {
-        Alert.alert('Clear logs?', 'This removes all captured log entries from memory.', [
-            { text: 'Cancel', style: 'cancel' },
+        Alert.alert(t('logs.clearTitle'), t('logs.clearBody'), [
+            { text: t('common.cancel'), style: 'cancel' },
             {
-                text: 'Clear',
+                text: t('logs.clear'),
                 style: 'destructive',
                 onPress: () => {
                     clearLogs();
@@ -72,36 +74,46 @@ export default function LogsScreen() {
                 },
             },
         ]);
-    }, []);
+    }, [t]);
 
     return (
         <RNView style={styles.screen}>
             {bandless ? (
-                <SubPageHeader title="Logs" right={<Text style={{ color: p.textSecondary }}>{entries.length} entries</Text>} />
+                // The count goes under the buttons: on a large screen the
+                // header's right-hand corner can sit under the status bar
+                // (iPhone Duo's inner display).
+                <SubPageHeader title={t('settings.logsTitle')} />
             ) : (
                 <RNView style={[styles.header, { paddingTop: insets.top + 12 }]}>
                     <Pressable onPress={() => router.back()} style={styles.backButton} hitSlop={10}>
                         <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
                     </Pressable>
-                    <Text style={styles.headerTitle}>Logs</Text>
-                    <Text style={styles.headerCount}>{entries.length} entries</Text>
+                    <Text style={styles.headerTitle}>{t('settings.logsTitle')}</Text>
+                    <Text style={styles.headerCount}>{t('logs.entries', { count: entries.length })}</Text>
                 </RNView>
             )}
 
             <RNView style={styles.actionsRow}>
                 <Pressable style={styles.actionButton} onPress={onCopy}>
                     <Ionicons name="copy-outline" size={16} color={p.textPrimary} />
-                    <Text style={styles.actionText}>Copy</Text>
+                    <Text style={styles.actionText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+                        {t('common.copy')}
+                    </Text>
                 </Pressable>
                 <Pressable style={styles.actionButton} onPress={onExport}>
                     <Ionicons name="share-outline" size={16} color={p.textPrimary} />
-                    <Text style={styles.actionText}>Export</Text>
+                    <Text style={styles.actionText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+                        {t('logs.export')}
+                    </Text>
                 </Pressable>
                 <Pressable style={[styles.actionButton, styles.actionButtonDanger]} onPress={onClear}>
                     <Ionicons name="trash-outline" size={16} color={p.danger} />
-                    <Text style={[styles.actionText, styles.actionTextDanger]}>Clear</Text>
+                    <Text style={[styles.actionText, styles.actionTextDanger]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+                        {t('logs.clear')}
+                    </Text>
                 </Pressable>
             </RNView>
+            {bandless && <Text style={[styles.bandlessCount, { color: p.textSecondary }]}>{t('logs.entries', { count: entries.length })}</Text>}
 
             <ScrollView
                 style={styles.scroll}
@@ -110,7 +122,7 @@ export default function LogsScreen() {
                 {entries.length === 0 ? (
                     <View style={styles.emptyCard}>
                         <Ionicons name="document-text-outline" size={32} color={p.textMuted} />
-                        <Text style={styles.emptyText}>No log entries yet</Text>
+                        <Text style={styles.emptyText}>{t('logs.empty')}</Text>
                     </View>
                 ) : (
                     <Text style={styles.logText} selectable>
@@ -134,6 +146,7 @@ const makeStyles = (p: Palette) => StyleSheet.create({
     backButton: { marginBottom: 8 },
     headerTitle: { fontSize: 28, fontWeight: '700', color: '#FFFFFF', letterSpacing: -0.5 },
     headerCount: { fontSize: 13, color: '#FFFFFFCC', marginTop: 4 },
+    bandlessCount: { fontSize: 13, paddingHorizontal: 20, paddingBottom: 4 },
     actionsRow: {
         flexDirection: 'row',
         gap: 8,
@@ -153,7 +166,7 @@ const makeStyles = (p: Palette) => StyleSheet.create({
         borderColor: p.border,
     },
     actionButtonDanger: { borderColor: p.dangerBorder },
-    actionText: { fontSize: 14, fontWeight: '600', color: p.textPrimary },
+    actionText: { fontSize: 14, fontWeight: '600', color: p.textPrimary, flexShrink: 1 },
     actionTextDanger: { color: p.danger },
     scroll: { flex: 1 },
     content: { padding: 16, paddingBottom: 40 },

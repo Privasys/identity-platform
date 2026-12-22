@@ -1336,7 +1336,6 @@
     "avGenesisDigest": "A jóváhagyás kivonata",
     "avGenesisCrossPlatform": "A tárca nem tudta megerősíteni, hogy ezek a széfek ugyanazon a platformon vannak, mint ez az attribútum-ellenőrző, ezért ez nem hagyható jóvá. Utasítsa el.",
     "avGenesisUnpublished": "Az attribútum-ellenőrző ezen képfájlja nem közzétett kiadás, ezért ez nem hagyható jóvá. Utasítsa el. A képfájl kivonata:",
-    "newKeyRules": "Új szabályok",
     "batchDeleteOld": "Törlődik, amint a módosítás sikerült",
     "batchReleaseUnreachable": "A széfkiadást nem sikerült ellenőrizni, ezért ez még nem hagyható jóvá. Az újrapróbálkozáshoz nyissa meg újra ezt a kérést.",
     "vaultPlatform": "Platform",
@@ -1721,5 +1720,18 @@
     "walletNoteApple": "Apple Pay esetén a bankja a kártyájával együtt a Walletben tárolt számlázási címet ellenőrzi. Győződjön meg róla, hogy naprakész.",
     "walletNoteGoogle": "Google Pay esetén a bankja a kártyájával együtt a Google Walletben tárolt számlázási címet ellenőrzi. Győződjön meg róla, hogy naprakész.",
     "walletRetry": "Ha Apple Payt vagy Google Payt használt, frissítse a kártyája számlázási címét a Walletben, majd próbálja újra."
+  },
+  "logs": {
+    "entries": "Bejegyzések: {{count}}",
+    "export": "Exportálás",
+    "clear": "Törlés",
+    "empty": "Még nincs naplóbejegyzés",
+    "copiedBody": "A naplók a vágólapra kerültek.",
+    "exportDialog": "A Wallet naplóinak exportálása",
+    "saved": "Mentve",
+    "savedBody": "A naplók mentve ide: {{path}}",
+    "exportFailed": "A naplókat nem sikerült exportálni",
+    "clearTitle": "Törli a naplókat?",
+    "clearBody": "Ez eltávolítja a telefonon tárolt összes naplóbejegyzést."
   }
 }

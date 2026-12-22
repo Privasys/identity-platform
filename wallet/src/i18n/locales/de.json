@@ -1336,7 +1336,6 @@
     "avGenesisDigest": "Digest der Genehmigung",
     "avGenesisCrossPlatform": "Die Wallet konnte nicht bestätigen, dass diese Tresore auf derselben Plattform wie dieser Attributprüfer liegen, daher kann dies nicht genehmigt werden. Lehnen Sie es ab.",
     "avGenesisUnpublished": "Dieses Image des Attributprüfers ist keine veröffentlichte Version, daher kann dies nicht genehmigt werden. Lehnen Sie es ab. Digest des Images:",
-    "newKeyRules": "Neue Regeln",
     "batchDeleteOld": "Wird gelöscht, sobald die Änderung gelungen ist",
     "batchReleaseUnreachable": "Die Tresorversion konnte nicht geprüft werden, daher kann dies noch nicht genehmigt werden. Öffnen Sie diese Anfrage erneut, um es noch einmal zu versuchen.",
     "vaultPlatform": "Plattform",
@@ -1721,5 +1720,18 @@
     "walletNoteApple": "Mit Apple Pay prüft Ihre Bank die Rechnungsadresse, die zu Ihrer Karte in Wallet gespeichert ist. Achten Sie darauf, dass sie aktuell ist.",
     "walletNoteGoogle": "Mit Google Pay prüft Ihre Bank die Rechnungsadresse, die zu Ihrer Karte in Google Wallet gespeichert ist. Achten Sie darauf, dass sie aktuell ist.",
     "walletRetry": "Falls Sie Apple Pay oder Google Pay verwendet haben, aktualisieren Sie die Rechnungsadresse Ihrer Karte in Wallet und versuchen Sie es erneut."
+  },
+  "logs": {
+    "entries": "Einträge: {{count}}",
+    "export": "Exportieren",
+    "clear": "Löschen",
+    "empty": "Noch keine Protokolleinträge",
+    "copiedBody": "Die Protokolle wurden in die Zwischenablage kopiert.",
+    "exportDialog": "Wallet-Protokolle exportieren",
+    "saved": "Gespeichert",
+    "savedBody": "Die Protokolle wurden unter {{path}} gespeichert",
+    "exportFailed": "Die Protokolle konnten nicht exportiert werden",
+    "clearTitle": "Protokolle löschen?",
+    "clearBody": "Dadurch wird jeder auf diesem Telefon gespeicherte Protokolleintrag entfernt."
   }
 }

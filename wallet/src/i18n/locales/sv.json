@@ -1336,7 +1336,6 @@
     "avGenesisDigest": "Godkännandets sammanfattning",
     "avGenesisCrossPlatform": "Plånboken kunde inte bekräfta att dessa valv finns på samma plattform som den här attributverifieraren, så detta kan inte godkännas. Avböj det.",
     "avGenesisUnpublished": "Den här avbildningen av attributverifieraren är inte en publicerad version, så detta kan inte godkännas. Avböj det. Avbildningens sammanfattning:",
-    "newKeyRules": "Nya regler",
     "batchDeleteOld": "Raderas när ändringen har lyckats",
     "batchReleaseUnreachable": "Valvversionen kunde inte kontrolleras, så detta kan inte godkännas än. Öppna den här förfrågan igen för att försöka på nytt.",
     "vaultPlatform": "Plattform",
@@ -1721,5 +1720,18 @@
     "walletNoteApple": "Med Apple Pay kontrollerar din bank faktureringsadressen som är sparad med ditt kort i Plånbok. Se till att den är aktuell.",
     "walletNoteGoogle": "Med Google Pay kontrollerar din bank faktureringsadressen som är sparad med ditt kort i Google Wallet. Se till att den är aktuell.",
     "walletRetry": "Om du använde Apple Pay eller Google Pay, uppdatera faktureringsadressen för ditt kort i Plånbok och försök igen."
+  },
+  "logs": {
+    "entries": "Poster: {{count}}",
+    "export": "Exportera",
+    "clear": "Rensa",
+    "empty": "Inga loggposter ännu",
+    "copiedBody": "Loggarna har kopierats till urklipp.",
+    "exportDialog": "Exportera Wallets loggar",
+    "saved": "Sparat",
+    "savedBody": "Loggarna har sparats i {{path}}",
+    "exportFailed": "Loggarna kunde inte exporteras",
+    "clearTitle": "Rensa loggarna?",
+    "clearBody": "Detta tar bort alla loggposter som sparats på den här telefonen."
   }
 }

@@ -1371,7 +1371,6 @@
     "avGenesisDigest": "Odtlačok schválenia",
     "avGenesisCrossPlatform": "Peňaženka nemohla potvrdiť, že tieto trezory sú na rovnakej platforme ako tento overovateľ atribútov, preto to nemožno schváliť. Odmietnite to.",
     "avGenesisUnpublished": "Tento obraz overovateľa atribútov nie je zverejnená verzia, preto to nemožno schváliť. Odmietnite to. Odtlačok obrazu:",
-    "newKeyRules": "Nové pravidlá",
     "batchDeleteOld": "Vymaže sa, keď sa zmena podarí",
     "batchReleaseUnreachable": "Vydanie trezora sa nepodarilo overiť, takže to zatiaľ nemožno schváliť. Otvorte žiadosť znova a skúste to ešte raz.",
     "vaultPlatform": "Platforma",
@@ -1763,5 +1762,18 @@
     "walletNoteApple": "S Apple Pay vaša banka overuje fakturačnú adresu uloženú s vašou kartou vo Wallete. Uistite sa, že je aktuálna.",
     "walletNoteGoogle": "S Google Pay vaša banka overuje fakturačnú adresu uloženú s vašou kartou v Google Wallete. Uistite sa, že je aktuálna.",
     "walletRetry": "Ak ste použili Apple Pay alebo Google Pay, aktualizujte fakturačnú adresu karty vo Wallete a skúste to znova."
+  },
+  "logs": {
+    "entries": "Počet záznamov: {{count}}",
+    "export": "Exportovať",
+    "clear": "Vymazať",
+    "empty": "Zatiaľ nie sú žiadne záznamy",
+    "copiedBody": "Záznamy sa skopírovali do schránky.",
+    "exportDialog": "Exportovať záznamy aplikácie Wallet",
+    "saved": "Uložené",
+    "savedBody": "Záznamy sa uložili do {{path}}",
+    "exportFailed": "Záznamy sa nepodarilo exportovať",
+    "clearTitle": "Vymazať záznamy?",
+    "clearBody": "Tým sa odstránia všetky záznamy uložené v tomto telefóne."
   }
 }

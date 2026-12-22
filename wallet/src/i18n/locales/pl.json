@@ -1384,7 +1384,6 @@
     "avGenesisDigest": "Skrót zatwierdzenia",
     "avGenesisCrossPlatform": "Portfel nie mógł potwierdzić, że te sejfy są na tej samej platformie co ten weryfikator atrybutów, więc nie można tego zatwierdzić. Odrzuć to.",
     "avGenesisUnpublished": "Ten obraz weryfikatora atrybutów nie jest opublikowaną wersją, więc nie można tego zatwierdzić. Odrzuć to. Skrót obrazu:",
-    "newKeyRules": "Nowe reguły",
     "batchDeleteOld": "Usuwany, gdy zmiana się powiedzie",
     "batchReleaseUnreachable": "Nie udało się sprawdzić wydania sejfu, więc nie można tego jeszcze zatwierdzić. Otwórz to żądanie ponownie, aby spróbować jeszcze raz.",
     "vaultPlatform": "Platforma",
@@ -1779,5 +1778,18 @@
     "walletNoteApple": "Przy Apple Pay Twój bank sprawdza adres rozliczeniowy zapisany z Twoją kartą w aplikacji Portfel. Upewnij się, że jest aktualny.",
     "walletNoteGoogle": "Przy Google Pay Twój bank sprawdza adres rozliczeniowy zapisany z Twoją kartą w Portfelu Google. Upewnij się, że jest aktualny.",
     "walletRetry": "Jeśli użyto Apple Pay lub Google Pay, zaktualizuj adres rozliczeniowy karty w aplikacji Portfel i spróbuj ponownie."
+  },
+  "logs": {
+    "entries": "Wpisy: {{count}}",
+    "export": "Eksportuj",
+    "clear": "Wyczyść",
+    "empty": "Brak wpisów w dzienniku",
+    "copiedBody": "Dzienniki zostały skopiowane do schowka.",
+    "exportDialog": "Eksportuj dzienniki aplikacji Wallet",
+    "saved": "Zapisano",
+    "savedBody": "Dzienniki zostały zapisane w {{path}}",
+    "exportFailed": "Nie udało się wyeksportować dzienników",
+    "clearTitle": "Wyczyścić dzienniki?",
+    "clearBody": "To usuwa wszystkie wpisy dziennika przechowywane na tym telefonie."
   }
 }

@@ -1395,7 +1395,6 @@
     "avGenesisDigest": "Povzetek odobritve",
     "avGenesisCrossPlatform": "Denarnica ni mogla potrditi, da so ti trezorji na isti platformi kot ta preverjevalnik atributov, zato tega ni mogoče odobriti. Zavrnite ga.",
     "avGenesisUnpublished": "Ta slika preverjevalnika atributov ni objavljena različica, zato tega ni mogoče odobriti. Zavrnite jo. Povzetek slike:",
-    "newKeyRules": "Nova pravila",
     "batchDeleteOld": "Izbriše se, ko sprememba uspe",
     "batchReleaseUnreachable": "Izdaje trezorja ni bilo mogoče preveriti, zato tega še ni mogoče odobriti. Za ponovni poskus znova odprite to zahtevo.",
     "vaultPlatform": "Platforma",
@@ -1790,5 +1789,18 @@
     "walletNoteApple": "Pri Apple Pay vaša banka preveri naslov za račun, shranjen s kartico v Denarnici. Prepričajte se, da je posodobljen.",
     "walletNoteGoogle": "Pri Google Pay vaša banka preveri naslov za račun, shranjen s kartico v Google Wallet. Prepričajte se, da je posodobljen.",
     "walletRetry": "Če ste uporabili Apple Pay ali Google Pay, posodobite naslov za račun na kartici v Denarnici in poskusite znova."
+  },
+  "logs": {
+    "entries": "Vnosi: {{count}}",
+    "export": "Izvozi",
+    "clear": "Počisti",
+    "empty": "Vnosov dnevnika še ni",
+    "copiedBody": "Dnevniki so kopirani v odložišče.",
+    "exportDialog": "Izvozi dnevnike aplikacije Wallet",
+    "saved": "Shranjeno",
+    "savedBody": "Dnevniki so shranjeni v {{path}}",
+    "exportFailed": "Dnevnikov ni bilo mogoče izvoziti",
+    "clearTitle": "Počistiti dnevnike?",
+    "clearBody": "To odstrani vse vnose dnevnika, shranjene v tem telefonu."
   }
 }

@@ -1360,7 +1360,6 @@
     "avGenesisDigest": "Otisk schválení",
     "avGenesisCrossPlatform": "Peněženka nemohla ověřit, že tyto trezory jsou na stejné platformě jako tento ověřovatel atributů, proto to nelze schválit. Odmítněte to.",
     "avGenesisUnpublished": "Tento obraz ověřovatele atributů není zveřejněná verze, proto to nelze schválit. Odmítněte to. Otisk obrazu:",
-    "newKeyRules": "Nová pravidla",
     "batchDeleteOld": "Smaže se, jakmile se změna podaří",
     "batchReleaseUnreachable": "Vydání trezoru se nepodařilo ověřit, takže to zatím nelze schválit. Otevřete žádost znovu a zkuste to ještě jednou.",
     "vaultPlatform": "Platforma",
@@ -1752,5 +1751,18 @@
     "walletNoteApple": "S Apple Pay vaše banka ověřuje fakturační adresu uloženou u vaší karty ve Wallet. Ujistěte se, že je aktuální.",
     "walletNoteGoogle": "S Google Pay vaše banka ověřuje fakturační adresu uloženou u vaší karty v Google Wallet. Ujistěte se, že je aktuální.",
     "walletRetry": "Pokud jste použili Apple Pay nebo Google Pay, aktualizujte fakturační adresu u karty ve Wallet a zkuste to znovu."
+  },
+  "logs": {
+    "entries": "Záznamy: {{count}}",
+    "export": "Exportovat",
+    "clear": "Vymazat",
+    "empty": "Zatím žádné záznamy v protokolu",
+    "copiedBody": "Protokoly byly zkopírovány do schránky.",
+    "exportDialog": "Exportovat protokoly aplikace Wallet",
+    "saved": "Uloženo",
+    "savedBody": "Protokoly byly uloženy do {{path}}",
+    "exportFailed": "Protokoly se nepodařilo exportovat",
+    "clearTitle": "Vymazat protokoly?",
+    "clearBody": "Tím se odstraní všechny záznamy protokolu uložené v tomto telefonu."
   }
 }

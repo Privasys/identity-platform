@@ -1419,7 +1419,6 @@
     "avGenesisDigest": "Achoimre an cheadaithe",
     "avGenesisCrossPlatform": "Níorbh fhéidir leis an sparán a dheimhniú go bhfuil na taisceáin seo ar an ardán céanna leis an bhfíoraitheoir tréithe seo, mar sin ní féidir é seo a cheadú. Diúltaigh dó.",
     "avGenesisUnpublished": "Ní leagan foilsithe í an íomhá seo den fhíoraitheoir tréithe, mar sin ní féidir é seo a cheadú. Diúltaigh dó. Achoimre na híomhá:",
-    "newKeyRules": "Rialacha nua",
     "batchDeleteOld": "Scriostar í a luaithe a éiríonn leis an athrú",
     "batchReleaseUnreachable": "Níorbh fhéidir leagan an bhoghta a sheiceáil, mar sin ní féidir é seo a cheadú go fóill. Oscail an iarratas seo arís chun triail eile a bhaint as.",
     "vaultPlatform": "Ardán",
@@ -1819,5 +1818,18 @@
     "walletNoteApple": "Le Apple Pay, seiceálann do bhanc an seoladh billeála atá sábháilte le do chárta in Wallet. Déan cinnte go bhfuil sé cothrom le dáta.",
     "walletNoteGoogle": "Le Google Pay, seiceálann do bhanc an seoladh billeála atá sábháilte le do chárta in Google Wallet. Déan cinnte go bhfuil sé cothrom le dáta.",
     "walletRetry": "Má d'úsáid tú Apple Pay nó Google Pay, nuashonraigh an seoladh billeála ar do chárta in Wallet, ansin bain triail eile as."
+  },
+  "logs": {
+    "entries": "Iontrálacha: {{count}}",
+    "export": "Easpórtáil",
+    "clear": "Glan",
+    "empty": "Níl aon iontráil logála ann fós",
+    "copiedBody": "Tá na logaí cóipeáilte chuig an ghearrthaisce.",
+    "exportDialog": "Easpórtáil logaí an Wallet",
+    "saved": "Sábháilte",
+    "savedBody": "Tá na logaí sábháilte in {{path}}",
+    "exportFailed": "Níorbh fhéidir na logaí a easpórtáil",
+    "clearTitle": "Glan na logaí?",
+    "clearBody": "Baineann sé seo gach iontráil logála atá stóráilte ar an bhfón seo."
   }
 }

@@ -470,12 +470,10 @@
       "emailAdded": "{{email}} is now in your wallet."
     }
   },
-
   "sessions": {
     "title": "Active sessions",
     "empty": "You are not signed in to anything."
   },
-
   "access": {
     "revokeBusy": "Files are still open in this app, so nothing was changed. Try again in a moment.",
     "accountsTitle": "Connected accounts",
@@ -981,7 +979,6 @@
     "noMatch": "Nothing matches “{{query}}”.",
     "listUnavailable": "The list could not be loaded. Check your connection and try again."
   },
-
   "verifyEmail": {
     "title": "Verify your email",
     "lede": "We will send a code to this address. Type it back here and your wallet records the address as yours.",
@@ -1347,7 +1344,6 @@
     "avGenesisDigest": "Approval digest",
     "avGenesisCrossPlatform": "The wallet could not confirm that these vaults are on the same platform as this attribute verifier, so this cannot be approved. Decline it.",
     "avGenesisUnpublished": "This attribute verifier image is not a published release, so this cannot be approved. Decline it. Its image digest:",
-    "newKeyRules": "New rules",
     "batchDeleteOld": "Deleted once the change has succeeded",
     "batchReleaseUnreachable": "The vault release could not be checked, so this cannot be approved yet. Open this request again to retry.",
     "vaultPlatform": "Platform",
@@ -1732,5 +1728,18 @@
     "walletNoteApple": "With Apple Pay, your bank checks the billing address saved with your card in Wallet. Make sure it's up to date.",
     "walletNoteGoogle": "With Google Pay, your bank checks the billing address saved with your card in Google Wallet. Make sure it's up to date.",
     "walletRetry": "If you used Apple Pay or Google Pay, update the billing address on your card in Wallet, then try again."
+  },
+  "logs": {
+    "entries": "Entries: {{count}}",
+    "export": "Export",
+    "clear": "Clear",
+    "empty": "No log entries yet",
+    "copiedBody": "The logs are copied to the clipboard.",
+    "exportDialog": "Export the wallet logs",
+    "saved": "Saved",
+    "savedBody": "The logs are saved to {{path}}",
+    "exportFailed": "The logs could not be exported",
+    "clearTitle": "Clear the logs?",
+    "clearBody": "This removes every log entry kept on this phone."
   }
 }

@@ -1371,7 +1371,6 @@
     "avGenesisDigest": "Patvirtinimo santrauka",
     "avGenesisCrossPlatform": "Piniginė negalėjo patvirtinti, kad šios saugyklos yra toje pačioje platformoje kaip šis atributų tikrintuvas, todėl to patvirtinti negalima. Atmeskite.",
     "avGenesisUnpublished": "Šis atributų tikrintuvo atvaizdas nėra paskelbta versija, todėl to patvirtinti negalima. Atmeskite. Atvaizdo santrauka:",
-    "newKeyRules": "Naujos taisyklės",
     "batchDeleteOld": "Ištrinamas, kai pakeitimas pavyksta",
     "batchReleaseUnreachable": "Saugyklos leidimo patikrinti nepavyko, todėl to dar negalima patvirtinti. Norėdami bandyti dar kartą, atidarykite šią užklausą iš naujo.",
     "vaultPlatform": "Platforma",
@@ -1763,5 +1762,18 @@
     "walletNoteApple": "Naudojant Apple Pay, jūsų bankas tikrina atsiskaitymo adresą, išsaugotą su jūsų kortele Wallet programoje. Įsitikinkite, kad jis atnaujintas.",
     "walletNoteGoogle": "Naudojant Google Pay, jūsų bankas tikrina atsiskaitymo adresą, išsaugotą su jūsų kortele Google Wallet. Įsitikinkite, kad jis atnaujintas.",
     "walletRetry": "Jei naudojote Apple Pay arba Google Pay, atnaujinkite kortelės atsiskaitymo adresą Wallet programoje ir bandykite dar kartą."
+  },
+  "logs": {
+    "entries": "Įrašų: {{count}}",
+    "export": "Eksportuoti",
+    "clear": "Išvalyti",
+    "empty": "Žurnalo įrašų dar nėra",
+    "copiedBody": "Žurnalai nukopijuoti į mainų sritį.",
+    "exportDialog": "Eksportuoti Wallet žurnalus",
+    "saved": "Išsaugota",
+    "savedBody": "Žurnalai išsaugoti: {{path}}",
+    "exportFailed": "Nepavyko eksportuoti žurnalų",
+    "clearTitle": "Išvalyti žurnalus?",
+    "clearBody": "Tai pašalins visus šiame telefone saugomus žurnalo įrašus."
   }
 }

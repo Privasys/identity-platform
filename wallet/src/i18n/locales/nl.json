@@ -1336,7 +1336,6 @@
     "avGenesisDigest": "Digest van de goedkeuring",
     "avGenesisCrossPlatform": "De wallet kon niet bevestigen dat deze kluizen op hetzelfde platform staan als deze attribuutverificateur, dus dit kan niet worden goedgekeurd. Wijs het af.",
     "avGenesisUnpublished": "Deze image van de attribuutverificateur is geen gepubliceerde versie, dus dit kan niet worden goedgekeurd. Wijs het af. Digest van de image:",
-    "newKeyRules": "Nieuwe regels",
     "batchDeleteOld": "Wordt verwijderd zodra de wijziging is gelukt",
     "batchReleaseUnreachable": "De kluisversie kon niet worden gecontroleerd, dus dit kan nog niet worden goedgekeurd. Open dit verzoek opnieuw om het nogmaals te proberen.",
     "vaultPlatform": "Platform",
@@ -1721,5 +1720,18 @@
     "walletNoteApple": "Met Apple Pay controleert uw bank het factuuradres dat bij uw kaart in Wallet is opgeslagen. Zorg dat het actueel is.",
     "walletNoteGoogle": "Met Google Pay controleert uw bank het factuuradres dat bij uw kaart in Google Wallet is opgeslagen. Zorg dat het actueel is.",
     "walletRetry": "Als u Apple Pay of Google Pay hebt gebruikt, werk dan het factuuradres van uw kaart in Wallet bij en probeer het opnieuw."
+  },
+  "logs": {
+    "entries": "Vermeldingen: {{count}}",
+    "export": "Exporteren",
+    "clear": "Wissen",
+    "empty": "Nog geen logvermeldingen",
+    "copiedBody": "De logboeken zijn naar het klembord gekopieerd.",
+    "exportDialog": "De Wallet-logboeken exporteren",
+    "saved": "Opgeslagen",
+    "savedBody": "De logboeken zijn opgeslagen in {{path}}",
+    "exportFailed": "De logboeken konden niet worden geëxporteerd",
+    "clearTitle": "De logboeken wissen?",
+    "clearBody": "Hierdoor wordt elke logvermelding op deze telefoon verwijderd."
   }
 }

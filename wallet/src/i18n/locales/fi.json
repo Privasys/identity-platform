@@ -1336,7 +1336,6 @@
     "avGenesisDigest": "Hyväksynnän tiiviste",
     "avGenesisCrossPlatform": "Lompakko ei voinut vahvistaa, että nämä holvit ovat samalla alustalla kuin tämä attribuuttien tarkistaja, joten tätä ei voi hyväksyä. Hylkää se.",
     "avGenesisUnpublished": "Tämä attribuuttien tarkistajan levykuva ei ole julkaistu versio, joten tätä ei voi hyväksyä. Hylkää se. Levykuvan tiiviste:",
-    "newKeyRules": "Uudet säännöt",
     "batchDeleteOld": "Poistetaan, kun muutos on onnistunut",
     "batchReleaseUnreachable": "Holviversiota ei voitu tarkistaa, joten tätä ei voi vielä hyväksyä. Avaa tämä pyyntö uudelleen yrittääksesi uudelleen.",
     "vaultPlatform": "Alusta",
@@ -1721,5 +1720,18 @@
     "walletNoteApple": "Apple Payta käytettäessä pankkisi tarkistaa laskutusosoitteen, joka on tallennettu korttisi kanssa Walletiin. Varmista, että se on ajan tasalla.",
     "walletNoteGoogle": "Google Payta käytettäessä pankkisi tarkistaa laskutusosoitteen, joka on tallennettu korttisi kanssa Google Walletiin. Varmista, että se on ajan tasalla.",
     "walletRetry": "Jos käytit Apple Payta tai Google Payta, päivitä korttisi laskutusosoite Walletissa ja yritä uudelleen."
+  },
+  "logs": {
+    "entries": "Merkintöjä: {{count}}",
+    "export": "Vie",
+    "clear": "Tyhjennä",
+    "empty": "Lokimerkintöjä ei vielä ole",
+    "copiedBody": "Lokit on kopioitu leikepöydälle.",
+    "exportDialog": "Vie Walletin lokit",
+    "saved": "Tallennettu",
+    "savedBody": "Lokit on tallennettu polkuun {{path}}",
+    "exportFailed": "Lokien vienti ei onnistunut",
+    "clearTitle": "Tyhjennetäänkö lokit?",
+    "clearBody": "Tämä poistaa kaikki tähän puhelimeen tallennetut lokimerkinnät."
   }
 }

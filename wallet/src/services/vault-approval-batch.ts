@@ -92,6 +92,8 @@ export interface VerifiedVaultBatchEntry {
     egress?: PromoteEgress;
     /** An app policy on the current text: its document, exactly as signed, which the check found to hash to what it binds. */
     document?: string;
+    /** An app policy: the policy in force, relayed and bound by nothing (services/app-policy-view). */
+    currentDocument?: string;
     /** An approval binding entry: when its own approval expires (a delete_after
      *  outlives the batch), and the key that replaces an old one. */
     bound?: { exp: number; successor?: string };
@@ -289,6 +291,8 @@ function verifyBatchEntry(
  */
 function verifyAppPolicyEntry(e: Record<string, unknown>, batchExp: number): VerifiedVaultBatchEntry {
     const { handle, vault_op: vaultOp, binding, document } = e;
+    // In the entry's context, as privasys.id passes it on (currentDocumentContext).
+    const currentDocument = ((e.context ?? {}) as Record<string, unknown>).current_document;
     if (!validHandle(handle) || typeof vaultOp !== 'string' || typeof document !== 'string' || !binding || typeof binding !== 'object') {
         throw new VaultBatchRefused('malformed');
     }
@@ -305,6 +309,8 @@ function verifyAppPolicyEntry(e: Record<string, unknown>, batchExp: number): Ver
         policyVersion: checked.seq,
         vaultOp,
         document: checked.document,
+        // Relayed, never checked: it can only add lines (services/app-policy-view).
+        ...(typeof currentDocument === 'string' ? { currentDocument } : {}),
     };
 }
 

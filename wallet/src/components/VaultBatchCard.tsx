@@ -37,6 +37,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SubPageHeader } from '@/components/SubPageHeader';
 import { MONO } from '@/constants/fonts';
+import { AppPolicyRows } from '@/components/AppPolicyRows';
 import { PromoteEgressRows } from '@/components/PromoteEgressRows';
 import { BuildLines } from '@/components/VaultBuildText';
 import { shownEgress, type PromoteEgress } from '@/services/vault-egress';
@@ -471,6 +472,9 @@ function GroupBlock({
                                     testID="vault-batch-kept"
                                 />
                             </RNView>
+                        ) : null}
+                        {typeof entry.document === 'string' ? (
+                            <AppPolicyRows document={entry.document} currentDocument={entry.currentDocument} />
                         ) : null}
                         {typeof entry.document === 'string' ? (
                             <ScrollView style={extra.document} nestedScrollEnabled testID="vault-batch-document">

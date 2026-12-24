@@ -75,6 +75,10 @@ export interface VaultApprovalSummary {
     // An app policy (app_policy, the approval binding with no vaults): the document
     // exactly as signed, when the caller sent it. Its bytes hash to the target.
     document?: string;
+    // An app policy: the policy in force, as the caller read it. Bound by
+    // nothing; read only to add what the new document removes or adds
+    // (services/app-policy-view). JSON text.
+    current_document?: unknown;
     // A Drive tenant recovery (app_recovery): what it grants, when
     // the caller sent it. Its digest is the target.
     recovery?: import('./vault-approval-check').AppRecoveryFields;

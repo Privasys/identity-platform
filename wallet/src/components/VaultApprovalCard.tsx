@@ -17,6 +17,7 @@ import { ActivityIndicator, Linking, Pressable, ScrollView, View as RNView } fro
 import { taskStyles } from '@/components/task-styles';
 import { Text, usePalette } from '@/components/Themed';
 import { vaultApprovalStyles } from '@/components/vault-approval-styles';
+import { AppPolicyRows } from '@/components/AppPolicyRows';
 import { PromoteEgressRows } from '@/components/PromoteEgressRows';
 import { shownEgress } from '@/services/vault-egress';
 import { VaultPolicyRows } from '@/components/VaultPolicyRows';
@@ -317,6 +318,9 @@ export function VaultApprovalCard({
 
             {/* An app policy on the current text carries its document, which
                 the check found to be exactly what the approval binds. */}
+            {isPolicy && typeof s.document === 'string' ? (
+                <AppPolicyRows document={s.document} currentDocument={s.current_document} />
+            ) : null}
             {isPolicy && typeof s.document === 'string' ? (
                 <RNView style={styles.summaryBox} testID="vault-app-policy-document">
                     <Text style={styles.summaryLabel}>{t('vaultApprovals.policyDocument')}</Text>

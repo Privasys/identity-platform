@@ -133,20 +133,28 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // take records one statement for the session, or refuses past the limit.
+// Every call also forgets what is older than an hour, for every session, so
+// the map holds only the last hour's sessions.
 func (h *Handler) take(sid string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	now := h.now()
-	recent := h.seen[sid][:0]
-	for _, t := range h.seen[sid] {
-		if now.Sub(t) < time.Hour {
-			recent = append(recent, t)
+	for id, times := range h.seen {
+		recent := times[:0]
+		for _, t := range times {
+			if now.Sub(t) < time.Hour {
+				recent = append(recent, t)
+			}
+		}
+		if len(recent) == 0 {
+			delete(h.seen, id)
+		} else {
+			h.seen[id] = recent
 		}
 	}
-	if len(recent) >= PerSessionPerHour {
-		h.seen[sid] = recent
+	if len(h.seen[sid]) >= PerSessionPerHour {
 		return false
 	}
-	h.seen[sid] = append(recent, now)
+	h.seen[sid] = append(h.seen[sid], now)
 	return true
 }

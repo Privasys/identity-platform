@@ -235,3 +235,29 @@ func TestOwnerBindingRefusals(t *testing.T) {
 		t.Errorf("a revoked session: %d", code)
 	}
 }
+
+// The limiter forgets a session an hour after its last statement, so it
+// holds only the last hour's sessions; and the limit itself lapses then.
+func TestOwnerBindingLimiterForgets(t *testing.T) {
+	h := New(nil, nil, nil, nil)
+	at := time.Unix(1_800_000_000, 0)
+	h.now = func() time.Time { return at }
+	for i := 0; i < PerSessionPerHour; i++ {
+		if !h.take("old") {
+			t.Fatalf("take %d refused", i)
+		}
+	}
+	if h.take("old") {
+		t.Fatal("past the limit")
+	}
+	at = at.Add(time.Hour + time.Second)
+	if !h.take("new") {
+		t.Fatal("a new session refused")
+	}
+	if _, kept := h.seen["old"]; kept || len(h.seen) != 1 {
+		t.Fatalf("an hour later the map still holds the old session: %d entries", len(h.seen))
+	}
+	if !h.take("old") {
+		t.Fatal("the old session's limit did not lapse")
+	}
+}

@@ -56,6 +56,7 @@ import (
 	"github.com/Privasys/idp/internal/grantrecord"
 	"github.com/Privasys/idp/internal/notifymute"
 	"github.com/Privasys/idp/internal/oidc"
+	"github.com/Privasys/idp/internal/ownerbinding"
 	"github.com/Privasys/idp/internal/push"
 	"github.com/Privasys/idp/internal/recovery"
 	"github.com/Privasys/idp/internal/sessions"
@@ -674,6 +675,9 @@ func main() {
 	mux.HandleFunc("POST /session/browser-handle", oidc.HandleBrowserHandle(sessionStore, db, frameVerifier))
 	mux.HandleFunc("POST /session/browser-handle/replaces", oidc.HandleBrowserHandleReplaces(db))
 	mux.HandleFunc("POST /session/browser-handle/forget", oidc.HandleForgetBrowserHandle(db))
+	// The statement an allow-listed site (Drive) verifies once when it creates
+	// a person's account-owned key (internal/ownerbinding).
+	mux.Handle("POST /session/owner-binding", ownerbinding.New(issuer, clientReg, sessionsStore, strings.Split(cfg.OwnerBindingClients, ",")))
 	mux.HandleFunc("POST /wallet/reach-handle", oidc.HandleReachHandle(sessionStore, db, fido2Handler.WalletSessionEntry()))
 	mux.HandleFunc("DELETE /wallet/reach-handles", oidc.HandleForgetMyReachHandles(db, fido2Handler.WalletSessionEntry()))
 	// A wallet that lost its credential store deregisters what its device registered.

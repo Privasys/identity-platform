@@ -27,6 +27,9 @@ type Config struct {
 	// given its own sector since it exists. Never created by the IdP.
 	SubjectRootPath     string // the root's file; absent: no client can be given its own subjects
 	SubjectRootRequired bool   // a missing file stops the start
+	// The clients that may ask for an owner-binding statement (comma list;
+	// empty: none). See internal/ownerbinding.
+	OwnerBindingClients string
 
 	// Public keys published and accepted beside the token key, for replacing
 	// it without a gap (tokens.UseOtherTokenKeys). Empty: none.
@@ -151,6 +154,7 @@ func Load() *Config {
 		DerivationRootRequired: envStr("IDP_DERIVATION_ROOT_REQUIRED", "") == "true",
 		SubjectRootPath:        envStr("IDP_SUBJECT_ROOT_FILE", "/data/subject-root.key"),
 		SubjectRootRequired:    envStr("IDP_SUBJECT_ROOT_REQUIRED", "") == "true",
+		OwnerBindingClients:    envStr("IDP_OWNER_BINDING_CLIENTS", ""),
 		OtherTokenKeysPath:     envStr("IDP_OTHER_TOKEN_KEYS_FILE", ""),
 
 		VoucherKeyPath:      envStr("IDP_VOUCHER_KEY_FILE", ""),

@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -305,5 +306,36 @@ func TestOwnClientsAreNeverMovedSilently(t *testing.T) {
 	}
 	if code := set("nobody", `{"mode":"legacy-shared"}`); code != http.StatusNotFound {
 		t.Fatalf("an unknown client: %d", code)
+	}
+}
+
+// No client can be registered under a pseudo-client's name or the spend
+// prefix (it would see the account whatever its row says), nor as an origin
+// client: by RegisterWithID and by the admin registration with an id.
+// Register makes its own random hex ids, which can be neither.
+func TestReservedClientIDsAreRefused(t *testing.T) {
+	reg := newTestRegistry(t)
+	register := HandleRegister(reg, "admin")
+	for _, id := range []string{"api-key", "app-key", "privasys-wallet", "spend:", "spend:0123456789abcdef0123456789abcdef", "origin:https://shop.example"} {
+		if _, err := reg.RegisterWithID(id, "x", []string{"https://x/cb"}, "", []string{"email"}); err == nil {
+			t.Errorf("RegisterWithID(%q) was accepted", id)
+		}
+		body := `{"client_id":` + strconv.Quote(id) + `,"client_name":"X","redirect_uris":["https://x/cb"],"required_attributes":["email"]}`
+		req := httptest.NewRequest("POST", "/clients", strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer admin")
+		rec := httptest.NewRecorder()
+		register(rec, req)
+		if rec.Code == http.StatusCreated {
+			t.Errorf("admin registration of %q was accepted", id)
+		}
+		var n int
+		_ = reg.db.QueryRow("SELECT COUNT(*) FROM clients WHERE client_id = ?", id).Scan(&n)
+		if n != 0 {
+			t.Errorf("%q was stored", id)
+		}
+	}
+	c, err := reg.Register("Site", []string{"https://s/cb"}, "", []string{"email"})
+	if err != nil || isSharedPseudoClient(c.ClientID) || IsOriginClientID(c.ClientID) {
+		t.Fatalf("Register: %v %v", c, err)
 	}
 }

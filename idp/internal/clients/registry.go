@@ -1008,6 +1008,11 @@ func (reg *Registry) RegisterWithID(clientID, name string, redirectURIs []string
 	if clientID == "" || strings.ContainsFunc(clientID, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
 		return nil, errors.New("a client id is printable text")
 	}
+	// A pseudo-client's name sees the account whatever a row says
+	// (SectorOf), so no client may be registered under one.
+	if isSharedPseudoClient(clientID) {
+		return nil, errors.New("this id is reserved for a kind of session that is not a client")
+	}
 	if err := validateRequiredAttributes(requiredAttributes); err != nil {
 		return nil, err
 	}

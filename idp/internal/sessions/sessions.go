@@ -216,6 +216,18 @@ func New(db *store.DB) (*Store, error) {
 	// comma-joined). /authorize reads it back to compute the delta of a
 	// widened request — the attribute step-up push. Empty = recorded by a
 	// build that predates the column, treated as "no record".
+	// How an API or app key was minted (wallet or platform) and for which
+	// client, so an audit can tell a key a website asked for from one the
+	// holder's wallet asked for. Empty on every other session, and on keys
+	// minted before these columns existed.
+	if err := addColumnIfMissing(db, "sessions", "minted_via",
+		`ALTER TABLE sessions ADD COLUMN minted_via TEXT NOT NULL DEFAULT ''`); err != nil {
+		return nil, err
+	}
+	if err := addColumnIfMissing(db, "sessions", "key_client",
+		`ALTER TABLE sessions ADD COLUMN key_client TEXT NOT NULL DEFAULT ''`); err != nil {
+		return nil, err
+	}
 	if err := addColumnIfMissing(db, "sessions", "granted_attrs",
 		`ALTER TABLE sessions ADD COLUMN granted_attrs TEXT NOT NULL DEFAULT ''`); err != nil {
 		return nil, err

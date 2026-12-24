@@ -126,38 +126,73 @@ func TestAnAPIKeyForAClientCarriesItsSubject(t *testing.T) {
 	}
 	s, _ := New(db)
 	s.SetSectorResolver(func(c string) string {
-		if c == "privasys-drive" {
+		switch c {
+		case "privasys-drive":
 			return "privasys-drive"
+		case "privasys-platform":
+			return ""
 		}
-		return ""
+		return tokens.UnusableSector
 	})
+	s.SetWalletSessionResolver(func(tok string) (string, bool) { return "acct-1", tok == "good-wallet-session" })
 	at, _ := iss.IssueAccessTokenWithSID("acct-1", "privasys-platform", "", nil, nil)
-	mint := func(body string) map[string]interface{} {
+	call := func(bearer, body string) (int, map[string]interface{}, string) {
 		req := httptest.NewRequest("POST", "/api-keys", strings.NewReader(body))
-		req.Header.Set("Authorization", "Bearer "+at)
+		req.Header.Set("Authorization", "Bearer "+bearer)
 		rec := httptest.NewRecorder()
 		s.HandleCreateAPIKey(iss, "privasys-platform")(rec, req)
-		if rec.Code != http.StatusCreated {
-			t.Fatalf("mint: %d %s", rec.Code, rec.Body.String())
+		var out struct {
+			SID       string
+			Token     string
+			ExpiresAt int64 `json:"expires_at"`
 		}
-		var out struct{ Token string }
 		_ = json.Unmarshal(rec.Body.Bytes(), &out)
-		parts := strings.Split(out.Token, ".")
-		raw, _ := base64.RawURLEncoding.DecodeString(parts[1])
 		var c map[string]interface{}
-		_ = json.Unmarshal(raw, &c)
-		return c
+		if parts := strings.Split(out.Token, "."); len(parts) == 3 {
+			raw, _ := base64.RawURLEncoding.DecodeString(parts[1])
+			_ = json.Unmarshal(raw, &c)
+		}
+		return rec.Code, c, out.SID
 	}
-	drive := mint(`{"client_id":"privasys-drive"}`)
-	if drive["sub"] != iss.SubjectFor("acct-1", "privasys-drive") || drive["aud"] != "privasys-drive" {
-		t.Fatalf("drive key: sub %v aud %v", drive["sub"], drive["aud"])
+	origin := func(sid string) (string, string) {
+		var via, client string
+		_ = db.QueryRow("SELECT minted_via, key_client FROM sessions WHERE sid = ?", sid).Scan(&via, &client)
+		return via, client
+	}
+
+	// The holder's wallet gets their Drive subject, for 30 days, recorded.
+	code, drive, sid := call("wallet:good-wallet-session", `{"client_id":"privasys-drive"}`)
+	if code != http.StatusCreated || drive["sub"] != iss.SubjectFor("acct-1", "privasys-drive") || drive["aud"] != "privasys-drive" {
+		t.Fatalf("drive key from the wallet: %d sub %v aud %v", code, drive["sub"], drive["aud"])
 	}
 	if _, has := drive["privasys_account"]; has {
 		t.Fatal("a client key carries the account id")
 	}
-	legacy := mint(`{"client_id":"privasys-platform"}`)
-	if legacy["sub"] != "acct-1" || legacy["privasys_account"] != "acct-1" {
-		t.Fatalf("legacy key: %v", legacy)
+	if life := int64(drive["exp"].(float64)) - int64(drive["iat"].(float64)); life != int64(OwnSubjectKeyTTL.Seconds()) {
+		t.Fatalf("an own-subject key lives %d s", life)
+	}
+	if via, client := origin(sid); via != "wallet" || client != "privasys-drive" {
+		t.Fatalf("origin recorded: %q %q", via, client)
+	}
+
+	// A website's platform token cannot turn into a key at another site.
+	if code, _, _ := call(at, `{"client_id":"privasys-drive"}`); code != http.StatusForbidden {
+		t.Fatalf("a Drive key from a platform token: %d", code)
+	}
+	// An unknown client is refused plainly.
+	if code, _, _ := call(at, `{"client_id":"nobody"}`); code != http.StatusBadRequest {
+		t.Fatalf("an unknown client: %d", code)
+	}
+	if code, _, _ := call("wallet:good-wallet-session", `{"client_id":"nobody"}`); code != http.StatusBadRequest {
+		t.Fatalf("an unknown client from the wallet: %d", code)
+	}
+	// A shared client keeps its year-long account key, from either bearer.
+	code, legacy, sid := call(at, `{"client_id":"privasys-platform"}`)
+	if code != http.StatusCreated || legacy["sub"] != "acct-1" || legacy["privasys_account"] != "acct-1" {
+		t.Fatalf("legacy key: %d %v", code, legacy)
+	}
+	if via, client := origin(sid); via != "platform" || client != "" {
+		t.Fatalf("legacy origin recorded: %q %q", via, client)
 	}
 }
 

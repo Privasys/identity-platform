@@ -9,6 +9,7 @@ package sessions
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -24,6 +25,10 @@ const (
 	// APIKeyTTL is a minted API key's lifetime. Long, but revocable via the
 	// session's sid.
 	APIKeyTTL = 365 * 24 * time.Hour
+	// OwnSubjectKeyTTL is the life of a key for a client with its own
+	// subjects: it acts as the person at that one site, so it is short and
+	// the wallet mints a fresh one when it lapses.
+	OwnSubjectKeyTTL = 30 * 24 * time.Hour
 
 	// AppKeyClientID marks the session row behind a key addressed to one
 	// app. Kept apart from API keys so a person's list of API keys is not
@@ -133,24 +138,38 @@ func (s *Store) HandleCreateAPIKey(issuer *tokens.Issuer, defaultAudience string
 		if aud == "" {
 			aud = defaultAudience
 		}
-		sid := NewSID()
-		if _, err := s.Create(sid, userID, APIKeyClientID, label, APIKeyTTL); err != nil {
-			httpErr(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-		subject := userID
-		var asserted tokens.Asserted
+		viaWallet := strings.HasPrefix(r.Header.Get("Authorization"), "Bearer wallet:")
+		subject, ttl, keyClient := userID, APIKeyTTL, ""
 		if c := strings.TrimSpace(body.ClientID); c != "" && s.sectorOf != nil {
-			if sector := s.sectorOf(c); sector != "" {
-				subject = issuer.SubjectFor(userID, sector)
+			switch sector := s.sectorOf(c); {
+			case sector == tokens.UnusableSector:
+				httpErr(w, http.StatusBadRequest, "unknown client")
+				return
+			case sector != "":
+				// A key in the person's subject at a site acts as them there
+				// without that site's sign-in. Only their own wallet may ask:
+				// a website holding a platform token must not turn it into a
+				// key for another site.
+				if !viaWallet {
+					httpErr(w, http.StatusForbidden, "a key for a site with its own subjects is made from a wallet session")
+					return
+				}
+				subject, ttl, keyClient = issuer.SubjectFor(userID, sector), OwnSubjectKeyTTL, c
 				aud = c
 			}
 		}
+		sid := NewSID()
+		if _, err := s.Create(sid, userID, APIKeyClientID, label, ttl); err != nil {
+			httpErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		s.recordKeyOrigin(sid, viaWallet, keyClient)
+		var asserted tokens.Asserted
 		if subject == userID && tokens.IsPlatformAudience(aud) {
 			// The platform keys accounts by this whatever subject is used.
 			asserted.Account = userID
 		}
-		token, err := issuer.IssueAccessTokenAsserted(subject, aud, sid, nil, nil, asserted, APIKeyTTL)
+		token, err := issuer.IssueAccessTokenAsserted(subject, aud, sid, nil, nil, asserted, ttl)
 		if err != nil {
 			_ = s.Revoke(sid) // never leave a session with no usable key
 			httpErr(w, http.StatusInternalServerError, err.Error())
@@ -160,8 +179,19 @@ func (s *Store) HandleCreateAPIKey(issuer *tokens.Issuer, defaultAudience string
 			"sid":        sid,
 			"label":      label,
 			"token":      token,
-			"expires_at": time.Now().Add(APIKeyTTL).Unix(),
+			"expires_at": time.Now().Add(ttl).Unix(),
 		})
+	}
+}
+
+// recordKeyOrigin notes how a key was minted and for which client.
+func (s *Store) recordKeyOrigin(sid string, viaWallet bool, client string) {
+	via := "platform"
+	if viaWallet {
+		via = "wallet"
+	}
+	if _, err := s.db.Exec(`UPDATE sessions SET minted_via = ?, key_client = ? WHERE sid = ?`, via, client, sid); err != nil {
+		log.Printf("api-keys: record key origin: %v", err)
 	}
 }
 
@@ -210,6 +240,7 @@ func (s *Store) appKey(w http.ResponseWriter, r *http.Request, issuer *tokens.Is
 		httpErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	s.recordKeyOrigin(sid, true, holderClient)
 	// The row that lets the platform find the account behind this subject
 	// (who pays, who to notify), as a sign-in to the app would have left it.
 	if err := s.RecordHolder(subject, holderClient, userID); err != nil {

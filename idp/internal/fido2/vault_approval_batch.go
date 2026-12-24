@@ -86,6 +86,9 @@ type vaultBatchContext struct {
 	// Bound by nothing: see profileContext.
 	TargetProfile   string `json:"target_profile,omitempty"`
 	CurrentProfiles string `json:"current_profiles,omitempty"`
+	// App policy only: the policy in force, for the wallet to show what the
+	// entry's document changes. Bound by nothing: see currentDocumentContext.
+	CurrentDocument string `json:"current_document,omitempty"`
 }
 
 // vaultBatchEntry is one operation of a batch.

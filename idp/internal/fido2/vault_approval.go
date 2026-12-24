@@ -358,6 +358,9 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 				// (profileContext). Bound by nothing.
 				TargetProfile   string `json:"target_profile"`
 				CurrentProfiles string `json:"current_profiles"`
+				// App policy only: the policy in force, for the wallet to
+				// show what changes (currentDocumentContext). Bound by nothing.
+				CurrentDocument string `json:"current_document"`
 				// VaultRelease is the vaults' release tag (e.g.
 				// "vault-v0.41.0"), a hint for the wallet's own lookup. The
 				// wallet verifies that release itself.
@@ -558,7 +561,8 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 			req.Context.Threshold, req.Context.Helpers, req.Context.PublicKey).
 			withBinding(boundFields, req.MemberIdentities, req.NewPolicy).withCurrentPolicy(req.CurrentPolicy).
 			withSuccessor(req.SuccessorHandle).withVaultRelease(req.Context.VaultRelease).withDocument(req.Document).withRecovery(req.Recovery).withGenesis(req.Genesis).
-			withProfiles(req.Operation, req.Context.TargetProfile, req.Context.CurrentProfiles), pendingExp)
+			withProfiles(req.Operation, req.Context.TargetProfile, req.Context.CurrentProfiles).
+			withCurrentDocument(req.Operation, req.Context.CurrentDocument), pendingExp)
 		// Log the REQUEST as well as the completion. Only /complete used to
 		// log ("vault-approval issued"), which reads like a request being
 		// created — so an operator watching the log could not tell an

@@ -79,6 +79,19 @@ func profileContext(operation, target, current string) (string, string) {
 	return jsonTextOfKind(target, '{'), jsonTextOfKind(current, '[')
 }
 
+// currentDocumentContext passes on an app_policy's policy in force, the JSON
+// text of the document the control plane holds for the app, for the wallet to
+// show what the new document removes and adds. Bound by nothing: the wallet
+// reads it only to add lines, never to say less, and always shows the vault
+// builds from the bound document itself. Dropped on another operation, over
+// the bound, or not a JSON object.
+func currentDocumentContext(operation, current string) string {
+	if operation != string(vaultbinding.BindAppPolicy) {
+		return ""
+	}
+	return jsonTextOfKind(current, '{')
+}
+
 // jsonTextOfKind is v when it is valid JSON of at most profileContextMaxBytes
 // whose value opens with open ('{' an object, '[' an array), else "".
 func jsonTextOfKind(v string, open byte) string {

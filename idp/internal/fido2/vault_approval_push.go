@@ -50,6 +50,10 @@ type vaultApprovalSummary struct {
 	// Document is an app_policy's document exactly as signed: a
 	// string, never re-encoded, so its bytes still hash to the target.
 	Document string `json:"document,omitempty"`
+	// CurrentDocument is an app_policy's policy in force, relayed by the
+	// caller and bound by nothing (currentDocumentContext). Served with the
+	// pending approval, never carried in a push.
+	CurrentDocument string `json:"current_document,omitempty"`
 
 	// Recovery is what an app_recovery grants, whose digest begin
 	// checked is the target.
@@ -133,6 +137,12 @@ func (s vaultApprovalSummary) withCurrentPolicy(current json.RawMessage) vaultAp
 // withProfiles carries a promote's profile display context (profileContext).
 func (s vaultApprovalSummary) withProfiles(operation, target, current string) vaultApprovalSummary {
 	s.TargetProfile, s.CurrentProfiles = profileContext(operation, target, current)
+	return s
+}
+
+// withCurrentDocument carries an app_policy's policy in force (currentDocumentContext).
+func (s vaultApprovalSummary) withCurrentDocument(operation, current string) vaultApprovalSummary {
+	s.CurrentDocument = currentDocumentContext(operation, current)
 	return s
 }
 
@@ -321,6 +331,17 @@ func (h *Handler) recordPendingAndPush(sub, vaultOp string, optionsJS json.RawMe
 // wallet routes it to the Vault approvals screen. Mirrors the recovery flow's
 // sendGuardianPush. Values in data must be strings (Expo constraint).
 func (h *Handler) sendVaultApprovalPush(userID, pushToken, vaultOp string, summary vaultApprovalSummary) {
+	if err := push.Notify(context.Background(), h.db, userID, vaultApprovalPushMessage(pushToken, vaultOp, summary)); err != nil {
+		log.Printf("fido2/vault-approval: push send: %v", err)
+	}
+}
+
+// vaultApprovalPushMessage is the push a vault approval sends: a title, a body
+// from the handle and the operation, and in its data only the routing type and
+// the capability. Nothing else of the summary goes into it (no document, policy
+// in force, profiles or binding): the push is not sealed and travels through
+// Expo, Apple and Google.
+func vaultApprovalPushMessage(pushToken, vaultOp string, summary vaultApprovalSummary) push.Message {
 	// What the handle names, never a name the initiator supplied
 	// (vault_approval_context.go).
 	who := shortHandle(summary.Handle)
@@ -343,7 +364,7 @@ func (h *Handler) sendVaultApprovalPush(userID, pushToken, vaultOp string, summa
 	// Data carries only the routing type + the capability (vault_op). The wallet
 	// fetches the operation details from /pending?challenge= over TLS, so no
 	// operation/identity material transits third-party push infrastructure.
-	if err := push.Notify(context.Background(), h.db, userID, push.Message{
+	return push.Message{
 		Token: pushToken,
 		Title: "Vault approval",
 		Body:  body,
@@ -356,8 +377,6 @@ func (h *Handler) sendVaultApprovalPush(userID, pushToken, vaultOp string, summa
 		},
 		Request: vaultBadgeRequest(vaultOp),
 		Expires: vaultBadgeExpiry(summary.bindingExp()),
-	}); err != nil {
-		log.Printf("fido2/vault-approval: push send: %v", err)
 	}
 }
 

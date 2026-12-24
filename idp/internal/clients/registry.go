@@ -166,21 +166,40 @@ func subjectSector(sector, root string) string {
 // SubjectSector is the sector string to derive this client's subjects with.
 func (c *Client) SubjectSector() string { return subjectSector(c.Sector, c.SubjectRoot) }
 
-// GiveOwnSector is the one way a client gets its own subjects: on the subject
-// root, refused while none is loaded. Every path goes through it (creation,
+// ErrAlreadyOwn refuses to give a client its own sector when it has one: a
+// client pinned to the derivation root would otherwise move to the subject
+// root, and every subject it sees would change. Moving a client from one
+// root to the other is a re-key of its own, never this.
+var ErrAlreadyOwn = errors.New("this client already has its own subjects; moving it to another root is a re-key, not a subject mode")
+
+// ErrOwnToShared refuses to move a client with its own subjects to the shared
+// sector unless the operator says the client is being re-keyed: back on its
+// own later, it would land on the subject root with new subjects.
+var ErrOwnToShared = errors.New("this client has its own subjects; moving it to the shared sector changes every subject it sees and needs rekey: true")
+
+// errClientNotFound is a client id the registry does not have.
+var errClientNotFound = errors.New("client not found")
+
+// GiveOwnSector is the one way a client gets its own subjects: a shared
+// client, on the subject root, refused while none is loaded and refused for
+// a client that already has its own. Every path goes through it (creation,
 // registration, the operator's subject mode).
 func (reg *Registry) GiveOwnSector(clientID string) error {
 	if !reg.subjectRootLoaded {
 		return ErrNoSubjectRoot
 	}
-	res, err := reg.db.Exec("UPDATE clients SET sector = client_id, subject_root = 'v2' WHERE client_id = ?", clientID)
+	res, err := reg.db.Exec("UPDATE clients SET sector = client_id, subject_root = 'v2' WHERE client_id = ? AND sector = ''", clientID)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return fmt.Errorf("client not found")
+	if n, _ := res.RowsAffected(); n == 1 {
+		return nil
 	}
-	return nil
+	var sector string
+	if err := reg.db.QueryRow("SELECT sector FROM clients WHERE client_id = ?", clientID).Scan(&sector); err != nil {
+		return errClientNotFound
+	}
+	return ErrAlreadyOwn
 }
 
 // ProspectiveSubjectSector is the sector a client's subjects come from, or
@@ -790,15 +809,20 @@ func (reg *Registry) SectorOf(clientID string) string {
 // "sub"). Moving changes the "sub" the client sees for every one of its
 // users, so it is an operator action, done with the client's owner, never a
 // side effect. Giving a client its own sector is GiveOwnSector.
-func (reg *Registry) SetShared(clientID string) error {
-	res, err := reg.db.Exec("UPDATE clients SET sector = '' WHERE client_id = ?", clientID)
-	if err != nil {
-		return err
+//
+// A client with its own subjects moves only with rekey set: the operator
+// says its data is being re-keyed, since every subject it sees changes now
+// and again if it is later given its own sector (on the subject root).
+func (reg *Registry) SetShared(clientID string, rekey bool) error {
+	var sector string
+	if err := reg.db.QueryRow("SELECT sector FROM clients WHERE client_id = ?", clientID).Scan(&sector); err != nil {
+		return errClientNotFound
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return fmt.Errorf("client not found")
+	if sector != "" && !rekey {
+		return ErrOwnToShared
 	}
-	return nil
+	_, err := reg.db.Exec("UPDATE clients SET sector = '' WHERE client_id = ?", clientID)
+	return err
 }
 
 // ResolveByRPID resolves a billable relying party's rp_id to its linked
@@ -1192,6 +1216,9 @@ func HandleSetSubjectMode(reg *Registry, adminToken string) http.HandlerFunc {
 		clientID := r.PathValue("id")
 		var req struct {
 			Mode string `json:"mode"`
+			// Rekey confirms that a client with its own subjects is moved
+			// to the shared sector deliberately, with its data re-keyed.
+			Rekey bool `json:"rekey,omitempty"`
 			// Platform, when present, marks or unmarks a first-party
 			// control-plane client (see Client.Platform).
 			Platform *bool `json:"platform,omitempty"`
@@ -1216,16 +1243,21 @@ func HandleSetSubjectMode(reg *Registry, adminToken string) http.HandlerFunc {
 		case "own":
 			err = reg.GiveOwnSector(clientID)
 		case "legacy-shared":
-			err = reg.SetShared(clientID)
+			err = reg.SetShared(clientID, req.Rekey)
 		default:
 			http.Error(w, `{"error":"mode must be own or legacy-shared"}`, http.StatusBadRequest)
 			return
 		}
-		if errors.Is(err, ErrNoSubjectRoot) {
+		switch {
+		case errors.Is(err, ErrNoSubjectRoot):
 			http.Error(w, `{"error":"no subject root is loaded: a client cannot be given its own subjects"}`, http.StatusServiceUnavailable)
 			return
-		}
-		if err != nil {
+		case errors.Is(err, ErrAlreadyOwn), errors.Is(err, ErrOwnToShared):
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusConflict)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+			return
+		case err != nil:
 			http.Error(w, `{"error":"client not found"}`, http.StatusNotFound)
 			return
 		}

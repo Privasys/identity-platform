@@ -216,3 +216,80 @@ func TestProspectiveSubjectsEqualTheSubjectsAfterTheMove(t *testing.T) {
 		}
 	}
 }
+
+// A client that has its own subjects is never moved by the subject mode: mode
+// own on a pinned v1 client (GlobAML, DAR) or on a v2 client is refused with
+// nothing written, so every subject it sees stays byte-identical; moving one
+// to the shared sector needs rekey, never silently.
+func TestOwnClientsAreNeverMovedSilently(t *testing.T) {
+	reg := newTestRegistry(t)
+	dir := t.TempDir()
+	iss, err := tokens.NewIssuer(filepath.Join(dir, "k.pem"), "https://privasys.id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := make([]byte, 32)
+	_, _ = rand.Read(root)
+	rootPath := filepath.Join(dir, "subject-root.key")
+	if err := os.WriteFile(rootPath, []byte(hex.EncodeToString(root)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := iss.UseSubjectRoot(rootPath, true, reg.db); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"pinned", "newer"} {
+		if _, err := reg.RegisterWithID(id, id, []string{"https://" + id + "/cb"}, "", []string{"email"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := pinV1Sector(reg.db, "pinned", "pinned"); err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.GiveOwnSector("newer"); err != nil {
+		t.Fatal(err)
+	}
+	mode := HandleSetSubjectMode(reg, "admin")
+	set := func(id, body string) int {
+		req := httptest.NewRequest("POST", "/clients/"+id+"/subject", strings.NewReader(body))
+		req.SetPathValue("id", id)
+		req.Header.Set("Authorization", "Bearer admin")
+		rec := httptest.NewRecorder()
+		mode(rec, req)
+		return rec.Code
+	}
+	state := func(id string) (string, string, string) {
+		c, err := reg.Get(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c.Sector, c.SubjectRoot, iss.SubjectFor("acct-1", reg.SectorOf(id))
+	}
+	for _, id := range []string{"pinned", "newer"} {
+		s0, r0, sub0 := state(id)
+		if errors.Is(reg.GiveOwnSector(id), ErrAlreadyOwn) == false {
+			t.Fatalf("%s: GiveOwnSector on an own client was not refused", id)
+		}
+		if code := set(id, `{"mode":"own"}`); code != http.StatusConflict {
+			t.Fatalf("%s: mode own again: %d", id, code)
+		}
+		if code := set(id, `{"mode":"legacy-shared"}`); code != http.StatusConflict {
+			t.Fatalf("%s: legacy-shared without rekey: %d", id, code)
+		}
+		if s, r, sub := state(id); s != s0 || r != r0 || sub != sub0 || sub == "" {
+			t.Fatalf("%s moved: %q %q %q, was %q %q %q", id, s, r, sub, s0, r0, sub0)
+		}
+	}
+	if _, r, _ := state("pinned"); r != "v1" {
+		t.Fatalf("the pinned client left v1: %s", r)
+	}
+	// Deliberately, with rekey: shared, then (another re-key) on v2.
+	if code := set("pinned", `{"mode":"legacy-shared","rekey":true}`); code != http.StatusOK {
+		t.Fatalf("legacy-shared with rekey: %d", code)
+	}
+	if s, _, sub := state("pinned"); s != "" || sub != "acct-1" {
+		t.Fatalf("not shared after rekey: %q %q", s, sub)
+	}
+	if code := set("nobody", `{"mode":"legacy-shared"}`); code != http.StatusNotFound {
+		t.Fatalf("an unknown client: %d", code)
+	}
+}

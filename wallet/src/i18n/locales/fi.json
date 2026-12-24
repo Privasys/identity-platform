@@ -550,7 +550,6 @@
   "drive": {
     "subtitle": "Luottamukselliset tiedostosi",
     "keyWaitsForOperator": "Drive ei voi avata tiedostojasi ennen kuin sen ylläpitäjä on päivittänyt avaimesi. Tiedostojasi ei ole muutettu. Yritä myöhemmin uudelleen.",
-    "shareRequests": "Jakopyynnöt",
     "folder": "Kansio",
     "file": "Tiedosto",
     "folderEmpty": "Tämä kansio on tyhjä.",
@@ -581,33 +580,6 @@
     "challengeFailedTitle": "Haastaminen epäonnistui",
     "challengeFailedBody": "Enklaavia ei voitu vahvistaa.",
     "openFailed": "Drivea ei voitu avata."
-  },
-
-  "driveRequests": {
-    "title": "Driven pyynnöt",
-    "syncNote": "Näytetään se, minkä tämä laite tietää; Driveen ei saatu yhteyttä. Vedä yrittääksesi uudelleen.",
-    "unreachable": "Driveen ei saatu yhteyttä.",
-    "awaiting": "Odottaa päätöstäsi",
-    "noPending": "Ei odottavia pyyntöjä.",
-    "sharedItem": "Jaettu kohde",
-    "attrName": "Nimi",
-    "attrEmail": "Sähköposti",
-    "attrOrganisation": "Organisaatio",
-    "attrPhone": "Puhelin",
-    "attrCountry": "Maa",
-    "noAttributes": "Määritteitä ei esitetty. Pyytäjä: {{requester}}…",
-    "requestedAccess": "Pyydetty käyttöoikeus: {{scope}}",
-    "scopeRead": "luku",
-    "promptApprove": "Hyväksy pääsy kohteeseen ”{{item}}”",
-    "promptDeny": "Hylkää pääsy kohteeseen ”{{item}}”",
-    "decisionFailedTitle": "Päätöstä ei voitu lähettää",
-    "decisionFailedBody": "Yritä hetken kuluttua uudelleen.",
-    "yourRequests": "Omat pyyntösi",
-    "yourRequestApproved": "Käyttöoikeuspyyntösi hyväksyttiin. Avaa linkki uudelleen nähdäksesi sen.",
-    "yourRequestDenied": "Käyttöoikeuspyyntösi hylättiin.",
-    "handled": "Käsitellyt",
-    "decisionApproved": "hyväksytty",
-    "decisionDenied": "hylätty"
   },
 
   "errors": {

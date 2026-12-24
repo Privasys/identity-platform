@@ -552,7 +552,6 @@
   "drive": {
     "subtitle": "Vos fichiers confidentiels",
     "keyWaitsForOperator": "Drive ne peut pas ouvrir vos fichiers tant que son opérateur n’a pas mis à jour votre clé. Vos fichiers n’ont pas été modifiés. Réessayez plus tard.",
-    "shareRequests": "Demandes de partage",
     "folder": "Dossier",
     "file": "Fichier",
     "folderEmpty": "Ce dossier est vide.",
@@ -583,33 +582,6 @@
     "challengeFailedTitle": "Échec du défi",
     "challengeFailedBody": "Impossible de vérifier l'enclave.",
     "openFailed": "Impossible d'ouvrir votre Drive."
-  },
-
-  "driveRequests": {
-    "title": "Demandes Drive",
-    "syncNote": "Affichage de ce que connaît cet appareil ; le Drive n'a pas pu être joint. Tirez pour réessayer.",
-    "unreachable": "Impossible de joindre votre Drive.",
-    "awaiting": "En attente de votre décision",
-    "noPending": "Aucune demande en attente.",
-    "sharedItem": "Élément partagé",
-    "attrName": "Nom",
-    "attrEmail": "E-mail",
-    "attrOrganisation": "Organisation",
-    "attrPhone": "Téléphone",
-    "attrCountry": "Pays",
-    "noAttributes": "Aucun attribut n'a été présenté. Demandeur : {{requester}}…",
-    "requestedAccess": "Accès demandé : {{scope}}",
-    "scopeRead": "lecture",
-    "promptApprove": "Autoriser l'accès à « {{item}} »",
-    "promptDeny": "Refuser l'accès à « {{item}} »",
-    "decisionFailedTitle": "Impossible d'envoyer la décision",
-    "decisionFailedBody": "Réessayez dans un instant.",
-    "yourRequests": "Vos demandes",
-    "yourRequestApproved": "Votre demande d'accès a été approuvée. Ouvrez à nouveau le lien pour consulter l'élément.",
-    "yourRequestDenied": "Votre demande d'accès a été refusée.",
-    "handled": "Traitées",
-    "decisionApproved": "approuvée",
-    "decisionDenied": "refusée"
   },
 
   "errors": {

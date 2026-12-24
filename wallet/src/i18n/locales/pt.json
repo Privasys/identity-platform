@@ -552,7 +552,6 @@
   "drive": {
     "subtitle": "Os seus ficheiros confidenciais",
     "keyWaitsForOperator": "O Drive não consegue abrir os seus ficheiros até o operador atualizar a sua chave. Os seus ficheiros não foram alterados. Tente novamente mais tarde.",
-    "shareRequests": "Pedidos de partilha",
     "folder": "Pasta",
     "file": "Ficheiro",
     "folderEmpty": "Esta pasta está vazia.",
@@ -583,33 +582,6 @@
     "challengeFailedTitle": "Falha no desafio",
     "challengeFailedBody": "Não foi possível verificar o enclave.",
     "openFailed": "Não foi possível abrir o seu Drive."
-  },
-
-  "driveRequests": {
-    "title": "Pedidos do Drive",
-    "syncNote": "A mostrar o que este dispositivo conhece; não foi possível contactar o Drive. Puxe para tentar de novo.",
-    "unreachable": "Não foi possível contactar o seu Drive.",
-    "awaiting": "A aguardar a sua decisão",
-    "noPending": "Sem pedidos pendentes.",
-    "sharedItem": "Item partilhado",
-    "attrName": "Nome",
-    "attrEmail": "E-mail",
-    "attrOrganisation": "Organização",
-    "attrPhone": "Telefone",
-    "attrCountry": "País",
-    "noAttributes": "Não foi apresentado nenhum atributo. Requerente: {{requester}}…",
-    "requestedAccess": "Acesso pedido: {{scope}}",
-    "scopeRead": "leitura",
-    "promptApprove": "Aprovar o acesso a «{{item}}»",
-    "promptDeny": "Recusar o acesso a «{{item}}»",
-    "decisionFailedTitle": "Não foi possível enviar a decisão",
-    "decisionFailedBody": "Tente de novo dentro de momentos.",
-    "yourRequests": "Os seus pedidos",
-    "yourRequestApproved": "O seu pedido de acesso foi aprovado. Abra a ligação de novo para o ver.",
-    "yourRequestDenied": "O seu pedido de acesso foi recusado.",
-    "handled": "Tratados",
-    "decisionApproved": "aprovado",
-    "decisionDenied": "recusado"
   },
 
   "errors": {

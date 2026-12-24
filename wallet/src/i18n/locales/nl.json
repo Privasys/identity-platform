@@ -550,7 +550,6 @@
   "drive": {
     "subtitle": "Uw vertrouwelijke bestanden",
     "keyWaitsForOperator": "Drive kan uw bestanden pas openen als de beheerder uw sleutel heeft bijgewerkt. Uw bestanden zijn niet gewijzigd. Probeer het later opnieuw.",
-    "shareRequests": "Deelverzoeken",
     "folder": "Map",
     "file": "Bestand",
     "folderEmpty": "Deze map is leeg.",
@@ -581,33 +580,6 @@
     "challengeFailedTitle": "Uitdaging mislukt",
     "challengeFailedBody": "De enclave kon niet worden geverifieerd.",
     "openFailed": "Uw Drive kon niet worden geopend."
-  },
-
-  "driveRequests": {
-    "title": "Drive-verzoeken",
-    "syncNote": "U ziet wat dit apparaat weet; de Drive kon niet worden bereikt. Trek omlaag om het opnieuw te proberen.",
-    "unreachable": "Uw Drive kon niet worden bereikt.",
-    "awaiting": "Wacht op uw beslissing",
-    "noPending": "Geen openstaande verzoeken.",
-    "sharedItem": "Gedeeld item",
-    "attrName": "Naam",
-    "attrEmail": "E-mail",
-    "attrOrganisation": "Organisatie",
-    "attrPhone": "Telefoon",
-    "attrCountry": "Land",
-    "noAttributes": "Er zijn geen attributen getoond. Aanvrager: {{requester}}…",
-    "requestedAccess": "Gevraagde toegang: {{scope}}",
-    "scopeRead": "lezen",
-    "promptApprove": "Toegang tot “{{item}}” goedkeuren",
-    "promptDeny": "Toegang tot “{{item}}” weigeren",
-    "decisionFailedTitle": "De beslissing kon niet worden verstuurd",
-    "decisionFailedBody": "Probeer het zo dadelijk opnieuw.",
-    "yourRequests": "Uw verzoeken",
-    "yourRequestApproved": "Uw toegangsverzoek is goedgekeurd. Open de link opnieuw om het te bekijken.",
-    "yourRequestDenied": "Uw toegangsverzoek is geweigerd.",
-    "handled": "Afgehandeld",
-    "decisionApproved": "goedgekeurd",
-    "decisionDenied": "geweigerd"
   },
 
   "errors": {

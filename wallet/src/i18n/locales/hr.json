@@ -584,7 +584,6 @@
   "drive": {
     "subtitle": "Vaše povjerljive datoteke",
     "keyWaitsForOperator": "Drive ne može otvoriti vaše datoteke dok njegov operater ne ažurira vaš ključ. Vaše datoteke nisu promijenjene. Pokušajte ponovno kasnije.",
-    "shareRequests": "Zahtjevi za dijeljenje",
     "folder": "Mapa",
     "file": "Datoteka",
     "folderEmpty": "Ova mapa je prazna.",
@@ -615,32 +614,6 @@
     "challengeFailedTitle": "Izazov nije uspio",
     "challengeFailedBody": "Enklavu nije bilo moguće provjeriti.",
     "openFailed": "Vašu pohranu nije bilo moguće otvoriti."
-  },
-  "driveRequests": {
-    "title": "Zahtjevi za Drive",
-    "syncNote": "Prikazuje se ono što zna ovaj uređaj; pohranu nije bilo moguće dohvatiti. Povucite za ponovni pokušaj.",
-    "unreachable": "Vašu pohranu nije bilo moguće dohvatiti.",
-    "awaiting": "Čeka vašu odluku",
-    "noPending": "Nema zahtjeva na čekanju.",
-    "sharedItem": "Dijeljena stavka",
-    "attrName": "Ime",
-    "attrEmail": "E-pošta",
-    "attrOrganisation": "Organizacija",
-    "attrPhone": "Telefon",
-    "attrCountry": "Država",
-    "noAttributes": "Nisu predočeni nikakvi atributi. Podnositelj: {{requester}}…",
-    "requestedAccess": "Zatraženi pristup: {{scope}}",
-    "scopeRead": "čitanje",
-    "promptApprove": "Odobri pristup stavci „{{item}}”",
-    "promptDeny": "Odbij pristup stavci „{{item}}”",
-    "decisionFailedTitle": "Odluku nije bilo moguće poslati",
-    "decisionFailedBody": "Pokušajte ponovno za koji trenutak.",
-    "yourRequests": "Vaši zahtjevi",
-    "yourRequestApproved": "Vaš zahtjev za pristup je odobren. Ponovno otvorite poveznicu da biste ga vidjeli.",
-    "yourRequestDenied": "Vaš zahtjev za pristup je odbijen.",
-    "handled": "Riješeno",
-    "decisionApproved": "odobreno",
-    "decisionDenied": "odbijeno"
   },
   "errors": {
     "noSessionFromAuth": "Autentifikacija nije vratila sesiju."

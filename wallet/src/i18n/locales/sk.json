@@ -584,7 +584,6 @@
   "drive": {
     "subtitle": "Vaše dôverné súbory",
     "keyWaitsForOperator": "Drive nemôže otvoriť vaše súbory, kým jeho prevádzkovateľ neaktualizuje váš kľúč. Vaše súbory neboli zmenené. Skúste to neskôr.",
-    "shareRequests": "Žiadosti o zdieľanie",
     "folder": "Priečinok",
     "file": "Súbor",
     "folderEmpty": "Tento priečinok je prázdny.",
@@ -615,32 +614,6 @@
     "challengeFailedTitle": "Výzva zlyhala",
     "challengeFailedBody": "Enklávu sa nepodarilo overiť.",
     "openFailed": "Vaše úložisko sa nepodarilo otvoriť."
-  },
-  "driveRequests": {
-    "title": "Žiadosti Drive",
-    "syncNote": "Zobrazuje sa to, čo vie toto zariadenie; úložisko sa nepodarilo kontaktovať. Potiahnite pre opakovanie.",
-    "unreachable": "Vaše úložisko sa nepodarilo kontaktovať.",
-    "awaiting": "Čaká na vaše rozhodnutie",
-    "noPending": "Žiadne čakajúce žiadosti.",
-    "sharedItem": "Zdieľaná položka",
-    "attrName": "Meno",
-    "attrEmail": "E-mail",
-    "attrOrganisation": "Organizácia",
-    "attrPhone": "Telefón",
-    "attrCountry": "Krajina",
-    "noAttributes": "Neboli predložené žiadne atribúty. Žiadateľ: {{requester}}…",
-    "requestedAccess": "Požadovaný prístup: {{scope}}",
-    "scopeRead": "čítanie",
-    "promptApprove": "Schváliť prístup k „{{item}}“",
-    "promptDeny": "Zamietnuť prístup k „{{item}}“",
-    "decisionFailedTitle": "Rozhodnutie sa nepodarilo odoslať",
-    "decisionFailedBody": "Skúste to o chvíľu znova.",
-    "yourRequests": "Vaše žiadosti",
-    "yourRequestApproved": "Vaša žiadosť o prístup bola schválená. Otvorte odkaz znova a zobrazte si ju.",
-    "yourRequestDenied": "Vaša žiadosť o prístup bola zamietnutá.",
-    "handled": "Vybavené",
-    "decisionApproved": "schválené",
-    "decisionDenied": "zamietnuté"
   },
   "errors": {
     "noSessionFromAuth": "Overenie nevrátilo reláciu."

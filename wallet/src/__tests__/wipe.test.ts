@@ -132,9 +132,11 @@ import { join } from 'node:path';
 
 import { wipeWallet } from '@/services/wipe';
 import { useAuthStore } from '@/stores/auth';
+const mockForgetRetired = jest.fn(async () => undefined);
+jest.mock('@/services/retired-stores', () => ({ forgetRetiredStores: () => mockForgetRetired() }));
+
 import { useConsentStore } from '@/stores/consent';
 import { useDependencyApprovalsStore } from '@/stores/dependency-approvals';
-import { useDriveNotificationsStore } from '@/stores/drive-notifications';
 import { useProfileStore } from '@/stores/profile';
 import { useServiceSessionsStore } from '@/stores/service-sessions';
 import { useSessionsStore } from '@/stores/sessions';
@@ -184,10 +186,6 @@ describe('wipeWallet', () => {
             decision: 'approved',
             parentRpId: 'app.example.org',
         });
-        useDriveNotificationsStore.getState().addRequest(
-            { requestId: 'req-1', requesterSub: 'sub-1', nodeId: 'n1', nodeName: 'f', scope: [] } as never,
-            {},
-        );
         useSettingsStore.getState().setSeenFirstConnect(true);
         mockHardwareKeys.add('privasys-wallet-default');
         mockHardwareKeys.add('alias-1');
@@ -207,8 +205,8 @@ describe('wipeWallet', () => {
         expect(useServiceSessionsStore.getState().traces).toEqual([]);
         expect(useConsentStore.getState().records).toEqual([]);
         expect(useDependencyApprovalsStore.getState().list()).toEqual([]);
-        expect(useDriveNotificationsStore.getState().requests).toEqual([]);
-        expect(useDriveNotificationsStore.getState().subjects).toEqual({});
+        // The Drive requests list of earlier versions (names and emails people presented).
+        expect(mockForgetRetired).toHaveBeenCalled();
         // The explainer must play again for the first connection of the next
         // identity on this device.
         expect(useSettingsStore.getState().seenFirstConnect).toBe(false);

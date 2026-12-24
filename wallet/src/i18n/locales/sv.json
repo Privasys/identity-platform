@@ -550,7 +550,6 @@
   "drive": {
     "subtitle": "Dina konfidentiella filer",
     "keyWaitsForOperator": "Drive kan inte öppna dina filer förrän dess operatör har uppdaterat din nyckel. Dina filer har inte ändrats. Försök igen senare.",
-    "shareRequests": "Delningsförfrågningar",
     "folder": "Mapp",
     "file": "Fil",
     "folderEmpty": "Den här mappen är tom.",
@@ -581,33 +580,6 @@
     "challengeFailedTitle": "Utmaningen misslyckades",
     "challengeFailedBody": "Enklaven kunde inte verifieras.",
     "openFailed": "Din Drive kunde inte öppnas."
-  },
-
-  "driveRequests": {
-    "title": "Drive-förfrågningar",
-    "syncNote": "Visar det som den här enheten känner till; Drive kunde inte nås. Dra för att försöka igen.",
-    "unreachable": "Din Drive kunde inte nås.",
-    "awaiting": "Väntar på ditt beslut",
-    "noPending": "Inga väntande förfrågningar.",
-    "sharedItem": "Delat objekt",
-    "attrName": "Namn",
-    "attrEmail": "E-post",
-    "attrOrganisation": "Organisation",
-    "attrPhone": "Telefon",
-    "attrCountry": "Land",
-    "noAttributes": "Inga attribut visades. Begärande: {{requester}}…",
-    "requestedAccess": "Begärd åtkomst: {{scope}}",
-    "scopeRead": "läsa",
-    "promptApprove": "Godkänn åtkomst till ”{{item}}”",
-    "promptDeny": "Neka åtkomst till ”{{item}}”",
-    "decisionFailedTitle": "Beslutet kunde inte skickas",
-    "decisionFailedBody": "Försök igen om en stund.",
-    "yourRequests": "Dina förfrågningar",
-    "yourRequestApproved": "Din åtkomstförfrågan godkändes. Öppna länken igen för att se objektet.",
-    "yourRequestDenied": "Din åtkomstförfrågan nekades.",
-    "handled": "Hanterade",
-    "decisionApproved": "godkänd",
-    "decisionDenied": "nekad"
   },
 
   "errors": {

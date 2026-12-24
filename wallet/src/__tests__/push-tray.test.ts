@@ -23,12 +23,6 @@ jest.mock('../services/push-bind', () => ({
     answerBindChallenge: (d: unknown) => mockAnswer(d),
 }));
 
-const mockFile = jest.fn(async (_data: unknown) => true);
-jest.mock('../services/drive-share-push', () => ({
-    isDriveShare: (d: Record<string, unknown> | undefined) => d?.type === 'share-request' || d?.type === 'share-decision',
-    fileDriveNotification: (d: unknown) => mockFile(d),
-}));
-
 const mockGuardian = { remember: jest.fn() };
 jest.mock('../stores/guardian-requests', () => ({ useGuardianRequestsStore: { getState: () => mockGuardian } }));
 
@@ -105,7 +99,6 @@ it('files what it finds, then clears only the approvals privasys.id no longer re
     expect(mockApprovals.remember.mock.calls.map(([op]) => op)).toEqual(['op-open', 'op-closed']);
     expect(mockApprovals.rememberBatch.mock.calls.map(([id]) => id)).toEqual(['batch-open', 'batch-closed']);
     expect(mockGuardian.remember).toHaveBeenCalledTimes(1);
-    expect(mockFile).toHaveBeenCalledWith(expect.objectContaining({ type: 'share-request' }));
     expect(dismissed().sort()).toEqual(['batch-closed', 'closed']);
 });
 

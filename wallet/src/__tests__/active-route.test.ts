@@ -46,23 +46,23 @@ describe('isRouteActive', () => {
     // One screen being up must not suppress a push meant for a different one.
     it('does not confuse one screen for another', () => {
         markRouteActive('/vault-approvals');
-        expect(isRouteActive('/drive-requests')).toBe(false);
+        expect(isRouteActive('/app-form')).toBe(false);
     });
 
     it('survives a screen being registered twice', () => {
-        markRouteActive('/drive-requests');
-        markRouteActive('/drive-requests');
-        markRouteInactive('/drive-requests');
+        markRouteActive('/app-form');
+        markRouteActive('/app-form');
+        markRouteInactive('/app-form');
         // A set, so one deregistration is enough: a screen cannot be focused
         // twice, and leaving it "half active" would suppress pushes forever.
-        expect(isRouteActive('/drive-requests')).toBe(false);
+        expect(isRouteActive('/app-form')).toBe(false);
     });
 
     it('forgets everything on reset', () => {
         markRouteActive('/vault-approvals');
-        markRouteActive('/drive-requests');
+        markRouteActive('/app-form');
         resetActiveRoutes();
         expect(isRouteActive('/vault-approvals')).toBe(false);
-        expect(isRouteActive('/drive-requests')).toBe(false);
+        expect(isRouteActive('/app-form')).toBe(false);
     });
 });

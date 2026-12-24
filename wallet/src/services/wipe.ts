@@ -63,6 +63,7 @@ import { clearPushPruneLocalState } from '@/services/push-prune';
 import { clearPlatformToken } from '@/services/platform-token';
 import { RECOVERY_STATE_KEY } from '@/services/recovery-api';
 import { forgetRetiredSealKey } from '@/services/notify-seal';
+import { forgetRetiredStores } from '@/services/retired-stores';
 import { clearSovereignLocalState } from '@/services/sovereign';
 import { clearWia } from '@/services/wia';
 import { wipeStore } from '@/services/credential-store';
@@ -71,7 +72,6 @@ import { useAuthStore } from '@/stores/auth';
 import { useConsentStore } from '@/stores/consent';
 import { useCapabilitiesStore } from '@/stores/capabilities';
 import { useDependencyApprovalsStore } from '@/stores/dependency-approvals';
-import { useDriveNotificationsStore } from '@/stores/drive-notifications';
 import { useProfileStore } from '@/stores/profile';
 import { useServiceSessionsStore } from '@/stores/service-sessions';
 import { useSessionsStore } from '@/stores/sessions';
@@ -130,7 +130,6 @@ export async function wipeWallet(): Promise<void> {
     // there; a wipe must not leave the next identity on this device reading
     // the last one's list of who could reach their files.
     useCapabilitiesStore.getState().clearAll();
-    useDriveNotificationsStore.getState().clearAll();
     useVaultApprovalsStore.getState().clearAll();
     usePendingSignInsStore.getState().clearAll();
     useCapabilityAsksStore.getState().clearAll();
@@ -176,6 +175,7 @@ export async function wipeWallet(): Promise<void> {
         settle('platform token', clearPlatformToken()),
         settle('recovery state', SecureStore.deleteItemAsync(RECOVERY_STATE_KEY)),
         settle('retired notification key', forgetRetiredSealKey()),
+        settle('retired stores', forgetRetiredStores()),
         // The details the holder typed for resource services (a mailbox
         // password), kept for re-supply. The next identity must not inherit
         // them.

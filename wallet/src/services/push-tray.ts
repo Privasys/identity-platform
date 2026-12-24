@@ -3,7 +3,6 @@
 
 import { Platform } from 'react-native';
 
-import { fileDriveNotification, isDriveShare } from './drive-share-push';
 import { isClosed, isStale } from './notification-dismiss';
 import { answerBindChallenge, carriesBindChallenge } from './push-bind';
 import { getNotifications } from './push-notifications';
@@ -68,13 +67,6 @@ export async function sweepTray(): Promise<void> {
             if (data?.type === 'sign-in') void rememberNotifiedSignIn(data, n.date);
             if (data?.type === 'recovery-request') {
                 useGuardianRequestsStore.getState().remember();
-            }
-            // Drive share notifications carry their sealed payload in the
-            // notification itself: filing from the tray means the request
-            // (and its attributes) are visible as soon as the wallet opens,
-            // tap or no tap.
-            if (data && isDriveShare(data)) {
-                void fileDriveNotification(data).catch((e) => console.warn('[notifications] could not file drive notification', e));
             }
         }
         if (approvals) {

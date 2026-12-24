@@ -584,7 +584,6 @@
   "drive": {
     "subtitle": "Ваши конфиденциальные файлы",
     "keyWaitsForOperator": "Drive не может открыть ваши файлы, пока его оператор не обновит ваш ключ. Ваши файлы не изменены. Повторите попытку позже.",
-    "shareRequests": "Запросы на доступ",
     "folder": "Папка",
     "file": "Файл",
     "folderEmpty": "Эта папка пуста.",
@@ -615,32 +614,6 @@
     "challengeFailedTitle": "Контрольный запрос не пройден",
     "challengeFailedBody": "Не удалось проверить анклав.",
     "openFailed": "Не удалось открыть ваш Drive."
-  },
-  "driveRequests": {
-    "title": "Запросы Drive",
-    "syncNote": "Показано то, что известно этому устройству; не удалось связаться с Drive. Потяните вниз, чтобы повторить.",
-    "unreachable": "Не удалось связаться с вашим Drive.",
-    "awaiting": "Ожидают вашего решения",
-    "noPending": "Нет ожидающих запросов.",
-    "sharedItem": "Общий элемент",
-    "attrName": "Имя",
-    "attrEmail": "Эл. почта",
-    "attrOrganisation": "Организация",
-    "attrPhone": "Телефон",
-    "attrCountry": "Страна",
-    "noAttributes": "Атрибуты не предъявлены. Запрашивающий: {{requester}}…",
-    "requestedAccess": "Запрошенный доступ: {{scope}}",
-    "scopeRead": "чтение",
-    "promptApprove": "Одобрить доступ к «{{item}}»",
-    "promptDeny": "Отклонить доступ к «{{item}}»",
-    "decisionFailedTitle": "Не удалось отправить решение",
-    "decisionFailedBody": "Повторите попытку чуть позже.",
-    "yourRequests": "Ваши запросы",
-    "yourRequestApproved": "Ваш запрос на доступ одобрен. Откройте ссылку снова, чтобы просмотреть.",
-    "yourRequestDenied": "Ваш запрос на доступ отклонён.",
-    "handled": "Обработанные",
-    "decisionApproved": "одобрено",
-    "decisionDenied": "отклонено"
   },
   "errors": {
     "noSessionFromAuth": "Аутентификация не вернула сеанс."

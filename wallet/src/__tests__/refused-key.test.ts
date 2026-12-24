@@ -111,7 +111,7 @@ jest.mock('@privasys/drive-sdk', () => {
 }, { virtual: true });
 
 import { createCapability, listCapabilities, NoKeyError, revokeCapability, type PendingCapability } from '@/services/capabilities';
-import { clearDrive, currentDrive, decideShareRequest, ensureDrive, listShareRequests, rearmTenantKeyAt } from '@/services/drive';
+import { clearDrive, currentDrive, ensureDrive, rearmTenantKeyAt } from '@/services/drive';
 import { listFolder, readFile } from '@/services/drive-files';
 
 const DRIVE = '11111111-2222-4333-8444-555555555555';
@@ -168,8 +168,6 @@ describe("Drive's key", () => {
     };
 
     it.each<[string, () => Promise<unknown>]>([
-        ['the share requests', () => listShareRequests()],
-        ['a decision', () => decideShareRequest('t1', 'r1', 'approve')],
         ['a folder', () => listFolder('t1')],
         ['a file', () => readFile('t1', 'f1')],
         ['the open connection, as a backup uses it', async () => (await ensureDrive())!.drive.listRoot('t1')],
@@ -199,7 +197,6 @@ describe("Drive's key", () => {
     });
 
     it.each<[string, () => Promise<unknown>]>([
-        ['the share requests', () => listShareRequests({ interactive: false })],
         ['the open connection, as a backup uses it', async () => currentDrive()!.drive.listRoot('t1')],
         ['the same from a quiet caller', async () => (await ensureDrive({ interactive: false }))!.drive.listRoot('t1')],
     ])('is only dropped in the background: %s', async (_n, act) => {
@@ -226,7 +223,6 @@ describe("Drive's key", () => {
     });
 
     it.each<[string, () => Promise<unknown>]>([
-        ['the share requests', () => listShareRequests()],
         ['a folder', () => listFolder('t1')],
         ['a file', () => readFile('t1', 'f1')],
         ['a backup', () => currentDrive()!.drive.listRoot('t1')],
@@ -266,7 +262,7 @@ describe("Drive's key", () => {
     it('waits for that session in the background, and asks for nothing', async () => {
         const old = await openThenEnded();
         mockStore.delete('privasys.platform-token');
-        await expect(listShareRequests({ interactive: false })).rejects.toThrow('no key for Drive');
+        await expect((async () => (await ensureDrive({ interactive: false }))!.drive.listRoot('t1'))()).rejects.toThrow('no key for Drive');
         await settle();
         expect(revoked).toEqual([]);
         expect(mockFaceId).not.toHaveBeenCalled();

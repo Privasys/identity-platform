@@ -27,7 +27,6 @@ jest.mock('../services/descriptor', () => ({ DEFAULT_RELAY_HOST: 'relay', fetchD
 const mockPullRelay = jest.fn(async () => undefined);
 jest.mock('../services/device-sync', () => ({ pullRelay: () => mockPullRelay() }));
 jest.mock('../services/drive-files', () => ({ driveRouteFor: jest.fn() }));
-jest.mock('../services/drive-share-push', () => ({ fileDriveNotification: jest.fn() }));
 const mockDismissFromPush = jest.fn(async (_data: unknown) => 0);
 jest.mock('../services/notification-dismiss', () => ({
     DISMISS_TYPE: 'notification-dismiss',
@@ -46,7 +45,6 @@ jest.mock('../services/vault-approval-batch', () => ({ vaultBatchRouteName: (id:
 jest.mock('../stores/app-messages', () => ({ dismissAppMessage: jest.fn(), isSettled: () => false, loadSettled: async () => undefined, readMessage: jest.fn(), useAppMessagesStore: { getState: () => ({}) } }));
 const mockLock = { waitForPush: jest.fn(), endPushWait: jest.fn() };
 jest.mock('../stores/app-lock', () => ({ useAppLockStore: { getState: () => mockLock } }));
-jest.mock('../stores/drive-notifications', () => ({ useDriveNotificationsStore: { getState: () => ({ decisions: [] }) } }));
 jest.mock('../stores/guardian-requests', () => ({ useGuardianRequestsStore: { getState: () => ({ remember: jest.fn() }) } }));
 const mockApprovals = { remember: jest.fn(), rememberBatch: jest.fn() };
 jest.mock('../stores/vaultApprovals', () => ({ useVaultApprovalsStore: { getState: () => mockApprovals } }));
@@ -90,11 +88,11 @@ describe('a screen', () => {
         expect(opensExempt({ type: 'role-grant', grant: 'g1' })).toBe(false);
     });
 
-    it('waits for the tap otherwise', async () => {
-        await dispatchPush({ type: 'share-request' }, route, false);
-        expect(router.push).not.toHaveBeenCalled();
+    it('opens nothing for the Drive share types it no longer has, even on a tap', async () => {
         await dispatchPush({ type: 'share-request' }, route, true);
-        expect(router.push).toHaveBeenCalledWith({ pathname: '/drive-requests', params: { source: 'push' } });
+        await dispatchPush({ type: 'share-decision' }, route, true);
+        expect(router.push).not.toHaveBeenCalled();
+        expect(router.navigate).not.toHaveBeenCalled();
     });
 
     it('is not opened for a type the wallet does not know, even one named like a built-in', async () => {

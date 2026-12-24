@@ -550,7 +550,6 @@
   "drive": {
     "subtitle": "Dine fortrolige filer",
     "keyWaitsForOperator": "Drive kan ikke åbne dine filer, før operatøren har opdateret din nøgle. Dine filer er ikke blevet ændret. Prøv igen senere.",
-    "shareRequests": "Delingsanmodninger",
     "folder": "Mappe",
     "file": "Fil",
     "folderEmpty": "Denne mappe er tom.",
@@ -581,33 +580,6 @@
     "challengeFailedTitle": "Udfordringen mislykkedes",
     "challengeFailedBody": "Enklaven kunne ikke verificeres.",
     "openFailed": "Dit Drive kunne ikke åbnes."
-  },
-
-  "driveRequests": {
-    "title": "Drive-anmodninger",
-    "syncNote": "Viser det, denne enhed kender til; Drive kunne ikke nås. Træk for at prøve igen.",
-    "unreachable": "Dit Drive kunne ikke nås.",
-    "awaiting": "Afventer din beslutning",
-    "noPending": "Ingen ventende anmodninger.",
-    "sharedItem": "Delt element",
-    "attrName": "Navn",
-    "attrEmail": "E-mail",
-    "attrOrganisation": "Organisation",
-    "attrPhone": "Telefon",
-    "attrCountry": "Land",
-    "noAttributes": "Der blev ikke fremvist nogen attributter. Anmoder: {{requester}}…",
-    "requestedAccess": "Anmodet adgang: {{scope}}",
-    "scopeRead": "læse",
-    "promptApprove": "Godkend adgang til “{{item}}”",
-    "promptDeny": "Afvis adgang til “{{item}}”",
-    "decisionFailedTitle": "Beslutningen kunne ikke sendes",
-    "decisionFailedBody": "Prøv igen om et øjeblik.",
-    "yourRequests": "Dine anmodninger",
-    "yourRequestApproved": "Din adgangsanmodning blev godkendt. Åbn linket igen for at se elementet.",
-    "yourRequestDenied": "Din adgangsanmodning blev afvist.",
-    "handled": "Behandlede",
-    "decisionApproved": "godkendt",
-    "decisionDenied": "afvist"
   },
 
   "errors": {

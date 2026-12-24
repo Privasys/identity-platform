@@ -588,7 +588,6 @@
   "drive": {
     "subtitle": "Do chomhaid faoi rún",
     "keyWaitsForOperator": "Ní féidir le Drive do chomhaid a oscailt go dtí go mbeidh d’eochair nuashonraithe ag a oibreoir. Níor athraíodh do chomhaid. Bain triail eile as ar ball.",
-    "shareRequests": "Iarratais roinnte",
     "folder": "Fillteán",
     "file": "Comhad",
     "folderEmpty": "Tá an fillteán seo folamh.",
@@ -619,32 +618,6 @@
     "challengeFailedTitle": "Theip ar an dúshlán",
     "challengeFailedBody": "Níorbh fhéidir an t-iamhchlós a fhíorú.",
     "openFailed": "Níorbh fhéidir do stóras a oscailt."
-  },
-  "driveRequests": {
-    "title": "Iarratais Drive",
-    "syncNote": "Á thaispeáint a bhfuil ar eolas ag an ngléas seo; níorbh fhéidir teacht ar an stóras. Tarraing chun triail eile a bhaint as.",
-    "unreachable": "Níorbh fhéidir teacht ar do stóras.",
-    "awaiting": "Ag fanacht le do chinneadh",
-    "noPending": "Níl aon iarratas ar feitheamh.",
-    "sharedItem": "Mír roinnte",
-    "attrName": "Ainm",
-    "attrEmail": "Ríomhphost",
-    "attrOrganisation": "Eagraíocht",
-    "attrPhone": "Fón",
-    "attrCountry": "Tír",
-    "noAttributes": "Níor cuireadh aon tréith i láthair. Iarrthóir: {{requester}}…",
-    "requestedAccess": "Rochtain iarrtha: {{scope}}",
-    "scopeRead": "léamh",
-    "promptApprove": "Ceadaigh rochtain ar „{{item}}”",
-    "promptDeny": "Diúltaigh rochtain ar „{{item}}”",
-    "decisionFailedTitle": "Níorbh fhéidir an cinneadh a chur isteach",
-    "decisionFailedBody": "Bain triail eile as i gceann nóiméid.",
-    "yourRequests": "D'iarratais",
-    "yourRequestApproved": "Ceadaíodh d'iarratas rochtana. Oscail an nasc arís chun é a fheiceáil.",
-    "yourRequestDenied": "Diúltaíodh do d'iarratas rochtana.",
-    "handled": "Láimhseáilte",
-    "decisionApproved": "ceadaithe",
-    "decisionDenied": "diúltaithe"
   },
   "errors": {
     "noSessionFromAuth": "Níor thug an fíordheimhniú seisiún ar ais."

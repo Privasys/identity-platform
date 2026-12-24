@@ -33,7 +33,6 @@ import AccessScreen from '@/routes/(tabs)/access';
 import SettingsScreen from '@/routes/(tabs)/settings';
 import { useAppMessagesStore } from '@/stores/app-messages';
 import { useCapabilityAsksStore } from '@/stores/capability-asks';
-import { useDriveNotificationsStore } from '@/stores/drive-notifications';
 import { useGuardianRequestsStore, waitingCount } from '@/stores/guardian-requests';
 import { primaryEmail, profileDisplayName } from '@/services/attributes';
 import { useProfileStore } from '@/stores/profile';
@@ -72,7 +71,6 @@ const SECTION_OF: Record<string, Section> = {
     'service-detail': 'access',
     'consent-history': 'access',
     credentials: 'access',
-    'drive-requests': 'drive',
     'drive-file': 'drive',
     identities: 'profile',
     'personal-data': 'profile',
@@ -239,7 +237,6 @@ function Sidebar({ active, width, styles }: { active: Section; width: number; st
     const profile = useProfileStore((s) => s.profile);
     const waiting = useWaitingCount();
     // Requests for the holder's files, as Profile's Drive row counts them.
-    const driveRequests = useDriveNotificationsStore((s) => s.requests.filter((q) => !q.decision).length);
 
     const go = (s: Section) => {
         // The section open at its top already, or Drive (which opens its files
@@ -253,7 +250,7 @@ function Sidebar({ active, width, styles }: { active: Section; width: number; st
 
     const items: { key: Section; icon: keyof typeof Ionicons.glyphMap; label: string; badge?: number }[] = [
         { key: 'profile', icon: 'person-circle', label: t('tabs.profile') },
-        { key: 'drive', icon: 'folder', label: t('tabs.drive'), badge: driveRequests },
+        { key: 'drive', icon: 'folder', label: t('tabs.drive') },
         { key: 'access', icon: 'key', label: t('tabs.access'), badge: waiting },
         { key: 'settings', icon: 'settings', label: t('tabs.settings') },
     ];

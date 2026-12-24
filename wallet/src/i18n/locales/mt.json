@@ -588,7 +588,6 @@
   "drive": {
     "subtitle": "Il-fajls kunfidenzjali tiegħek",
     "keyWaitsForOperator": "Drive ma jistax jiftaħ il-fajls tiegħek sakemm l-operatur tiegħu jaġġorna ċ-ċavetta tiegħek. Il-fajls tiegħek ma nbidlux. Erġa’ pprova aktar tard.",
-    "shareRequests": "Talbiet ta' qsim",
     "folder": "Folder",
     "file": "Fajl",
     "folderEmpty": "Dan il-folder huwa vojt.",
@@ -619,32 +618,6 @@
     "challengeFailedTitle": "L-isfida falliet",
     "challengeFailedBody": "L-enklavi ma setgħetx tiġi vverifikata.",
     "openFailed": "Ma stajniex niftħu l-ħażna tiegħek."
-  },
-  "driveRequests": {
-    "title": "Talbiet ta' Drive",
-    "syncNote": "Qed jintwera dak li jaf dan l-apparat; il-ħażna ma setgħetx tintlaħaq. Iġbed biex terġa' tipprova.",
-    "unreachable": "Ma stajniex nilħqu l-ħażna tiegħek.",
-    "awaiting": "Qed tistenna d-deċiżjoni tiegħek",
-    "noPending": "M'hemm l-ebda talba pendenti.",
-    "sharedItem": "Oġġett maqsum",
-    "attrName": "Isem",
-    "attrEmail": "Email",
-    "attrOrganisation": "Organizzazzjoni",
-    "attrPhone": "Telefon",
-    "attrCountry": "Pajjiż",
-    "noAttributes": "Ma ġie ppreżentat l-ebda attribut. Min qed jitlob: {{requester}}…",
-    "requestedAccess": "Aċċess mitlub: {{scope}}",
-    "scopeRead": "qari",
-    "promptApprove": "Approva l-aċċess għal „{{item}}”",
-    "promptDeny": "Ċaħad l-aċċess għal „{{item}}”",
-    "decisionFailedTitle": "Id-deċiżjoni ma setgħetx tintbagħat",
-    "decisionFailedBody": "Erġa' pprova fi ftit mumenti.",
-    "yourRequests": "It-talbiet tiegħek",
-    "yourRequestApproved": "It-talba tiegħek għal aċċess ġiet approvata. Erġa' iftaħ il-link biex tarah.",
-    "yourRequestDenied": "It-talba tiegħek għal aċċess ġiet miċħuda.",
-    "handled": "Ittrattati",
-    "decisionApproved": "approvata",
-    "decisionDenied": "miċħuda"
   },
   "errors": {
     "noSessionFromAuth": "L-awtentikazzjoni ma rritornatx sessjoni."

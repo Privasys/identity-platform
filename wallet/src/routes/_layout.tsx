@@ -29,6 +29,7 @@ import { deletionStartup } from '@/services/account-deletion-events';
 import { runPendingSecure } from '@/services/device-flows';
 import { publishHolderKeys } from '@/services/holder';
 import { forgetRetiredSealKey } from '@/services/notify-seal';
+import { forgetRetiredStores } from '@/services/retired-stores';
 import { installPasskeyRoot } from '@/services/website-passkeys';
 import { restoreFromAutoBackupIfEmpty, watchProfileForBackup } from '@/services/profile-backup';
 import { useServiceSessionsStore } from '@/stores/service-sessions';
@@ -147,6 +148,7 @@ export default function RootLayout() {
             // The random notification key this phone may still hold from
             // before the key was derived from the seed.
             void forgetRetiredSealKey().catch(() => undefined);
+            void forgetRetiredStores().catch(() => undefined);
             // The passkey provider's root, from the seed, and the backed-up
             // website passkeys this device made since it last told the others.
             // Proofs from before the verifier's cut-off, once it has passed:

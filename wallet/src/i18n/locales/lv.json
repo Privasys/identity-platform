@@ -584,7 +584,6 @@
   "drive": {
     "subtitle": "Jūsu konfidenciālie faili",
     "keyWaitsForOperator": "Drive nevar atvērt jūsu failus, kamēr tā operators nav atjauninājis jūsu atslēgu. Jūsu faili nav mainīti. Mēģiniet vēlāk vēlreiz.",
-    "shareRequests": "Kopīgošanas pieprasījumi",
     "folder": "Mape",
     "file": "Fails",
     "folderEmpty": "Šī mape ir tukša.",
@@ -615,32 +614,6 @@
     "challengeFailedTitle": "Izaicinājums neizdevās",
     "challengeFailedBody": "Anklāvu neizdevās pārbaudīt.",
     "openFailed": "Neizdevās atvērt jūsu krātuvi."
-  },
-  "driveRequests": {
-    "title": "Drive pieprasījumi",
-    "syncNote": "Tiek rādīts tas, ko zina šī ierīce; krātuvi neizdevās sasniegt. Pavelciet, lai mēģinātu vēlreiz.",
-    "unreachable": "Neizdevās sasniegt jūsu krātuvi.",
-    "awaiting": "Gaida jūsu lēmumu",
-    "noPending": "Nav neizskatītu pieprasījumu.",
-    "sharedItem": "Kopīgotais vienums",
-    "attrName": "Vārds",
-    "attrEmail": "E-pasts",
-    "attrOrganisation": "Organizācija",
-    "attrPhone": "Tālrunis",
-    "attrCountry": "Valsts",
-    "noAttributes": "Netika uzrādīts neviens atribūts. Pieprasītājs: {{requester}}…",
-    "requestedAccess": "Pieprasītā piekļuve: {{scope}}",
-    "scopeRead": "lasīšana",
-    "promptApprove": "Apstiprināt piekļuvi vienumam „{{item}}”",
-    "promptDeny": "Noraidīt piekļuvi vienumam „{{item}}”",
-    "decisionFailedTitle": "Neizdevās iesniegt lēmumu",
-    "decisionFailedBody": "Mēģiniet vēlreiz pēc brīža.",
-    "yourRequests": "Jūsu pieprasījumi",
-    "yourRequestApproved": "Jūsu piekļuves pieprasījums tika apstiprināts. Atveriet saiti vēlreiz, lai to skatītu.",
-    "yourRequestDenied": "Jūsu piekļuves pieprasījums tika noraidīts.",
-    "handled": "Izskatīti",
-    "decisionApproved": "apstiprināts",
-    "decisionDenied": "noraidīts"
   },
   "errors": {
     "noSessionFromAuth": "Autentifikācija neatgrieza sesiju."

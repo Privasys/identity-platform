@@ -584,7 +584,6 @@
   "drive": {
     "subtitle": "Jūsų konfidencialūs failai",
     "keyWaitsForOperator": "Drive negali atverti jūsų failų, kol jo operatorius neatnaujins jūsų rakto. Jūsų failai nepakeisti. Bandykite vėliau.",
-    "shareRequests": "Dalijimosi prašymai",
     "folder": "Aplankas",
     "file": "Failas",
     "folderEmpty": "Šis aplankas tuščias.",
@@ -615,32 +614,6 @@
     "challengeFailedTitle": "Iššaukimas nepavyko",
     "challengeFailedBody": "Anklavo patikrinti nepavyko.",
     "openFailed": "Nepavyko atidaryti jūsų saugyklos."
-  },
-  "driveRequests": {
-    "title": "Drive prašymai",
-    "syncNote": "Rodoma tai, ką žino šis įrenginys; saugyklos pasiekti nepavyko. Patraukite, kad bandytumėte dar kartą.",
-    "unreachable": "Nepavyko pasiekti jūsų saugyklos.",
-    "awaiting": "Laukia jūsų sprendimo",
-    "noPending": "Laukiančių prašymų nėra.",
-    "sharedItem": "Bendrinamas elementas",
-    "attrName": "Vardas",
-    "attrEmail": "El. paštas",
-    "attrOrganisation": "Organizacija",
-    "attrPhone": "Telefonas",
-    "attrCountry": "Šalis",
-    "noAttributes": "Nepateikta jokių atributų. Prašytojas: {{requester}}…",
-    "requestedAccess": "Prašoma prieiga: {{scope}}",
-    "scopeRead": "skaitymas",
-    "promptApprove": "Patvirtinti prieigą prie „{{item}}“",
-    "promptDeny": "Atmesti prieigą prie „{{item}}“",
-    "decisionFailedTitle": "Nepavyko pateikti sprendimo",
-    "decisionFailedBody": "Bandykite dar kartą po akimirkos.",
-    "yourRequests": "Jūsų prašymai",
-    "yourRequestApproved": "Jūsų prieigos prašymas patvirtintas. Atidarykite nuorodą dar kartą, kad peržiūrėtumėte.",
-    "yourRequestDenied": "Jūsų prieigos prašymas atmestas.",
-    "handled": "Išspręsta",
-    "decisionApproved": "patvirtinta",
-    "decisionDenied": "atmesta"
   },
   "errors": {
     "noSessionFromAuth": "Autentifikacija negrąžino sesijos."

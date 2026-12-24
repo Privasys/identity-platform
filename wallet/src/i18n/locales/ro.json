@@ -584,7 +584,6 @@
   "drive": {
     "subtitle": "Fișierele tale confidențiale",
     "keyWaitsForOperator": "Drive nu îți poate deschide fișierele până când operatorul său nu îți actualizează cheia. Fișierele tale nu au fost modificate. Încearcă din nou mai târziu.",
-    "shareRequests": "Cereri de partajare",
     "folder": "Folder",
     "file": "Fișier",
     "folderEmpty": "Acest folder este gol.",
@@ -615,32 +614,6 @@
     "challengeFailedTitle": "Provocarea a eșuat",
     "challengeFailedBody": "Enclava nu a putut fi verificată.",
     "openFailed": "Nu am putut deschide spațiul tău de stocare."
-  },
-  "driveRequests": {
-    "title": "Cereri Drive",
-    "syncNote": "Se afișează ce știe acest dispozitiv; spațiul de stocare nu a putut fi contactat. Trage pentru a reîncerca.",
-    "unreachable": "Nu am putut contacta spațiul tău de stocare.",
-    "awaiting": "Așteaptă decizia ta",
-    "noPending": "Nicio cerere în așteptare.",
-    "sharedItem": "Element partajat",
-    "attrName": "Nume",
-    "attrEmail": "E-mail",
-    "attrOrganisation": "Organizație",
-    "attrPhone": "Telefon",
-    "attrCountry": "Țară",
-    "noAttributes": "Nu s-a prezentat niciun atribut. Solicitant: {{requester}}…",
-    "requestedAccess": "Acces solicitat: {{scope}}",
-    "scopeRead": "citire",
-    "promptApprove": "Aprobă accesul la „{{item}}”",
-    "promptDeny": "Refuză accesul la „{{item}}”",
-    "decisionFailedTitle": "Decizia nu a putut fi trimisă",
-    "decisionFailedBody": "Încearcă din nou în câteva momente.",
-    "yourRequests": "Cererile tale",
-    "yourRequestApproved": "Cererea ta de acces a fost aprobată. Deschide din nou linkul pentru a o vedea.",
-    "yourRequestDenied": "Cererea ta de acces a fost refuzată.",
-    "handled": "Rezolvate",
-    "decisionApproved": "aprobată",
-    "decisionDenied": "refuzată"
   },
   "errors": {
     "noSessionFromAuth": "Autentificarea nu a returnat o sesiune."

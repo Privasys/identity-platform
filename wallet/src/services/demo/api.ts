@@ -15,7 +15,7 @@
 import type { ConfirmedSource } from '@/services/app-form-answer';
 import type { AttestationOutcome, AttestOptions, AttestationResult } from '@/services/attestation';
 import type { Registry, RegistryDevice } from '@/services/devices';
-import type { DriveAttestation, RemoteShareRequest } from '@/services/drive';
+import type { DriveAttestation } from '@/services/drive';
 import type { SharedItem, StoredItem } from '@/services/drive-files';
 import { useSettingsStore, type VerificationMode } from '@/stores/settings';
 
@@ -83,10 +83,6 @@ export function attestDrive(forceMode?: VerificationMode): Promise<DriveAttestat
         mode,
         challenged: mode === 'challenge',
     });
-}
-
-export function listShareRequests(): Promise<{ tenantId: string; requests: RemoteShareRequest[] }> {
-    return settle({ tenantId: MY_TENANT, requests: [] });
 }
 
 export function myTenant(): Promise<string> {

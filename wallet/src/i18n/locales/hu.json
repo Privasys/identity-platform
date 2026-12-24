@@ -550,7 +550,6 @@
   "drive": {
     "subtitle": "Bizalmas fájljai",
     "keyWaitsForOperator": "A Drive addig nem tudja megnyitni a fájljait, amíg az üzemeltetője nem frissíti a kulcsát. A fájljai nem változtak. Próbálja újra később.",
-    "shareRequests": "Megosztási kérelmek",
     "folder": "Mappa",
     "file": "Fájl",
     "folderEmpty": "Ez a mappa üres.",
@@ -581,33 +580,6 @@
     "challengeFailedTitle": "A kihívás sikertelen",
     "challengeFailedBody": "Az enklávot nem sikerült ellenőrizni.",
     "openFailed": "A Drive-ját nem sikerült megnyitni."
-  },
-
-  "driveRequests": {
-    "title": "Drive-kérelmek",
-    "syncNote": "Azt mutatjuk, amit ez az eszköz tud; a Drive nem volt elérhető. Húzza le az újrapróbálkozáshoz.",
-    "unreachable": "A Drive-ja nem volt elérhető.",
-    "awaiting": "A döntésére vár",
-    "noPending": "Nincsenek függőben lévő kérelmek.",
-    "sharedItem": "Megosztott elem",
-    "attrName": "Név",
-    "attrEmail": "E-mail",
-    "attrOrganisation": "Szervezet",
-    "attrPhone": "Telefon",
-    "attrCountry": "Ország",
-    "noAttributes": "Nem mutattak be attribútumokat. Kérelmező: {{requester}}…",
-    "requestedAccess": "Kért hozzáférés: {{scope}}",
-    "scopeRead": "olvasás",
-    "promptApprove": "Hozzáférés jóváhagyása ehhez: „{{item}}”",
-    "promptDeny": "Hozzáférés elutasítása ehhez: „{{item}}”",
-    "decisionFailedTitle": "A döntést nem sikerült elküldeni",
-    "decisionFailedBody": "Próbálja meg újra egy pillanat múlva.",
-    "yourRequests": "Az Ön kérelmei",
-    "yourRequestApproved": "A hozzáférési kérelmét jóváhagyták. Nyissa meg újra a hivatkozást a megtekintéshez.",
-    "yourRequestDenied": "A hozzáférési kérelmét elutasították.",
-    "handled": "Elintézve",
-    "decisionApproved": "jóváhagyva",
-    "decisionDenied": "elutasítva"
   },
 
   "errors": {

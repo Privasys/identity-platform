@@ -554,7 +554,6 @@
   "drive": {
     "subtitle": "Twoje poufne pliki",
     "keyWaitsForOperator": "Drive nie może otworzyć Twoich plików, dopóki jego operator nie zaktualizuje Twojego klucza. Twoje pliki nie zostały zmienione. Spróbuj ponownie później.",
-    "shareRequests": "Prośby o udostępnienie",
     "folder": "Folder",
     "file": "Plik",
     "folderEmpty": "Ten folder jest pusty.",
@@ -585,33 +584,6 @@
     "challengeFailedTitle": "Zakwestionowanie nie powiodło się",
     "challengeFailedBody": "Nie udało się zweryfikować enklawy.",
     "openFailed": "Nie udało się otworzyć Twojego Drive."
-  },
-
-  "driveRequests": {
-    "title": "Prośby Drive",
-    "syncNote": "Pokazujemy to, co wie to urządzenie; nie udało się połączyć z Drive. Pociągnij, aby spróbować ponownie.",
-    "unreachable": "Nie udało się połączyć z Twoim Drive.",
-    "awaiting": "Oczekują na Twoją decyzję",
-    "noPending": "Brak oczekujących próśb.",
-    "sharedItem": "Udostępniony element",
-    "attrName": "Imię i nazwisko",
-    "attrEmail": "E-mail",
-    "attrOrganisation": "Organizacja",
-    "attrPhone": "Telefon",
-    "attrCountry": "Kraj",
-    "noAttributes": "Nie przedstawiono żadnych atrybutów. Wnioskujący: {{requester}}…",
-    "requestedAccess": "Żądany dostęp: {{scope}}",
-    "scopeRead": "odczyt",
-    "promptApprove": "Zatwierdź dostęp do „{{item}}”",
-    "promptDeny": "Odmów dostępu do „{{item}}”",
-    "decisionFailedTitle": "Nie udało się przesłać decyzji",
-    "decisionFailedBody": "Spróbuj ponownie za chwilę.",
-    "yourRequests": "Twoje prośby",
-    "yourRequestApproved": "Twoja prośba o dostęp została zatwierdzona. Otwórz link ponownie, aby zobaczyć element.",
-    "yourRequestDenied": "Twoja prośba o dostęp została odrzucona.",
-    "handled": "Obsłużone",
-    "decisionApproved": "zatwierdzona",
-    "decisionDenied": "odrzucona"
   },
 
   "errors": {

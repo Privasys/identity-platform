@@ -45,7 +45,6 @@ import { hasRecoveredPairwiseSeed, takeRecoveredPairwiseSeed } from '@/services/
 import { BIOMETRIC_TIMEOUT_MS, withTimeout } from '@/utils/timeout';
 import { useAvatarChooser } from '@/hooks/useAvatarChooser';
 import { useAuthStore } from '@/stores/auth';
-import { useDriveNotificationsStore } from '@/stores/drive-notifications';
 import { useProfileStore } from '@/stores/profile';
 import { usePane } from '@/components/pane';
 import { IdentityCard } from '@/components/IdentityCard';
@@ -75,14 +74,6 @@ export default function ProfileScreen() {
     const profile = useProfileStore((s) => s.profile);
     const recoveryPhraseSaved = useAuthStore((s) => s.recoveryPhraseSaved);
     const chooseAvatar = useAvatarChooser();
-    // Share requests waiting on the holder, shown on the Drive row now that
-    // Drive has no tab of its own to carry them.
-    const driveRequests = useDriveNotificationsStore(
-        (s) => s.requests.filter((r) => !r.decision).length
-    );
-    useEffect(() => {
-        void useDriveNotificationsStore.getState().hydrate();
-    }, []);
 
     const setOnboarded = useAuthStore((s) => s.setOnboarded);
     // First-run setup progress: 0 = not started, then one tick per milestone
@@ -483,16 +474,6 @@ export default function ProfileScreen() {
                             <Text style={styles.sharingLabel}>{t('profile.driveRow')}</Text>
                             <Text style={styles.sharingDetail}>{t('drive.subtitle')}</Text>
                         </RNView>
-                        {driveRequests > 0 ? (
-                            <RNView
-                                style={styles.countBadge}
-                                accessibilityLabel={t('drive.shareRequests')}
-                            >
-                                <Text style={styles.countBadgeText}>
-                                    {driveRequests > 9 ? '9+' : String(driveRequests)}
-                                </Text>
-                            </RNView>
-                        ) : null}
                         <Ionicons name="chevron-forward" size={18} color={p.textMuted} />
                     </RNView>
                 </Pressable>
@@ -682,18 +663,6 @@ const makeStyles = (p: Palette) => StyleSheet.create({
         fontSize: 14,
         fontWeight: '500',
     },
-
-    countBadge: {
-        minWidth: 20,
-        height: 20,
-        borderRadius: 10,
-        backgroundColor: p.danger,
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingHorizontal: 5,
-        marginRight: 8,
-    },
-    countBadgeText: { fontSize: 11, fontWeight: '700', color: '#FFFFFF' },
 
     sectionTitle: { ...sectionTitleStyle(p), marginTop: 24, marginBottom: 8 },
     sectionDescription: {

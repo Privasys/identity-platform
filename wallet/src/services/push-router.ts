@@ -17,7 +17,6 @@ import { APP_MESSAGE_TYPE, appMessageLink, readAppMessage } from './app-message'
 import { APPROVAL_TYPE } from './approval';
 import { pullRelay } from './device-sync';
 import { driveRouteFor } from './drive-files';
-import { fileDriveNotification } from './drive-share-push';
 import { dismissFromPush, DISMISS_TYPE, notificationAnswered } from './notification-dismiss';
 import { openPushData } from './push-key';
 import { answerBindChallenge, carriesBindChallenge } from './push-bind';
@@ -28,7 +27,6 @@ import { authRequestPayload } from './sign-in-push';
 import { vaultBatchRouteName } from './vault-approval-batch';
 import { dismissAppMessage, isSettled, loadSettled, readMessage, useAppMessagesStore } from '../stores/app-messages';
 import { useAppLockStore } from '../stores/app-lock';
-import { useDriveNotificationsStore } from '../stores/drive-notifications';
 import { useGuardianRequestsStore } from '../stores/guardian-requests';
 import { usePendingSignInsStore } from '../stores/pendingSignIns';
 import { useVaultApprovalsStore } from '../stores/vaultApprovals';
@@ -83,42 +81,6 @@ async function openNotifiedSignIn(data: Data, router: Router): Promise<void> {
             .remember({ type: 'auth-request', sessionId: n.ref, rpId: p.rpId, appHost: p.appHost, appName: p.appName, expiresAt: n.exp }, payload, undefined, true) ??
         undefined;
     router.push({ pathname: '/connect', params: { payload, source: 'push', ...(pending ? { pending } : {}) } });
-}
-
-/**
- * A Drive share request or decision. Filing is a convenience and opening the
- * screen is the point: a failure to file (a sealed payload this device cannot
- * open, storage refusing a write) never stops the tap, and the screen
- * reconciles against the drive's own list on open.
- */
-async function openDriveShare(data: Data, router: Router): Promise<void> {
-    try {
-        await fileDriveNotification(data);
-    } catch (e) {
-        console.warn('[notifications] could not file drive notification', e);
-    }
-    // An approved request opens the item in the wallet's Drive. The Drive
-    // screen follows it only from the Drive it attests.
-    if (data.type === 'share-decision') {
-        const decision = useDriveNotificationsStore.getState().decisions.slice(-1)[0];
-        if (decision?.status === 'approved' && decision.tenantId && decision.nodeId) {
-            router.push({
-                pathname: '/drive',
-                params: {
-                    section: 'shared',
-                    tenant: decision.tenantId,
-                    node: decision.nodeId,
-                    ...(typeof data.app_id === 'string' ? { from: data.app_id } : {}),
-                },
-            });
-            return;
-        }
-    }
-    // Already filed above, so an open list is showing it: pushing would only
-    // stack a second copy of the same view.
-    if (!isRouteActive('/drive-requests')) {
-        router.push({ pathname: '/drive-requests', params: { source: 'push' } });
-    }
 }
 
 /**
@@ -293,8 +255,6 @@ const OPENS = new Map<string, Handler>([
     ['role-grant', openRoleGrant],
     ['capability-request', openCapabilityRequest],
     ['recovery-request', openRecoveryRequest],
-    ['share-request', openDriveShare],
-    ['share-decision', openDriveShare],
     [APPROVAL_TYPE, openAppMessage('/approval', 'approval')],
     [APP_FORM_TYPE, openAppMessage('/app-form', 'app form')],
     [APP_MESSAGE_TYPE, openAppNotice],

@@ -550,7 +550,6 @@
   "drive": {
     "subtitle": "Ihre vertraulichen Dateien",
     "keyWaitsForOperator": "Drive kann Ihre Dateien erst öffnen, wenn der Betreiber Ihren Schlüssel aktualisiert hat. Ihre Dateien wurden nicht verändert. Versuchen Sie es später erneut.",
-    "shareRequests": "Freigabeanfragen",
     "folder": "Ordner",
     "file": "Datei",
     "folderEmpty": "Dieser Ordner ist leer.",
@@ -581,33 +580,6 @@
     "challengeFailedTitle": "Herausforderung fehlgeschlagen",
     "challengeFailedBody": "Die Enklave konnte nicht geprüft werden.",
     "openFailed": "Ihr Drive konnte nicht geöffnet werden."
-  },
-
-  "driveRequests": {
-    "title": "Drive-Anfragen",
-    "syncNote": "Es wird angezeigt, was dieses Gerät weiß; der Drive war nicht erreichbar. Ziehen Sie zum erneuten Versuch.",
-    "unreachable": "Ihr Drive war nicht erreichbar.",
-    "awaiting": "Warten auf Ihre Entscheidung",
-    "noPending": "Keine offenen Anfragen.",
-    "sharedItem": "Geteiltes Element",
-    "attrName": "Name",
-    "attrEmail": "E-Mail",
-    "attrOrganisation": "Organisation",
-    "attrPhone": "Telefon",
-    "attrCountry": "Land",
-    "noAttributes": "Es wurden keine Attribute vorgelegt. Anfragender: {{requester}}…",
-    "requestedAccess": "Angeforderter Zugriff: {{scope}}",
-    "scopeRead": "lesen",
-    "promptApprove": "Zugriff auf „{{item}}“ freigeben",
-    "promptDeny": "Zugriff auf „{{item}}“ ablehnen",
-    "decisionFailedTitle": "Entscheidung konnte nicht übermittelt werden",
-    "decisionFailedBody": "Versuchen Sie es gleich noch einmal.",
-    "yourRequests": "Ihre Anfragen",
-    "yourRequestApproved": "Ihre Zugriffsanfrage wurde freigegeben. Öffnen Sie den Link erneut, um das Element anzusehen.",
-    "yourRequestDenied": "Ihre Zugriffsanfrage wurde abgelehnt.",
-    "handled": "Bearbeitet",
-    "decisionApproved": "freigegeben",
-    "decisionDenied": "abgelehnt"
   },
 
   "errors": {

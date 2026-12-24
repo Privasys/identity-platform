@@ -586,7 +586,6 @@
   "drive": {
     "subtitle": "Vaše zaupne datoteke",
     "keyWaitsForOperator": "Drive ne more odpreti vaših datotek, dokler njegov upravljavec ne posodobi vašega ključa. Vaše datoteke niso bile spremenjene. Poskusite znova pozneje.",
-    "shareRequests": "Zahteve za deljenje",
     "folder": "Mapa",
     "file": "Datoteka",
     "folderEmpty": "Ta mapa je prazna.",
@@ -617,32 +616,6 @@
     "challengeFailedTitle": "Izziv ni uspel",
     "challengeFailedBody": "Enklave ni bilo mogoče preveriti.",
     "openFailed": "Vaše shrambe ni bilo mogoče odpreti."
-  },
-  "driveRequests": {
-    "title": "Zahteve Drive",
-    "syncNote": "Prikazano je to, kar ve ta naprava; shrambe ni bilo mogoče doseči. Povlecite za ponoven poskus.",
-    "unreachable": "Vaše shrambe ni bilo mogoče doseči.",
-    "awaiting": "Čaka na vašo odločitev",
-    "noPending": "Ni čakajočih zahtev.",
-    "sharedItem": "Deljen element",
-    "attrName": "Ime",
-    "attrEmail": "E-pošta",
-    "attrOrganisation": "Organizacija",
-    "attrPhone": "Telefon",
-    "attrCountry": "Država",
-    "noAttributes": "Predloženih ni bilo nobenih atributov. Vlagatelj: {{requester}}…",
-    "requestedAccess": "Zahtevani dostop: {{scope}}",
-    "scopeRead": "branje",
-    "promptApprove": "Odobri dostop do »{{item}}«",
-    "promptDeny": "Zavrni dostop do »{{item}}«",
-    "decisionFailedTitle": "Odločitve ni bilo mogoče poslati",
-    "decisionFailedBody": "Poskusite znova čez trenutek.",
-    "yourRequests": "Vaše zahteve",
-    "yourRequestApproved": "Vaša zahteva za dostop je bila odobrena. Znova odprite povezavo, da si jo ogledate.",
-    "yourRequestDenied": "Vaša zahteva za dostop je bila zavrnjena.",
-    "handled": "Obravnavano",
-    "decisionApproved": "odobreno",
-    "decisionDenied": "zavrnjeno"
   },
   "errors": {
     "noSessionFromAuth": "Overjanje ni vrnilo seje."

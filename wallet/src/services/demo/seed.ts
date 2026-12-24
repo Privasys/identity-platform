@@ -14,7 +14,6 @@ import { useAppMessagesStore } from '@/stores/app-messages';
 import { useAuthStore } from '@/stores/auth';
 import { useCapabilitiesStore } from '@/stores/capabilities';
 import { useConsentStore } from '@/stores/consent';
-import { useDriveNotificationsStore } from '@/stores/drive-notifications';
 import { useProfileStore } from '@/stores/profile';
 import { useServiceSessionsStore } from '@/stores/service-sessions';
 import { useSessionsStore } from '@/stores/sessions';
@@ -77,7 +76,6 @@ export function seedDemo(nowMs: number = Date.now(), locale = 'en-GB'): void {
     useConsentStore.setState({ records: consentRecords(now), standingConsents: standingConsents(now), receipts: [] });
     useCapabilitiesStore.setState({ records: capabilityRecords(now), hydrated: true });
     useAppMessagesStore.setState({ messages: waitingMessages(now) });
-    useDriveNotificationsStore.setState({ hydrated: true });
     // The explainer cards are for a first real connection, not a tour.
     useSettingsStore.setState({ seenFirstConnect: true });
 }

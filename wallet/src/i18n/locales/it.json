@@ -552,7 +552,6 @@
   "drive": {
     "subtitle": "I tuoi file riservati",
     "keyWaitsForOperator": "Drive non può aprire i tuoi file finché il suo operatore non ha aggiornato la tua chiave. I tuoi file non sono stati modificati. Riprova più tardi.",
-    "shareRequests": "Richieste di condivisione",
     "folder": "Cartella",
     "file": "File",
     "folderEmpty": "Questa cartella è vuota.",
@@ -583,33 +582,6 @@
     "challengeFailedTitle": "Sfida non riuscita",
     "challengeFailedBody": "Non è stato possibile verificare l'enclave.",
     "openFailed": "Non è stato possibile aprire il tuo Drive."
-  },
-
-  "driveRequests": {
-    "title": "Richieste di Drive",
-    "syncNote": "Viene mostrato ciò che questo dispositivo conosce; non è stato possibile raggiungere il Drive. Trascina per riprovare.",
-    "unreachable": "Non è stato possibile raggiungere il tuo Drive.",
-    "awaiting": "In attesa della tua decisione",
-    "noPending": "Nessuna richiesta in sospeso.",
-    "sharedItem": "Elemento condiviso",
-    "attrName": "Nome",
-    "attrEmail": "E-mail",
-    "attrOrganisation": "Organizzazione",
-    "attrPhone": "Telefono",
-    "attrCountry": "Paese",
-    "noAttributes": "Non è stato presentato alcun attributo. Richiedente: {{requester}}…",
-    "requestedAccess": "Accesso richiesto: {{scope}}",
-    "scopeRead": "lettura",
-    "promptApprove": "Approva l'accesso a «{{item}}»",
-    "promptDeny": "Rifiuta l'accesso a «{{item}}»",
-    "decisionFailedTitle": "Non è stato possibile inviare la decisione",
-    "decisionFailedBody": "Riprova tra un momento.",
-    "yourRequests": "Le tue richieste",
-    "yourRequestApproved": "La tua richiesta di accesso è stata approvata. Apri di nuovo il collegamento per visualizzarlo.",
-    "yourRequestDenied": "La tua richiesta di accesso è stata rifiutata.",
-    "handled": "Gestite",
-    "decisionApproved": "approvata",
-    "decisionDenied": "rifiutata"
   },
 
   "errors": {

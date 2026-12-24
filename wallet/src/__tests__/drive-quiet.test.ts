@@ -79,7 +79,16 @@ jest.mock('../../modules/native-ratls/src/index', () => ({
 }));
 
 import { DriveError } from '@privasys/drive-sdk';
-import { attestDrive, clearDrive, ensureDrive, listShareRequests, rearmTenantKeyAt } from '@/services/drive';
+import { attestDrive, clearDrive, driveFetchAt, ensureDrive, rearmTenantKeyAt } from '@/services/drive';
+
+/** A quiet read from Drive, as a background caller makes one. */
+async function quietRead(): Promise<{ tenantId: string; requests: unknown[] }> {
+    const s = await ensureDrive({ interactive: false });
+    if (!s) throw new Error('no drive');
+    const res = await driveFetchAt(s.origin, s.appId, false)(`https://${s.origin}/v1/tenants/${s.tenant.id}/link-requests`);
+    const j = (await res.json()) as { requests?: unknown[] };
+    return { tenantId: s.tenant.id, requests: j.requests ?? [] };
+}
 
 const needsApproval = () => new (DriveError as unknown as new (m: string) => Error)('approval needed');
 
@@ -100,15 +109,15 @@ beforeEach(() => {
 });
 
 it('without a key on this phone, does not reach Drive at all', async () => {
-    await expect(listShareRequests({ interactive: false })).rejects.toThrow('no key');
+    await expect(quietRead()).rejects.toThrow('no key');
     expect(mockInspect).not.toHaveBeenCalled();
     expect(mockMint).not.toHaveBeenCalled();
     expect(mockCall).not.toHaveBeenCalled();
 });
 
-it('with one, reads the requests and mints nothing', async () => {
+it('with one, reads and mints nothing', async () => {
     mockCached.mockResolvedValue('kept');
-    expect(await listShareRequests({ interactive: false })).toEqual({ tenantId: 't1', requests: [] });
+    expect(await quietRead()).toEqual({ tenantId: 't1', requests: [] });
     expect(new Set(mockSent)).toEqual(new Set(['drive.example Bearer kept']));
     expect(mockMint).not.toHaveBeenCalled();
     expect(mockCall.mock.calls[0][1]).toMatchObject({ interactive: false });
@@ -119,7 +128,7 @@ it("a host that answers as another app never gets Drive's key, quietly or on a t
     mockHosts['drive.example'] = { inspected: other, verified: other };
     mockCached.mockImplementation(async (id) => (id === DRIVE ? 'drive-key' : null));
     mockMint.mockImplementation(async (id) => `key ${id}`);
-    await expect(listShareRequests({ interactive: false })).rejects.toThrow('no key');
+    await expect(quietRead()).rejects.toThrow('no key');
     expect(mockSent).toEqual([]);
     expect(await ensureDrive()).toMatchObject({ appId: OTHER });
     expect(mockSent).toEqual([`drive.example Bearer key ${OTHER}`]);

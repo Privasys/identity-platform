@@ -582,7 +582,6 @@
   "drive": {
     "subtitle": "Teie konfidentsiaalsed failid",
     "keyWaitsForOperator": "Drive ei saa teie faile avada enne, kui selle haldaja on teie võtme uuendanud. Teie faile ei ole muudetud. Proovige hiljem uuesti.",
-    "shareRequests": "Jagamistaotlused",
     "folder": "Kaust",
     "file": "Fail",
     "folderEmpty": "See kaust on tühi.",
@@ -613,32 +612,6 @@
     "challengeFailedTitle": "Väljakutse ebaõnnestus",
     "challengeFailedBody": "Anklaavi ei õnnestunud kontrollida.",
     "openFailed": "Teie salvestusruumi ei õnnestunud avada."
-  },
-  "driveRequests": {
-    "title": "Drive'i taotlused",
-    "syncNote": "Kuvatakse see, mida see seade teab; salvestusruumini ei õnnestunud jõuda. Tõmmake uuesti proovimiseks.",
-    "unreachable": "Teie salvestusruumini ei õnnestunud jõuda.",
-    "awaiting": "Ootab teie otsust",
-    "noPending": "Ootel taotlusi pole.",
-    "sharedItem": "Jagatud üksus",
-    "attrName": "Nimi",
-    "attrEmail": "E-post",
-    "attrOrganisation": "Organisatsioon",
-    "attrPhone": "Telefon",
-    "attrCountry": "Riik",
-    "noAttributes": "Ühtegi atribuuti ei esitatud. Taotleja: {{requester}}…",
-    "requestedAccess": "Taotletud juurdepääs: {{scope}}",
-    "scopeRead": "lugemine",
-    "promptApprove": "Kiida heaks juurdepääs üksusele „{{item}}”",
-    "promptDeny": "Keeldu juurdepääsust üksusele „{{item}}”",
-    "decisionFailedTitle": "Otsust ei õnnestunud esitada",
-    "decisionFailedBody": "Proovige hetke pärast uuesti.",
-    "yourRequests": "Teie taotlused",
-    "yourRequestApproved": "Teie juurdepääsutaotlus kiideti heaks. Avage link uuesti, et seda vaadata.",
-    "yourRequestDenied": "Teie juurdepääsutaotlusest keelduti.",
-    "handled": "Lahendatud",
-    "decisionApproved": "heaks kiidetud",
-    "decisionDenied": "keeldutud"
   },
   "errors": {
     "noSessionFromAuth": "Autentimine ei tagastanud seanssi."

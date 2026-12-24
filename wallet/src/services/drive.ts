@@ -307,69 +307,6 @@ async function setup(interactive: boolean): Promise<DriveSession | null> {
     return session;
 }
 
-/** A share request as the drive stores it: sub + scope + status only —
- *  the presented attributes live in the wallet's referential (§7.6). */
-export interface RemoteShareRequest {
-    id: string;
-    node_id: string;
-    node_name: string;
-    requester_sub: string;
-    scope: string[];
-    status: 'pending' | 'approved' | 'denied';
-    created_at: string;
-    /**
-     * What the requester presented, kept by Drive only while the request is
-     * undecided (at most 7 days). The push normally brings it first; this is
-     * how a request whose push never arrived still shows who is asking.
-     */
-    attributes?: Record<string, string>;
-}
-
-/**
- * List the access requests on the user's personal drive, straight from
- * the enclave. This is the requests screen's source of truth: a push
- * whose sealed payload never arrived (older wallet, key registered
- * after send) still shows up here — just without attributes until the
- * referential knows the sub.
- */
-export async function listShareRequests(
-    { interactive = true }: { interactive?: boolean } = {},
-): Promise<{ tenantId: string; requests: RemoteShareRequest[] }> {
-    if (isDemo()) return demo().listShareRequests();
-    const s = await ensureDrive({ interactive });
-    if (!s) throw new Error('Drive is unavailable');
-    const res = await driveFetchAt(s.origin, s.appId, interactive)(
-        `https://${s.origin}/v1/tenants/${encodeURIComponent(s.tenant.id)}/link-requests`
-    );
-    if (!res.ok) {
-        throw new Error(`list requests failed (${res.status})`);
-    }
-    const j = (await res.json()) as { requests?: RemoteShareRequest[] };
-    return { tenantId: s.tenant.id, requests: j.requests ?? [] };
-}
-
-/**
- * Approve or deny a restricted-link access request on the user's drive.
- * Runs over the attested RA-TLS transport with the platform bearer (the
- * owner's sub is what authorises the decision on the enclave).
- */
-export async function decideShareRequest(
-    tenantId: string,
-    requestId: string,
-    decision: 'approve' | 'deny'
-): Promise<void> {
-    const s = await ensureDrive();
-    if (!s) throw new Error('Drive is unavailable');
-    const res = await driveFetchAt(s.origin, s.appId, true)(
-        `https://${s.origin}/v1/tenants/${encodeURIComponent(tenantId)}/link-requests/${encodeURIComponent(requestId)}/${decision}`,
-        { method: 'POST' }
-    );
-    if (!res.ok) {
-        const body = await res.text().catch(() => '');
-        throw new Error(`decision failed (${res.status})${body ? `: ${body.slice(0, 200)}` : ''}`);
-    }
-}
-
 /**
  * Approve a Drive service's current measurement for the holder's own
  * vault-held tenant key, on ANY Drive instance (not only the wallet's own

@@ -582,7 +582,6 @@
   "drive": {
     "subtitle": "Вашите поверителни файлове",
     "keyWaitsForOperator": "Drive не може да отвори файловете ви, докато операторът му не актуализира вашия ключ. Файловете ви не са променени. Опитайте отново по-късно.",
-    "shareRequests": "Заявки за споделяне",
     "folder": "Папка",
     "file": "Файл",
     "folderEmpty": "Тази папка е празна.",
@@ -613,32 +612,6 @@
     "challengeFailedTitle": "Предизвикването е неуспешно",
     "challengeFailedBody": "Анклавът не можа да бъде проверен.",
     "openFailed": "Хранилището ви не можа да бъде отворено."
-  },
-  "driveRequests": {
-    "title": "Заявки към Drive",
-    "syncNote": "Показва се това, което знае това устройство; хранилището беше недостъпно. Дръпнете, за да опитате отново.",
-    "unreachable": "Хранилището ви е недостъпно.",
-    "awaiting": "Очаква вашето решение",
-    "noPending": "Няма чакащи заявки.",
-    "sharedItem": "Споделен елемент",
-    "attrName": "Име",
-    "attrEmail": "Имейл",
-    "attrOrganisation": "Организация",
-    "attrPhone": "Телефон",
-    "attrCountry": "Държава",
-    "noAttributes": "Не бяха представени атрибути. Заявител: {{requester}}…",
-    "requestedAccess": "Поискан достъп: {{scope}}",
-    "scopeRead": "четене",
-    "promptApprove": "Одобряване на достъпа до „{{item}}“",
-    "promptDeny": "Отказ на достъпа до „{{item}}“",
-    "decisionFailedTitle": "Решението не можа да бъде изпратено",
-    "decisionFailedBody": "Опитайте отново след малко.",
-    "yourRequests": "Вашите заявки",
-    "yourRequestApproved": "Заявката ви за достъп беше одобрена. Отворете връзката отново, за да я видите.",
-    "yourRequestDenied": "Заявката ви за достъп беше отказана.",
-    "handled": "Обработени",
-    "decisionApproved": "одобрена",
-    "decisionDenied": "отказана"
   },
   "errors": {
     "noSessionFromAuth": "Удостоверяването не върна сесия."

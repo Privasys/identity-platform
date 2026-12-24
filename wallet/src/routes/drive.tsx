@@ -30,7 +30,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { AttestationView } from '@/components/AttestationView';
-import { useHeaderTint, usePane } from '@/components/pane';
+import { usePane } from '@/components/pane';
 import { SubPageHeader } from '@/components/SubPageHeader';
 import { PaneProvider } from '@/components/PaneProvider';
 import { ChooseItem, emptyListWidth, LIST_WIDTH, SHEET_WIDTH } from '@/components/WideFrame';
@@ -50,7 +50,6 @@ import {
     type SharedItem,
     type StoredItem,
 } from '@/services/drive-files';
-import { useDriveNotificationsStore } from '@/stores/drive-notifications';
 import { useTrustedAppsStore } from '@/stores/trusted-apps';
 import { waitsForOperator } from '@/services/drive-key-approval';
 
@@ -101,9 +100,7 @@ export default function DriveScreen() {
     // On a wide enough window the open file is drawn beside the list.
     const pane = usePane();
     const twoPane = !!pane?.twoPane && pane.kind === 'list';
-    const tint = useHeaderTint();
     const [open, setOpen] = useState<(DriveFileParams & { id: string }) | null>(null);
-    const pendingCount = useDriveNotificationsStore((s) => s.requests.filter((r) => !r.decision).length);
 
     // Approval gate: approve the Drive enclave on first connect, again if its
     // attestation changes.
@@ -240,7 +237,6 @@ export default function DriveScreen() {
 
     useEffect(() => {
         void prepare();
-        void useDriveNotificationsStore.getState().hydrate();
         // Copies left by a viewer that never closed cleanly.
         clearViewerCopies();
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -308,23 +304,7 @@ export default function DriveScreen() {
                 twoPane && { width: open ? LIST_PANE_WIDTH : emptyListWidth(pane?.width ?? 0) },
             ]}
         >
-            <SubPageHeader
-                title={t('tabs.drive')}
-                right={
-                    <Pressable
-                        style={styles.bell}
-                        onPress={() => router.push('/drive-requests')}
-                        accessibilityLabel={t('drive.shareRequests')}
-                    >
-                        <Ionicons name="notifications-outline" size={20} color={tint} />
-                        {pendingCount > 0 && (
-                            <RNView style={styles.badge}>
-                                <Text style={styles.badgeText}>{pendingCount > 9 ? '9+' : String(pendingCount)}</Text>
-                            </RNView>
-                        )}
-                    </Pressable>
-                }
-            />
+            <SubPageHeader title={t('tabs.drive')} />
 
             <RNView style={styles.segments} accessibilityRole="tablist">
                 {(['mine', 'shared'] as Section[]).map((s) => (
@@ -460,27 +440,6 @@ const makeStyles = (p: Palette) =>
         detailPane: { flex: 1, minWidth: 0 },
         taskWrap: { flex: 1, alignItems: 'center', backgroundColor: p.screenBg },
         task: { flex: 1 },
-        bell: {
-            width: 36,
-            height: 36,
-            borderRadius: 18,
-            backgroundColor: 'rgba(255,255,255,0.2)',
-            alignItems: 'center',
-            justifyContent: 'center',
-        },
-        badge: {
-            position: 'absolute',
-            top: -2,
-            right: -2,
-            minWidth: 18,
-            height: 18,
-            borderRadius: 9,
-            backgroundColor: '#DC2626',
-            alignItems: 'center',
-            justifyContent: 'center',
-            paddingHorizontal: 4,
-        },
-        badgeText: { fontSize: 10, fontWeight: '700', color: '#FFFFFF' },
         segments: {
             flexDirection: 'row',
             marginHorizontal: 20,

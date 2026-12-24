@@ -590,7 +590,6 @@
   "drive": {
     "subtitle": "Eich ffeiliau cyfrinachol",
     "keyWaitsForOperator": "Ni all Drive agor eich ffeiliau nes bod ei weithredwr wedi diweddaru eich allwedd. Nid yw eich ffeiliau wedi’u newid. Rhowch gynnig arall arni yn nes ymlaen.",
-    "shareRequests": "Ceisiadau rhannu",
     "folder": "Ffolder",
     "file": "Ffeil",
     "folderEmpty": "Mae'r ffolder hwn yn wag.",
@@ -621,32 +620,6 @@
     "challengeFailedTitle": "Methodd yr her",
     "challengeFailedBody": "Methwyd â gwirio'r cwafell.",
     "openFailed": "Methwyd ag agor eich storfa."
-  },
-  "driveRequests": {
-    "title": "Ceisiadau Drive",
-    "syncNote": "Yn dangos yr hyn y mae'r ddyfais hon yn ei wybod; methwyd â chyrraedd y storfa. Tynnwch i geisio eto.",
-    "unreachable": "Methwyd â chyrraedd eich storfa.",
-    "awaiting": "Yn aros am eich penderfyniad",
-    "noPending": "Dim ceisiadau ar y gweill.",
-    "sharedItem": "Eitem a rannwyd",
-    "attrName": "Enw",
-    "attrEmail": "E-bost",
-    "attrOrganisation": "Sefydliad",
-    "attrPhone": "Ffôn",
-    "attrCountry": "Gwlad",
-    "noAttributes": "Ni chyflwynwyd unrhyw briodoleddau. Ceisiwr: {{requester}}…",
-    "requestedAccess": "Mynediad y gofynnwyd amdano: {{scope}}",
-    "scopeRead": "darllen",
-    "promptApprove": "Cymeradwyo mynediad i „{{item}}”",
-    "promptDeny": "Gwrthod mynediad i „{{item}}”",
-    "decisionFailedTitle": "Methwyd â chyflwyno'r penderfyniad",
-    "decisionFailedBody": "Ceisiwch eto mewn eiliad.",
-    "yourRequests": "Eich ceisiadau",
-    "yourRequestApproved": "Cymeradwywyd eich cais am fynediad. Agorwch y ddolen eto i'w weld.",
-    "yourRequestDenied": "Gwrthodwyd eich cais am fynediad.",
-    "handled": "Wedi'u trin",
-    "decisionApproved": "cymeradwywyd",
-    "decisionDenied": "gwrthodwyd"
   },
   "errors": {
     "noSessionFromAuth": "Ni ddychwelodd y dilysiad sesiwn."

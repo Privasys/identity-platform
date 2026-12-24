@@ -580,7 +580,6 @@
   "drive": {
     "subtitle": "Your confidential files",
     "keyWaitsForOperator": "Drive cannot open your files until its operator has updated your key. Your files have not been changed. Try again later.",
-    "shareRequests": "Share requests",
     "folder": "Folder",
     "file": "File",
     "folderEmpty": "This folder is empty.",
@@ -611,32 +610,6 @@
     "challengeFailedTitle": "Challenge failed",
     "challengeFailedBody": "Could not verify the enclave.",
     "openFailed": "Could not open your drive."
-  },
-  "driveRequests": {
-    "title": "Drive requests",
-    "syncNote": "Showing what this device knows; the drive could not be reached. Pull to retry.",
-    "unreachable": "Could not reach your drive.",
-    "awaiting": "Awaiting your decision",
-    "noPending": "No pending requests.",
-    "sharedItem": "Shared item",
-    "attrName": "Name",
-    "attrEmail": "Email",
-    "attrOrganisation": "Organisation",
-    "attrPhone": "Phone",
-    "attrCountry": "Country",
-    "noAttributes": "No attributes were presented. Requester: {{requester}}…",
-    "requestedAccess": "Requested access: {{scope}}",
-    "scopeRead": "read",
-    "promptApprove": "Approve access to \"{{item}}\"",
-    "promptDeny": "Deny access to \"{{item}}\"",
-    "decisionFailedTitle": "Could not submit the decision",
-    "decisionFailedBody": "Try again in a moment.",
-    "yourRequests": "Your requests",
-    "yourRequestApproved": "Your access request was approved. Open the link again to view it.",
-    "yourRequestDenied": "Your access request was declined.",
-    "handled": "Handled",
-    "decisionApproved": "approved",
-    "decisionDenied": "denied"
   },
   "errors": {
     "noSessionFromAuth": "Authentication did not return a session."

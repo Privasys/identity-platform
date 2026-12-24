@@ -39,7 +39,7 @@ import { SubPageHeader } from '@/components/SubPageHeader';
 import { MONO } from '@/constants/fonts';
 import { PromoteEgressRows } from '@/components/PromoteEgressRows';
 import { BuildLines } from '@/components/VaultBuildText';
-import type { PromoteEgress } from '@/services/vault-egress';
+import { shownEgress, type PromoteEgress } from '@/services/vault-egress';
 import { taskStyles } from '@/components/task-styles';
 import { Text, usePalette } from '@/components/Themed';
 import { freshBiometric } from '@/services/biometrics';
@@ -395,7 +395,7 @@ function GroupBlock({
     const p = usePalette();
     const looked = group.subject === 'app' && group.id ? names[group.id] : undefined;
     const unconfirmed = group.subject === 'app' && looked === null;
-    const egress = groupEgress(group.entries);
+    const egress = shownEgress(groupEgress(group.entries), group.subject === 'host');
     // Where the host is and what it runs now; an app's published version.
     const detail =
         group.subject === 'host'

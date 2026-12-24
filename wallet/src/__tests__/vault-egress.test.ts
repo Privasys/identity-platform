@@ -72,3 +72,21 @@ describe('promoteEgress', () => {
         expect(promoteEgress(OPEN_DIGEST, undefined, [confined])).toEqual({ mode: 'unrecognised', drops: false });
     });
 });
+
+describe('shownEgress', () => {
+    const { shownEgress } = require('@/services/vault-egress');
+    it('leaves a plain open line off a host key', () => {
+        expect(shownEgress({ mode: 'open', drops: false }, true)).toBeNull();
+    });
+    it('still shows anything that warns on a host key', () => {
+        expect(shownEgress({ mode: 'open', drops: true }, true)).toEqual({ mode: 'open', drops: true });
+        expect(shownEgress({ mode: 'unrecognised', drops: false }, true)).toEqual({ mode: 'unrecognised', drops: false });
+        expect(shownEgress({ mode: 'proxy-only', drops: false }, true)).toEqual({ mode: 'proxy-only', drops: false });
+    });
+    it('shows every line on an app key', () => {
+        expect(shownEgress({ mode: 'open', drops: false }, false)).toEqual({ mode: 'open', drops: false });
+    });
+    it('shows nothing when there is no promote', () => {
+        expect(shownEgress(undefined, false)).toBeNull();
+    });
+});

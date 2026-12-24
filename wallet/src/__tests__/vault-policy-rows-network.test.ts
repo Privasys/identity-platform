@@ -24,7 +24,7 @@ jest.mock('react-i18next', () => ({
 jest.mock('@/components/Themed', () => ({ Text: 'Text', usePalette: () => ({ warnText: 'warn' }) }));
 
 import { createElement as h } from 'react';
-import TestRenderer, { act, type ReactTestRenderer } from 'react-test-renderer';
+import TestRenderer, { act, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 
 import { VaultPolicyRows } from '@/components/VaultPolicyRows';
 
@@ -92,16 +92,31 @@ describe('a promote to a version with no network rules', () => {
         return (id: string) => r.root.findAllByProps({ testID: id }).length > 0;
     };
 
-    it('says so plainly from the bound profile, with no current profiles relayed', () => {
-        const has = show({ mode: 'open', drops: false });
-        expect(has('promote-egress-none')).toBe(true);
-        expect(has('promote-egress-drops')).toBe(false);
+    // "Open" is the line itself, in plain text: no warning sentence for an app
+    // that never had rules, so the warnings that matter stand out.
+    it('says open plainly from the bound profile, with no warning', () => {
+        let r!: ReactTestRenderer;
+        act(() => {
+            r = TestRenderer.create(h(PromoteEgressRows, { egress: { mode: 'open', drops: false }, rowStyle: {}, labelStyle: {}, valueStyle: {} }));
+        });
+        const shown = r.root.findAllByType(require('@/components/Themed').Text).map((n: ReactTestInstance) => n.props.children);
+        expect(shown).toContain('vaultApprovals.networkOpen');
+        expect(r.root.findAllByProps({ name: 'warning-outline' })).toHaveLength(0);
+        expect(r.root.findAllByProps({ testID: 'promote-egress-none' })).toHaveLength(0);
+        expect(r.root.findAllByProps({ testID: 'promote-egress-drops' })).toHaveLength(0);
     });
 
-    it('adds the stronger line when a relayed current profile was proxy only', () => {
+    it('warns when a relayed current profile was proxy only', () => {
         const has = show({ mode: 'open', drops: true });
-        expect(has('promote-egress-none')).toBe(true);
         expect(has('promote-egress-drops')).toBe(true);
+    });
+
+    it('warns on a value it does not know', () => {
+        let r!: ReactTestRenderer;
+        act(() => {
+            r = TestRenderer.create(h(PromoteEgressRows, { egress: { mode: 'unrecognised', drops: false }, rowStyle: {}, labelStyle: {}, valueStyle: {} }));
+        });
+        expect(r.root.findAllByProps({ name: 'warning-outline' }).length).toBeGreaterThan(0);
     });
 
     it('says nothing of the kind for a proxy-only version', () => {

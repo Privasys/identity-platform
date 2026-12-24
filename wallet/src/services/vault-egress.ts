@@ -115,6 +115,19 @@ export function egressFactOf(profile: unknown): EgressFact {
     return PROXY_ONLY.test(fact) ? { mode: 'proxy-only', proxy: fact.slice('proxy-only sha256:'.length) } : { mode: 'unrecognised' };
 }
 
+/**
+ * The network line to show, or null for none. A host's own data key is held
+ * by the host, not by a container app, so network rules say nothing about it:
+ * a plain "open" line there is left off. Anything that warns still shows, on
+ * a host as anywhere else: this only ever takes away the line that says
+ * nothing.
+ */
+export function shownEgress(egress: PromoteEgress | null | undefined, hostKey: boolean): PromoteEgress | null {
+    if (!egress) return null;
+    if (hostKey && egress.mode === 'open' && !egress.drops) return null;
+    return egress;
+}
+
 export function egressOf(profile: unknown): EgressMode {
     return egressFactOf(profile).mode;
 }

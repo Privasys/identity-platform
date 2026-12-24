@@ -18,6 +18,7 @@ import { taskStyles } from '@/components/task-styles';
 import { Text, usePalette } from '@/components/Themed';
 import { vaultApprovalStyles } from '@/components/vault-approval-styles';
 import { PromoteEgressRows } from '@/components/PromoteEgressRows';
+import { shownEgress } from '@/services/vault-egress';
 import { VaultPolicyRows } from '@/components/VaultPolicyRows';
 import type { ReleaseProvenance } from '@/services/release-provenance';
 import { AV_GENESIS_OP } from '@/services/av-genesis';
@@ -179,6 +180,8 @@ export function VaultApprovalCard({
     const asHolder = /^[0-9a-f]{64}$/.test(String(s.binding?.approver ?? ''));
     const bound = !!s.binding;
     const canApprove = !busy && checkAllowsApproval(check);
+    // A promote's network line; none on a host's own data key unless it warns.
+    const egress = check?.kind === 'ok' ? shownEgress(check.egress, describeVaultHandle(s.handle).kind === 'host') : null;
     return (
         <RNView style={[styles.card, highlighted && styles.cardHighlighted]}>
             <RNView style={styles.cardHeader}>
@@ -407,8 +410,8 @@ export function VaultApprovalCard({
                 by Privasys), so the holder can read the diff before approving
                 an upgrade. */}
             {provenance ? <ProvenanceRows provenance={provenance} /> : null}
-            {check?.kind === 'ok' && check.egress ? (
-                <PromoteEgressRows egress={check.egress} rowStyle={styles.row} labelStyle={styles.label} valueStyle={styles.value} />
+            {egress ? (
+                <PromoteEgressRows egress={egress} rowStyle={styles.row} labelStyle={styles.label} valueStyle={styles.value} />
             ) : null}
             {s.key_type && !isPolicy && !isDestroyed ? (
                 <RNView style={styles.row}>

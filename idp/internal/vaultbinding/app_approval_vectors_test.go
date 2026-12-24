@@ -50,7 +50,7 @@ func TestAppApprovalVectors(t *testing.T) {
 	if got := hex.EncodeToString(sum[:]); got != a.Target {
 		t.Fatalf("target %s, want %s", got, a.Target)
 	}
-	b := BindingV2{
+	b := Binding{
 		Op:            BindAppPolicy,
 		Handle:        "app:" + a.AppID + ":policy",
 		Target:        a.Target,

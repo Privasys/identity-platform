@@ -1,16 +1,16 @@
 // Copyright (c) Privasys. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Package vaultbinding builds what a vault approval binds (binding v2), the
+// Package vaultbinding builds what a vault approval binds (the approval binding), the
 // policy digest and a vault's member id, byte for byte as the vault does.
 //
 // It is the Go vault client's code (github.com/Privasys/enclave-vaults-client,
 // go/vault/binding_v2.go), copied because that module cannot be imported
-// here. testdata/v2_vectors.json is the vault's own output: the test fails if
+// here. testdata/binding_vectors.json is the vault's own output (its testdata/v2_vectors.json): the test fails if
 // the two ever disagree.
 package vaultbinding
 
-// Approval binding v2.
+// The approval binding.
 //
 // An approval names the constellation it is for: the member ids of its vaults,
 // each the hash of a key that vault generated itself. A vault refuses an
@@ -41,7 +41,7 @@ import (
 )
 
 const (
-	bindingV2Domain     = "privasys-vault-approval/v2"
+	bindingDomain       = "privasys-vault-approval/v2" // format version 2
 	memberIDDomain      = "privasys-vault-member-v1\n"
 	vaultIdentityDomain = "privasys-vault-identity-v1"
 
@@ -80,7 +80,7 @@ func ImplicitBillingID(issuer, audience string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// BindingOp is the operation a v2 binding approves.
+// BindingOp is the operation a binding approves.
 type BindingOp string
 
 const (
@@ -178,8 +178,8 @@ func IdentityReportData(memberID, billingID string) [32]byte {
 	return sha256.Sum256([]byte(vaultIdentityDomain + "\n" + memberID + "\n" + billingID))
 }
 
-// BindingV2 is the operation an approval authorises, on the vaults it names.
-type BindingV2 struct {
+// Binding is the operation an approval authorises, on the vaults it names.
+type Binding struct {
 	Members       []string  // member ids, hex; sorted when the text is built
 	Op            BindingOp //
 	Handle        string    // key handle, or the issuer_id for issuer ops
@@ -198,7 +198,7 @@ func OidcApprover(issuerIndex uint32, sub string) string {
 
 // Text is the binding's canonical text: what a phone signs, and what an issuer
 // approval's vault_op hashes.
-func (b BindingV2) Text() (string, error) {
+func (b Binding) Text() (string, error) {
 	// An app's approval names no vault, and a vault's always names its own.
 	if b.Op.IsApp() && len(b.Members) != 0 {
 		return "", errors.New("binding: an app approval names no members")
@@ -229,7 +229,7 @@ func (b BindingV2) Text() (string, error) {
 		return "", errors.New("binding: no expiry")
 	}
 	lines := make([]string, 0, 10+len(members))
-	lines = append(lines, bindingV2Domain, strconv.Itoa(len(members)))
+	lines = append(lines, bindingDomain, strconv.Itoa(len(members)))
 	lines = append(lines, members...)
 	lines = append(lines,
 		string(b.Op), b.Handle, orDash(b.Target),
@@ -246,7 +246,7 @@ func (b BindingV2) Text() (string, error) {
 
 // VaultOp is b64u(SHA-256(text)): the vault_op claim of an issuer approval,
 // and an entry digest in a batch.
-func (b BindingV2) VaultOp() (string, error) {
+func (b Binding) VaultOp() (string, error) {
 	t, err := b.Text()
 	if err != nil {
 		return "", err

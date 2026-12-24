@@ -23,9 +23,9 @@ func mdStatement(typ, memberID string, statedAt int64) string {
 		typ, mdGroup, memberID, statedAt)
 }
 
-func mdFields(doc string) vaultV2Fields {
+func mdFields(doc string) vaultOpFields {
 	sum := sha256.Sum256([]byte(doc))
-	return vaultV2Fields{
+	return vaultOpFields{
 		Operation: "member_destroyed", Handle: "group:" + mdGroup + ":member:unknown",
 		Target: hex.EncodeToString(sum[:]), PolicyVersion: 1, Document: &doc,
 	}
@@ -46,12 +46,12 @@ func runtimeDestroyedBinding(groupID, memberID, target, approver, nonce string, 
 func TestMemberDestroyedBindsAsTheRuntimeRebuildsIt(t *testing.T) {
 	doc := mdStatement(memberDestroyedType, "unknown", time.Now().Unix())
 	f := mdFields(doc)
-	target, err := checkVaultV2Fields(f, false)
+	target, err := checkVaultOpFields(f, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	nonce, exp := "AAAAAAAAAAAAAAAAAAAAAA", int64(1796700600)
-	fields, _, vaultOp, err := bindVaultV2("user-sub", f, target, nonce, exp)
+	fields, _, vaultOp, err := bindVaultOp("user-sub", f, target, nonce, exp)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +73,7 @@ func TestMemberDestroyedVector(t *testing.T) {
 		t.Fatalf("statement digest %s", target)
 	}
 	f := mdFields(doc)
-	_, _, vaultOp, err := bindVaultV2("user-sub", f, target, "AAAAAAAAAAAAAAAAAAAAAA", 1796700600)
+	_, _, vaultOp, err := bindVaultOp("user-sub", f, target, "AAAAAAAAAAAAAAAAAAAAAA", 1796700600)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,24 +85,24 @@ func TestMemberDestroyedVector(t *testing.T) {
 func TestMemberDestroyedRefusals(t *testing.T) {
 	now := time.Now().Unix()
 	good := mdStatement(memberDestroyedType, "unknown", now)
-	if _, err := checkVaultV2Fields(mdFields(good), false); err != nil {
+	if _, err := checkVaultOpFields(mdFields(good), false); err != nil {
 		t.Fatalf("good statement refused: %v", err)
 	}
 	withdrawn := mdStatement(memberWithdrawnType, "unknown", now)
-	if _, err := checkVaultV2Fields(mdFields(withdrawn), false); err != nil {
+	if _, err := checkVaultOpFields(mdFields(withdrawn), false); err != nil {
 		t.Fatalf("withdrawal refused: %v", err)
 	}
-	cases := map[string]func(f *vaultV2Fields){
+	cases := map[string]func(f *vaultOpFields){
 		"in a batch":          nil,
-		"policy version 0":    func(f *vaultV2Fields) { f.PolicyVersion = 0 },
-		"issuer 1":            func(f *vaultV2Fields) { f.IssuerIndex = 1 },
-		"holder":              func(f *vaultV2Fields) { f.HolderID, f.HolderHead = strings.Repeat("a", 64), strings.Repeat("b", 64) },
-		"members named":       func(f *vaultV2Fields) { f.Members = []string{strings.Repeat("c", 64)} },
-		"no document":         func(f *vaultV2Fields) { f.Document = nil },
-		"other target":        func(f *vaultV2Fields) { f.Target = strings.Repeat("0", 64) },
-		"other group":         func(f *vaultV2Fields) { f.Handle = "group:00000000-0000-0000-0000-000000000000:member:unknown" },
-		"other member":        func(f *vaultV2Fields) { f.Handle = "group:" + mdGroup + ":member:" + strings.Repeat("d", 64) },
-		"handle without uuid": func(f *vaultV2Fields) { f.Handle = "group:g44:member:unknown" },
+		"policy version 0":    func(f *vaultOpFields) { f.PolicyVersion = 0 },
+		"issuer 1":            func(f *vaultOpFields) { f.IssuerIndex = 1 },
+		"holder":              func(f *vaultOpFields) { f.HolderID, f.HolderHead = strings.Repeat("a", 64), strings.Repeat("b", 64) },
+		"members named":       func(f *vaultOpFields) { f.Members = []string{strings.Repeat("c", 64)} },
+		"no document":         func(f *vaultOpFields) { f.Document = nil },
+		"other target":        func(f *vaultOpFields) { f.Target = strings.Repeat("0", 64) },
+		"other group":         func(f *vaultOpFields) { f.Handle = "group:00000000-0000-0000-0000-000000000000:member:unknown" },
+		"other member":        func(f *vaultOpFields) { f.Handle = "group:" + mdGroup + ":member:" + strings.Repeat("d", 64) },
+		"handle without uuid": func(f *vaultOpFields) { f.Handle = "group:g44:member:unknown" },
 	}
 	for name, mut := range cases {
 		f := mdFields(good)
@@ -110,7 +110,7 @@ func TestMemberDestroyedRefusals(t *testing.T) {
 		if mut != nil {
 			mut(&f)
 		}
-		if _, err := checkVaultV2Fields(f, inBatch); err == nil {
+		if _, err := checkVaultOpFields(f, inBatch); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
@@ -132,7 +132,7 @@ func TestMemberDestroyedRefusals(t *testing.T) {
 		"trailing data":       good + "{}",
 	}
 	for name, doc := range docs {
-		if _, err := checkVaultV2Fields(mdFields(doc), false); err == nil {
+		if _, err := checkVaultOpFields(mdFields(doc), false); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
@@ -150,7 +150,7 @@ func TestMemberDestroyedLastMember(t *testing.T) {
 	now := time.Now().Unix()
 	for _, typ := range []string{memberDestroyedType, memberWithdrawnType} {
 		last := mdLastStatement(mdStatement(typ, "unknown", now), `"remaining":[],`)
-		if _, err := checkVaultV2Fields(mdFields(last), false); err != nil {
+		if _, err := checkVaultOpFields(mdFields(last), false); err != nil {
 			t.Fatalf("%s, last member: %v", typ, err)
 		}
 	}
@@ -163,13 +163,13 @@ func TestMemberDestroyedLastMember(t *testing.T) {
 		"other type":        mdLastStatement(mdStatement("privasys-member-gone", "unknown", now), `"remaining":[],`),
 	}
 	for name, doc := range docs {
-		if _, err := checkVaultV2Fields(mdFields(doc), false); err == nil {
+		if _, err := checkVaultOpFields(mdFields(doc), false); err == nil {
 			t.Errorf("last member, %s: accepted", name)
 		}
 	}
 	f := mdFields(last)
 	f.Target = strings.Repeat("0", 64)
-	if _, err := checkVaultV2Fields(f, false); err == nil {
+	if _, err := checkVaultOpFields(f, false); err == nil {
 		t.Error("last member, other target: accepted")
 	}
 }

@@ -5,8 +5,8 @@ import { createHash } from 'crypto';
 
 import { canonicalPolicy, checkIdentity, checkMembers, memberId, policyDigest, type VaultIdentity } from '@/services/vault-identity';
 
-// The vault's own output (idp/internal/vaultbinding/testdata/v2_vectors.json).
-const vectors = require('../../../idp/internal/vaultbinding/testdata/v2_vectors.json');
+// The vault's own output (idp/internal/vaultbinding/testdata/binding_vectors.json).
+const vectors = require('../../../idp/internal/vaultbinding/testdata/binding_vectors.json');
 
 /** An identity that agrees with itself: a v3 SGX quote carrying it. */
 function identity(pubByte: number, billing = 'b'.repeat(64), mrenclave = '47'.repeat(32)): VaultIdentity {

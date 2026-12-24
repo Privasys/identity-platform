@@ -301,7 +301,7 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 			MeasurementDigest string `json:"measurement_digest"`
 			PolicyVersion     uint64 `json:"policy_version"`
 			TTLSeconds        int64  `json:"ttl_seconds"`
-			// Binding v2 (vault_approval_v2.go), switched on by
+			// The approval binding (vault_approval_binding.go), switched on by
 			// binding_version 2: the approval names the vaults it is for and
 			// binds its target, which replaces measurement_digest.
 			BindingVersion   int                          `json:"binding_version"`
@@ -315,16 +315,16 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 			CurrentPolicy json.RawMessage `json:"current_policy"`
 			// delete_after only: the created successor the old key waits for.
 			SuccessorHandle string `json:"successor_handle"`
-			// A holder approval (binding v2 only): the key's rule names the
+			// A holder approval (the approval binding): the key's rule names the
 			// holder as approver, and holder_head is the record head the caller
 			// read from the vaults. The owner's phone signs the binding with its
 			// approval key; the caller collects that proof from /token.
 			HolderID   string `json:"holder_id"`
 			HolderHead string `json:"holder_head"`
-			// app_policy (binding v2) only: the policy document exactly as
+			// app_policy only: the policy document exactly as
 			// signed, for the wallet to show. Its SHA-256 must be the target.
 			Document *string `json:"document"`
-			// app_recovery (binding v2) only: what the recovery grants, for the
+			// app_recovery only: what the recovery grants, for the
 			// wallet to show. Its digest must be the target.
 			Recovery *appRecovery `json:"recovery"`
 			// av_genesis only: the verifier's genesis statement, a JSON object,
@@ -382,13 +382,13 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 			errorJSON(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		// Every approval is on binding v2 (wire formats §5, §16): the vault's
+		// Every approval is on the approval binding (wire formats §5, §16): the vault's
 		// operations and an app's own.
 		if req.BindingVersion != 2 {
 			errorJSON(w, http.StatusBadRequest, "binding_version 2 required")
 			return
 		}
-		v2Fields := vaultV2Fields{
+		opFields := vaultOpFields{
 			Operation: req.Operation, Handle: req.Handle, Target: req.Target, PolicyVersion: req.PolicyVersion,
 			Members: req.Members, IssuerIndex: req.IssuerIndex, NewPolicy: req.NewPolicy,
 			SuccessorHandle: req.SuccessorHandle, CurrentPolicy: req.CurrentPolicy,
@@ -401,10 +401,10 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 		}
 		deleteAfter := req.Operation == string(vaultbinding.BindDeleteAfter)
 		if deleteAfter {
-			v2Fields.TTLSeconds = req.TTLSeconds
+			opFields.TTLSeconds = req.TTLSeconds
 		}
-		var v2Target string
-		if v2Target, err = checkVaultV2Fields(v2Fields, false); err == nil {
+		var opTarget string
+		if opTarget, err = checkVaultOpFields(opFields, false); err == nil {
 			if vaultbinding.BindingOp(req.Operation).IsApp() {
 				// An app approval names no vaults, so it relays none.
 				if len(req.MemberIdentities) != 0 {
@@ -419,7 +419,7 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 			return
 		}
 		// What the wallet shows as the bound value.
-		req.MeasurementDigest = v2Target
+		req.MeasurementDigest = opTarget
 		if req.SuccessorHandle != "" && !deleteAfter {
 			errorJSON(w, http.StatusBadRequest, "successor_handle is for delete_after only")
 			return
@@ -497,12 +497,12 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 		}
 		nonce := base64.RawURLEncoding.EncodeToString(nb)
 
-		fields, binding, vaultOp, err := bindVaultV2(sub, v2Fields, v2Target, nonce, exp)
+		fields, binding, vaultOp, err := bindVaultOp(sub, opFields, opTarget, nonce, exp)
 		if err != nil {
 			errorJSON(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		v2Binding := &fields
+		boundFields := &fields
 
 		creds, err := h.loadCredentials(sub)
 		if err != nil || len(creds) == 0 {
@@ -556,7 +556,7 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 			VersionID:     req.Context.VersionID,
 		}.withReshare(req.Operation, req.Context.TargetMrenclave, req.Context.TargetVaults,
 			req.Context.Threshold, req.Context.Helpers, req.Context.PublicKey).
-			withBindingV2(v2Binding, req.MemberIdentities, req.NewPolicy).withCurrentPolicy(req.CurrentPolicy).
+			withBinding(boundFields, req.MemberIdentities, req.NewPolicy).withCurrentPolicy(req.CurrentPolicy).
 			withSuccessor(req.SuccessorHandle).withVaultRelease(req.Context.VaultRelease).withDocument(req.Document).withRecovery(req.Recovery).withGenesis(req.Genesis).
 			withProfiles(req.Operation, req.Context.TargetProfile, req.Context.CurrentProfiles), pendingExp)
 		// Log the REQUEST as well as the completion. Only /complete used to
@@ -576,7 +576,7 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 		// browser page) keep working; the extra keys are additive.
 		out := map[string]interface{}{"publicKey": options.Response, "vault_op": vaultOp,
 			"push_registered": pushRegistered, "approval_deeplink": walletDeepLink(vaultOp)}
-		out["binding"] = v2Binding
+		out["binding"] = boundFields
 		writeJSON(w, out)
 	}
 }

@@ -10,10 +10,10 @@ import (
 	"testing"
 )
 
-// testdata/v2_vectors.json is the vault's own output (enclave-os-vault
+// testdata/binding_vectors.json is the vault's own output (enclave-os-vault
 // testdata/v2_vectors.json, which a vault test asserts its code produces).
-func TestV2VectorsFromTheVault(t *testing.T) {
-	raw, err := os.ReadFile("testdata/v2_vectors.json")
+func TestBindingVectorsFromTheVault(t *testing.T) {
+	raw, err := os.ReadFile("testdata/binding_vectors.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestV2VectorsFromTheVault(t *testing.T) {
 		t.Errorf("implicit billing id %s, want %s", got, v.Billing.BillingID)
 	}
 
-	b := BindingV2{Members: v.Binding.Members, Op: BindingOp(v.Binding.Op), Handle: v.Binding.Handle,
+	b := Binding{Members: v.Binding.Members, Op: BindingOp(v.Binding.Op), Handle: v.Binding.Handle,
 		Target: v.Binding.Target, PolicyVersion: v.Binding.PolicyVersion, Approver: v.Binding.Approver,
 		Nonce: v.Binding.Nonce, Exp: v.Binding.Exp}
 	if v.Binding.HolderHead != "-" {

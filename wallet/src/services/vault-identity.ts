@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * What a vault approval (binding v2) is checked against before it is shown:
+ * What a vault approval (the approval binding) is checked against before it is shown:
  * the vaults it is for, and for a policy update the policy it installs.
  *
  * - A vault's identity is what its GetVaultIdentity returned, relayed

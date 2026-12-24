@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * The one check of a bound vault approval (binding v2), for a single request
+ * The one check of a bound vault approval (the approval binding), for a single request
  * and for each entry of a batch. Nothing in a request is believed as sent:
  * the binding is rebuilt from its fields and must be the challenge the passkey
  * would sign, so what is shown is what is signed.

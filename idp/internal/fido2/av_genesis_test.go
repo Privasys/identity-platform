@@ -47,7 +47,7 @@ func TestAvGenesisBindingVector(t *testing.T) {
 	if got := hex.EncodeToString(sum[:]); got != target {
 		t.Fatalf("target %s", got)
 	}
-	b := vaultbinding.BindingV2{
+	b := vaultbinding.Binding{
 		Members: []string{r("33"), r("11"), r("22")},
 		Op:      vaultbinding.BindAvGenesis, Handle: appID, Target: target,
 		Approver: vaultbinding.OidcApprover(0, "owner-sub-example"),
@@ -70,9 +70,9 @@ func TestAvGenesisBindingVector(t *testing.T) {
 func TestAvGenesisFields(t *testing.T) {
 	// The binding's members are the statement's, in any order.
 	m := []string{strings.Repeat("33", 32), strings.Repeat("11", 32), strings.Repeat("22", 32)}
-	ok := vaultV2Fields{Operation: "av_genesis", Handle: avgAppID, Target: avgTarget, Members: m,
+	ok := vaultOpFields{Operation: "av_genesis", Handle: avgAppID, Target: avgTarget, Members: m,
 		Genesis: json.RawMessage(avgStatement())}
-	if _, err := checkVaultV2Fields(ok, false); err != nil {
+	if _, err := checkVaultOpFields(ok, false); err != nil {
 		t.Fatalf("an av_genesis: %v", err)
 	}
 	// The same statement with whitespace and its keys in another order has
@@ -80,41 +80,41 @@ func TestAvGenesisFields(t *testing.T) {
 	spaced := ok
 	spaced.Genesis = json.RawMessage(" {\n \"n\": 3," + strings.TrimPrefix(avgStatement(), "{") + " ")
 	spaced.Genesis = json.RawMessage(strings.Replace(string(spaced.Genesis), `"mrenclave":"`+strings.Repeat("6b", 32)+`","n":3,`, `"mrenclave":"`+strings.Repeat("6b", 32)+`",`, 1))
-	if _, err := checkVaultV2Fields(spaced, false); err != nil {
+	if _, err := checkVaultOpFields(spaced, false); err != nil {
 		t.Fatalf("a spaced, reordered statement: %v", err)
 	}
-	if _, err := checkVaultV2Fields(ok, true); err == nil {
+	if _, err := checkVaultOpFields(ok, true); err == nil {
 		t.Error("in a batch: accepted")
 	}
-	bad := map[string]func(*vaultV2Fields){
-		"no members":     func(f *vaultV2Fields) { f.Members = nil },
-		"no target":      func(f *vaultV2Fields) { f.Target = "" },
-		"short target":   func(f *vaultV2Fields) { f.Target = strings.Repeat("ab", 31) },
-		"upper target":   func(f *vaultV2Fields) { f.Target = strings.ToUpper(avgTarget) },
-		"another target": func(f *vaultV2Fields) { f.Target = strings.Repeat("ab", 32) },
-		"policy version": func(f *vaultV2Fields) { f.PolicyVersion = 1 },
-		"a holder":       func(f *vaultV2Fields) { f.HolderID = "h"; f.HolderHead = strings.Repeat("ab", 32) },
-		"no genesis":     func(f *vaultV2Fields) { f.Genesis = nil },
-		"a null genesis": func(f *vaultV2Fields) { f.Genesis = json.RawMessage("null") },
-		"an array":       func(f *vaultV2Fields) { f.Genesis = json.RawMessage(`[1]`) },
-		"another app":    func(f *vaultV2Fields) { f.Handle = "00000000-2f80-473a-a8c7-68916de8db65" },
-		"a changed member": func(f *vaultV2Fields) {
+	bad := map[string]func(*vaultOpFields){
+		"no members":     func(f *vaultOpFields) { f.Members = nil },
+		"no target":      func(f *vaultOpFields) { f.Target = "" },
+		"short target":   func(f *vaultOpFields) { f.Target = strings.Repeat("ab", 31) },
+		"upper target":   func(f *vaultOpFields) { f.Target = strings.ToUpper(avgTarget) },
+		"another target": func(f *vaultOpFields) { f.Target = strings.Repeat("ab", 32) },
+		"policy version": func(f *vaultOpFields) { f.PolicyVersion = 1 },
+		"a holder":       func(f *vaultOpFields) { f.HolderID = "h"; f.HolderHead = strings.Repeat("ab", 32) },
+		"no genesis":     func(f *vaultOpFields) { f.Genesis = nil },
+		"a null genesis": func(f *vaultOpFields) { f.Genesis = json.RawMessage("null") },
+		"an array":       func(f *vaultOpFields) { f.Genesis = json.RawMessage(`[1]`) },
+		"another app":    func(f *vaultOpFields) { f.Handle = "00000000-2f80-473a-a8c7-68916de8db65" },
+		"a changed member": func(f *vaultOpFields) {
 			f.Genesis = json.RawMessage(strings.Replace(avgStatement(), "198.51.100.1", "198.51.100.9", 1))
 		},
-		"a member fewer": func(f *vaultV2Fields) { f.Members = m[:2] },
-		"a member more":  func(f *vaultV2Fields) { f.Members = append(append([]string{}, m...), strings.Repeat("44", 32)) },
-		"another member": func(f *vaultV2Fields) { f.Members = []string{m[0], m[1], strings.Repeat("44", 32)} },
-		"a member twice in genesis": func(f *vaultV2Fields) {
+		"a member fewer": func(f *vaultOpFields) { f.Members = m[:2] },
+		"a member more":  func(f *vaultOpFields) { f.Members = append(append([]string{}, m...), strings.Repeat("44", 32)) },
+		"another member": func(f *vaultOpFields) { f.Members = []string{m[0], m[1], strings.Repeat("44", 32)} },
+		"a member twice in genesis": func(f *vaultOpFields) {
 			f.Genesis = json.RawMessage(strings.Replace(avgStatement(), `"member_id":"`+strings.Repeat("22", 32), `"member_id":"`+strings.Repeat("11", 32), 1))
 		},
-		"too long": func(f *vaultV2Fields) {
+		"too long": func(f *vaultOpFields) {
 			f.Genesis = json.RawMessage(strings.TrimSuffix(avgStatement(), "}") + `,"pad":"` + strings.Repeat("x", 16<<10) + `"}`)
 		},
 	}
 	for name, change := range bad {
 		f := ok
 		change(&f)
-		if _, err := checkVaultV2Fields(f, false); err == nil {
+		if _, err := checkVaultOpFields(f, false); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
@@ -123,13 +123,13 @@ func TestAvGenesisFields(t *testing.T) {
 // genesis belongs to av_genesis alone.
 func TestGenesisOnOtherOpsIsRefused(t *testing.T) {
 	m := []string{strings.Repeat("11", 32)}
-	f := vaultV2Fields{Operation: "retire_tee", Handle: "k1", Target: strings.Repeat("ab", 32), PolicyVersion: 3, Members: m,
+	f := vaultOpFields{Operation: "retire_tee", Handle: "k1", Target: strings.Repeat("ab", 32), PolicyVersion: 3, Members: m,
 		Genesis: json.RawMessage(avgStatement())}
-	if _, err := checkVaultV2Fields(f, false); err == nil {
+	if _, err := checkVaultOpFields(f, false); err == nil {
 		t.Fatal("genesis on retire_tee: accepted")
 	}
 	f.Genesis = json.RawMessage("null")
-	if _, err := checkVaultV2Fields(f, false); err != nil {
+	if _, err := checkVaultOpFields(f, false); err != nil {
 		t.Fatalf("a null genesis on retire_tee: %v", err)
 	}
 }

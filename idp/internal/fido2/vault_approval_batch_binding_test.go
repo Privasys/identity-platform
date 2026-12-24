@@ -55,7 +55,7 @@ func testNonce() func() (string, error) {
 	}
 }
 
-func TestVaultBatchV2MigrateInOneTap(t *testing.T) {
+func TestVaultBatchMigrateInOneTap(t *testing.T) {
 	a, b := testVaultIdentity(t, 1), testVaultIdentity(t, 2)
 	ids := []vaultbinding.VaultIdentity{a, b}
 	members := []string{a.MemberID, b.MemberID}
@@ -68,12 +68,12 @@ func TestVaultBatchV2MigrateInOneTap(t *testing.T) {
 		{Operation: "promote", Handle: "apps/x/data-v2", Target: profile, PolicyVersion: 1, Members: members},
 		{Operation: "delete_after", Handle: "apps/x/data-v1", Target: after, PolicyVersion: 7, Members: members, TTLSeconds: 7200},
 	}
-	entries, err := validateVaultBatchV2("Upgrade x", in, ids)
+	entries, err := validateVaultBatchEntries("Upgrade x", in, ids)
 	if err != nil {
 		t.Fatal(err)
 	}
 	const now, exp = int64(1_800_000_000), int64(1_800_000_300)
-	batchID, sum, err := bindVaultBatchV2("user-1", "Upgrade x", now, exp, entries, testNonce())
+	batchID, sum, err := bindVaultBatch("user-1", "Upgrade x", now, exp, entries, testNonce())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,9 +97,9 @@ func TestVaultBatchV2MigrateInOneTap(t *testing.T) {
 	if del.Binding.Exp != now+7200 || del.tokenExp(exp) != now+7200 {
 		t.Errorf("delete_after exp %d, want %d", del.Binding.Exp, now+7200)
 	}
-	// Each entry's vault_op is its v2 binding's digest, rebuilt from the fields returned.
+	// Each entry's vault_op is its binding's digest, rebuilt from the fields returned.
 	for _, e := range entries {
-		back := vaultbinding.BindingV2{Members: e.Binding.Members, Op: vaultbinding.BindingOp(e.Binding.Op),
+		back := vaultbinding.Binding{Members: e.Binding.Members, Op: vaultbinding.BindingOp(e.Binding.Op),
 			Handle: e.Binding.Handle, Target: e.Binding.Target, PolicyVersion: e.Binding.PolicyVersion,
 			Approver: e.Binding.Approver, Nonce: e.Binding.Nonce, Exp: e.Binding.Exp}
 		if got, _ := back.VaultOp(); got != e.VaultOp {
@@ -109,7 +109,7 @@ func TestVaultBatchV2MigrateInOneTap(t *testing.T) {
 			t.Errorf("approver %q", e.Binding.Approver)
 		}
 	}
-	// The batch id is the v1 batch text over the v2 vault_ops, with the batch's expiry.
+	// The batch id is the batch text (privasys-vault-approval-batch-v1) over the vault_ops, with the batch's expiry.
 	want := sha256.Sum256([]byte("privasys-vault-approval-batch-v1\nUpgrade x\n1800000300\n2\n" +
 		entries[0].Operation + " " + entries[0].VaultOp + "\n" + entries[1].Operation + " " + entries[1].VaultOp))
 	if sum != want {
@@ -117,18 +117,18 @@ func TestVaultBatchV2MigrateInOneTap(t *testing.T) {
 	}
 }
 
-func TestVaultBatchV2DeleteAfterDefaultsToAnHour(t *testing.T) {
+func TestVaultBatchDeleteAfterDefaultsToAnHour(t *testing.T) {
 	a := testVaultIdentity(t, 1)
 	profile := strings.Repeat("ab", 32)
 	after, _ := vaultbinding.DeleteAfterTarget("k2", profile)
-	entries, err := validateVaultBatchV2("L", []vaultBatchEntry{
+	entries, err := validateVaultBatchEntries("L", []vaultBatchEntry{
 		{Operation: "promote", Handle: "k2", Target: profile, Members: []string{a.MemberID}},
 		{Operation: "delete_after", Handle: "k1", Target: after, Members: []string{a.MemberID}},
 	}, []vaultbinding.VaultIdentity{a})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := bindVaultBatchV2("u", "L", 1000, 1300, entries, testNonce()); err != nil {
+	if _, _, err := bindVaultBatch("u", "L", 1000, 1300, entries, testNonce()); err != nil {
 		t.Fatal(err)
 	}
 	for _, e := range entries {
@@ -138,7 +138,7 @@ func TestVaultBatchV2DeleteAfterDefaultsToAnHour(t *testing.T) {
 	}
 }
 
-func TestVaultBatchV2Refusals(t *testing.T) {
+func TestVaultBatchRefusals(t *testing.T) {
 	a, b := testVaultIdentity(t, 1), testVaultIdentity(t, 2)
 	ids := []vaultbinding.VaultIdentity{a}
 	m := []string{a.MemberID}
@@ -148,7 +148,7 @@ func TestVaultBatchV2Refusals(t *testing.T) {
 	pd, _ := vaultbinding.PolicyDigestJSON(policy)
 	promote := vaultBatchEntry{Operation: "promote", Handle: "k2", Target: hex64, Members: m}
 
-	if _, err := validateVaultBatchV2("L", []vaultBatchEntry{promote,
+	if _, err := validateVaultBatchEntries("L", []vaultBatchEntry{promote,
 		{Operation: "update_policy", Handle: "k3", Target: pd, NewPolicy: policy, Members: m}}, ids); err != nil {
 		t.Errorf("promote with a policy update: %v", err)
 	}
@@ -168,23 +168,23 @@ func TestVaultBatchV2Refusals(t *testing.T) {
 		"a handle with a space":            {{Operation: "promote", Handle: "k 2", Target: hex64, Members: m}},
 	}
 	for name, entries := range bad {
-		if _, err := validateVaultBatchV2("L", entries, ids); err == nil {
+		if _, err := validateVaultBatchEntries("L", entries, ids); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
-	if _, err := validateVaultBatchV2(" L", []vaultBatchEntry{promote}, ids); err == nil {
+	if _, err := validateVaultBatchEntries(" L", []vaultBatchEntry{promote}, ids); err == nil {
 		t.Error("a padded label: accepted")
 	}
-	if _, err := validateVaultBatchV2("L", nil, ids); err == nil {
+	if _, err := validateVaultBatchEntries("L", nil, ids); err == nil {
 		t.Error("an empty batch: accepted")
 	}
 }
 
-func TestVaultBatchV2DeleteAfterCreatedSuccessor(t *testing.T) {
+func TestVaultBatchDeleteAfterCreatedSuccessor(t *testing.T) {
 	a := testVaultIdentity(t, 1)
 	ids := []vaultbinding.VaultIdentity{a}
 	m := []string{a.MemberID}
-	entries, err := validateVaultBatchV2("Rotate", []vaultBatchEntry{
+	entries, err := validateVaultBatchEntries("Rotate", []vaultBatchEntry{
 		{Operation: "delete_after", Handle: "k/v7", SuccessorHandle: "k/v8", Members: m},
 	}, ids)
 	if err != nil {
@@ -194,19 +194,19 @@ func TestVaultBatchV2DeleteAfterCreatedSuccessor(t *testing.T) {
 	if entries[0].Target != want {
 		t.Fatalf("target %q, want %q", entries[0].Target, want)
 	}
-	if _, _, err := bindVaultBatchV2("u", "Rotate", 1000, 1300, entries, testNonce()); err != nil {
+	if _, _, err := bindVaultBatch("u", "Rotate", 1000, 1300, entries, testNonce()); err != nil {
 		t.Fatal(err)
 	}
 	// Its successor exists already, so it expires with the batch.
 	if entries[0].Binding.Target != want || entries[0].Binding.Exp != 1300 {
 		t.Fatalf("binding %+v", entries[0].Binding)
 	}
-	if _, err := validateVaultBatchV2("L", []vaultBatchEntry{
+	if _, err := validateVaultBatchEntries("L", []vaultBatchEntry{
 		{Operation: "delete_after", Handle: "k/v7", SuccessorHandle: "k/v8", Members: m, TTLSeconds: 601},
 	}, ids); err == nil {
 		t.Error("a created-successor delete held past the ordinary limit: accepted")
 	}
-	if _, err := validateVaultBatchV2("L", []vaultBatchEntry{
+	if _, err := validateVaultBatchEntries("L", []vaultBatchEntry{
 		{Operation: "promote", Handle: "k2", Target: strings.Repeat("ab", 32), Members: m, SuccessorHandle: "k3"},
 	}, ids); err == nil {
 		t.Error("a successor on a promote: accepted")
@@ -217,7 +217,7 @@ func TestVaultBatchV2DeleteAfterCreatedSuccessor(t *testing.T) {
 // key's policy narrowed (update_policy_from, bound to the policy it replaces)
 // and a TEE profile retired from each other key (retire_tee), each entry
 // expiring with the batch.
-func TestVaultBatchV2RetireTee(t *testing.T) {
+func TestVaultBatchRetireTee(t *testing.T) {
 	a := testVaultIdentity(t, 1)
 	ids := []vaultbinding.VaultIdentity{a}
 	m := []string{a.MemberID}
@@ -241,11 +241,11 @@ func TestVaultBatchV2RetireTee(t *testing.T) {
 	for _, k := range []string{"f5/derive", "anchors/issuance-0", "anchors/issuance-1", "anchors/issuance-2"} {
 		batch = append(batch, retire(app+k))
 	}
-	entries, err := validateVaultBatchV2("Retire build", batch, ids)
+	entries, err := validateVaultBatchEntries("Retire build", batch, ids)
 	if err != nil {
 		t.Fatalf("a retire batch: %v", err)
 	}
-	if _, _, err := bindVaultBatchV2("u", "Retire build", 1000, 1300, entries, testNonce()); err != nil {
+	if _, _, err := bindVaultBatch("u", "Retire build", 1000, 1300, entries, testNonce()); err != nil {
 		t.Fatal(err)
 	}
 	for _, e := range entries {
@@ -258,7 +258,7 @@ func TestVaultBatchV2RetireTee(t *testing.T) {
 			t.Fatalf("update_policy_from: %+v", e)
 		}
 	}
-	if _, err := validateVaultBatchV2("L", []vaultBatchEntry{retire(app + "f5/derive")}, ids); err != nil {
+	if _, err := validateVaultBatchEntries("L", []vaultBatchEntry{retire(app + "f5/derive")}, ids); err != nil {
 		t.Errorf("retire_tee alone in a batch: %v", err)
 	}
 
@@ -272,7 +272,7 @@ func TestVaultBatchV2RetireTee(t *testing.T) {
 		"an app policy":    {Operation: "app_policy", Handle: "app:x:policy", Target: hex64},
 	}
 	for name, other := range mixed {
-		if _, err := validateVaultBatchV2("L", []vaultBatchEntry{retire(app + "f5/derive"), other}, ids); err == nil {
+		if _, err := validateVaultBatchEntries("L", []vaultBatchEntry{retire(app + "f5/derive"), other}, ids); err == nil {
 			t.Errorf("retire_tee beside %s: accepted", name)
 		}
 	}
@@ -292,7 +292,7 @@ func TestVaultBatchV2RetireTee(t *testing.T) {
 		"a retire with no profile": {func() vaultBatchEntry { e := retire(app + "f5/derive"); e.Target = ""; return e }()},
 	}
 	for name, entries := range cross {
-		if _, err := validateVaultBatchV2("L", entries, ids); err == nil {
+		if _, err := validateVaultBatchEntries("L", entries, ids); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
@@ -308,7 +308,7 @@ func TestVaultBatchV2RetireTee(t *testing.T) {
 		"update_policy_from held past the batch": {retire(app + "f5/derive"),
 			func() vaultBatchEntry { e := narrow; e.TTLSeconds = 3600; return e }()},
 	} {
-		if _, err := validateVaultBatchV2("L", entries, ids); err == nil {
+		if _, err := validateVaultBatchEntries("L", entries, ids); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
@@ -316,7 +316,7 @@ func TestVaultBatchV2RetireTee(t *testing.T) {
 	// may sit beside a promote, on any key.
 	plainNoApp := plain
 	plainNoApp.Handle = "k3"
-	if _, err := validateVaultBatchV2("L", []vaultBatchEntry{plainNoApp,
+	if _, err := validateVaultBatchEntries("L", []vaultBatchEntry{plainNoApp,
 		{Operation: "promote", Handle: "k2", Target: hex64, Members: m}}, ids); err != nil {
 		t.Errorf("update_policy with a promote: %v", err)
 	}

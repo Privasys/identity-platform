@@ -23,23 +23,23 @@ const (
 
 // A holder approval binds the holder as approver at the head the caller
 // read, and nothing of the caller's own identity.
-func TestBindVaultV2ForAHolder(t *testing.T) {
-	f := vaultV2Fields{
+func TestBindVaultOpForAHolder(t *testing.T) {
+	f := vaultOpFields{
 		Operation: "delete", Handle: "vaults/x/k", Members: []string{memberB, memberA},
 		HolderID: testHolderID, HolderHead: testHolderHead,
 	}
-	target, err := checkVaultV2Fields(f, false)
+	target, err := checkVaultOpFields(f, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	fields, _, vaultOp, err := bindVaultV2("owner-sub", f, target, "AAECAwQFBgcICQoLDA0ODw", 1764000600)
+	fields, _, vaultOp, err := bindVaultOp("owner-sub", f, target, "AAECAwQFBgcICQoLDA0ODw", 1764000600)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if fields.Approver != testHolderID || fields.HolderHead != testHolderHead {
 		t.Fatalf("fields: %+v", fields)
 	}
-	want := vaultbinding.BindingV2{Members: f.Members, Op: "delete", Handle: f.Handle, Approver: testHolderID,
+	want := vaultbinding.Binding{Members: f.Members, Op: "delete", Handle: f.Handle, Approver: testHolderID,
 		HolderHead: testHolderHead, Nonce: "AAECAwQFBgcICQoLDA0ODw", Exp: 1764000600}
 	if got, _ := want.VaultOp(); got != vaultOp {
 		t.Fatalf("vault_op %s, want %s", vaultOp, got)

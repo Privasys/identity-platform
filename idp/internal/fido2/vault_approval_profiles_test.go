@@ -66,7 +66,7 @@ func TestVaultBatchProfileContext(t *testing.T) {
 	hex64 := strings.Repeat("ab", 32)
 	const app = "304e0fe62f80473aa8c768916de8db65"
 	ctx := vaultBatchContext{AppID: app, TargetProfile: testTargetProfile, CurrentProfiles: testCurrentProfiles}
-	out, err := validateVaultBatchV2("L", []vaultBatchEntry{
+	out, err := validateVaultBatchEntries("L", []vaultBatchEntry{
 		{Operation: "promote", Handle: "apps.privasys.org/" + app + "/storage-kek/v3", Target: hex64, Members: m, Context: ctx},
 		{Operation: "delete_after", Handle: "apps.privasys.org/" + app + "/storage-kek/v2", SuccessorHandle: "apps.privasys.org/" + app + "/storage-kek/v4", Members: m, Context: ctx},
 	}, ids)

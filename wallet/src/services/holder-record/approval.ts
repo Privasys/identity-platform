@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * A holder's approval of a vault operation: the binding v2 text with the
+ * A holder's approval of a vault operation: the approval text with the
  * holder as approver and the record head the phone stands at, signed by the
  * phone's approval key, and the proof a gated request carries:
  *
@@ -26,13 +26,13 @@ import { bytesToBase64url } from '@/utils/encoding';
 import { HEX64, utf8 } from './ids';
 import type { SignedStatement } from './statement';
 
-/** A binding v2 for a holder: everything but the approver and head, which name the holder. */
+/** An approval binding for a holder: everything but the approver and head, which name the holder. */
 export type HolderBindingInput = Omit<VaultBinding, 'approver' | 'holderHead'> & {
     holderId: string;
     holderHead: string;
 };
 
-/** The exact binding v2 text a phone signs for a holder approval. */
+/** The exact approval text a phone signs for a holder approval. */
 export function holderApprovalText(b: HolderBindingInput): string {
     if (!HEX64.test(b.holderId))
         throw new Error('holder approval: holder_id is not 64 lowercase hex digits');

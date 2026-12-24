@@ -47,11 +47,11 @@ type vaultApprovalSummary struct {
 	Measurement   string `json:"measurement"`
 	PolicyVersion uint64 `json:"policy_version,omitempty"`
 
-	// Document is an app_policy's document exactly as signed (binding v2): a
+	// Document is an app_policy's document exactly as signed: a
 	// string, never re-encoded, so its bytes still hash to the target.
 	Document string `json:"document,omitempty"`
 
-	// Recovery is what an app_recovery grants (binding v2), whose digest begin
+	// Recovery is what an app_recovery grants, whose digest begin
 	// checked is the target.
 	Recovery *appRecovery `json:"recovery,omitempty"`
 
@@ -91,7 +91,7 @@ type vaultApprovalSummary struct {
 	Helpers         string `json:"helpers,omitempty"`
 	PublicKey       string `json:"public_key,omitempty"`
 
-	// Binding v2 only: every field of the text the approval binds, so the
+	// The approval binding: every field of the text the approval binds, so the
 	// wallet rebuilds it; the vaults' own identities, which the wallet
 	// verifies before it shows the constellation; and, for update_policy, the
 	// new policy, whose digest is the target. Served with the pending
@@ -168,9 +168,9 @@ func (s vaultApprovalSummary) withSuccessor(successor string) vaultApprovalSumma
 	return s
 }
 
-// withBindingV2 adds what a v2 approval carries for the wallet. A v1 summary
+// withBinding adds what an approval binding carries for the wallet. A summary
 // (b nil) is unchanged.
-func (s vaultApprovalSummary) withBindingV2(b *vaultBindingFields, ids []vaultbinding.VaultIdentity, newPolicy json.RawMessage) vaultApprovalSummary {
+func (s vaultApprovalSummary) withBinding(b *vaultBindingFields, ids []vaultbinding.VaultIdentity, newPolicy json.RawMessage) vaultApprovalSummary {
 	if b == nil {
 		return s
 	}

@@ -78,7 +78,7 @@ import { fetchRecord, publishStatements } from '@/services/holder-transport';
 import { freshBiometric } from '@/services/biometrics';
 import { ensureDataRoot } from '@/services/sovereign';
 import type { VaultApprovalRequest } from '@/services/vault-approval-api';
-import { checkV2 } from '@/services/vault-approval-v2';
+import { checkVaultApproval } from '@/services/vault-approval-check';
 import type { VaultOp } from '@/services/vault-binding';
 import { base64urlToBytes, bytesToBase64url, bytesToHex, hexToBytes } from '@/utils/encoding';
 
@@ -563,14 +563,14 @@ export function isHolderApproval(req: Pick<VaultApprovalRequest, 'summary'>): bo
 
 /**
  * Approve a vault operation as the holder. The request goes through the same
- * check as the card's (binding v2 rebuilt from its fields, and the vaults
+ * check as the card's (the approval binding rebuilt from its fields, and the vaults
  * named); then this phone checks the binding names its holder, at a head on
  * its winning line, with this phone enrolled. The text is rebuilt from the
  * checked binding, signed with the approval key (a fresh Face ID showing
  * `reason`), and posted with the record's statements after that head.
  */
 export async function approveAsHolder(req: VaultApprovalRequest, reason: string, nowSec: number = now()): Promise<void> {
-    const checked = checkV2(req.vault_op, req.summary, nowSec);
+    const checked = checkVaultApproval(req.vault_op, req.summary, nowSec);
     const b = req.summary.binding;
     if (!checked?.holder || !b) throw new HolderError('not-holder-approval', 'the approval is not a holder approval that holds');
     const { holderId, holderHead } = checked.holder;

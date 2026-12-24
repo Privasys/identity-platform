@@ -3,7 +3,7 @@
 
 package fido2
 
-// A destroyed member's statement (op member_destroyed, binding v2 with no
+// A destroyed member's statement (op member_destroyed, the approval binding with no
 // vaults named). A key's owner states that one member of a vault group was
 // destroyed with its host, or withdraws that statement. The runtime and the
 // CLI check it, never a vault (enclave-os-virtual internal/vaultkey

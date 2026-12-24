@@ -11,7 +11,7 @@
  * and anything that does not hash to the challenge is refused before the holder
  * sees a row:
  *
- *   vault_op_i = b64url(SHA-256(the entry's binding v2 text))
+ *   vault_op_i = b64url(SHA-256(the entry's approval text))
  *   batch_id   = b64url(SHA-256("privasys-vault-approval-batch-v1\n" label "\n"
  *                exp "\n" count ("\n" operation " " vault_op_i)...))
  *
@@ -27,7 +27,7 @@ import { sha256 } from '@/services/crypto';
 import { deleteAfterTarget } from './vault-binding';
 import { APPROVAL_MAX_SECONDS, verifyBoundEntry } from './vault-bound-check';
 import { canonicalPolicy, type VaultIdentity } from './vault-identity';
-import { checkAppPolicyV2 } from './app-approval';
+import { checkAppPolicy } from './app-approval';
 import { promoteEgress, type PromoteEgress } from './vault-egress';
 import { policyDiff, type BuildView } from './vault-policy-view';
 import { bytesToBase64url as base64url, dashedUuid } from '@/utils/encoding';
@@ -49,7 +49,7 @@ const MAX_HANDLE_BYTES = 512;
  *  binding. A retire_tee takes access away from one older release, and is
  *  batched with the others it retires, beside update_policy_from entries
  *  that only narrow a key's rules the same way (retiringBatch). */
-const BATCHABLE_V2 = new Set(['promote', 'revoke_pending', 'delete_after', 'retire_tee', 'update_policy_from']);
+const BATCHABLE = new Set(['promote', 'revoke_pending', 'delete_after', 'retire_tee', 'update_policy_from']);
 /** A delete_after beside its successor's promote may outlive its batch by this
  *  much at most: it waits for the migrate or upgrade to succeed. */
 const DELETE_AFTER_MAX_SECONDS = 86400;
@@ -92,9 +92,9 @@ export interface VerifiedVaultBatchEntry {
     egress?: PromoteEgress;
     /** An app policy on the current text: its document, exactly as signed, which the check found to hash to what it binds. */
     document?: string;
-    /** A binding v2 entry: when its own approval expires (a delete_after
+    /** An approval binding entry: when its own approval expires (a delete_after
      *  outlives the batch), and the key that replaces an old one. */
-    v2?: { exp: number; successor?: string };
+    bound?: { exp: number; successor?: string };
     handle: string;
     measurementDigest: string;
     policyVersion: number;
@@ -114,12 +114,12 @@ export interface VerifiedVaultBatch {
     label: string;
     exp: number;
     entries: VerifiedVaultBatchEntry[];
-    /** A v2 batch: the builds the vaults it names claim (distinct, hex). The
+    /** A batch: the builds the vaults it names claim (distinct, hex). The
      *  card names them as a published release before it offers Approve. */
     builds?: string[];
-    /** A v2 batch: those vaults' billing ids (distinct), which say the platform. */
+    /** A batch: those vaults' billing ids (distinct), which say the platform. */
     billingIds?: string[];
-    /** A v2 batch: the member ids its entries bind (distinct, sorted), and the
+    /** A batch: the member ids its entries bind (distinct, sorted), and the
      *  identities relayed for them: for a dev build, every member's quote is
      *  confirmed before it is named (services/vault-dev-check). */
     members?: string[];
@@ -187,17 +187,17 @@ export function isVaultBatchId(id: string): boolean {
 }
 
 /**
- * One binding v2 entry: the one check of a bound approval (verifyBoundEntry),
+ * One approval binding entry: the one check of a bound approval (verifyBoundEntry),
  * then what a batch adds. Only some operations may share an approval, every
  * entry binds a digest, and every entry expires with the batch except the old
  * key's delete, which is held until the migrate or upgrade has succeeded.
  */
-function verifyV2Entry(
+function verifyBatchEntry(
     e: Record<string, unknown>,
     batchExp: number,
     identities: unknown,
 ): { entry: VerifiedVaultBatchEntry; builds: string[]; billingIds: string[]; members: string[] } {
-    if (typeof e.operation !== 'string' || !BATCHABLE_V2.has(e.operation)) throw new VaultBatchRefused('operation');
+    if (typeof e.operation !== 'string' || !BATCHABLE.has(e.operation)) throw new VaultBatchRefused('operation');
     const { handle, vault_op: vaultOp } = e;
     const measurement = e.measurement_digest ?? '';
     if (
@@ -272,7 +272,7 @@ function verifyV2Entry(
             measurementDigest: measurement,
             policyVersion: e.policy_version,
             vaultOp,
-            v2: { exp: checked.exp, ...(successor ? { successor } : {}) },
+            bound: { exp: checked.exp, ...(successor ? { successor } : {}) },
             ...(narrowing ? { narrowing } : {}),
             ...(egress ? { egress } : {}),
             ...(e.operation === 'promote' && typeof hint === 'string' && VERSION_ID.test(hint)
@@ -284,7 +284,7 @@ function verifyV2Entry(
 
 /**
  * One app policy on the current text: the single approval's check
- * (checkAppPolicyV2), its document included, and the batch's expiry. Any entry
+ * (checkAppPolicy), its document included, and the batch's expiry. Any entry
  * that fails refuses the whole batch (Security, wire formats §16.6).
  */
 function verifyAppPolicyEntry(e: Record<string, unknown>, batchExp: number): VerifiedVaultBatchEntry {
@@ -296,7 +296,7 @@ function verifyAppPolicyEntry(e: Record<string, unknown>, batchExp: number): Ver
     if (b.exp !== batchExp) throw new VaultBatchRefused('entry');
     // The batch's own expiry is checked with the batch; here, that the entry
     // lives exactly as long, and is otherwise what a single approval must be.
-    const checked = checkAppPolicyV2(vaultOp, { operation: 'app_policy', handle, binding: binding as never, document }, batchExp - 1);
+    const checked = checkAppPolicy(vaultOp, { operation: 'app_policy', handle, binding: binding as never, document }, batchExp - 1);
     if (!checked) throw new VaultBatchRefused('entry');
     return {
         operation: 'app_policy',
@@ -327,7 +327,7 @@ export function verifyVaultBatch(requestedBatchId: string, answer: unknown): Ver
     }
 
     // A batch is all vault operations or all app policies (wire formats
-    // §16.6), every entry on binding v2: never a mix.
+    // §16.6), every entry on the approval binding: never a mix.
     if (entries.some((e) => (e as Record<string, unknown> | null)?.binding == null)) throw new VaultBatchRefused('malformed');
     const appCount = entries.filter((e) => (e as Record<string, unknown> | null)?.operation === 'app_policy').length;
     if (appCount !== 0 && appCount !== entries.length) throw new VaultBatchRefused('malformed');
@@ -344,7 +344,7 @@ export function verifyVaultBatch(requestedBatchId: string, answer: unknown): Ver
             verified.push(verifyAppPolicyEntry(e, exp as number));
             continue;
         }
-        const got = verifyV2Entry(e, exp as number, a.member_identities);
+        const got = verifyBatchEntry(e, exp as number, a.member_identities);
         for (const b of got.builds) builds.add(b);
         for (const b of got.billingIds) billingIds.add(b);
         for (const m of got.members) members.add(m);
@@ -366,7 +366,7 @@ export function verifyVaultBatch(requestedBatchId: string, answer: unknown): Ver
 
     // The old key's delete is approved only beside the promote of its successor.
     for (const v of verified) {
-        if (v.operation === 'delete_after' && !v.v2?.successor && !successors.has(v.measurementDigest)) {
+        if (v.operation === 'delete_after' && !v.bound?.successor && !successors.has(v.measurementDigest)) {
             throw new VaultBatchRefused('operation');
         }
     }

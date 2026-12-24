@@ -69,7 +69,7 @@ const FIELDS: Record<string, FieldType> = {
     current_policy: 'object',
 };
 
-/** The fields of a binding v2 rules change that must be there. */
+/** The fields of a rules change on the approval binding that must be there. */
 const REQUIRED = ['target', 'policy_version', 'members', 'member_identities', 'new_policy', 'current_policy'];
 
 /** What a member's identity has: anything else Drive wrote is left behind. */
@@ -112,10 +112,10 @@ const CONTEXT = ['key_type', 'summary'];
 const CONTEXT_MAX = 200;
 
 /**
- * What is sent to privasys.id: a binding v2 approval, made of the fields
+ * What is sent to privasys.id: an approval binding, made of the fields
  * above, each of its own type, and a short context. Anything else Drive wrote
  * is left behind, how long the approval lives among it. A field of the wrong
- * type, or one a binding v2 rules change must have and does not, is a request
+ * type, or one a rules change on the approval binding must have and does not, is a request
  * the wallet does not understand, and nothing is sent.
  */
 export function requestBody(approval: DriveKeyApproval): Record<string, unknown> {

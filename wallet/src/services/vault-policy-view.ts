@@ -5,7 +5,7 @@
  * What a key's rules say, as a person can read them.
  *
  * An approval that installs rules binds their digest, and the wallet checks
- * that digest before it shows anything (services/vault-approval-v2). This
+ * that digest before it shows anything (services/vault-approval-check). This
  * turns those rules into a few plain facts: who owns the key, who else may
  * approve, which builds can use it and on which machines, which acts need the
  * owner's approval, and whether it follows platform updates by itself.

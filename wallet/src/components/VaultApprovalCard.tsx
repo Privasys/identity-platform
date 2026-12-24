@@ -27,7 +27,7 @@ import { describeVaultHandle } from '@/services/vault-approval-batch';
 import { lookupVaultBatchAppName } from '@/services/vault-batch-lookup';
 import { appNameOrHost } from '@/utils/hidden-chars';
 import { idLabel } from '@/utils/id-label';
-import { APP_RECOVERY_V2, checkMemberDestroyedV2, isAppPolicy, MEMBER_DESTROYED_V2 } from '@/services/vault-approval-v2';
+import { APP_RECOVERY_OP, checkMemberDestroyed, isAppPolicy, MEMBER_DESTROYED_OP } from '@/services/vault-approval-check';
 import { checkAllowsApproval, type VaultCheck } from '@/services/vault-request-check';
 
 /**
@@ -140,8 +140,8 @@ export function VaultApprovalCard({
     // A destroyed member's statement: everything shown comes from the
     // statement's bytes, which the approval binds, never from the caller's
     // display context (the control plane, which the statement keeps out).
-    const isDestroyed = s.operation === MEMBER_DESTROYED_V2;
-    const statement = isDestroyed ? checkMemberDestroyedV2(req.vault_op, s, Math.floor(now / 1000)) : null;
+    const isDestroyed = s.operation === MEMBER_DESTROYED_OP;
+    const statement = isDestroyed ? checkMemberDestroyed(req.vault_op, s, Math.floor(now / 1000)) : null;
     // The app is the one the signed handle belongs to, named by the control
     // plane for that id; the initiator's app_name is never the subject.
     const handleApp = describeVaultHandle(s.handle).appId;
@@ -166,7 +166,7 @@ export function VaultApprovalCard({
     // digest is the document's, not a measurement.
     const isPolicy = isAppPolicy(s.operation);
     // A Drive tenant recovery: what it grants is shown in its own rows.
-    const isRecovery = s.operation === APP_RECOVERY_V2;
+    const isRecovery = s.operation === APP_RECOVERY_OP;
     const isReshare = s.operation === 'reshare';
     const isKeyRules = s.operation === 'update_policy_from';
     const isKeyCreate = s.operation === 'create';
@@ -287,7 +287,7 @@ export function VaultApprovalCard({
             {/* The delete of an old key: the key that replaces it, which the
                 delete waits for. */}
             {check?.kind === 'ok' && check.successor ? (
-                <RNView style={styles.row} testID="vault-v2-successor">
+                <RNView style={styles.row} testID="vault-approval-successor">
                     <Text style={styles.label}>{t('vaultApprovals.replacedBy')}</Text>
                     <Text style={styles.value}>{shortKeyName(check.successor)}</Text>
                 </RNView>

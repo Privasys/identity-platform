@@ -20,7 +20,7 @@ jest.mock('@/utils/storage', () => {
 
 
 /**
- * The attribute verifier's genesis on a binding v2 card: bound by its target
+ * The attribute verifier's genesis on an approval card: bound by its target
  * to the genesis relayed beside it, which must agree with the binding
  * throughout; and its image a published release on its own platform.
  */
@@ -28,7 +28,7 @@ jest.mock('@/utils/storage', () => {
 import { createHash } from 'crypto';
 
 import { AV_APP_IDS, avGenesisTarget, avReleaseFor, readGenesis, type AvGenesis } from '@/services/av-genesis';
-import { checkV2, type V2Summary } from '@/services/vault-approval-v2';
+import { checkVaultApproval, type ApprovalCheckSummary } from '@/services/vault-approval-check';
 import { bindingVaultOp } from '@/services/vault-binding';
 import { canonicalPolicy, type VaultIdentity } from '@/services/vault-identity';
 
@@ -80,13 +80,13 @@ function approval(genesis: unknown = genesisOf(), over: Record<string, unknown> 
         nonce: 'AAAAAAAAAAAAAAAAAAAAAA',
         exp: NOW + 300,
         ...over,
-    } as V2Summary['binding'] & Record<string, any>;
+    } as ApprovalCheckSummary['binding'] & Record<string, any>;
     try {
         binding.target = (over.target as string) ?? avGenesisTarget(g);
     } catch {
         /* a malformed genesis keeps the good target */
     }
-    const summary: V2Summary = {
+    const summary: ApprovalCheckSummary = {
         operation: binding.op,
         handle: binding.handle,
         measurement: binding.target,
@@ -111,7 +111,7 @@ function approval(genesis: unknown = genesisOf(), over: Record<string, unknown> 
 describe('An av_genesis approval', () => {
     it('is accepted when the genesis is the one its target binds and agrees with the binding', () => {
         const { vaultOp, summary } = approval();
-        const got = checkV2(vaultOp, summary, NOW);
+        const got = checkVaultApproval(vaultOp, summary, NOW);
         expect(got?.avGenesis?.platform).toBe('production');
         expect(got?.avGenesis?.genesis.handles).toEqual(['apps.privasys.org/01972fc623434aacbec9de1ba7699ba5/f5/derive']);
     });
@@ -125,53 +125,53 @@ describe('An av_genesis approval', () => {
     it('is refused when the relayed genesis is not the one bound', () => {
         const { vaultOp, summary } = approval();
         summary.genesis = genesisOf({ handles: ['apps.privasys.org/01972fc623434aacbec9de1ba7699ba5/f5/other'] });
-        expect(checkV2(vaultOp, summary, NOW)).toBeNull();
+        expect(checkVaultApproval(vaultOp, summary, NOW)).toBeNull();
     });
 
     it('is refused without its genesis', () => {
         const { vaultOp, summary } = approval();
         delete summary.genesis;
-        expect(checkV2(vaultOp, summary, NOW)).toBeNull();
+        expect(checkVaultApproval(vaultOp, summary, NOW)).toBeNull();
     });
 
     it('is refused for an app that is not one of the two attribute verifiers', () => {
         const g = genesisOf({ app_id: '11111111-2222-4333-8444-555555555555' });
         const { vaultOp, summary } = approval(g);
-        expect(checkV2(vaultOp, summary, NOW)).toBeNull();
+        expect(checkVaultApproval(vaultOp, summary, NOW)).toBeNull();
     });
 
     it('is refused when the binding handle is not the genesis app id', () => {
         const { vaultOp, summary } = approval(genesisOf(), { handle: AV_APP_IDS.test });
-        expect(checkV2(vaultOp, summary, NOW)).toBeNull();
+        expect(checkVaultApproval(vaultOp, summary, NOW)).toBeNull();
     });
 
     it('is refused when its vaults are not the genesis members', () => {
         const g = genesisOf({ n: 1, members: [{ member_id: a.member_id, endpoint: 'vault-a.example.org:8443' }] });
         const { vaultOp, summary } = approval(g);
-        expect(checkV2(vaultOp, summary, NOW)).toBeNull();
+        expect(checkVaultApproval(vaultOp, summary, NOW)).toBeNull();
     });
 
     it('is refused when the vaults run another build than the genesis names', () => {
         const g = genesisOf({ mrenclave: 'c'.repeat(64) });
         const { vaultOp, summary } = approval(g);
-        expect(checkV2(vaultOp, summary, NOW)).toBeNull();
+        expect(checkVaultApproval(vaultOp, summary, NOW)).toBeNull();
     });
 
     it('is refused at a policy version other than 0', () => {
         const { vaultOp, summary } = approval(genesisOf(), { policy_version: 1 });
-        expect(checkV2(vaultOp, summary, NOW)).toBeNull();
+        expect(checkVaultApproval(vaultOp, summary, NOW)).toBeNull();
     });
 
     it('is refused when the genesis expires before the approval', () => {
         const g = genesisOf({ exp: NOW + 100 });
         const { vaultOp, summary } = approval(g);
-        expect(checkV2(vaultOp, summary, NOW)).toBeNull();
+        expect(checkVaultApproval(vaultOp, summary, NOW)).toBeNull();
     });
 
     it('carries no genesis on any other operation', () => {
         const { vaultOp, summary } = approval(genesisOf(), { op: 'promote', handle: 'vaults/x/k', policy_version: 4, target: '09'.repeat(32) });
         summary.operation = 'promote';
-        expect(checkV2(vaultOp, summary, NOW)).toBeNull();
+        expect(checkVaultApproval(vaultOp, summary, NOW)).toBeNull();
     });
 });
 

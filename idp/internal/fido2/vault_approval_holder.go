@@ -9,7 +9,7 @@ package fido2
 // themselves against the record. privasys.id carries the request to the phone
 // and the proof back, and its word is not needed.
 //
-//	POST /fido2/vault-approval/begin     with holder_id and holder_head (binding v2)
+//	POST /fido2/vault-approval/begin     with holder_id and holder_head
 //	POST /fido2/vault-approval/holder-complete?challenge=<vault_op>  (the proof)
 //	GET  /fido2/vault-approval/token?challenge=<vault_op>
 //	    -> { holder_proof: {device_id, holder_head, nonce, exp, signature, statements: [{text, signature}]} }

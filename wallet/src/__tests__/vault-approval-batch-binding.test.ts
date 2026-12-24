@@ -55,7 +55,7 @@ describe('delete_after target', () => {
     });
 });
 
-describe('a batch of v2 entries', () => {
+describe('a batch of approval binding entries', () => {
     const promote = entry('promote', 'apps/x/data-v2', PROFILE);
     const del = entry('delete_after', 'apps/x/data-v1', deleteAfterTarget('apps/x/data-v2', PROFILE), {}, EXP + 3300);
 
@@ -64,8 +64,8 @@ describe('a batch of v2 entries', () => {
         const got = verifyVaultBatch(ans.batch_id, ans);
         expect(got.entries.map((e) => e.operation)).toEqual(['delete_after', 'promote']);
         expect(got.builds).toEqual([BUILD]);
-        expect(got.entries[0].v2?.exp).toBe(EXP + 3300);
-        expect(got.entries[1].v2?.exp).toBe(EXP);
+        expect(got.entries[0].bound?.exp).toBe(EXP + 3300);
+        expect(got.entries[1].bound?.exp).toBe(EXP);
     });
 
     it('refuses a policy update: each is one approval, bound to the rules it replaces', () => {
@@ -90,7 +90,7 @@ describe('a batch of v2 entries', () => {
         const target = deleteAfterTarget('apps/x/data-v8', '');
         const alone = entry('delete_after', 'apps/x/data-v7', target, { successor_handle: 'apps/x/data-v8' }, EXP);
         const ans = answer([alone]);
-        expect(verifyVaultBatch(ans.batch_id, ans).entries[0].v2?.successor).toBe('apps/x/data-v8');
+        expect(verifyVaultBatch(ans.batch_id, ans).entries[0].bound?.successor).toBe('apps/x/data-v8');
         // Its successor exists already: held for most of an hour, it is refused.
         const held = entry('delete_after', 'apps/x/data-v7', target, { successor_handle: 'apps/x/data-v8' }, EXP + 3300);
         expect(refused([held])).toThrow(VaultBatchRefused);

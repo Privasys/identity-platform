@@ -98,7 +98,7 @@ type vaultBatchEntry struct {
 	VaultOp           string            `json:"vault_op,omitempty"`
 	Context           vaultBatchContext `json:"context,omitempty"`
 
-	// Binding v2 entries (vault_approval_batch_v2.go). Target replaces
+	// Approval binding entries (vault_approval_batch_binding.go). Target replaces
 	// measurement_digest; ttl_seconds is for a delete_after only. Binding is
 	// set by the IdP: every field of the entry's binding, its own expiry
 	// included.
@@ -117,16 +117,16 @@ type vaultBatchEntry struct {
 	CurrentPolicy json.RawMessage `json:"current_policy,omitempty"`
 }
 
-// v2Fields is the entry as one v2 operation.
-func (e vaultBatchEntry) v2Fields() vaultV2Fields {
-	return vaultV2Fields{
+// opFields is the entry as one operation on the approval binding.
+func (e vaultBatchEntry) opFields() vaultOpFields {
+	return vaultOpFields{
 		Operation: e.Operation, Handle: e.Handle, Target: e.Target, PolicyVersion: e.PolicyVersion,
 		Members: e.Members, IssuerIndex: e.IssuerIndex, NewPolicy: e.NewPolicy, TTLSeconds: e.TTLSeconds,
 		SuccessorHandle: e.SuccessorHandle, Document: e.Document, CurrentPolicy: e.CurrentPolicy,
 	}
 }
 
-// tokenExp is when the entry's token expires: the batch's expiry, or a v2
+// tokenExp is when the entry's token expires: the batch's expiry, or an
 // entry's own (a delete_after outlives its batch).
 func (e vaultBatchEntry) tokenExp(batchExp int64) int64 {
 	if e.Binding != nil {
@@ -223,7 +223,7 @@ type vaultBatchPending struct {
 	optionsJS json.RawMessage
 	entries   []vaultBatchEntry
 	expiresAt time.Time
-	// memberIdentities are the vaults' identities relayed with a v2 batch,
+	// memberIdentities are the vaults' identities relayed with a batch,
 	// for the wallet to verify.
 	memberIdentities []vaultbinding.VaultIdentity
 	// asked says what was requested and by whom (see vaultApprovalMeta).
@@ -362,7 +362,7 @@ func (h *Handler) VaultApprovalBatchBegin(iss *tokens.Issuer) http.HandlerFunc {
 			// Audience of the tokens (see VaultApprovalBegin). One batch goes
 			// to vaults of one audience.
 			Audience string `json:"audience"`
-			// Binding v2: every entry is a v2 operation, and the identities
+			// Every entry is an operation on the approval binding, and the identities
 			// of every vault any entry names are relayed once for the batch.
 			BindingVersion   int                          `json:"binding_version"`
 			MemberIdentities []vaultbinding.VaultIdentity `json:"member_identities"`
@@ -371,12 +371,12 @@ func (h *Handler) VaultApprovalBatchBegin(iss *tokens.Issuer) http.HandlerFunc {
 			errorJSON(w, http.StatusBadRequest, "invalid body")
 			return
 		}
-		// Every entry is on binding v2 (wire formats §5, §16).
+		// Every entry is on the approval binding (wire formats §5, §16).
 		if req.BindingVersion != 2 {
 			errorJSON(w, http.StatusBadRequest, "binding_version 2 required")
 			return
 		}
-		entries, err := validateVaultBatchV2(req.Label, req.Entries, req.MemberIdentities)
+		entries, err := validateVaultBatchEntries(req.Label, req.Entries, req.MemberIdentities)
 		if err != nil {
 			errorJSON(w, http.StatusBadRequest, err.Error())
 			return
@@ -395,7 +395,7 @@ func (h *Handler) VaultApprovalBatchBegin(iss *tokens.Issuer) http.HandlerFunc {
 		}
 		now := time.Now().Unix()
 		exp := now + ttl
-		batchID, binding, err := bindVaultBatchV2(sub, req.Label, now, exp, entries, newVaultNonce)
+		batchID, binding, err := bindVaultBatch(sub, req.Label, now, exp, entries, newVaultNonce)
 		if err != nil {
 			errorJSON(w, http.StatusInternalServerError, "binding failed")
 			return

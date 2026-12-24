@@ -8,7 +8,7 @@
  */
 
 import { AV_GENESIS_OP } from './av-genesis';
-import { APP_POLICY_V2, APP_RECOVERY_V2, MEMBER_DESTROYED_V2 } from './vault-approval-v2';
+import { APP_POLICY_OP, APP_RECOVERY_OP, MEMBER_DESTROYED_OP } from './vault-approval-check';
 
 export interface VaultApprovalCopy {
     /** The card's title. */
@@ -26,9 +26,9 @@ const COPY: Record<string, VaultApprovalCopy> = {
         explainNamedApp: 'vaultApprovals.explainPromoteApp',
     },
     export: { title: 'vaultApprovals.approveKeyExport', explain: 'vaultApprovals.explainExport' },
-    [APP_POLICY_V2]: { title: 'vaultApprovals.approvePolicy', explain: 'vaultApprovals.explainPolicy' },
-    [APP_RECOVERY_V2]: { title: 'vaultApprovals.approveAppRecovery', explain: 'vaultApprovals.explainAppRecovery' },
-    [MEMBER_DESTROYED_V2]: { title: 'vaultApprovals.approveMemberDestroyed', explain: 'vaultApprovals.explainMemberDestroyed' },
+    [APP_POLICY_OP]: { title: 'vaultApprovals.approvePolicy', explain: 'vaultApprovals.explainPolicy' },
+    [APP_RECOVERY_OP]: { title: 'vaultApprovals.approveAppRecovery', explain: 'vaultApprovals.explainAppRecovery' },
+    [MEMBER_DESTROYED_OP]: { title: 'vaultApprovals.approveMemberDestroyed', explain: 'vaultApprovals.explainMemberDestroyed' },
     reshare: { title: 'vaultApprovals.approveReshare', explain: 'vaultApprovals.explainReshare' },
     update_policy_from: { title: 'vaultApprovals.approveKeyRules', explain: 'vaultApprovals.explainKeyRules' },
     create: { title: 'vaultApprovals.approveKeyCreate', explain: 'vaultApprovals.explainKeyCreate' },

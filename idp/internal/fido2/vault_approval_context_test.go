@@ -116,10 +116,10 @@ func TestVaultBatchContextAppID(t *testing.T) {
 		return vaultBatchEntry{Operation: "promote", Handle: "apps.privasys.org/" + app + "/storage-kek/v3", Target: hex64, Members: m,
 			Context: vaultBatchContext{AppID: appID, AppName: "Someone Else's Bank"}}
 	}
-	if _, err := validateVaultBatchV2("L", []vaultBatchEntry{entry("fedcba9876543210fedcba9876543210")}, ids); err == nil {
+	if _, err := validateVaultBatchEntries("L", []vaultBatchEntry{entry("fedcba9876543210fedcba9876543210")}, ids); err == nil {
 		t.Fatal("another app's app_id: accepted")
 	}
-	out, err := validateVaultBatchV2("L", []vaultBatchEntry{entry(app)}, ids)
+	out, err := validateVaultBatchEntries("L", []vaultBatchEntry{entry(app)}, ids)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -14,7 +14,7 @@ jest.mock('../../modules/native-ratls/src/index', () => ({ verifyQuote: jest.fn(
 jest.mock('../services/app-attest', () => ({ getAttestationServerToken: jest.fn(async () => '') }));
 
 import { appBindingText, appBindingVaultOp, bindingText } from '@/services/vault-binding';
-import { appRecoveryTarget, checkAppApproval, checkAppPolicyV2, checkAppRecoveryV2, isAppApproval } from '@/services/vault-approval-v2';
+import { appRecoveryTarget, checkAppApproval, checkAppPolicy, checkAppRecovery, isAppApproval } from '@/services/vault-approval-check';
 import { needsVaultCheck } from '@/services/vault-request-check';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -60,14 +60,14 @@ describe("an app's policy on the current text", () => {
     });
 
     it('passes the check with its document, as an approval the app checks itself', () => {
-        expect(checkAppPolicyV2(a.vault_op, request({ document: a.document }).summary, NOW)).toEqual({
+        expect(checkAppPolicy(a.vault_op, request({ document: a.document }).summary, NOW)).toEqual({
             appId: a.app_id,
             seq: a.seq,
             document: a.document,
         });
         expect(checkAppApproval(a.vault_op, request({ document: a.document }).summary, NOW)).toBe(true);
         // Without its document the holder would approve a digest they cannot read.
-        expect(checkAppPolicyV2(a.vault_op, request({ document: undefined }).summary, NOW)).toBeNull();
+        expect(checkAppPolicy(a.vault_op, request({ document: undefined }).summary, NOW)).toBeNull();
         expect(checkAppApproval(a.vault_op, request({ document: undefined }).summary, NOW)).toBe(false);
         expect(isAppApproval('app_policy')).toBe(true);
         expect(needsVaultCheck(request())).toBe(false);
@@ -85,14 +85,14 @@ describe("an app's policy on the current text", () => {
             ['another seq', request({ policy_version: 32 }, { policy_version: 32 })],
         ];
         for (const [name, r] of cases) {
-            expect([name, checkAppPolicyV2(r.vault_op, r.summary, NOW)]).toEqual([name, null]);
+            expect([name, checkAppPolicy(r.vault_op, r.summary, NOW)]).toEqual([name, null]);
         }
         // Expired, or further ahead than any approval lives.
-        expect(checkAppPolicyV2(a.vault_op, request({ document: a.document }).summary, a.exp)).toBeNull();
-        expect(checkAppPolicyV2(a.vault_op, request({ document: a.document }).summary, a.exp - 3600)).toBeNull();
+        expect(checkAppPolicy(a.vault_op, request({ document: a.document }).summary, a.exp)).toBeNull();
+        expect(checkAppPolicy(a.vault_op, request({ document: a.document }).summary, a.exp - 3600)).toBeNull();
         // A vault approval's vault_op is not this one's.
         const vault = v.refused.find((r: any) => r.where === 'runtime' && r.name.startsWith('a vault approval'));
-        expect(checkAppPolicyV2(vault.vault_op, request({ document: a.document }).summary, NOW)).toBeNull();
+        expect(checkAppPolicy(vault.vault_op, request({ document: a.document }).summary, NOW)).toBeNull();
     });
 });
 
@@ -114,21 +114,21 @@ describe('a Drive tenant recovery on the current text', () => {
     it('binds what it grants, the reason included, and passes the check', () => {
         expect(appRecoveryTarget(grant)).toBe(r.target);
         expect(appBindingText({ op: 'app_recovery', handle: rhandle, target: r.target, policyVersion: 0, approver: r.approver, nonce: r.nonce, exp: r.exp })).toBe(r.text);
-        expect(checkAppRecoveryV2(r.vault_op, recovery({ recovery: grant }), now)).toEqual({ appId: r.app_id, recoveryId: r.recovery_id, recovery: grant });
+        expect(checkAppRecovery(r.vault_op, recovery({ recovery: grant }), now)).toEqual({ appId: r.app_id, recoveryId: r.recovery_id, recovery: grant });
         expect(checkAppApproval(r.vault_op, recovery({ recovery: grant }), now)).toBe(true);
         // Without what it grants the holder would approve a digest they cannot read.
-        expect(checkAppRecoveryV2(r.vault_op, recovery(), now)).toBeNull();
+        expect(checkAppRecovery(r.vault_op, recovery(), now)).toBeNull();
         expect(isAppApproval('app_recovery')).toBe(true);
     });
 
     it('refuses a longer grant, another reason, a version, or a recovery id that is not a UUID', () => {
         expect(r.refused[0].vault_op).not.toBe(r.vault_op);
-        expect(checkAppRecoveryV2(r.refused[0].vault_op, recovery({ recovery: grant }), now)).toBeNull();
-        expect(checkAppRecoveryV2(r.vault_op, recovery({ recovery: { ...grant, ttl_seconds: 86400 } }), now)).toBeNull();
-        expect(checkAppRecoveryV2(r.vault_op, recovery({ recovery: { ...grant, reason: 'Something else' } }), now)).toBeNull();
-        expect(checkAppRecoveryV2(r.vault_op, recovery({ recovery: grant }, { policy_version: 1 }), now)).toBeNull();
+        expect(checkAppRecovery(r.refused[0].vault_op, recovery({ recovery: grant }), now)).toBeNull();
+        expect(checkAppRecovery(r.vault_op, recovery({ recovery: { ...grant, ttl_seconds: 86400 } }), now)).toBeNull();
+        expect(checkAppRecovery(r.vault_op, recovery({ recovery: { ...grant, reason: 'Something else' } }), now)).toBeNull();
+        expect(checkAppRecovery(r.vault_op, recovery({ recovery: grant }, { policy_version: 1 }), now)).toBeNull();
         const notUuid = `app:${r.app_id}:recover:r1`;
-        expect(checkAppRecoveryV2(r.vault_op, recovery({ handle: notUuid, recovery: grant }, { handle: notUuid }), now)).toBeNull();
-        expect(checkAppRecoveryV2(r.vault_op, recovery({ recovery: grant }, { members: ['11'.repeat(32)] }), now)).toBeNull();
+        expect(checkAppRecovery(r.vault_op, recovery({ handle: notUuid, recovery: grant }, { handle: notUuid }), now)).toBeNull();
+        expect(checkAppRecovery(r.vault_op, recovery({ recovery: grant }, { members: ['11'.repeat(32)] }), now)).toBeNull();
     });
 });

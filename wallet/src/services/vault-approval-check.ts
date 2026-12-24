@@ -3,38 +3,38 @@
 
 /**
  * A vault approval, checked before it is shown. Every vault operation is on
- * binding v2. An app's own approvals, its policy and a recovery it defines,
+ * the approval binding. An app's own approvals, its policy and a recovery it defines,
  * which the app checks rather than a vault, are on the same text with no
  * vaults named (app_policy and app_recovery, wire formats §16; checkAppApproval).
  *
  * The request arrives through privasys.id with the fields of the binding, the
  * identities of the vaults it names and, for a policy change, the policies.
- * `checkV2` runs the check every bound approval gets (services/vault-bound-check)
+ * `checkVaultApproval` runs the check every bound approval gets (services/vault-bound-check)
  * and refuses one that has expired. `releaseVerdict` then names the vaults'
  * build as a published Enclave Vault release, from GitHub.
  */
 
 import { APPROVAL_MAX_SECONDS, CLOCK_MARGIN_SECONDS, verifyBoundEntry, type BoundApproval } from './vault-bound-check';
 import {
-    APP_POLICY_V2,
-    APP_RECOVERY_V2,
+    APP_POLICY_OP,
+    APP_RECOVERY_OP,
     APP_POLICY_HANDLE,
     APP_RECOVERY_HANDLE,
-    checkAppPolicyV2,
-    checkAppRecoveryV2,
-    checkMemberDestroyedV2,
-    MEMBER_DESTROYED_V2,
+    checkAppPolicy,
+    checkAppRecovery,
+    checkMemberDestroyed,
+    MEMBER_DESTROYED_OP,
     type AppRecoveryFields,
 } from './app-approval';
 
 export {
-    APP_POLICY_V2,
-    APP_RECOVERY_V2,
+    APP_POLICY_OP,
+    APP_RECOVERY_OP,
     appRecoveryTarget,
-    checkAppPolicyV2,
-    checkAppRecoveryV2,
-    checkMemberDestroyedV2,
-    MEMBER_DESTROYED_V2,
+    checkAppPolicy,
+    checkAppRecovery,
+    checkMemberDestroyed,
+    MEMBER_DESTROYED_OP,
     type AppRecoveryFields,
     type CheckedAppPolicy,
     type CheckedMemberStatement,
@@ -60,8 +60,8 @@ export interface BindingFields {
     exp: number;
 }
 
-/** The fields of a request's summary a v2 approval is checked on. */
-export type V2Summary = Pick<
+/** The fields of a request's summary an approval is checked on. */
+export type ApprovalCheckSummary = Pick<
     VaultApprovalSummary,
     | 'operation'
     | 'handle'
@@ -76,16 +76,16 @@ export type V2Summary = Pick<
     | 'genesis'
 >;
 
-/** A checked v2 approval; for the attribute verifier's genesis, the genesis it binds. */
-export type CheckedV2 = BoundApproval & { avGenesis?: { genesis: AvGenesis; platform: AvPlatform } };
+/** A checked approval; for the attribute verifier's genesis, the genesis it binds. */
+export type CheckedVaultApproval = BoundApproval & { avGenesis?: { genesis: AvGenesis; platform: AvPlatform } };
 
 /** Whether an operation is an app's policy: approved for the app's enclave, which checks it, not a vault. */
-export const isAppPolicy = (operation: string): boolean => operation === APP_POLICY_V2;
+export const isAppPolicy = (operation: string): boolean => operation === APP_POLICY_OP;
 
 /** Whether an approval is one an app checks itself, not a vault: its policy,
  *  or a recovery it defines (a Drive's tenant recovery). */
 export const isAppApproval = (operation: string): boolean =>
-    operation === APP_POLICY_V2 || operation === APP_RECOVERY_V2 || operation === MEMBER_DESTROYED_V2;
+    operation === APP_POLICY_OP || operation === APP_RECOVERY_OP || operation === MEMBER_DESTROYED_OP;
 
 /**
  * An app's approval, recomputed: the challenge must be the binding of what the
@@ -105,19 +105,19 @@ export function checkAppApproval(
     },
     nowSec: number = Math.floor(Date.now() / 1000),
 ): boolean {
-    if (summary.operation === APP_POLICY_V2) return checkAppPolicyV2(vaultOp, summary, nowSec) !== null;
-    if (summary.operation === APP_RECOVERY_V2) return checkAppRecoveryV2(vaultOp, summary, nowSec) !== null;
-    if (summary.operation === MEMBER_DESTROYED_V2) return checkMemberDestroyedV2(vaultOp, summary, nowSec) !== null;
+    if (summary.operation === APP_POLICY_OP) return checkAppPolicy(vaultOp, summary, nowSec) !== null;
+    if (summary.operation === APP_RECOVERY_OP) return checkAppRecovery(vaultOp, summary, nowSec) !== null;
+    if (summary.operation === MEMBER_DESTROYED_OP) return checkMemberDestroyed(vaultOp, summary, nowSec) !== null;
     return false;
 }
 
 /**
- * Check a single v2 approval against the challenge it would sign. Null when
+ * Check a single approval against the challenge it would sign. Null when
  * anything is missing or disagrees: the card then offers only Decline. A
  * holder's approval passes this check too, with the holder it names; the
  * caller checks that holder is this phone's (services/holder-store).
  */
-export function checkV2(vaultOp: string, summary: V2Summary, nowSeconds: number): CheckedV2 | null {
+export function checkVaultApproval(vaultOp: string, summary: ApprovalCheckSummary, nowSeconds: number): CheckedVaultApproval | null {
     const checked = verifyBoundEntry(vaultOp, {
         operation: summary.operation,
         handle: summary.handle,

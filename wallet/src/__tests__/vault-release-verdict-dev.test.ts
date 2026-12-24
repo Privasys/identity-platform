@@ -13,7 +13,7 @@ jest.mock('@/services/vault-dev-check', () => ({ verifyDevGroup: jest.fn() }));
 jest.mock('@/services/platforms', () => ({ billingPlatform: jest.fn(async () => ({ kind: 'named', domain: 'test.privasys.org' })) }));
 jest.mock('@/utils/storage', () => ({ getItemAsync: jest.fn(async () => null), setItemAsync: jest.fn(), deleteItemAsync: jest.fn() }));
 
-import { releaseVerdict } from '@/services/vault-approval-v2';
+import { releaseVerdict } from '@/services/vault-approval-check';
 import { verifyDevGroup } from '@/services/vault-dev-check';
 import type { VaultIdentity } from '@/services/vault-identity';
 import { devVaultReleaseFor, vaultReleaseFor } from '@/services/vault-reshare';

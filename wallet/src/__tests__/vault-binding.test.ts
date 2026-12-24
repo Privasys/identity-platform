@@ -19,7 +19,7 @@ const promote: VaultBinding = {
     exp: 1800000000,
 };
 
-describe('vault binding v2', () => {
+describe('the vault approval binding', () => {
     it('is the form, members sorted, no trailing newline', () => {
         expect(bindingText(promote)).toBe(
             [
@@ -68,8 +68,8 @@ describe('vault binding v2', () => {
 });
 
 describe('the vault\'s own vector', () => {
-    // idp/internal/vaultbinding/testdata/v2_vectors.json is the vault's output.
-    const v = require('../../../idp/internal/vaultbinding/testdata/v2_vectors.json').binding_v2_update_policy_with_pd;
+    // idp/internal/vaultbinding/testdata/binding_vectors.json is the vault's output.
+    const v = require('../../../idp/internal/vaultbinding/testdata/binding_vectors.json').binding_v2_update_policy_with_pd;
 
     it('is reproduced byte for byte', () => {
         const b: VaultBinding = {

@@ -28,7 +28,7 @@ import {
     type VerifiedVaultBatch,
 } from './vault-approval-batch';
 import { useAuthStore, type Credential } from '../stores/auth';
-import type { BindingFields } from './vault-approval-v2';
+import type { BindingFields } from './vault-approval-check';
 import type { VaultIdentity } from './vault-identity';
 
 const IDP_BASE = process.env['EXPO_PUBLIC_IDP_URL'] || 'https://privasys.id';
@@ -68,16 +68,16 @@ export interface VaultApprovalSummary {
     threshold?: string;
     helpers?: string;
     public_key?: string;
-    // Binding v2 (services/vault-approval-v2): every field of the text the
+    // The approval binding (services/vault-approval-check): every field of the text the
     // approval binds, the identities of the vaults it names, and for a policy
     // update the policy it installs. The wallet checks them all before Approve.
     binding?: BindingFields;
-    // An app policy (app_policy, binding v2 with no vaults): the document
+    // An app policy (app_policy, the approval binding with no vaults): the document
     // exactly as signed, when the caller sent it. Its bytes hash to the target.
     document?: string;
-    // A Drive tenant recovery (app_recovery, binding v2): what it grants, when
+    // A Drive tenant recovery (app_recovery): what it grants, when
     // the caller sent it. Its digest is the target.
-    recovery?: import('./vault-approval-v2').AppRecoveryFields;
+    recovery?: import('./vault-approval-check').AppRecoveryFields;
     member_identities?: VaultIdentity[];
     // The attribute verifier's genesis (av_genesis, services/av-genesis): the
     // object the binding's target is the digest of.

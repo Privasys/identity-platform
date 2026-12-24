@@ -934,7 +934,7 @@ describe('putting statements on a record', () => {
 });
 
 describe('holder approval', () => {
-    it('is binding v2 with the holder as approver and the head, built by the binding code', async () => {
+    it('is the approval binding with the holder as approver and the head, built by the binding code', async () => {
         const c = await chain();
         const head = textHash(c.removeB.text);
         const text = holderApprovalText({ ...BINDING, holderId: HOLDER, holderHead: head });

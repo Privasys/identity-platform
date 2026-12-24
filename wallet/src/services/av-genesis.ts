@@ -3,7 +3,7 @@
 
 /**
  * The attribute verifier's genesis: the first creation of its vault keys on a
- * vault group, approved by its owner on a binding v2 card (op av_genesis).
+ * vault group, approved by its owner on an approval card (op av_genesis).
  *
  * The binding is the vault cards' own: its target is hex SHA-256 of
  * "privasys-av-genesis/v1\n" and the RFC 8785 form of the genesis object,
@@ -21,7 +21,7 @@
 import { sha256 } from './crypto';
 import { canonicalPolicy } from './vault-identity';
 import type { BoundApproval } from './vault-bound-check';
-import type { BindingFields } from './vault-approval-v2';
+import type { BindingFields } from './vault-approval-check';
 import { bytesToHex } from '@/utils/encoding';
 
 export const AV_GENESIS_OP = 'av_genesis';

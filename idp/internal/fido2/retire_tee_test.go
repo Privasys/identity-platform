@@ -15,7 +15,7 @@ import (
 // and vault_op here.
 func TestRetireTeeBindingVector(t *testing.T) {
 	const digest = "b19293ee7215e846f3f885f56ba158049a5a078180c5a0eca91bc13d0b8414fb"
-	b := vaultbinding.BindingV2{
+	b := vaultbinding.Binding{
 		Members: []string{strings.Repeat("11", 32), strings.Repeat("22", 32), strings.Repeat("33", 32), strings.Repeat("44", 32)},
 		Op:      vaultbinding.BindRetireTee, Handle: "apps.privasys.org/304e0fe62f80473aa8c768916de8db65/f5/derive",
 		Target: digest, PolicyVersion: 3, Approver: "TestHolderId0123456789abcdefABCDEF-_xyzQ",
@@ -39,8 +39,8 @@ func TestRetireTeeBindingVector(t *testing.T) {
 // promote does; anything else is refused.
 func TestRetireTeeNeedsTheProfileDigest(t *testing.T) {
 	m := []string{strings.Repeat("11", 32)}
-	ok := vaultV2Fields{Operation: "retire_tee", Handle: "apps.privasys.org/x/f5/derive", Target: strings.Repeat("ab", 32), PolicyVersion: 3, Members: m}
-	if _, err := checkVaultV2Fields(ok, false); err != nil {
+	ok := vaultOpFields{Operation: "retire_tee", Handle: "apps.privasys.org/x/f5/derive", Target: strings.Repeat("ab", 32), PolicyVersion: 3, Members: m}
+	if _, err := checkVaultOpFields(ok, false); err != nil {
 		t.Fatalf("a retire_tee: %v", err)
 	}
 	for name, target := range map[string]string{
@@ -52,7 +52,7 @@ func TestRetireTeeNeedsTheProfileDigest(t *testing.T) {
 	} {
 		f := ok
 		f.Target = target
-		if _, err := checkVaultV2Fields(f, false); err == nil {
+		if _, err := checkVaultOpFields(f, false); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}

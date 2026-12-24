@@ -20,7 +20,7 @@ jest.mock('@/utils/storage', () => {
 
 import { createHash } from 'crypto';
 
-import { checkAppApproval, checkV2, isAppApproval, releaseVerdict, type V2Summary } from '@/services/vault-approval-v2';
+import { checkAppApproval, checkVaultApproval, isAppApproval, releaseVerdict, type ApprovalCheckSummary } from '@/services/vault-approval-check';
 import { bindingVaultOp } from '@/services/vault-binding';
 import { policyDigest, type VaultIdentity } from '@/services/vault-identity';
 import { forgetPublishedReleases } from '@/services/vault-reshare';
@@ -42,8 +42,8 @@ function identity(pubByte: number, mrenclave = PUBLISHED): VaultIdentity {
 const a = identity(1);
 const b = identity(2);
 
-/** A consistent v2 approval, and the challenge it would sign. */
-function approval(over: Partial<V2Summary['binding'] & object> = {}, extra: Partial<V2Summary> = {}) {
+/** A consistent approval, and the challenge it would sign. */
+function approval(over: Partial<ApprovalCheckSummary['binding'] & object> = {}, extra: Partial<ApprovalCheckSummary> = {}) {
     const binding = {
         members: [a.member_id, b.member_id],
         op: 'promote',
@@ -56,7 +56,7 @@ function approval(over: Partial<V2Summary['binding'] & object> = {}, extra: Part
         exp: NOW + 120,
         ...over,
     };
-    const summary: V2Summary = {
+    const summary: ApprovalCheckSummary = {
         operation: binding.op,
         handle: binding.handle,
         measurement: binding.target === '-' ? '' : binding.target,
@@ -78,10 +78,10 @@ function approval(over: Partial<V2Summary['binding'] & object> = {}, extra: Part
     return { vaultOp, summary };
 }
 
-describe('a v2 vault approval', () => {
+describe('a vault approval', () => {
     it('is accepted when what it shows is what it signs', () => {
         const { vaultOp, summary } = approval();
-        expect(checkV2(vaultOp, summary, NOW)).toEqual({
+        expect(checkVaultApproval(vaultOp, summary, NOW)).toEqual({
             op: 'promote',
             members: [a.member_id, b.member_id].sort(),
             builds: [PUBLISHED],
@@ -93,10 +93,10 @@ describe('a v2 vault approval', () => {
 
     it('is refused when the challenge is for anything else', () => {
         const { vaultOp, summary } = approval();
-        const other = (edit: (s: V2Summary) => void) => {
-            const s: V2Summary = JSON.parse(JSON.stringify(summary));
+        const other = (edit: (s: ApprovalCheckSummary) => void) => {
+            const s: ApprovalCheckSummary = JSON.parse(JSON.stringify(summary));
             edit(s);
-            return checkV2(vaultOp, s, NOW);
+            return checkVaultApproval(vaultOp, s, NOW);
         };
         expect(other((s) => (s.binding!.handle = 'vaults/x/other'))).toBeNull();
         expect(other((s) => (s.binding!.target = '0a'.repeat(32)))).toBeNull();
@@ -104,29 +104,29 @@ describe('a v2 vault approval', () => {
         expect(other((s) => (s.binding!.policy_version = 5))).toBeNull();
         expect(other((s) => (s.binding!.op = 'delete'))).toBeNull();
         expect(other((s) => (s.binding!.exp = NOW + 121))).toBeNull();
-        expect(checkV2('AAAA', summary, NOW)).toBeNull();
+        expect(checkVaultApproval('AAAA', summary, NOW)).toBeNull();
     });
 
     it('is refused when the card says something the binding does not', () => {
         const { vaultOp, summary } = approval();
-        expect(checkV2(vaultOp, { ...summary, handle: 'vaults/x/shown' }, NOW)).toBeNull();
-        expect(checkV2(vaultOp, { ...summary, operation: 'export' }, NOW)).toBeNull();
-        expect(checkV2(vaultOp, { ...summary, measurement: '0a'.repeat(32) }, NOW)).toBeNull();
-        expect(checkV2(vaultOp, { ...summary, policy_version: 9 }, NOW)).toBeNull();
+        expect(checkVaultApproval(vaultOp, { ...summary, handle: 'vaults/x/shown' }, NOW)).toBeNull();
+        expect(checkVaultApproval(vaultOp, { ...summary, operation: 'export' }, NOW)).toBeNull();
+        expect(checkVaultApproval(vaultOp, { ...summary, measurement: '0a'.repeat(32) }, NOW)).toBeNull();
+        expect(checkVaultApproval(vaultOp, { ...summary, policy_version: 9 }, NOW)).toBeNull();
     });
 
     it('is refused without an identity for every vault named, or once expired', () => {
         const { vaultOp, summary } = approval();
-        expect(checkV2(vaultOp, { ...summary, member_identities: [a] }, NOW)).toBeNull();
-        expect(checkV2(vaultOp, { ...summary, member_identities: undefined }, NOW)).toBeNull();
-        expect(checkV2(vaultOp, summary, NOW + 120)).toBeNull();
+        expect(checkVaultApproval(vaultOp, { ...summary, member_identities: [a] }, NOW)).toBeNull();
+        expect(checkVaultApproval(vaultOp, { ...summary, member_identities: undefined }, NOW)).toBeNull();
+        expect(checkVaultApproval(vaultOp, summary, NOW + 120)).toBeNull();
     });
 
     it('is refused when it is neither an issuer approval nor a whole holder one', () => {
         const pinned = approval({ holder_head: 'ab'.repeat(32) });
-        expect(checkV2(pinned.vaultOp, pinned.summary, NOW)).toBeNull();
+        expect(checkVaultApproval(pinned.vaultOp, pinned.summary, NOW)).toBeNull();
         const holder = approval({ approver: 'cd'.repeat(32) });
-        expect(checkV2(holder.vaultOp, holder.summary, NOW)).toBeNull();
+        expect(checkVaultApproval(holder.vaultOp, holder.summary, NOW)).toBeNull();
     });
 
     it('passes a holder approval bound to its head, and names the holder', () => {
@@ -144,25 +144,25 @@ describe('a v2 vault approval', () => {
             nonce: b.nonce,
             exp: b.exp,
         });
-        expect(checkV2(vaultOp, summary, NOW)?.holder).toEqual({ holderId: 'cd'.repeat(32), holderHead: 'ab'.repeat(32) });
+        expect(checkVaultApproval(vaultOp, summary, NOW)?.holder).toEqual({ holderId: 'cd'.repeat(32), holderHead: 'ab'.repeat(32) });
         // The head is bound: the same fields without it are another operation.
-        expect(checkV2(approval(over).vaultOp, summary, NOW)).toBeNull();
+        expect(checkVaultApproval(approval(over).vaultOp, summary, NOW)).toBeNull();
         // An issuer approval names no holder.
         const issuer = approval();
-        expect(checkV2(issuer.vaultOp, issuer.summary, NOW)?.holder).toBeUndefined();
+        expect(checkVaultApproval(issuer.vaultOp, issuer.summary, NOW)?.holder).toBeUndefined();
     });
 
     it('refuses a policy update that leaves out the rules it replaces, and a policy on another operation', () => {
         const policy = { operations: [{ ops: ['Sign'] }], version: 2 };
         const plain = approval({ op: 'update_policy', target: policyDigest(policy) }, { new_policy: policy });
-        expect(checkV2(plain.vaultOp, plain.summary, NOW)).toBeNull();
+        expect(checkVaultApproval(plain.vaultOp, plain.summary, NOW)).toBeNull();
         const promote = approval({}, { new_policy: policy });
-        expect(checkV2(promote.vaultOp, promote.summary, NOW)).toBeNull();
+        expect(checkVaultApproval(promote.vaultOp, promote.summary, NOW)).toBeNull();
     });
 
     it('accepts an operation that binds nothing more', () => {
         const del = approval({ op: 'delete', target: '-' });
-        expect(checkV2(del.vaultOp, del.summary, NOW)?.op).toBe('delete');
+        expect(checkVaultApproval(del.vaultOp, del.summary, NOW)?.op).toBe('delete');
     });
 });
 
@@ -174,7 +174,7 @@ describe('the vaults\' release', () => {
 
     it('is named when every vault runs one published release', async () => {
         const { vaultOp, summary } = approval();
-        const checked = checkV2(vaultOp, summary, NOW)!;
+        const checked = checkVaultApproval(vaultOp, summary, NOW)!;
         const got = await releaseVerdict(checked.builds);
         expect(got).toEqual({ kind: 'ok', release: expect.objectContaining({ version: 'v0.62.1' }) });
     });
@@ -190,7 +190,7 @@ describe('a request without a binding', () => {
     it('is refused for every vault operation', () => {
         for (const operation of ['promote', 'export', 'reshare', 'update_policy', 'delete', 'create', 'policy-update']) {
             const { vaultOp, summary } = approval({ op: operation === 'policy-update' ? 'update_policy' : operation });
-            expect(checkV2(vaultOp, { ...summary, operation, binding: undefined }, NOW)).toBeNull();
+            expect(checkVaultApproval(vaultOp, { ...summary, operation, binding: undefined }, NOW)).toBeNull();
         }
     });
 
@@ -208,23 +208,23 @@ describe('a request without a binding', () => {
         const { deleteAfterTarget } = require('@/services/vault-binding');
         const target = deleteAfterTarget('apps/x/data-v8', '');
         const good = approval({ op: 'delete_after', handle: 'apps/x/data-v7', target, exp: NOW + 300 }, { successor_handle: 'apps/x/data-v8' });
-        expect(checkV2(good.vaultOp, good.summary, NOW)?.successor).toBe('apps/x/data-v8');
+        expect(checkVaultApproval(good.vaultOp, good.summary, NOW)?.successor).toBe('apps/x/data-v8');
         // Its successor exists already: held for an hour, it is refused.
         const held = approval({ op: 'delete_after', handle: 'apps/x/data-v7', target, exp: NOW + 3600 }, { successor_handle: 'apps/x/data-v8' });
-        expect(checkV2(held.vaultOp, held.summary, NOW)).toBeNull();
+        expect(checkVaultApproval(held.vaultOp, held.summary, NOW)).toBeNull();
         // Another successor than the one bound, none, itself, or one on another operation.
-        expect(checkV2(good.vaultOp, { ...good.summary, successor_handle: 'apps/x/data-v9' }, NOW)).toBeNull();
-        expect(checkV2(good.vaultOp, { ...good.summary, successor_handle: undefined }, NOW)).toBeNull();
+        expect(checkVaultApproval(good.vaultOp, { ...good.summary, successor_handle: 'apps/x/data-v9' }, NOW)).toBeNull();
+        expect(checkVaultApproval(good.vaultOp, { ...good.summary, successor_handle: undefined }, NOW)).toBeNull();
         const self = approval({ op: 'delete_after', handle: 'apps/x/k', target: deleteAfterTarget('apps/x/k', '') }, { successor_handle: 'apps/x/k' });
-        expect(checkV2(self.vaultOp, self.summary, NOW)).toBeNull();
+        expect(checkVaultApproval(self.vaultOp, self.summary, NOW)).toBeNull();
         const promote = approval({}, { successor_handle: 'apps/x/data-v8' });
-        expect(checkV2(promote.vaultOp, promote.summary, NOW)).toBeNull();
+        expect(checkVaultApproval(promote.vaultOp, promote.summary, NOW)).toBeNull();
     });
 });
 
 describe('rules bound with the rules they replace, and a key created under approval', () => {
     const { updatePolicyFromTarget } = require('@/services/vault-binding');
-    const vector = require('../../../idp/internal/vaultbinding/testdata/v2_vectors.json');
+    const vector = require('../../../idp/internal/vaultbinding/testdata/binding_vectors.json');
 
     it('computes the vault\'s target for update_policy_from', () => {
         const v = vector.binding_v2_update_policy_from;
@@ -237,22 +237,22 @@ describe('rules bound with the rules they replace, and a key created under appro
         const next = { operations: [], version: 2 };
         const target = updatePolicyFromTarget(policyDigest(current), policyDigest(next));
         const good = approval({ op: 'update_policy_from', target }, { new_policy: next, current_policy: current });
-        const got = checkV2(good.vaultOp, good.summary, NOW);
+        const got = checkVaultApproval(good.vaultOp, good.summary, NOW);
         expect(got?.currentPolicy).toEqual(current);
         expect(got?.newPolicy).toEqual(next);
         // Other rules in force than the ones bound, none, or the plain form with a current policy.
-        expect(checkV2(good.vaultOp, { ...good.summary, current_policy: { operations: [], version: 9 } }, NOW)).toBeNull();
-        expect(checkV2(good.vaultOp, { ...good.summary, current_policy: undefined }, NOW)).toBeNull();
+        expect(checkVaultApproval(good.vaultOp, { ...good.summary, current_policy: { operations: [], version: 9 } }, NOW)).toBeNull();
+        expect(checkVaultApproval(good.vaultOp, { ...good.summary, current_policy: undefined }, NOW)).toBeNull();
         const plain = approval({ op: 'update_policy', target: policyDigest(next) }, { new_policy: next, current_policy: current });
-        expect(checkV2(plain.vaultOp, plain.summary, NOW)).toBeNull();
+        expect(checkVaultApproval(plain.vaultOp, plain.summary, NOW)).toBeNull();
     });
 
     it('accepts a creation bound to the rules the key is born with, at version 0', () => {
         const rules = { operations: [], version: 1 };
         const good = approval({ op: 'create', target: policyDigest(rules), policy_version: 0 }, { new_policy: rules });
-        expect(checkV2(good.vaultOp, good.summary, NOW)?.op).toBe('create');
+        expect(checkVaultApproval(good.vaultOp, good.summary, NOW)?.op).toBe('create');
         const versioned = approval({ op: 'create', target: policyDigest(rules), policy_version: 1 }, { new_policy: rules });
-        expect(checkV2(versioned.vaultOp, versioned.summary, NOW)).toBeNull();
-        expect(checkV2(good.vaultOp, { ...good.summary, new_policy: { operations: [], version: 2 } }, NOW)).toBeNull();
+        expect(checkVaultApproval(versioned.vaultOp, versioned.summary, NOW)).toBeNull();
+        expect(checkVaultApproval(good.vaultOp, { ...good.summary, new_policy: { operations: [], version: 2 } }, NOW)).toBeNull();
     });
 });

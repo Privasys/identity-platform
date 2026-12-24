@@ -5,7 +5,7 @@
  * One vault approval, checked before Approve is offered.
  *
  * A vault operation is approvable only once what the card shows is what the
- * passkey would sign (binding v2, services/vault-approval-v2) and its vaults
+ * passkey would sign (the approval binding, services/vault-approval-check) and its vaults
  * run a published Enclave Vault release (releaseVerdict). A key renewal
  * (reshare) is also recomputed from its resharing context
  * (services/vault-reshare). An app's policy or recovery, on the same text with
@@ -19,7 +19,7 @@ import { avReleaseFor, type AvGenesis, type AvPlatform, type AvRelease } from '.
 import { holderApprovalStands } from './holder-store';
 import type { BillingPlatform } from './platforms';
 import type { VaultApprovalRequest } from './vault-approval-api';
-import { checkAppApproval, checkV2, isAppApproval, releaseVerdict, type ReleaseVerdict } from './vault-approval-v2';
+import { checkAppApproval, checkVaultApproval, isAppApproval, releaseVerdict, type ReleaseVerdict } from './vault-approval-check';
 import { claimsTestPlatform, verifyDevGroup } from './vault-dev-check';
 import type { VaultIdentity } from './vault-identity';
 import { promoteEgress, type PromoteEgress } from './vault-egress';
@@ -32,7 +32,7 @@ export type VaultCheck =
     | {
           kind: 'ok';
           release: VaultRelease;
-          /** v2: which platform the vaults are on. */
+          /** Which platform the vaults are on. */
           platform?: BillingPlatform;
           /** A key renewal: the new vaults and how many of them must agree. */
           quorum?: { vaults: number; threshold: number };
@@ -61,13 +61,13 @@ export async function checkVaultRequest(
     if (namesAnotherApp(s)) return { kind: 'mismatch' };
     if (s.operation === 'reshare') {
         const reshare = checkReshare(s);
-        const bound = reshare ? checkV2(req.vault_op, s, nowSeconds) : null;
+        const bound = reshare ? checkVaultApproval(req.vault_op, s, nowSeconds) : null;
         if (!reshare || !bound || !(await holderIsMine(bound.holder))) return { kind: 'mismatch' };
         const target = await reshareTarget(reshare.mrenclave, bound.members, bound.billingIds, s.member_identities);
         if (target.kind !== 'ok') return target;
         return { kind: 'ok', release: target.release, quorum: { vaults: reshare.vaults.length, threshold: reshare.threshold } };
     }
-    const checked = checkV2(req.vault_op, s, nowSeconds);
+    const checked = checkVaultApproval(req.vault_op, s, nowSeconds);
     if (!checked || !(await holderIsMine(checked.holder))) return { kind: 'mismatch' };
     // A promote's network line, bound by the digest the passkey signs: a
     // relayed profile that is not that one refuses the approval.

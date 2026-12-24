@@ -19,14 +19,14 @@ import { APPROVAL_MAX_SECONDS, CLOCK_MARGIN_SECONDS } from './vault-bound-check'
 import { appBindingVaultOp } from './vault-binding';
 
 /** An app's policy on the current text, with no vaults named (wire formats §16). */
-export const APP_POLICY_V2 = 'app_policy';
+export const APP_POLICY_OP = 'app_policy';
 
 export const APP_POLICY_HANDLE = /^app:([A-Za-z0-9_-]{1,64}):policy$/;
 export const OIDC_APPROVER = /^oidc:\d+:\S+$/;
 const HEX64 = /^[0-9a-f]{64}$/;
 
 /** A Drive tenant recovery on the current text (wire formats §16.1). */
-export const APP_RECOVERY_V2 = 'app_recovery';
+export const APP_RECOVERY_OP = 'app_recovery';
 
 export const APP_RECOVERY_HANDLE = /^app:([A-Za-z0-9_-]{1,64}):recover:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 
@@ -67,13 +67,13 @@ export interface CheckedAppRecovery {
  * it grants must come with it and hash to the target. Null when anything
  * disagrees, or what it grants is missing.
  */
-export function checkAppRecoveryV2(
+export function checkAppRecovery(
     vaultOp: string,
     summary: Pick<VaultApprovalSummary, 'operation' | 'handle' | 'binding' | 'recovery'>,
     nowSec: number = Math.floor(Date.now() / 1000),
 ): CheckedAppRecovery | null {
     const b = summary.binding;
-    if (summary.operation !== APP_RECOVERY_V2 || !b || b.op !== APP_RECOVERY_V2) return null;
+    if (summary.operation !== APP_RECOVERY_OP || !b || b.op !== APP_RECOVERY_OP) return null;
     if (!Array.isArray(b.members) || b.members.length !== 0 || b.handle !== summary.handle || b.policy_version !== 0) return null;
     const m = APP_RECOVERY_HANDLE.exec(b.handle);
     if (!m || !HEX64.test(b.target)) return null;
@@ -82,7 +82,7 @@ export function checkAppRecoveryV2(
     let op: string;
     try {
         op = appBindingVaultOp({
-            op: APP_RECOVERY_V2,
+            op: APP_RECOVERY_OP,
             handle: b.handle,
             target: b.target,
             policyVersion: 0,
@@ -116,13 +116,13 @@ export interface CheckedAppPolicy {
  * must come with it, hash to the target exactly as sent, and be that app's at
  * that seq. Null when anything disagrees, or the document is missing.
  */
-export function checkAppPolicyV2(
+export function checkAppPolicy(
     vaultOp: string,
     summary: Pick<VaultApprovalSummary, 'operation' | 'handle' | 'binding' | 'document'>,
     nowSec: number = Math.floor(Date.now() / 1000),
 ): CheckedAppPolicy | null {
     const b = summary.binding;
-    if (summary.operation !== APP_POLICY_V2 || !b || b.op !== APP_POLICY_V2) return null;
+    if (summary.operation !== APP_POLICY_OP || !b || b.op !== APP_POLICY_OP) return null;
     if (!Array.isArray(b.members) || b.members.length !== 0 || b.handle !== summary.handle) return null;
     const app = APP_POLICY_HANDLE.exec(b.handle);
     if (!app || !HEX64.test(b.target)) return null;
@@ -132,7 +132,7 @@ export function checkAppPolicyV2(
     let op: string;
     try {
         op = appBindingVaultOp({
-            op: APP_POLICY_V2,
+            op: APP_POLICY_OP,
             handle: b.handle,
             target: b.target,
             policyVersion: b.policy_version,
@@ -164,7 +164,7 @@ export function checkAppPolicyV2(
  * check it, never a vault, so its text names no vault. Everything the card
  * shows comes from the statement's own bytes, which the approval binds.
  */
-export const MEMBER_DESTROYED_V2 = 'member_destroyed';
+export const MEMBER_DESTROYED_OP = 'member_destroyed';
 
 export const MEMBER_DESTROYED_HANDLE =
     /^group:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):member:([0-9a-f]{64}|unknown)$/;
@@ -273,13 +273,13 @@ export function parseMemberStatement(doc: string, groupId: string, memberId: str
  * statement must come with it, hash to the target exactly as sent, and be in
  * its exact form. Null when anything disagrees, or the statement is missing.
  */
-export function checkMemberDestroyedV2(
+export function checkMemberDestroyed(
     vaultOp: string,
     summary: Pick<VaultApprovalSummary, 'operation' | 'handle' | 'binding' | 'document'>,
     nowSec: number = Math.floor(Date.now() / 1000),
 ): CheckedMemberStatement | null {
     const b = summary.binding;
-    if (summary.operation !== MEMBER_DESTROYED_V2 || !b || b.op !== MEMBER_DESTROYED_V2) return null;
+    if (summary.operation !== MEMBER_DESTROYED_OP || !b || b.op !== MEMBER_DESTROYED_OP) return null;
     if (!Array.isArray(b.members) || b.members.length !== 0 || b.handle !== summary.handle || b.policy_version !== 1) return null;
     const m = MEMBER_DESTROYED_HANDLE.exec(b.handle);
     if (!m || !HEX64.test(b.target)) return null;
@@ -288,7 +288,7 @@ export function checkMemberDestroyedV2(
     let op: string;
     try {
         op = appBindingVaultOp({
-            op: MEMBER_DESTROYED_V2,
+            op: MEMBER_DESTROYED_OP,
             handle: b.handle,
             target: b.target,
             policyVersion: 1,

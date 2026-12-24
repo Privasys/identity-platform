@@ -132,7 +132,7 @@ describe('the platform behind a vault billing id', () => {
     const implicit = (aud: string) => sha(`privasys-billing-implicit-v0\nhttps://privasys.id\n${aud}`);
 
     it('is the vault vector for the test audience', () => {
-        const v = require('../../../idp/internal/vaultbinding/testdata/v2_vectors.json').billing_id_implicit_v0;
+        const v = require('../../../idp/internal/vaultbinding/testdata/binding_vectors.json').billing_id_implicit_v0;
         expect(implicit(v.audience)).toBe(v.billing_id);
     });
 

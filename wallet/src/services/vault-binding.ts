@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * The text a vault approval binds (binding v2), built here from what the
+ * The text a vault approval binds (the approval binding), built here from what the
  * approval screen shows, never taken from whoever relays the request.
  *
  *   privasys-vault-approval/v2

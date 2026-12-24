@@ -100,7 +100,7 @@ function VaultApprovalsScreen() {
         };
     }, [pending, provenance]);
 
-    // Key renewals and v2 approvals, checked before Approve is offered. Each
+    // Key renewals and the other approvals, checked before Approve is offered. Each
     // is checked once; a pull to refresh checks again the ones that could not
     // be approved (GitHub unreachable, or a release published since).
     const [checks, setChecks] = useState<Record<string, VaultCheck>>({});

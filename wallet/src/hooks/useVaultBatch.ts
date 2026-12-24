@@ -16,7 +16,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { fetchVaultBatch } from '@/services/vault-approval-api';
 import { describeVaultHandle, groupVaultBatch, type VerifiedVaultBatch } from '@/services/vault-approval-batch';
-import { releaseVerdict, type ReleaseVerdict } from '@/services/vault-approval-v2';
+import { releaseVerdict, type ReleaseVerdict } from '@/services/vault-approval-check';
 import {
     lookupVaultBatchAppName,
     lookupVaultBatchHost,
@@ -52,7 +52,7 @@ export function useVaultBatch(batchId: string): VaultBatchState {
     const [names, setNames] = useState<Record<string, string | null>>({});
     const [hosts, setHosts] = useState<Record<string, VaultBatchHost | null>>({});
     const [versions, setVersions] = useState<Record<string, string | null>>({});
-    // A v2 batch names its vaults: their build, as a published Enclave Vault
+    // A batch names its vaults: their build, as a published Enclave Vault
     // release on a named platform (releaseVerdict), before Approve is offered.
     // Absent for a batch that names none.
     const [release, setRelease] = useState<{ kind: 'checking' } | ReleaseVerdict | null>(null);

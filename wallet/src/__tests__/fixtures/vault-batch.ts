@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Batches of vault approvals on binding v2 for tests: two vault identities that
+ * Batches of vault approvals for tests: two vault identities that
  * agree with themselves, entries bound to them, and the answer privasys.id's
  * batch/pending gives for a list.
  */

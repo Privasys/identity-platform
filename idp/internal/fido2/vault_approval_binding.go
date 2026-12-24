@@ -3,9 +3,9 @@
 
 package fido2
 
-// Vault approvals on binding v2.
+// Vault approvals on the approval binding.
 //
-// A v2 approval names the vaults it is for (their member ids), so one made
+// An approval names the vaults it is for (their member ids), so one made
 // for a constellation cannot be spent on another, and it binds policy updates
 // and deletes to their content. The caller sends the operation's fields; this
 // adds who approves, a nonce and an expiry, and returns the fields, never a
@@ -35,14 +35,14 @@ import (
 )
 
 const (
-	// vaultV2MaxMembers bounds a constellation named in one approval.
-	vaultV2MaxMembers = 16
-	// vaultV2MaxPolicyBytes bounds a new policy carried for update_policy.
-	vaultV2MaxPolicyBytes = 64 << 10
-	// vaultV2DeleteAfterDefaultTTL is a delete_after's lifetime when the
+	// vaultMaxMembers bounds a constellation named in one approval.
+	vaultMaxMembers = 16
+	// vaultMaxPolicyBytes bounds a new policy carried for update_policy.
+	vaultMaxPolicyBytes = 64 << 10
+	// vaultDeleteAfterDefaultTTL is a delete_after's lifetime when the
 	// caller names none: long enough for an ordinary migration, far below the
 	// vault's cap.
-	vaultV2DeleteAfterDefaultTTL = int64(3600)
+	vaultDeleteAfterDefaultTTL = int64(3600)
 )
 
 var vaultHex64 = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -50,8 +50,8 @@ var vaultHex64 = regexp.MustCompile(`^[0-9a-f]{64}$`)
 // appPolicyHandle is an app policy's handle, app:<app id>:policy.
 var appPolicyHandle = regexp.MustCompile(`^app:([A-Za-z0-9_-]{1,64}):policy$`)
 
-// vaultV2MaxDocumentBytes bounds an app policy document carried for the wallet.
-const vaultV2MaxDocumentBytes = 64 << 10
+// vaultMaxDocumentBytes bounds an app policy document carried for the wallet.
+const vaultMaxDocumentBytes = 64 << 10
 
 // appRecoveryHandle is a Drive tenant recovery's handle,
 // app:<app id>:recover:<recovery id>, the recovery id a UUID.
@@ -90,8 +90,8 @@ func (r appRecovery) Target() (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
-// vaultV2Fields is what a caller sends for one v2 operation.
-type vaultV2Fields struct {
+// vaultOpFields is what a caller sends for one operation.
+type vaultOpFields struct {
 	Operation     string
 	Handle        string
 	Target        string // "-" or "" when the operation binds nothing more, or it is computed here
@@ -218,10 +218,10 @@ type vaultBindingFields struct {
 	Exp           int64    `json:"exp"`
 }
 
-// checkVaultV2Fields validates one operation's fields and returns its target
+// checkVaultOpFields validates one operation's fields and returns its target
 // as it stands in the binding ("" for none). inBatch allows delete_after,
 // which exists only beside its successor's promote or creation.
-func checkVaultV2Fields(f vaultV2Fields, inBatch bool) (string, error) {
+func checkVaultOpFields(f vaultOpFields, inBatch bool) (string, error) {
 	if f.Handle == "" || len(f.Handle) > vaultBatchMaxHandleBytes {
 		return "", errors.New("handle required")
 	}
@@ -229,7 +229,7 @@ func checkVaultV2Fields(f vaultV2Fields, inBatch bool) (string, error) {
 	if app && len(f.Members) != 0 {
 		return "", errors.New("an app approval names no members")
 	}
-	if !app && (len(f.Members) == 0 || len(f.Members) > vaultV2MaxMembers) {
+	if !app && (len(f.Members) == 0 || len(f.Members) > vaultMaxMembers) {
 		return "", errors.New("members required")
 	}
 	if f.Document != nil && f.Operation != string(vaultbinding.BindAppPolicy) && f.Operation != string(vaultbinding.BindMemberDestroyed) {
@@ -303,7 +303,7 @@ func checkVaultV2Fields(f vaultV2Fields, inBatch bool) (string, error) {
 		if f.PolicyVersion != 0 {
 			return "", errors.New("policy_version must be 0 for create")
 		}
-		if !hasPolicy || len(f.NewPolicy) > vaultV2MaxPolicyBytes {
+		if !hasPolicy || len(f.NewPolicy) > vaultMaxPolicyBytes {
 			return "", errors.New("new_policy required for create")
 		}
 		pd, err := vaultbinding.PolicyDigestJSON(f.NewPolicy)
@@ -314,7 +314,7 @@ func checkVaultV2Fields(f vaultV2Fields, inBatch bool) (string, error) {
 			return "", errors.New("target is not the digest of new_policy")
 		}
 	case vaultbinding.BindUpdatePolicy:
-		if !hasPolicy || len(f.NewPolicy) > vaultV2MaxPolicyBytes {
+		if !hasPolicy || len(f.NewPolicy) > vaultMaxPolicyBytes {
 			return "", errors.New("new_policy required for update_policy")
 		}
 		pd, err := vaultbinding.PolicyDigestJSON(f.NewPolicy)
@@ -330,7 +330,7 @@ func checkVaultV2Fields(f vaultV2Fields, inBatch bool) (string, error) {
 		if inBatch {
 			return "", errors.New("update_policy_from is one approval each")
 		}
-		if !hasPolicy || len(f.NewPolicy) > vaultV2MaxPolicyBytes || !hasCurrent || len(f.CurrentPolicy) > vaultV2MaxPolicyBytes {
+		if !hasPolicy || len(f.NewPolicy) > vaultMaxPolicyBytes || !hasCurrent || len(f.CurrentPolicy) > vaultMaxPolicyBytes {
 			return "", errors.New("new_policy and current_policy required for update_policy_from")
 		}
 		newPD, err := vaultbinding.PolicyDigestJSON(f.NewPolicy)
@@ -467,7 +467,7 @@ func checkVaultV2Fields(f vaultV2Fields, inBatch bool) (string, error) {
 // the binding names: its bytes hash to the target, and it is this app's at
 // this seq.
 func checkAppPolicyDocument(doc, appID, target string, seq uint64) error {
-	if doc == "" || len(doc) > vaultV2MaxDocumentBytes {
+	if doc == "" || len(doc) > vaultMaxDocumentBytes {
 		return errors.New("document must be the policy document, at most 64 KiB")
 	}
 	sum := sha256.Sum256([]byte(doc))
@@ -510,10 +510,10 @@ func checkVaultMemberIdentities(members []string, ids []vaultbinding.VaultIdenti
 	return nil
 }
 
-// bindVaultV2 builds the binding for one checked operation and returns it
+// bindVaultOp builds the binding for one checked operation and returns it
 // with its digest (the WebAuthn challenge) and vault_op.
-func bindVaultV2(sub string, f vaultV2Fields, target, nonce string, exp int64) (vaultBindingFields, [32]byte, string, error) {
-	b := vaultbinding.BindingV2{
+func bindVaultOp(sub string, f vaultOpFields, target, nonce string, exp int64) (vaultBindingFields, [32]byte, string, error) {
+	b := vaultbinding.Binding{
 		Members:       f.Members,
 		Op:            vaultbinding.BindingOp(f.Operation),
 		Handle:        f.Handle,

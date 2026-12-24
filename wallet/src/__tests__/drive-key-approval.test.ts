@@ -118,7 +118,7 @@ describe('an approval the wallet will ask for', () => {
         expect(refusalFor(approval({ context: { app_name: 'Northstar Payroll' } }), APP, 'privasys-platform-test')).toBeNull();
     });
 
-    it('is bound to the exact change (binding v2), never a v1 approval', () => {
+    it('is bound to the exact change (the approval binding), never a v1 approval', () => {
         for (const binding_version of [undefined, 1, '2']) {
             expect(refusalFor(approval({ binding_version }), APP, 'privasys-platform-test')).toMatch(/not bound to the exact change/);
         }
@@ -207,7 +207,7 @@ describe('what is sent to privasys.id', () => {
         expect(body.member_identities).toEqual([identity('1')]);
     });
 
-    it('is always a binding v2 approval, whatever Drive said', () => {
+    it('is always an approval binding, whatever Drive said', () => {
         expect(requestBody(approval({ binding_version: undefined })).binding_version).toBe(2);
         expect(requestBody(approval({ binding_version: 1 })).binding_version).toBe(2);
     });
@@ -222,7 +222,7 @@ describe('what is sent to privasys.id', () => {
         expect(() => requestBody(approval({ member_identities: [noQuote] }))).toThrow(/not well formed \(member_identities\)/);
     });
 
-    it('is nothing at all when a field of a binding v2 rules change is missing', () => {
+    it('is nothing at all when a field of a rules change on the approval binding is missing', () => {
         for (const name of ['target', 'policy_version', 'members', 'member_identities', 'new_policy']) {
             expect(() => requestBody(approval({ [name]: undefined }))).toThrow(new RegExp(`not well formed \\(${name}\\)`));
         }

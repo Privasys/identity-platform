@@ -17,7 +17,7 @@ jest.mock('../services/app-attest', () => ({ getAttestationServerToken: jest.fn(
 import { createHash } from 'crypto';
 
 import { appBindingVaultOp } from '@/services/vault-binding';
-import { checkAppApproval, checkMemberDestroyedV2, isAppApproval } from '@/services/vault-approval-v2';
+import { checkAppApproval, checkMemberDestroyed, isAppApproval } from '@/services/vault-approval-check';
 import { needsVaultCheck } from '@/services/vault-request-check';
 import { vaultApprovalCopy } from '@/services/vault-approval-copy';
 
@@ -86,7 +86,7 @@ describe('member_destroyed', () => {
     });
 
     it('shows the statement from its signed bytes', () => {
-        const c = checkMemberDestroyedV2(VAULT_OP, summary(statement(), TARGET), NOW);
+        const c = checkMemberDestroyed(VAULT_OP, summary(statement(), TARGET), NOW);
         expect(c).toEqual({
             withdrawn: false,
             groupId: GROUP,
@@ -110,7 +110,7 @@ describe('member_destroyed', () => {
     it('reads the last member of a retired group, with none remaining', async () => {
         const doc = statement().replace(/"remaining":\[[^\]]*\],/, '"remaining":[],');
         const target = await sha256Hex(doc);
-        const checked = checkMemberDestroyedV2(opFor(target), summary(doc, target), NOW);
+        const checked = checkMemberDestroyed(opFor(target), summary(doc, target), NOW);
         expect(checked).not.toBeNull();
         expect(checked?.remaining).toEqual([]);
     });
@@ -118,7 +118,7 @@ describe('member_destroyed', () => {
     it('reads a withdrawal as one', async () => {
         const doc = statement('privasys-member-destroyed-withdrawn');
         const target = await sha256Hex(doc);
-        expect(checkMemberDestroyedV2(opFor(target), summary(doc, target), NOW)?.withdrawn).toBe(true);
+        expect(checkMemberDestroyed(opFor(target), summary(doc, target), NOW)?.withdrawn).toBe(true);
     });
 
     it('refuses what does not hold', async () => {
@@ -139,7 +139,7 @@ describe('member_destroyed', () => {
         ];
         for (const [name, doc] of bad) {
             const target = await sha256Hex(doc);
-            expect([name, checkMemberDestroyedV2(opFor(target), summary(doc, target), NOW)]).toEqual([name, null]);
+            expect([name, checkMemberDestroyed(opFor(target), summary(doc, target), NOW)]).toEqual([name, null]);
         }
         // The binding must be the runtime's: one approver, policy version 1, no holder, no vaults.
         const doc = statement();
@@ -154,9 +154,9 @@ describe('member_destroyed', () => {
         ];
         for (const [name, over, binding] of cases) {
             const s = summary(doc, TARGET, over, binding);
-            expect([name, checkMemberDestroyedV2(opFor(TARGET, binding), s, NOW)]).toEqual([name, null]);
+            expect([name, checkMemberDestroyed(opFor(TARGET, binding), s, NOW)]).toEqual([name, null]);
         }
         // A vault_op that is not this text.
-        expect(checkMemberDestroyedV2(VAULT_OP.replace('f', 'g'), summary(doc, TARGET), NOW)).toBeNull();
+        expect(checkMemberDestroyed(VAULT_OP.replace('f', 'g'), summary(doc, TARGET), NOW)).toBeNull();
     });
 });

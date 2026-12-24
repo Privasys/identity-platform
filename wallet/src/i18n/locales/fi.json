@@ -363,7 +363,8 @@
       "meeting.transcripts": "{{permissions}} kokoustesi tekstityksiä tilillä {{resource}}",
       "meeting.recording": "Ottaa käyttöön tallennus ja tekstitys kokouksissa, jotka järjestät tilillä {{resource}}",
       "files.cloud": "{{permissions}} tiedostot kohteessa {{resource}} palvelun {{service}} kautta",
-      "files.ai": "Lukea ja hakea tiedostoja, jotka olet antanut tekoälyn käyttöön Privasys Drivessasi"
+      "files.ai": "Lukea ja hakea tiedostoja, jotka olet antanut tekoälyn käyttöön Privasys Drivessasi",
+      "files.links": "Avata linkkejä, joita muut jakavat kanssasi Privasys Drivessa, ja lukea, mitä ne avaavat"
     },
     "permissionJoin": ", ",
     "permission": {
@@ -393,7 +394,8 @@
       },
       "files": {
         "cloud": "Tämä sovellus voi lukea tämän tilin tiedostoja ja hakea niistä sekä tallentaa tuottamansa yhteen kansioon, jonka se luo sinne. Se ei voi poistaa, siirtää tai jakaa mitään. Tiedostosi pysyvät palveluntarjoajallasi; niitä ei kopioida muualle.",
-        "ai": "Tämä sovellus voi lukea ja hakea sitä, minkä olet antanut tekoälyn käyttöön Privasys Drivessasi: tekoälylle sallittuja kansioita ja Muistiasi. Se ei näe Drivestasi mitään muuta, eikä se voi muuttaa, poistaa tai jakaa mitään."
+        "ai": "Tämä sovellus voi lukea ja hakea sitä, minkä olet antanut tekoälyn käyttöön Privasys Drivessasi: tekoälylle sallittuja kansioita ja Muistiasi. Se ei näe Drivestasi mitään muuta, eikä se voi muuttaa, poistaa tai jakaa mitään.",
+        "links": "Tämä sovellus voi avata Privasys Driven linkkejä, joita muut jakavat kanssasi, ja lukea tiedostot, jotka linkit avaavat. Se näkee myös luettelon jakamisista, jotka se on avannut sinulle. Se ei voi avata linkkiä, joka pyytää tietojasi tai maksua: ne tulevat edelleen puhelimeesi, jotta voit päättää niistä itse. Se ei näe muuta Drivestasi, eikä se voi muuttaa, poistaa tai jakaa mitään. Tämä lupa päättyy 90 päivän kuluttua, ja sovelluksen on sen jälkeen kysyttävä sinulta uudelleen."
       }
     },
     "approve": "Hyväksy",

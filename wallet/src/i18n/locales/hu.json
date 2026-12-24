@@ -363,7 +363,8 @@
       "meeting.transcripts": "A megbeszélései átiratai ({{resource}}): {{permissions}}",
       "meeting.recording": "Rögzítés és átiratkészítés bekapcsolása az Ön által szervezett megbeszélésekhez itt: {{resource}}",
       "files.cloud": "A(z) {{resource}} fájljai, a(z) {{service}} révén: {{permissions}}",
-      "files.ai": "Olvasás és keresés azokban a fájlokban, amelyeket a Privasys Drive-ban elérhetővé tett az MI számára"
+      "files.ai": "Olvasás és keresés azokban a fájlokban, amelyeket a Privasys Drive-ban elérhetővé tett az MI számára",
+      "files.links": "A Privasys Drive-ban mások által megosztott hivatkozások megnyitása és a megnyitott tartalom olvasása"
     },
     "permissionJoin": ", ",
     "permission": {
@@ -393,7 +394,8 @@
       },
       "files": {
         "cloud": "Ez az alkalmazás olvashatja és kereshet a fiók fájljai között, és amit létrehoz, egyetlen, általa ott létrehozott mappába mentheti. Nem törölhet, nem helyezhet át és nem oszthat meg semmit. A fájljai a szolgáltatójánál maradnak; máshová nem másolódnak.",
-        "ai": "Ez az alkalmazás olvashat és kereshet abban, amit a Privasys Drive-ban elérhetővé tett az MI számára: az MI-hez engedélyezett mappákban és a Memóriájában. Mást nem lát a Drive-jában, és semmit sem módosíthat, törölhet vagy oszthat meg."
+        "ai": "Ez az alkalmazás olvashat és kereshet abban, amit a Privasys Drive-ban elérhetővé tett az MI számára: az MI-hez engedélyezett mappákban és a Memóriájában. Mást nem lát a Drive-jában, és semmit sem módosíthat, törölhet vagy oszthat meg.",
+        "links": "Ez az alkalmazás megnyithatja a Privasys Drive-hivatkozásokat, amelyeket mások megosztanak Önnel, és elolvashatja a hivatkozások által megnyitott fájlokat. Azt is látja, hogy mely megosztásokat nyitotta meg az Ön számára. Nem nyithat meg olyan hivatkozást, amely az adatait vagy fizetést kér: ezekről továbbra is a telefonján dönt. A Drive többi részét nem látja, és semmit sem módosíthat, törölhet vagy oszthat meg. Ez az engedély 90 nap után lejár, és az alkalmazásnak ekkor újra engedélyt kell kérnie."
       }
     },
     "approve": "Jóváhagyás",

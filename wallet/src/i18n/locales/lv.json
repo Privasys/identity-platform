@@ -396,7 +396,8 @@
       "meeting.transcripts": "{{permissions}} jūsu sanāksmju atšifrējumus kontā {{resource}}",
       "meeting.recording": "Ieslēgt ierakstu un atšifrējumu sanāksmēm, kuras vadāt kontā {{resource}}",
       "files.cloud": "{{permissions}} failus vietnē {{resource}}, izmantojot {{service}}",
-      "files.ai": "Lasīt un meklēt failos, ko savā Privasys Drive esat padarījis pieejamus MI"
+      "files.ai": "Lasīt un meklēt failos, ko savā Privasys Drive esat padarījis pieejamus MI",
+      "files.links": "Atvērt saites, ar kurām citi dalās ar jums Privasys Drive, un lasīt to, ko tās atver"
     },
     "permissionJoin": ", ",
     "permission": {
@@ -426,7 +427,8 @@
       },
       "files": {
         "cloud": "Šī lietotne var lasīt un meklēt šī konta failus un saglabāt savu veikumu vienā mapē, ko tā tur izveido. Tā neko nevar dzēst, pārvietot vai koplietot. Jūsu faili paliek pie jūsu pakalpojuma sniedzēja; tie netiek kopēti nekur citur.",
-        "ai": "Šī lietotne var lasīt un meklēt tajā, ko savā Privasys Drive esat padarījis pieejamu MI: MI atļautajās mapēs un jūsu Atmiņā. Neko citu jūsu Drive tā neredz, un tā nevar neko mainīt, dzēst vai kopīgot."
+        "ai": "Šī lietotne var lasīt un meklēt tajā, ko savā Privasys Drive esat padarījis pieejamu MI: MI atļautajās mapēs un jūsu Atmiņā. Neko citu jūsu Drive tā neredz, un tā nevar neko mainīt, dzēst vai kopīgot.",
+        "links": "Šī lietotne var atvērt Privasys Drive saites, ar kurām citi dalās ar jums, un lasīt failus, ko šīs saites atver. Tā var redzēt arī sarakstu ar kopīgojumiem, ko tā ir atvērusi jums. Tā nevar atvērt saiti, kas prasa jūsu datus vai maksājumu: par tiem joprojām lemjat jūs savā tālrunī. Pārējo jūsu Drive tā neredz un nevar neko mainīt, dzēst vai kopīgot. Šī atļauja beidzas pēc 90 dienām, un tad lietotnei jums jālūdz atļauja no jauna."
       }
     },
     "approve": "Apstiprināt",

@@ -396,7 +396,8 @@
       "meeting.transcripts": "Prepisi vaših sestankov v {{resource}}: {{permissions}}",
       "meeting.recording": "Vklopiti snemanje in prepis za sestanke, ki jih vodite v {{resource}}",
       "files.cloud": "Datoteke v {{resource}}, prek {{service}}: {{permissions}}",
-      "files.ai": "Branje in iskanje po datotekah, ki ste jih v svojem Privasys Drive dali na voljo umetni inteligenci"
+      "files.ai": "Branje in iskanje po datotekah, ki ste jih v svojem Privasys Drive dali na voljo umetni inteligenci",
+      "files.links": "Odpiranje povezav, ki jih drugi delijo z vami v Privasys Drive, in branje tega, kar odprejo"
     },
     "permissionJoin": ", ",
     "permission": {
@@ -426,7 +427,8 @@
       },
       "files": {
         "cloud": "Ta aplikacija lahko bere in išče datoteke v tem računu ter shranjuje, kar ustvari, v eno mapo, ki jo tam ustvari. Ničesar ne more izbrisati, premakniti ali deliti. Vaše datoteke ostanejo pri vašem ponudniku; nikamor drugam se ne kopirajo.",
-        "ai": "Ta aplikacija lahko bere in išče po tem, kar ste v svojem Privasys Drive dali na voljo umetni inteligenci: po mapah, omogočenih za UI, in po vašem Spominu. Ničesar drugega v vašem Drivu ne vidi in ne more ničesar spreminjati, brisati ali deliti."
+        "ai": "Ta aplikacija lahko bere in išče po tem, kar ste v svojem Privasys Drive dali na voljo umetni inteligenci: po mapah, omogočenih za UI, in po vašem Spominu. Ničesar drugega v vašem Drivu ne vidi in ne more ničesar spreminjati, brisati ali deliti.",
+        "links": "Ta aplikacija lahko odpira povezave do Privasys Drive, ki jih drugi delijo z vami, in bere datoteke, ki jih te povezave odprejo. Vidi tudi seznam deljenj, ki jih je odprla za vas. Ne more odpreti povezave, ki zahteva vaše podatke ali plačilo: o tem še vedno odločate na telefonu. Preostalega vašega Drivea ne vidi in ne more ničesar spreminjati, brisati ali deliti. To dovoljenje preneha po 90 dneh, aplikacija pa vas mora nato znova vprašati."
       }
     },
     "approve": "Odobri",

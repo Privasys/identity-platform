@@ -396,7 +396,8 @@
       "meeting.transcripts": "Tras-scríbhinní do chruinnithe i {{resource}}: {{permissions}}",
       "meeting.recording": "Taifeadadh agus tras-scríobh a chur ar siúl do chruinnithe a eagraíonn tú i {{resource}}",
       "files.cloud": "Na comhaid in {{resource}}, trí {{service}}: {{permissions}}",
-      "files.ai": "Na comhaid a chuir tú ar fáil do AI i do Privasys Drive a léamh agus a chuardach"
+      "files.ai": "Na comhaid a chuir tú ar fáil do AI i do Privasys Drive a léamh agus a chuardach",
+      "files.links": "Oscail naisc a chomhroinneann daoine leat i Privasys Drive, agus léigh an méid a osclaíonn siad"
     },
     "permissionJoin": ", ",
     "permission": {
@@ -426,7 +427,8 @@
       },
       "files": {
         "cloud": "Is féidir leis an aip seo na comhaid sa chuntas seo a léamh agus a chuardach, agus a dtáirgeann sí a shábháil in aon fhillteán amháin a chruthaíonn sí ann. Ní féidir léi aon rud a scriosadh, a bhogadh ná a roinnt. Fanann do chomhaid le do sholáthraí; ní chóipeáiltear áit ar bith eile iad.",
-        "ai": "Is féidir leis an aip seo an méid a chuir tú ar fáil do AI i do Privasys Drive a léamh agus a chuardach: na fillteáin a chuir tú ar siúl do AI, agus do Chuimhne. Ní fheiceann sí aon rud eile i do Drive, agus ní féidir léi aon rud a athrú, a scriosadh ná a chomhroinnt."
+        "ai": "Is féidir leis an aip seo an méid a chuir tú ar fáil do AI i do Privasys Drive a léamh agus a chuardach: na fillteáin a chuir tú ar siúl do AI, agus do Chuimhne. Ní fheiceann sí aon rud eile i do Drive, agus ní féidir léi aon rud a athrú, a scriosadh ná a chomhroinnt.",
+        "links": "Is féidir leis an aip seo naisc Privasys Drive a chomhroinneann daoine leat a oscailt, agus na comhaid a osclaíonn na naisc sin a léamh. Is féidir léi liosta na gcomhroinnt a d'oscail sí duit a fheiceáil freisin. Ní féidir léi nasc a oscailt a iarrann do shonraí nó íocaíocht: tagann siad sin chuig do fhón fós chun go gcinnfidh tú féin. Ní fheiceann sí an chuid eile de do Drive, agus ní féidir léi aon rud a athrú, a scriosadh ná a chomhroinnt. Tagann deireadh leis an gcead seo tar éis 90 lá, agus caithfidh an aip iarraidh ort arís ansin."
       }
     },
     "approve": "Ceadaigh",

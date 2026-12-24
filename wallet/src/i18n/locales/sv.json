@@ -363,7 +363,8 @@
       "meeting.transcripts": "{{permissions}} utskrifterna från dina möten i {{resource}}",
       "meeting.recording": "Slå på inspelning och transkribering för möten du är värd för i {{resource}}",
       "files.cloud": "{{permissions}} filerna i {{resource}}, via {{service}}",
-      "files.ai": "Läsa och söka i filerna du har gjort tillgängliga för AI i din Privasys Drive"
+      "files.ai": "Läsa och söka i filerna du har gjort tillgängliga för AI i din Privasys Drive",
+      "files.links": "Öppna länkar som andra delar med dig i Privasys Drive och läsa det de öppnar"
     },
     "permissionJoin": ", ",
     "permission": {
@@ -393,7 +394,8 @@
       },
       "files": {
         "cloud": "Den här appen kan läsa och söka i filerna på det här kontot och spara det den skapar i en enda mapp som den själv skapar där. Den kan inte radera, flytta eller dela något. Dina filer stannar hos din leverantör; de kopieras inte någon annanstans.",
-        "ai": "Den här appen kan läsa och söka i det du har gjort tillgängligt för AI i din Privasys Drive: mapparna du har aktiverat för AI och ditt Minne. Den ser inget annat i din Drive och kan inte ändra, radera eller dela något."
+        "ai": "Den här appen kan läsa och söka i det du har gjort tillgängligt för AI i din Privasys Drive: mapparna du har aktiverat för AI och ditt Minne. Den ser inget annat i din Drive och kan inte ändra, radera eller dela något.",
+        "links": "Den här appen kan öppna länkar till Privasys Drive som andra delar med dig och läsa filerna som länkarna öppnar. Den kan också se listan över delningar den har öppnat åt dig. Den kan inte öppna en länk som ber om dina uppgifter eller en betalning: de kommer fortfarande till din telefon så att du själv avgör. Den ser inte resten av din Drive och kan inte ändra, radera eller dela något. Den här behörigheten upphör efter 90 dagar, och appen måste då fråga dig igen."
       }
     },
     "approve": "Godkänn",

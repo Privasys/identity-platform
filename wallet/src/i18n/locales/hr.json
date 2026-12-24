@@ -396,7 +396,8 @@
       "meeting.transcripts": "{{permissions}} transkripte vaših sastanaka u {{resource}}",
       "meeting.recording": "Uključiti snimanje i transkripciju za sastanke koje vodite u {{resource}}",
       "files.cloud": "{{permissions}} datoteke u {{resource}}, putem {{service}}",
-      "files.ai": "Čitati i pretraživati datoteke koje ste na svom Privasys Driveu učinili dostupnima umjetnoj inteligenciji"
+      "files.ai": "Čitati i pretraživati datoteke koje ste na svom Privasys Driveu učinili dostupnima umjetnoj inteligenciji",
+      "files.links": "Otvaranje poveznica koje drugi dijele s vama u Privasys Driveu i čitanje onoga što otvaraju"
     },
     "permissionJoin": ", ",
     "permission": {
@@ -426,7 +427,8 @@
       },
       "files": {
         "cloud": "Ova aplikacija može čitati i pretraživati datoteke na ovom računu i spremati ono što proizvede u jednu mapu koju ondje stvori. Ne može ništa brisati, premještati ni dijeliti. Vaše datoteke ostaju kod vašeg pružatelja; nigdje se drugdje ne kopiraju.",
-        "ai": "Ova aplikacija može čitati i pretraživati ono što ste na svom Privasys Driveu učinili dostupnim umjetnoj inteligenciji: mape omogućene za UI i vašu Memoriju. Ne vidi ništa drugo na vašem Driveu i ne može ništa mijenjati, brisati ni dijeliti."
+        "ai": "Ova aplikacija može čitati i pretraživati ono što ste na svom Privasys Driveu učinili dostupnim umjetnoj inteligenciji: mape omogućene za UI i vašu Memoriju. Ne vidi ništa drugo na vašem Driveu i ne može ništa mijenjati, brisati ni dijeliti.",
+        "links": "Ova aplikacija može otvarati poveznice na Privasys Drive koje drugi dijele s vama i čitati datoteke koje te poveznice otvaraju. Može vidjeti i popis dijeljenja koja je otvorila za vas. Ne može otvoriti poveznicu koja traži vaše podatke ili plaćanje: o njima i dalje odlučujete na svom telefonu. Ne vidi ostatak vašeg Drivea i ne može ništa mijenjati, brisati ni dijeliti. Ovo dopuštenje istječe nakon 90 dana, a aplikacija vas tada mora ponovno pitati."
       }
     },
     "approve": "Odobri",

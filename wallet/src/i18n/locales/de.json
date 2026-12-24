@@ -363,7 +363,8 @@
       "meeting.transcripts": "Die Transkripte Ihrer Besprechungen in {{resource}}: {{permissions}}",
       "meeting.recording": "Aufzeichnung und Transkription für Besprechungen einschalten, die Sie in {{resource}} leiten",
       "files.cloud": "Die Dateien in {{resource}}, über {{service}}: {{permissions}}",
-      "files.ai": "Die Dateien lesen und durchsuchen, die Sie in Ihrem Privasys Drive für KI freigegeben haben"
+      "files.ai": "Die Dateien lesen und durchsuchen, die Sie in Ihrem Privasys Drive für KI freigegeben haben",
+      "files.links": "Links öffnen, die andere in Privasys Drive mit Ihnen teilen, und lesen, was sie öffnen"
     },
     "permissionJoin": ", ",
     "permission": {
@@ -393,7 +394,8 @@
       },
       "files": {
         "cloud": "Diese App kann die Dateien in diesem Konto lesen und durchsuchen und ihre Ergebnisse in einem einzigen Ordner speichern, den sie dort anlegt. Sie kann nichts löschen, verschieben oder teilen. Ihre Dateien bleiben bei Ihrem Anbieter; sie werden nirgendwo sonst kopiert.",
-        "ai": "Diese App kann lesen und durchsuchen, was Sie in Ihrem Privasys Drive für KI freigegeben haben: die für KI aktivierten Ordner und Ihr Gedächtnis. Sie sieht nichts anderes in Ihrem Drive und kann nichts ändern, löschen oder teilen."
+        "ai": "Diese App kann lesen und durchsuchen, was Sie in Ihrem Privasys Drive für KI freigegeben haben: die für KI aktivierten Ordner und Ihr Gedächtnis. Sie sieht nichts anderes in Ihrem Drive und kann nichts ändern, löschen oder teilen.",
+        "links": "Diese App kann Links zu Privasys Drive öffnen, die andere mit Ihnen teilen, und die Dateien lesen, die diese Links öffnen. Sie kann auch die Liste der Freigaben sehen, die sie für Sie geöffnet hat. Einen Link, der nach Ihren Angaben oder einer Zahlung fragt, kann sie nicht öffnen: Darüber entscheiden Sie weiterhin auf Ihrem Telefon. Den Rest Ihres Drive sieht sie nicht, und sie kann nichts ändern, löschen oder teilen. Diese Berechtigung endet nach 90 Tagen, danach muss die App Sie erneut fragen."
       }
     },
     "approve": "Genehmigen",

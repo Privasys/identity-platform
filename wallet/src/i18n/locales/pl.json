@@ -363,7 +363,8 @@
       "meeting.transcripts": "Transkrypcje Twoich spotkań w {{resource}}: {{permissions}}",
       "meeting.recording": "Włączyć nagrywanie i transkrypcję dla spotkań, które prowadzisz w {{resource}}",
       "files.cloud": "Pliki w {{resource}}, przez {{service}}: {{permissions}}",
-      "files.ai": "Odczyt i przeszukiwanie plików, które udostępniłeś AI w swoim Privasys Drive"
+      "files.ai": "Odczyt i przeszukiwanie plików, które udostępniłeś AI w swoim Privasys Drive",
+      "files.links": "Otwieranie linków, które inni udostępniają Ci w Privasys Drive, i odczyt tego, co otwierają"
     },
     "permissionJoin": ", ",
     "permission": {
@@ -393,7 +394,8 @@
       },
       "files": {
         "cloud": "Ta aplikacja może czytać i przeszukiwać pliki na tym koncie oraz zapisywać to, co tworzy, w jednym folderze, który tam założy. Nie może niczego usuwać, przenosić ani udostępniać. Twoje pliki pozostają u Twojego dostawcy; nie są nigdzie indziej kopiowane.",
-        "ai": "Ta aplikacja może odczytywać i przeszukiwać to, co udostępniłeś AI w swoim Privasys Drive: foldery włączone dla AI i Twoją Pamięć. Nie widzi niczego innego na Twoim Drive i nie może niczego zmieniać, usuwać ani udostępniać."
+        "ai": "Ta aplikacja może odczytywać i przeszukiwać to, co udostępniłeś AI w swoim Privasys Drive: foldery włączone dla AI i Twoją Pamięć. Nie widzi niczego innego na Twoim Drive i nie może niczego zmieniać, usuwać ani udostępniać.",
+        "links": "Ta aplikacja może otwierać linki do Privasys Drive, które inni Ci udostępniają, i odczytywać pliki, które te linki otwierają. Widzi też listę udostępnień, które otworzyła dla Ciebie. Nie może otworzyć linku, który prosi o Twoje dane lub płatność: o nich nadal decydujesz na telefonie. Nie widzi reszty Twojego Drive i nie może niczego zmieniać, usuwać ani udostępniać. To uprawnienie wygasa po 90 dniach, a aplikacja musi wtedy poprosić Cię ponownie."
       }
     },
     "approve": "Zatwierdź",

@@ -363,7 +363,8 @@
       "meeting.transcripts": "De transcripties van uw vergaderingen in {{resource}}: {{permissions}}",
       "meeting.recording": "Opname en transcriptie inschakelen voor vergaderingen die u organiseert in {{resource}}",
       "files.cloud": "De bestanden in {{resource}}, via {{service}}: {{permissions}}",
-      "files.ai": "De bestanden lezen en doorzoeken die u in uw Privasys Drive beschikbaar hebt gemaakt voor AI"
+      "files.ai": "De bestanden lezen en doorzoeken die u in uw Privasys Drive beschikbaar hebt gemaakt voor AI",
+      "files.links": "Links openen die anderen met u delen in Privasys Drive, en lezen wat ze openen"
     },
     "permissionJoin": ", ",
     "permission": {
@@ -393,7 +394,8 @@
       },
       "files": {
         "cloud": "Deze app kan de bestanden in dit account lezen en doorzoeken en wat ze maakt opslaan in één map die ze daar aanmaakt. Ze kan niets verwijderen, verplaatsen of delen. Uw bestanden blijven bij uw aanbieder; ze worden nergens anders gekopieerd.",
-        "ai": "Deze app kan lezen en doorzoeken wat u in uw Privasys Drive beschikbaar hebt gemaakt voor AI: de mappen die u voor AI hebt ingeschakeld en uw Geheugen. Ze ziet verder niets in uw Drive en kan niets wijzigen, verwijderen of delen."
+        "ai": "Deze app kan lezen en doorzoeken wat u in uw Privasys Drive beschikbaar hebt gemaakt voor AI: de mappen die u voor AI hebt ingeschakeld en uw Geheugen. Ze ziet verder niets in uw Drive en kan niets wijzigen, verwijderen of delen.",
+        "links": "Deze app kan Privasys Drive-links openen die anderen met u delen, en de bestanden lezen die deze links openen. Ze kan ook de lijst zien van gedeelde items die ze voor u heeft geopend. Ze kan geen link openen die om uw gegevens of een betaling vraagt: die komen nog steeds op uw telefoon, zodat u zelf beslist. Ze ziet de rest van uw Drive niet en kan niets wijzigen, verwijderen of delen. Deze toestemming loopt af na 90 dagen, waarna de app u opnieuw moet vragen."
       }
     },
     "approve": "Goedkeuren",

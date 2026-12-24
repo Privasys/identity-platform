@@ -396,7 +396,8 @@
       "meeting.transcripts": "Transcrierile ședințelor tale din {{resource}}: {{permissions}}",
       "meeting.recording": "Activarea înregistrării și transcrierii pentru ședințele pe care le organizezi în {{resource}}",
       "files.cloud": "Fișierele din {{resource}}, prin {{service}}: {{permissions}}",
-      "files.ai": "Citește și caută în fișierele pe care le-ai pus la dispoziția IA în Privasys Drive"
+      "files.ai": "Citește și caută în fișierele pe care le-ai pus la dispoziția IA în Privasys Drive",
+      "files.links": "Deschide linkurile pe care alții le partajează cu tine în Privasys Drive și citește ce deschid"
     },
     "permissionJoin": ", ",
     "permission": {
@@ -426,7 +427,8 @@
       },
       "files": {
         "cloud": "Această aplicație poate citi și căuta fișierele din acest cont și poate salva ce produce într-un singur dosar pe care îl creează acolo. Nu poate șterge, muta sau partaja nimic. Fișierele dvs. rămân la furnizorul dvs.; nu sunt copiate nicăieri altundeva.",
-        "ai": "Această aplicație poate citi și căuta în ce ai pus la dispoziția IA în Privasys Drive: dosarele activate pentru IA și Memoria ta. Nu vede nimic altceva din Drive-ul tău și nu poate modifica, șterge sau partaja nimic."
+        "ai": "Această aplicație poate citi și căuta în ce ai pus la dispoziția IA în Privasys Drive: dosarele activate pentru IA și Memoria ta. Nu vede nimic altceva din Drive-ul tău și nu poate modifica, șterge sau partaja nimic.",
+        "links": "Această aplicație poate deschide linkuri Privasys Drive pe care alții le partajează cu tine și poate citi fișierele pe care le deschid aceste linkuri. Poate vedea și lista partajărilor pe care le-a deschis pentru tine. Nu poate deschide un link care îți cere datele sau o plată: acelea ajung în continuare pe telefonul tău, ca să decizi tu. Nu vede restul Drive-ului tău și nu poate modifica, șterge sau partaja nimic. Această permisiune expiră după 90 de zile, iar aplicația trebuie apoi să te întrebe din nou."
       }
     },
     "approve": "Aprobă",

@@ -396,7 +396,8 @@
       "meeting.transcripts": "{{permissions}} trawsgrifiadau eich cyfarfodydd yn {{resource}}",
       "meeting.recording": "Troi recordio a thrawsgrifio ymlaen ar gyfer cyfarfodydd rydych chi'n eu cynnal yn {{resource}}",
       "files.cloud": "{{permissions}} y ffeiliau yn {{resource}}, drwy {{service}}",
-      "files.ai": "Darllen a chwilio'r ffeiliau a wnaethoch ar gael i AI yn eich Privasys Drive"
+      "files.ai": "Darllen a chwilio'r ffeiliau a wnaethoch ar gael i AI yn eich Privasys Drive",
+      "files.links": "Agor dolenni y mae pobl yn eu rhannu gyda chi yn Privasys Drive, a darllen yr hyn maen nhw'n ei agor"
     },
     "permissionJoin": ", ",
     "permission": {
@@ -426,7 +427,8 @@
       },
       "files": {
         "cloud": "Gall yr ap hwn ddarllen a chwilio'r ffeiliau yn y cyfrif hwn, a chadw'r hyn y mae'n ei gynhyrchu mewn un ffolder y mae'n ei chreu yno. Ni all ddileu, symud na rhannu dim. Mae eich ffeiliau'n aros gyda'ch darparwr; ni chânt eu copïo i unman arall.",
-        "ai": "Gall yr ap hwn ddarllen a chwilio'r hyn a wnaethoch ar gael i AI yn eich Privasys Drive: y ffolderi a alluogwyd gennych ar gyfer AI, a'ch Cof. Ni all weld dim byd arall yn eich Drive, ac ni all newid, dileu na rhannu dim."
+        "ai": "Gall yr ap hwn ddarllen a chwilio'r hyn a wnaethoch ar gael i AI yn eich Privasys Drive: y ffolderi a alluogwyd gennych ar gyfer AI, a'ch Cof. Ni all weld dim byd arall yn eich Drive, ac ni all newid, dileu na rhannu dim.",
+        "links": "Gall yr ap hwn agor dolenni Privasys Drive y mae pobl yn eu rhannu gyda chi, a darllen y ffeiliau y mae'r dolenni hynny'n eu hagor. Gall hefyd weld rhestr y pethau a rennir y mae wedi'u hagor i chi. Ni all agor dolen sy'n gofyn am eich manylion neu daliad: mae'r rheini'n dal i ddod i'ch ffôn i chi benderfynu arnyn nhw. Ni all weld gweddill eich Drive, ac ni all newid, dileu na rhannu dim. Daw'r caniatâd hwn i ben ar ôl 90 diwrnod, a rhaid i'r ap ofyn i chi eto wedyn."
       }
     },
     "approve": "Cymeradwyo",

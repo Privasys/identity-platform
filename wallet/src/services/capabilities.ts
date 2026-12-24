@@ -66,6 +66,13 @@ export const CAPABILITY_KINDS = [
     // changed. How an assistant reaches the holder's knowledge without sharing
     // an identifier with Drive: Drive takes the holder from this grant.
     'files.ai',
+    // Links other people share with the holder in Privasys Drive, opened by
+    // an assistant for the holder and read, and the list of shares it opened.
+    // Its own kind and its own card, never folded into files.ai: reading what
+    // the holder chose to make available to AI is not the same as opening
+    // whatever someone else sends them. A link that asks for the holder's
+    // details or a payment is still the holder's to decide, on the phone.
+    'files.links',
     // The holder's files in the asking app's OWN storage, locked with a key the
     // wallet holds. Unlike every kind above, the resource service is the app
     // itself, reached at the `service_url` its ask names, and the wallet sends
@@ -162,6 +169,9 @@ function errorCodeOf(body: string): string | undefined {
     }
 }
 
+/** Kinds that may only ever be read, whatever the request asks for. */
+const READ_ONLY_KINDS: ReadonlySet<CapabilityKind> = new Set<CapabilityKind>(['files.links']);
+
 function isPermission(v: unknown): v is Permission {
     return typeof v === 'string' && (PERMISSIONS as readonly string[]).includes(v);
 }
@@ -195,6 +205,12 @@ export function parsePendingCapability(raw: unknown): PendingCapability {
     if (perms.length === 0) throw new CapabilityError('request asks for no permissions');
     if (!perms.every(isPermission)) {
         throw new CapabilityError('request asks for a permission the wallet cannot describe');
+    }
+    // Kinds whose card says the app can change nothing. The card's words are
+    // the wallet's, so a request asking for more than reading would be minted
+    // wider than the sentence the holder approved.
+    if (READ_ONLY_KINDS.has(kind as CapabilityKind) && !(perms.length === 1 && perms[0] === 'read')) {
+        throw new CapabilityError('request asks for more than reading on a read-only kind');
     }
 
     const label = typeof cap['resource_label'] === 'string' ? cap['resource_label'].trim() : '';
@@ -316,6 +332,7 @@ const LIFETIME_SECONDS: Record<CapabilityKind, number | null> = {
     'meeting.recording': 30 * DAY,
     'files.cloud': 90 * DAY,
     'files.ai': 90 * DAY,
+    'files.links': 90 * DAY,
     // No expiry: it stands until revoked. An expiry here would not end the
     // app's access to anything the holder cares about; it would lock the
     // holder's own files away from the app they put them with, on a date they

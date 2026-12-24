@@ -73,6 +73,38 @@ describe('parsePendingCapability', () => {
         }
     });
 
+    // An assistant opening links shared with the holder asks for files.links,
+    // read only, and the wallet has its own words for it in every language.
+    it('accepts files.links for reading, and every locale explains it', () => {
+        const r = valid();
+        r.capability.kind = 'files.links';
+        r.capability.permissions = ['read'];
+        expect(parsePendingCapability(r).capability.kind).toBe('files.links');
+        const dir = require('path').join(__dirname, '..', 'i18n', 'locales');
+        for (const f of require('fs').readdirSync(dir)) {
+            const j = JSON.parse(require('fs').readFileSync(require('path').join(dir, f), 'utf8'));
+            expect(j.capability.explain.files.links).toBeTruthy();
+            expect(j.capability.resourceLineByKind['files.links']).toBeTruthy();
+        }
+    });
+
+    // The card says the app can change nothing, so anything wider than reading
+    // is refused rather than minted, and so is asking for nothing.
+    it.each([[[]], [['read', 'write']], [['write']], [['read', 'read']], [['delete']]])(
+        'refuses files.links asking for %j',
+        (perms) => {
+            const r = valid();
+            r.capability.kind = 'files.links';
+            r.capability.permissions = perms as string[];
+            expect(() => parsePendingCapability(r)).toThrow();
+        },
+    );
+
+    it('lets files.links last 90 days, set by the wallet', () => {
+        const now = Date.UTC(2026, 11, 24);
+        expect(expiryFor('files.links', now)).toBe(now / 1000 + 90 * 24 * 60 * 60);
+    });
+
     // An unknown kind has no wallet-owned explanation, so there is no honest
     // screen to draw for it. Refuse rather than render the raw string.
     it('refuses a kind it cannot explain', () => {

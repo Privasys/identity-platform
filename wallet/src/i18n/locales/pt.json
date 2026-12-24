@@ -363,7 +363,8 @@
       "meeting.transcripts": "{{permissions}} as transcrições das suas reuniões em {{resource}}",
       "meeting.recording": "Ligar a gravação e a transcrição das reuniões que organiza em {{resource}}",
       "files.cloud": "{{permissions}} os ficheiros em {{resource}}, através de {{service}}",
-      "files.ai": "Ler e pesquisar os ficheiros que disponibilizou à IA na sua Privasys Drive"
+      "files.ai": "Ler e pesquisar os ficheiros que disponibilizou à IA na sua Privasys Drive",
+      "files.links": "Abrir as ligações que outras pessoas partilham consigo na Privasys Drive e ler o que abrem"
     },
     "permissionJoin": ", ",
     "permission": {
@@ -393,7 +394,8 @@
       },
       "files": {
         "cloud": "Esta aplicação pode ler e pesquisar os ficheiros desta conta e guardar o que produz numa única pasta que cria aí. Não pode eliminar, mover nem partilhar nada. Os seus ficheiros ficam no seu fornecedor; não são copiados para mais lado nenhum.",
-        "ai": "Esta app pode ler e pesquisar o que disponibilizou à IA na sua Privasys Drive: as pastas que ativou para IA e a sua Memória. Não vê mais nada da sua Drive e não pode alterar, eliminar nem partilhar nada."
+        "ai": "Esta app pode ler e pesquisar o que disponibilizou à IA na sua Privasys Drive: as pastas que ativou para IA e a sua Memória. Não vê mais nada da sua Drive e não pode alterar, eliminar nem partilhar nada.",
+        "links": "Esta app pode abrir ligações da Privasys Drive que outras pessoas partilham consigo e ler os ficheiros que essas ligações abrem. Também pode ver a lista das partilhas que abriu por si. Não pode abrir uma ligação que peça os seus dados ou um pagamento: esses continuam a chegar ao seu telemóvel para que decida. Não vê mais nada da sua Drive e não pode alterar, eliminar nem partilhar nada. Esta permissão termina ao fim de 90 dias, e a app tem de lhe pedir de novo."
       }
     },
     "approve": "Aprovar",

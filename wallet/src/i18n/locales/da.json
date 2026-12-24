@@ -363,7 +363,8 @@
       "meeting.transcripts": "{{permissions}} udskrifterne af dine møder i {{resource}}",
       "meeting.recording": "Slå optagelse og transskription til for møder, du er vært for i {{resource}}",
       "files.cloud": "{{permissions}} filerne i {{resource}}, via {{service}}",
-      "files.ai": "Læs og søg i de filer, du har gjort tilgængelige for AI i dit Privasys Drive"
+      "files.ai": "Læs og søg i de filer, du har gjort tilgængelige for AI i dit Privasys Drive",
+      "files.links": "Åbn links, som andre deler med dig i Privasys Drive, og læs det, de åbner"
     },
     "permissionJoin": ", ",
     "permission": {
@@ -393,7 +394,8 @@
       },
       "files": {
         "cloud": "Denne app kan læse og søge i filerne på denne konto og gemme det, den laver, i én mappe, den selv opretter der. Den kan ikke slette, flytte eller dele noget. Dine filer bliver hos din udbyder; de kopieres ikke andre steder hen.",
-        "ai": "Denne app kan læse og søge i det, du har gjort tilgængeligt for AI i dit Privasys Drive: de mapper, du har slået til for AI, og din Hukommelse. Den kan ikke se andet i dit Drive, og den kan ikke ændre, slette eller dele noget."
+        "ai": "Denne app kan læse og søge i det, du har gjort tilgængeligt for AI i dit Privasys Drive: de mapper, du har slået til for AI, og din Hukommelse. Den kan ikke se andet i dit Drive, og den kan ikke ændre, slette eller dele noget.",
+        "links": "Denne app kan åbne links til Privasys Drive, som andre deler med dig, og læse de filer, som linkene åbner. Den kan også se listen over delinger, den har åbnet for dig. Den kan ikke åbne et link, der beder om dine oplysninger eller en betaling: dem får du stadig på din telefon, så du selv kan afgøre dem. Den kan ikke se resten af dit Drive, og den kan ikke ændre, slette eller dele noget. Denne tilladelse udløber efter 90 dage, og appen skal derefter spørge dig igen."
       }
     },
     "approve": "Godkend",

@@ -396,7 +396,8 @@
       "meeting.transcripts": "{{permissions}} it-traskrizzjonijiet tal-laqgħat tiegħek f'{{resource}}",
       "meeting.recording": "Tixgħel ir-reġistrazzjoni u t-traskrizzjoni għal-laqgħat li torganizza f'{{resource}}",
       "files.cloud": "{{permissions}} il-fajls f'{{resource}}, permezz ta' {{service}}",
-      "files.ai": "Taqra u tfittex fil-fajls li għamilt disponibbli għall-IA fil-Privasys Drive tiegħek"
+      "files.ai": "Taqra u tfittex fil-fajls li għamilt disponibbli għall-IA fil-Privasys Drive tiegħek",
+      "files.links": "Iftaħ links li nies jaqsmu miegħek fil-Privasys Drive, u aqra dak li jiftħu"
     },
     "permissionJoin": ", ",
     "permission": {
@@ -426,7 +427,8 @@
       },
       "files": {
         "cloud": "Din l-app tista' taqra u tfittex il-fajls f'dan il-kont, u ssejvja dak li tipproduċi f'folder wieħed li toħloq hemm. Ma tista' tħassar, tmexxi jew taqsam xejn. Il-fajls tiegħek jibqgħu għand il-fornitur tiegħek; ma jiġux ikkupjati mkien ieħor.",
-        "ai": "Din l-app tista’ taqra u tfittex f’dak li għamilt disponibbli għall-IA fil-Privasys Drive tiegħek: il-folders li ppermettejt għall-IA, u l-Memorja tiegħek. Ma tara xejn aktar fid-Drive tiegħek, u ma tista’ tbiddel, tħassar jew taqsam xejn."
+        "ai": "Din l-app tista’ taqra u tfittex f’dak li għamilt disponibbli għall-IA fil-Privasys Drive tiegħek: il-folders li ppermettejt għall-IA, u l-Memorja tiegħek. Ma tara xejn aktar fid-Drive tiegħek, u ma tista’ tbiddel, tħassar jew taqsam xejn.",
+        "links": "Din l-app tista’ tiftaħ links tal-Privasys Drive li nies jaqsmu miegħek, u taqra l-fajls li jiftħu dawk il-links. Tista’ tara wkoll il-lista tal-links maqsuma li fetħet għalik. Ma tistax tiftaħ link li jitlob id-dettalji tiegħek jew ħlas: dawk xorta jaslu fuq it-telefon tiegħek biex int tiddeċiedi. Ma tistax tara l-bqija tad-Drive tiegħek, u ma tistax tbiddel, tħassar jew taqsam xejn. Dan il-permess jintemm wara 90 jum, u l-app trid tistaqsik mill-ġdid."
       }
     },
     "approve": "Approva",

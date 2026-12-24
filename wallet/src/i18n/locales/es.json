@@ -363,7 +363,8 @@
       "meeting.transcripts": "{{permissions}} las transcripciones de tus reuniones en {{resource}}",
       "meeting.recording": "Activar la grabación y la transcripción de las reuniones que organizas en {{resource}}",
       "files.cloud": "{{permissions}} los archivos de {{resource}}, a través de {{service}}",
-      "files.ai": "Leer y buscar en los archivos que has puesto a disposición de la IA en tu Privasys Drive"
+      "files.ai": "Leer y buscar en los archivos que has puesto a disposición de la IA en tu Privasys Drive",
+      "files.links": "Abrir los enlaces que otras personas comparten contigo en Privasys Drive y leer lo que abren"
     },
     "permissionJoin": ", ",
     "permission": {
@@ -393,7 +394,8 @@
       },
       "files": {
         "cloud": "Esta aplicación puede leer y buscar los archivos de esta cuenta y guardar lo que produce en una sola carpeta que crea allí. No puede eliminar, mover ni compartir nada. Tus archivos se quedan con tu proveedor; no se copian a ningún otro sitio.",
-        "ai": "Esta app puede leer y buscar en lo que has puesto a disposición de la IA en tu Privasys Drive: las carpetas que has activado para IA y tu Memoria. No puede ver nada más de tu Drive, y no puede cambiar, borrar ni compartir nada."
+        "ai": "Esta app puede leer y buscar en lo que has puesto a disposición de la IA en tu Privasys Drive: las carpetas que has activado para IA y tu Memoria. No puede ver nada más de tu Drive, y no puede cambiar, borrar ni compartir nada.",
+        "links": "Esta app puede abrir enlaces de Privasys Drive que otras personas comparten contigo y leer los archivos que esos enlaces abren. También puede ver la lista de elementos compartidos que ha abierto por ti. No puede abrir un enlace que pida tus datos o un pago: esos siguen llegando a tu teléfono para que decidas tú. No puede ver el resto de tu Drive, y no puede cambiar, borrar ni compartir nada. Este permiso termina a los 90 días, y la app tendrá que pedírtelo de nuevo."
       }
     },
     "approve": "Aprobar",

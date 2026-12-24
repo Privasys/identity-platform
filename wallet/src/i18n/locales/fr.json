@@ -363,7 +363,8 @@
       "meeting.transcripts": "{{permissions}} les transcriptions de vos réunions dans {{resource}}",
       "meeting.recording": "Activer l'enregistrement et la transcription des réunions que vous organisez dans {{resource}}",
       "files.cloud": "{{permissions}} les fichiers de {{resource}}, via {{service}}",
-      "files.ai": "Lire et rechercher dans les fichiers que vous avez rendus accessibles à l'IA dans votre Privasys Drive"
+      "files.ai": "Lire et rechercher dans les fichiers que vous avez rendus accessibles à l'IA dans votre Privasys Drive",
+      "files.links": "Ouvrir les liens que d'autres personnes partagent avec vous dans Privasys Drive et lire ce qu'ils ouvrent"
     },
     "permissionJoin": ", ",
     "permission": {
@@ -393,7 +394,8 @@
       },
       "files": {
         "cloud": "Cette application peut lire et rechercher les fichiers de ce compte, et enregistrer ce qu'elle produit dans un seul dossier qu'elle y crée. Elle ne peut rien supprimer, déplacer ni partager. Vos fichiers restent chez votre fournisseur ; ils ne sont copiés nulle part ailleurs.",
-        "ai": "Cette app peut lire et rechercher dans ce que vous avez rendu accessible à l'IA dans votre Privasys Drive : les dossiers activés pour l'IA et votre Mémoire. Elle ne voit rien d'autre de votre Drive et ne peut rien modifier, supprimer ni partager."
+        "ai": "Cette app peut lire et rechercher dans ce que vous avez rendu accessible à l'IA dans votre Privasys Drive : les dossiers activés pour l'IA et votre Mémoire. Elle ne voit rien d'autre de votre Drive et ne peut rien modifier, supprimer ni partager.",
+        "links": "Cette app peut ouvrir les liens Privasys Drive que d'autres personnes partagent avec vous et lire les fichiers que ces liens ouvrent. Elle peut aussi voir la liste des partages qu'elle a ouverts pour vous. Elle ne peut pas ouvrir un lien qui demande vos informations ou un paiement : ceux-ci arrivent toujours sur votre téléphone pour que vous décidiez. Elle ne voit pas le reste de votre Drive et ne peut rien modifier, supprimer ni partager. Cette autorisation prend fin après 90 jours, et l'app doit alors vous la redemander."
       }
     },
     "approve": "Approuver",

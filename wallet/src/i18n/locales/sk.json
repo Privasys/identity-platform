@@ -396,7 +396,8 @@
       "meeting.transcripts": "{{permissions}} prepisy vašich stretnutí v {{resource}}",
       "meeting.recording": "Zapnúť nahrávanie a prepis pri stretnutiach, ktoré organizujete v {{resource}}",
       "files.cloud": "{{permissions}} súbory v {{resource}}, cez {{service}}",
-      "files.ai": "Čítať a prehľadávať súbory, ktoré ste vo svojom Privasys Drive sprístupnili AI"
+      "files.ai": "Čítať a prehľadávať súbory, ktoré ste vo svojom Privasys Drive sprístupnili AI",
+      "files.links": "Otvárať odkazy, ktoré s vami ľudia zdieľajú v Privasys Drive, a čítať, čo otvárajú"
     },
     "permissionJoin": ", ",
     "permission": {
@@ -426,7 +427,8 @@
       },
       "files": {
         "cloud": "Táto aplikácia môže čítať a prehľadávať súbory v tomto účte a ukladať, čo vytvorí, do jediného priečinka, ktorý tam založí. Nemôže nič mazať, presúvať ani zdieľať. Vaše súbory zostávajú u vášho poskytovateľa; nikam inam sa nekopírujú.",
-        "ai": "Táto aplikácia môže čítať a prehľadávať to, čo ste vo svojom Privasys Drive sprístupnili AI: priečinky povolené pre AI a vašu Pamäť. Nič iné vo vašom Drive nevidí a nemôže nič meniť, mazať ani zdieľať."
+        "ai": "Táto aplikácia môže čítať a prehľadávať to, čo ste vo svojom Privasys Drive sprístupnili AI: priečinky povolené pre AI a vašu Pamäť. Nič iné vo vašom Drive nevidí a nemôže nič meniť, mazať ani zdieľať.",
+        "links": "Táto aplikácia môže otvárať odkazy na Privasys Drive, ktoré s vami ľudia zdieľajú, a čítať súbory, ktoré tieto odkazy otvárajú. Vidí aj zoznam zdieľaní, ktoré pre vás otvorila. Nemôže otvoriť odkaz, ktorý žiada vaše údaje alebo platbu: o tých stále rozhodujete na telefóne. Zvyšok vášho Drive nevidí a nemôže nič meniť, mazať ani zdieľať. Toto povolenie sa končí po 90 dňoch a aplikácia sa vás potom musí opýtať znova."
       }
     },
     "approve": "Schváliť",

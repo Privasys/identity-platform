@@ -418,7 +418,8 @@
       },
       "files": {
         "cloud": "This app can read and search the files in this account, and save what it produces into one folder it creates there. It cannot delete, move or share anything. Your files stay with your provider; they are not copied anywhere else.",
-        "ai": "This app can read and search what you made available to AI in your Privasys Drive: the folders you enabled for AI, and your Memory. It cannot see anything else in your Drive, and it cannot change, delete or share anything."
+        "ai": "This app can read and search what you made available to AI in your Privasys Drive: the folders you enabled for AI, and your Memory. It cannot see anything else in your Drive, and it cannot change, delete or share anything.",
+        "links": "This app can open Privasys Drive links that people share with you, and read the files those links open. It can also see the list of shares it has opened for you. It cannot open a link that asks for your details or a payment: those still come to your phone for you to decide. It cannot see the rest of your Drive, and it cannot change, delete or share anything. This permission ends after 90 days, and the app must then ask you again."
       }
     },
     "approve": "Approve",
@@ -438,7 +439,8 @@
       "meeting.transcripts": "{{permissions}} the transcripts of your meetings in {{resource}}",
       "meeting.recording": "Switch on recording and transcription for meetings you host in {{resource}}",
       "files.cloud": "{{permissions}} the files in {{resource}}, through {{service}}",
-      "files.ai": "Read and search the files you made available to AI in your Privasys Drive"
+      "files.ai": "Read and search the files you made available to AI in your Privasys Drive",
+      "files.links": "Open links people share with you in Privasys Drive, and read what they open"
     },
     "setup": {
       "preparing": "Preparing the next step",

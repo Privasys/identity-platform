@@ -206,14 +206,14 @@ func (reg *Registry) GiveOwnSector(clientID string) error {
 // will come from once it is given its own: what POST /admin/subjects/for
 // computes, so the site's re-key matches the subjects after the move.
 func (reg *Registry) ProspectiveSubjectSector(clientID string) (string, error) {
+	if _, err := reg.Get(clientID); err != nil {
+		return "", err
+	}
 	if s := reg.SectorOf(clientID); s != "" {
 		return s, nil
 	}
 	if !reg.subjectRootLoaded {
 		return "", ErrNoSubjectRoot
-	}
-	if _, err := reg.Get(clientID); err != nil {
-		return "", err
 	}
 	return tokens.SectorOnSubjectRoot(clientID), nil
 }
@@ -791,8 +791,38 @@ func HandleSetAnyAppAudience(reg *Registry, adminToken string) http.HandlerFunc 
 	}
 }
 
-// SectorOf returns a client's sector, or "" (shared) for an unknown client.
+// Pseudo-clients: session and token kinds that are not registered clients
+// and see the account itself (the shared sector). They are named here, so
+// that any other id the registry does not hold gets no subject at all.
+// sessions (APIKeyClientID, AppKeyClientID, WalletToolClientID) and spend
+// (SessionClientPrefix) keep their own constants; cmd/idp's test checks they
+// match these.
+const (
+	PseudoClientAPIKey      = "api-key"
+	PseudoClientAppKey      = "app-key"
+	PseudoClientWalletTool  = "privasys-wallet"
+	PseudoClientSpendPrefix = "spend:"
+)
+
+// isSharedPseudoClient reports an id that stands for no registered client and
+// sees the account: no client at all (an app no client claims), or one of the
+// pseudo-clients above.
+func isSharedPseudoClient(clientID string) bool {
+	switch clientID {
+	case "", PseudoClientAPIKey, PseudoClientAppKey, PseudoClientWalletTool:
+		return true
+	}
+	return strings.HasPrefix(clientID, PseudoClientSpendPrefix)
+}
+
+// SectorOf returns the sector string a client's subjects are derived with
+// (tokens.Issuer.SubjectFor). A pseudo-client sees the account (""); any other
+// client the registry does not hold gets tokens.UnusableSector, so no subject
+// and no token: never the account id by default.
 func (reg *Registry) SectorOf(clientID string) string {
+	if isSharedPseudoClient(clientID) {
+		return ""
+	}
 	// An origin client is never stored: its sector is its own id, as Get says.
 	if IsOriginClientID(clientID) {
 		if c, err := originClient(clientID); err == nil {
@@ -801,7 +831,9 @@ func (reg *Registry) SectorOf(clientID string) string {
 		return tokens.UnusableSector
 	}
 	var sector, root string
-	_ = reg.db.QueryRow("SELECT sector, subject_root FROM clients WHERE client_id = ?", clientID).Scan(&sector, &root)
+	if err := reg.db.QueryRow("SELECT sector, subject_root FROM clients WHERE client_id = ?", clientID).Scan(&sector, &root); err != nil {
+		return tokens.UnusableSector
+	}
 	return subjectSector(sector, root)
 }
 

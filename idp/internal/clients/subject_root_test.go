@@ -207,12 +207,26 @@ func TestProspectiveSubjectsEqualTheSubjectsAfterTheMove(t *testing.T) {
 		t.Fatalf("planned %q, after %q", planned, after)
 	}
 
-	for _, id := range []string{"spend:0123456789abcdef0123456789abcdef", "api-key", "nobody"} {
+	// The pseudo-clients, and no client at all, see the account; any other id
+	// the registry does not hold (a deleted client, a made-up one) gets no
+	// subject, so no token: never the account id by default.
+	for _, id := range []string{"", "spend:0123456789abcdef0123456789abcdef", "api-key", "app-key", "privasys-wallet"} {
 		if s := reg.SectorOf(id); s != "" {
-			t.Errorf("%s: sector %q", id, s)
+			t.Errorf("%q: sector %q", id, s)
 		}
 		if got := iss.SubjectFor("acct-1", reg.SectorOf(id)); got != "acct-1" {
-			t.Errorf("%s: subject %q changed", id, got)
+			t.Errorf("%q: subject %q changed", id, got)
+		}
+	}
+	for _, id := range []string{"nobody", "register", "spend", "api-keys", "Privasys-wallet"} {
+		if s := reg.SectorOf(id); s != tokens.UnusableSector {
+			t.Errorf("%q: sector %q, want unusable", id, s)
+		}
+		if got := iss.SubjectFor("acct-1", reg.SectorOf(id)); got != "" {
+			t.Errorf("%q: subject %q, want none", id, got)
+		}
+		if _, err := reg.ProspectiveSubjectSector(id); err == nil {
+			t.Errorf("%q: a mapping was given for a client that does not exist", id)
 		}
 	}
 }

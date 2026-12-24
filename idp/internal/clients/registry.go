@@ -1093,7 +1093,7 @@ func HandleSetSpendJWKS(reg *Registry, adminToken string) http.HandlerFunc {
 //	                           whose cross-app dependencies have not moved yet
 //
 // Switching changes the "sub" the client sees for every user it has, so the
-// client's data is re-keyed first (POST /internal/subjects/for gives the
+// client's data is re-keyed first (POST /admin/subjects/for gives the
 // mapping), never as a side effect.
 func HandleSetSubjectMode(reg *Registry, adminToken string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

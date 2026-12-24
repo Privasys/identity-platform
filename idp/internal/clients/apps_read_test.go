@@ -85,3 +85,33 @@ func TestClientAppsReadRefusesWithoutTheToken(t *testing.T) {
 		}
 	}
 }
+
+// resolve-rp is on the same check: a missing or wrong token is refused, and
+// with no token configured every call is refused (it used to open).
+func TestResolveRPRefusesWithoutTheToken(t *testing.T) {
+	reg := newTestRegistry(t)
+	call := func(h http.HandlerFunc, auth string) int {
+		req := httptest.NewRequest("GET", "/internal/clients/resolve-rp?rp_id=nobody", nil)
+		if auth != "" {
+			req.Header.Set("Authorization", auth)
+		}
+		rec := httptest.NewRecorder()
+		h(rec, req)
+		return rec.Code
+	}
+	h := HandleResolveRP(reg, testMgmtToken)
+	for _, auth := range []string{"", "Bearer wrong", "Basic " + testMgmtToken, "Xearer " + testMgmtToken} {
+		if code := call(h, auth); code != http.StatusUnauthorized {
+			t.Errorf("auth %q: %d", auth, code)
+		}
+	}
+	if code := call(h, "Bearer "+testMgmtToken); code != http.StatusNotFound {
+		t.Fatalf("the right token: %d", code)
+	}
+	open := HandleResolveRP(reg, "")
+	for _, auth := range []string{"", "Bearer ", "Bearer anything"} {
+		if code := call(open, auth); code != http.StatusUnauthorized {
+			t.Errorf("no token configured, auth %q: %d", auth, code)
+		}
+	}
+}

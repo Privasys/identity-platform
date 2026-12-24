@@ -857,12 +857,11 @@ func (reg *Registry) ResolveByRPID(rpID string) (*Client, error) {
 // token: the management-service calls this to price an API-fee sponsor call.
 func HandleResolveRP(reg *Registry, mgmtToken string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if mgmtToken != "" {
-			auth := r.Header.Get("Authorization")
-			if len(auth) < 8 || auth[7:] != mgmtToken {
-				http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
-				return
-			}
+		// The control plane's own token, refused when none is configured
+		// (mgmtTokenOK): never open.
+		if !mgmtTokenOK(r, mgmtToken) {
+			http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
+			return
 		}
 		rpID := r.URL.Query().Get("rp_id")
 		client, err := reg.ResolveByRPID(rpID)

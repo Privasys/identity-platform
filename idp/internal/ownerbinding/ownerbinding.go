@@ -92,9 +92,22 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		AppID string `json:"app_id"`
+		// For: "app" (the default) makes the statement out to the site;
+		// "control-plane" makes it out to the control plane, which accepts it
+		// on data-keys/grant only.
+		For string `json:"for"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req); err != nil {
 		refuse(w, http.StatusBadRequest, "app_id is required", client, "body")
+		return
+	}
+	forCP := false
+	switch req.For {
+	case "", "app":
+	case "control-plane":
+		forCP = true
+	default:
+		refuse(w, http.StatusBadRequest, "for is app or control-plane", client, "for")
 		return
 	}
 	app := clients.NormaliseAppID(req.AppID)
@@ -121,12 +134,16 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusTooManyRequests, "too many owner bindings for this session", client, "rate")
 		return
 	}
-	statement, _, err := h.iss.IssueOwnerBinding(tokens.OwnerBinding{AppID: app, AppSub: issued, Account: account})
+	statement, _, err := h.iss.IssueOwnerBinding(tokens.OwnerBinding{AppID: app, AppSub: issued, Account: account, ForControlPlane: forCP, SID: sid})
 	if err != nil {
 		refuse(w, http.StatusInternalServerError, "internal error", client, "issue")
 		return
 	}
-	log.Printf("owner-binding: issued client=%q app=%s", client, app)
+	kind := "app"
+	if forCP {
+		kind = "control-plane"
+	}
+	log.Printf("owner-binding: issued client=%q app=%s for=%s", client, app, kind)
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	_ = json.NewEncoder(w).Encode(map[string]any{"statement": statement, "expires_in": int(tokens.OwnerBindingTTL.Seconds())})

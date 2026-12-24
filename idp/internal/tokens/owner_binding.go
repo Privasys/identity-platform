@@ -31,6 +31,12 @@ const (
 	OwnerBindingPurpose = "privasys-owner-binding/v1"
 	// OwnerBindingAudiencePrefix starts its audience: "...app:<32 hex>".
 	OwnerBindingAudiencePrefix = "privasys-owner-binding:app:"
+	// OwnerBindingControlPlaneAudience is the audience of the statement made
+	// out to the control plane: it accepts it on data-keys/grant only, in place
+	// of a platform token, to create the person's key for account.
+	OwnerBindingControlPlaneAudience = "privasys-owner-binding:control-plane"
+	// OwnerBindingControlPlanePurpose is that statement's purpose claim.
+	OwnerBindingControlPlanePurpose = "data-key-grant"
 	// OwnerBindingTTL is its lifetime.
 	OwnerBindingTTL = 300 * time.Second
 )
@@ -40,6 +46,11 @@ type OwnerBinding struct {
 	AppID   string // the app, 32 lowercase hex
 	AppSub  string // the person's subject at the site
 	Account string // the account behind it
+	// ForControlPlane makes the statement out to the control plane
+	// (OwnerBindingControlPlaneAudience, with the app and the session in
+	// claims of their own) instead of to the site.
+	ForControlPlane bool
+	SID             string // the session, for the control plane's ended-session check
 }
 
 // IssueOwnerBinding signs an owner-binding statement and returns it with its
@@ -48,13 +59,16 @@ func (iss *Issuer) IssueOwnerBinding(b OwnerBinding) (statement, jti string, err
 	if b.AppID == "" || b.AppSub == "" || b.Account == "" || b.AppSub == b.Account {
 		return "", "", errors.New("owner binding: app, subject and account are required, and the subject is not the account")
 	}
+	if b.ForControlPlane && b.SID == "" {
+		return "", "", errors.New("owner binding: a statement for the control plane names its session")
+	}
 	id := make([]byte, 16)
 	if _, err := rand.Read(id); err != nil {
 		return "", "", err
 	}
 	jti = hex.EncodeToString(id)
 	now := time.Now()
-	statement, err = iss.signTyp(map[string]interface{}{
+	claims := map[string]interface{}{
 		"iss":     iss.issuerURL,
 		"aud":     OwnerBindingAudiencePrefix + b.AppID,
 		"purpose": OwnerBindingPurpose,
@@ -63,6 +77,13 @@ func (iss *Issuer) IssueOwnerBinding(b OwnerBinding) (statement, jti string, err
 		"jti":     jti,
 		"iat":     now.Unix(),
 		"exp":     now.Add(OwnerBindingTTL).Unix(),
-	}, OwnerBindingTyp)
+	}
+	if b.ForControlPlane {
+		claims["aud"] = OwnerBindingControlPlaneAudience
+		claims["purpose"] = OwnerBindingControlPlanePurpose
+		claims["app_id"] = b.AppID
+		claims["sid"] = b.SID
+	}
+	statement, err = iss.signTyp(claims, OwnerBindingTyp)
 	return statement, jti, err
 }

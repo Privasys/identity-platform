@@ -261,3 +261,91 @@ func TestOwnerBindingLimiterForgets(t *testing.T) {
 		t.Fatal("the old session's limit did not lapse")
 	}
 }
+
+func callBody(h http.Handler, bearer, body string) (int, map[string]any) {
+	req := httptest.NewRequest("POST", "/session/owner-binding", strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+bearer)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	var out map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &out)
+	return rec.Code, out
+}
+
+func claimsOf(t *testing.T, out map[string]any) (map[string]any, jwt.MapClaims) {
+	t.Helper()
+	st, _ := out["statement"].(string)
+	parsed, _, err := jwt.NewParser().ParseUnverified(st, jwt.MapClaims{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return parsed.Header, parsed.Claims.(jwt.MapClaims)
+}
+
+// "for":"control-plane": the same checks, a statement made out to the control
+// plane with the app and the session in claims of their own; the app kind is
+// unchanged; an unknown kind is refused; the hourly limit is shared.
+func TestOwnerBindingForControlPlane(t *testing.T) {
+	e := newEnv(t)
+	h := New(e.iss, e.reg, e.sess, []string{"privasys-drive"})
+	sid, tok := e.session(t, "privasys-drive")
+	driveSub := e.iss.SubjectFor(account, e.reg.SectorOf("privasys-drive"))
+
+	code, out := callBody(h, tok, `{"app_id":"`+driveApp+`","for":"control-plane"}`)
+	if code != http.StatusOK {
+		t.Fatalf("control-plane statement: %d %v", code, out)
+	}
+	hdr, c := claimsOf(t, out)
+	if hdr["typ"] != tokens.OwnerBindingTyp || c["aud"] != tokens.OwnerBindingControlPlaneAudience ||
+		c["purpose"] != tokens.OwnerBindingControlPlanePurpose || c["app_id"] != driveApp || c["sid"] != sid ||
+		c["account"] != account || c["app_sub"] != driveSub || len(c["jti"].(string)) != 32 {
+		t.Fatalf("control-plane statement: %v %v", hdr, c)
+	}
+	for _, k := range []string{"sub", "typ", "roles"} {
+		if _, has := c[k]; has {
+			t.Fatalf("the control-plane statement carries %s", k)
+		}
+	}
+	if exp, iat := c["exp"].(float64), c["iat"].(float64); exp-iat != tokens.OwnerBindingTTL.Seconds() {
+		t.Fatalf("lifetime %v", exp-iat)
+	}
+	st := out["statement"].(string)
+	if _, err := e.iss.VerifyAccessToken(st); err == nil {
+		t.Fatal("VerifyAccessToken took the control-plane statement")
+	}
+	if _, err := e.iss.VerifyAccessTokenFor(st, func(string) bool { return true }); err == nil {
+		t.Fatal("VerifyAccessTokenFor took the control-plane statement")
+	}
+
+	// The app kind, explicit or by default, is unchanged: no app_id, no sid.
+	for _, body := range []string{`{"app_id":"` + driveApp + `"}`, `{"app_id":"` + driveApp + `","for":"app"}`} {
+		code, out := callBody(h, tok, body)
+		if code != http.StatusOK {
+			t.Fatalf("app statement %s: %d", body, code)
+		}
+		_, c := claimsOf(t, out)
+		if c["aud"] != tokens.OwnerBindingAudiencePrefix+driveApp || c["purpose"] != tokens.OwnerBindingPurpose {
+			t.Fatalf("app statement: %v", c)
+		}
+		if _, has := c["sid"]; has {
+			t.Fatal("the app statement carries the session")
+		}
+		if _, has := c["app_id"]; has {
+			t.Fatal("the app statement carries app_id")
+		}
+	}
+	if code, _ := callBody(h, tok, `{"app_id":"`+driveApp+`","for":"vault"}`); code != http.StatusBadRequest {
+		t.Fatalf("an unknown kind: %d", code)
+	}
+	// Three issued so far on this session; two more of either kind, then none.
+	for _, kind := range []string{"control-plane", "app"} {
+		if code, _ := callBody(h, tok, `{"app_id":"`+driveApp+`","for":"`+kind+`"}`); code != http.StatusOK {
+			t.Fatalf("%s within the limit: %d", kind, code)
+		}
+	}
+	for _, kind := range []string{"control-plane", "app"} {
+		if code, _ := callBody(h, tok, `{"app_id":"`+driveApp+`","for":"`+kind+`"}`); code != http.StatusTooManyRequests {
+			t.Fatalf("%s past the shared limit: %d", kind, code)
+		}
+	}
+}

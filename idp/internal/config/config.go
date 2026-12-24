@@ -23,6 +23,10 @@ type Config struct {
 	// their own (tokens.UseDerivationRoot), so the token key can be replaced.
 	DerivationRootPath     string // the root's file; empty: derive from the token key's scalar
 	DerivationRootRequired bool   // a missing file stops the start; set before the token key is replaced
+	// The subject root (tokens.UseSubjectRoot): the subjects of every client
+	// given its own sector since it exists. Never created by the IdP.
+	SubjectRootPath     string // the root's file; absent: no client can be given its own subjects
+	SubjectRootRequired bool   // a missing file stops the start
 
 	// Public keys published and accepted beside the token key, for replacing
 	// it without a gap (tokens.UseOtherTokenKeys). Empty: none.
@@ -145,6 +149,8 @@ func Load() *Config {
 
 		DerivationRootPath:     envStr("IDP_DERIVATION_ROOT_FILE", "/data/derivation-root.key"),
 		DerivationRootRequired: envStr("IDP_DERIVATION_ROOT_REQUIRED", "") == "true",
+		SubjectRootPath:        envStr("IDP_SUBJECT_ROOT_FILE", "/data/subject-root.key"),
+		SubjectRootRequired:    envStr("IDP_SUBJECT_ROOT_REQUIRED", "") == "true",
 		OtherTokenKeysPath:     envStr("IDP_OTHER_TOKEN_KEYS_FILE", ""),
 
 		VoucherKeyPath:      envStr("IDP_VOUCHER_KEY_FILE", ""),

@@ -92,6 +92,14 @@ func migrate(db *sql.DB) error {
 			created_at  DATETIME DEFAULT CURRENT_TIMESTAMP
 		);
 
+		-- The check value of the subject root (tokens.UseSubjectRoot), the
+		-- same way: one row, written once.
+		CREATE TABLE IF NOT EXISTS subject_root (
+			id          INTEGER PRIMARY KEY CHECK (id = 1),
+			check_value TEXT NOT NULL,
+			created_at  DATETIME DEFAULT CURRENT_TIMESTAMP
+		);
+
 		-- FIDO2 credentials (one user can have multiple).
 		CREATE TABLE IF NOT EXISTS credentials (
 			credential_id TEXT PRIMARY KEY,  -- base64url-encoded
@@ -389,6 +397,12 @@ func migrate(db *sql.DB) error {
 		// and a voucher addressed to the one app the person connects to, in
 		// the subject that app knows them by. Set by an operator only.
 		{"any_app_audience", "ALTER TABLE clients ADD COLUMN any_app_audience INTEGER NOT NULL DEFAULT 0"},
+		// Which root a client's own subjects come from (tokens/subject.go):
+		// v1 the derivation root, v2 the subject root. Added as v1, so every
+		// client that already had its own sector keeps the subjects it has.
+		// Only clients.Registry's gate writes v2, when it gives a client its
+		// own sector; nothing writes v1 after this.
+		{"subject_root", "ALTER TABLE clients ADD COLUMN subject_root TEXT NOT NULL DEFAULT 'v1' CHECK (subject_root IN ('v1', 'v2'))"},
 	} {
 		if !clientCols[add.col] {
 			if _, err = db.Exec(add.ddl); err != nil {

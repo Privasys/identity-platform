@@ -41,6 +41,7 @@ func newDeviceTestEnv(t *testing.T) (*clients.Registry, *store.DB, *tokens.Issue
 	}
 
 	reg := clients.NewRegistry(db)
+	loadTestSubjectRoot(t, dir, db, iss, reg)
 	if _, err := reg.RegisterWithID("privasys-cli", "Privasys CLI",
 		[]string{"https://privasys.id/device"}, "", []string{"email", "name"}); err != nil {
 		t.Fatalf("register client: %v", err)

@@ -38,6 +38,7 @@ func newSignInEnv(t *testing.T) (*clients.Registry, *store.DB, *tokens.Issuer) {
 		t.Fatal(err)
 	}
 	reg := clients.NewRegistry(db)
+	loadTestSubjectRoot(t, dir, db, iss, reg)
 	if err := reg.EnsureInsightsClient(); err != nil {
 		t.Fatal(err)
 	}

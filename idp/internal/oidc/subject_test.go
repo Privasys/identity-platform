@@ -4,16 +4,21 @@
 package oidc
 
 import (
+	"crypto/rand"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/Privasys/idp/internal/store"
+	"github.com/Privasys/idp/internal/clients"
 	idpsessions "github.com/Privasys/idp/internal/sessions"
+	"github.com/Privasys/idp/internal/store"
 	"github.com/Privasys/idp/internal/tokens"
 )
 
@@ -53,7 +58,7 @@ func signInWith(t *testing.T, userID, sector string, platform bool) signedIn {
 	t.Helper()
 	reg, db, iss := newDeviceTestEnv(t)
 	if sector != "" {
-		if err := reg.SetSector("privasys-cli", sector); err != nil {
+		if err := pinV1Sector(db, "privasys-cli", sector); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -206,4 +211,30 @@ func TestAPlatformClientWithItsOwnSubjects(t *testing.T) {
 	if info := userinfo(t, s); info["roles"] == nil {
 		t.Fatal("userinfo dropped a platform client's roles")
 	}
+}
+
+// pinV1Sector puts a client in a sector on the derivation root, as the
+// subject_root migration leaves a client that had its own sector before the
+// subject root existed. Only tests write v1 sectors directly.
+func pinV1Sector(db *store.DB, clientID, sector string) error {
+	_, err := db.Exec("UPDATE clients SET sector = ?, subject_root = 'v1' WHERE client_id = ?", sector, clientID)
+	return err
+}
+
+// loadTestSubjectRoot gives the test IdP a subject root, as production has
+// from the start that introduces it.
+func loadTestSubjectRoot(t *testing.T, dir string, db *store.DB, iss *tokens.Issuer, reg *clients.Registry) {
+	t.Helper()
+	root := make([]byte, 32)
+	if _, err := rand.Read(root); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "subject-root.key")
+	if err := os.WriteFile(path, []byte(hex.EncodeToString(root)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := iss.UseSubjectRoot(path, true, db); err != nil {
+		t.Fatal(err)
+	}
+	reg.SetSubjectRootLoaded(true)
 }

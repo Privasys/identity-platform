@@ -26,7 +26,11 @@ const maxSubjectBatch = 500
 // HandleSubjectsFor serves POST /admin/subjects/for
 // {"client_id": "...", "accounts": ["..."]} → {"subjects": {"<account>": "<sub>"}}:
 // the subject each account will have at a client that has its own.
-func HandleSubjectsFor(issuer *tokens.Issuer, adminToken string) http.HandlerFunc {
+//
+// sectorOf gives the sector the client's subjects come from, or will come
+// from once it is given its own (clients.Registry.ProspectiveSubjectSector):
+// the subject root for a client not yet moved.
+func HandleSubjectsFor(issuer *tokens.Issuer, sectorOf func(clientID string) (string, error), adminToken string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !checkAdmin(w, r, adminToken) {
 			return
@@ -43,9 +47,19 @@ func HandleSubjectsFor(issuer *tokens.Issuer, adminToken string) http.HandlerFun
 			writeError(w, http.StatusBadRequest, "too many accounts in one call")
 			return
 		}
+		sector, err := sectorOf(req.ClientID)
+		if err != nil {
+			writeError(w, http.StatusConflict, err.Error())
+			return
+		}
 		out := make(map[string]string, len(req.Accounts))
 		for _, account := range req.Accounts {
-			out[account] = issuer.SubjectFor(account, req.ClientID)
+			sub := issuer.SubjectFor(account, sector)
+			if sub == "" || sub == account {
+				writeError(w, http.StatusConflict, "this client has no subjects of its own to give")
+				return
+			}
+			out[account] = sub
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"subjects": out})
 	}

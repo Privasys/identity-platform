@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/Privasys/idp/internal/store"
+	"github.com/Privasys/idp/internal/tokens"
 )
 
 func newTestRegistry(t *testing.T) *Registry {
@@ -21,7 +22,9 @@ func newTestRegistry(t *testing.T) *Registry {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { db.Close() })
-	return NewRegistry(db)
+	reg := NewRegistry(db)
+	reg.SetSubjectRootLoaded(true)
+	return reg
 }
 
 // Registering a client whose required_attributes contains a key that is not in
@@ -107,8 +110,8 @@ func TestSubjectModes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if reg.SectorOf(third.ClientID) != third.ClientID {
-		t.Fatal("a new client does not have its own subjects")
+	if reg.SectorOf(third.ClientID) != tokens.SectorOnSubjectRoot(third.ClientID) || third.SubjectRoot != "v2" {
+		t.Fatal("a new client does not have its own subjects on the subject root")
 	}
 	if _, err := reg.RegisterWithID("privasys-cli", "CLI", []string{"https://p/cb"}, "", []string{"email"}); err != nil {
 		t.Fatal(err)
@@ -123,7 +126,7 @@ func TestSubjectModes(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer admin")
 	rec := httptest.NewRecorder()
 	h(rec, req)
-	if rec.Code != http.StatusCreated || reg.SectorOf("named-site") != "named-site" {
+	if rec.Code != http.StatusCreated || reg.SectorOf("named-site") != tokens.SectorOnSubjectRoot("named-site") {
 		t.Fatalf("admin-registered client with an id: %d, sector %q", rec.Code, reg.SectorOf("named-site"))
 	}
 
@@ -136,7 +139,7 @@ func TestSubjectModes(t *testing.T) {
 		mode(rec, req)
 		return rec.Code
 	}
-	if set("privasys-cli", `{"mode":"own"}`) != http.StatusOK || reg.SectorOf("privasys-cli") != "privasys-cli" {
+	if set("privasys-cli", `{"mode":"own"}`) != http.StatusOK || reg.SectorOf("privasys-cli") != tokens.SectorOnSubjectRoot("privasys-cli") {
 		t.Fatal("moving a client to its own subjects failed")
 	}
 	if set("privasys-cli", `{"mode":"team-a"}`) != http.StatusBadRequest {
@@ -329,9 +332,9 @@ func TestToolClientsAndTheSubjectTheyUseAtAnApp(t *testing.T) {
 		}
 	}
 	const app = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	_ = reg.SetSector("tool", "tool")
-	_ = reg.SetSector("site", "site")
-	_ = reg.SetSector("platform-client", "platform-client")
+	_ = pinV1Sector(reg.db, "tool", "tool")
+	_ = pinV1Sector(reg.db, "site", "site")
+	_ = pinV1Sector(reg.db, "platform-client", "platform-client")
 	_ = reg.SetPlatform("platform-client", true)
 	if err := reg.SetAppIDs("site", []string{app}); err != nil {
 		t.Fatal(err)
@@ -350,11 +353,11 @@ func TestToolClientsAndTheSubjectTheyUseAtAnApp(t *testing.T) {
 		t.Fatalf("marking a tool client: %v", err)
 	}
 	// Moved to the shared subject later, it stops being one.
-	_ = reg.SetSector("tool", "")
+	_ = pinV1Sector(reg.db, "tool", "")
 	if reg.AnyAppAudience("tool") {
 		t.Fatal("a shared-subject client still counts as a tool client")
 	}
-	_ = reg.SetSector("tool", "tool")
+	_ = pinV1Sector(reg.db, "tool", "tool")
 
 	if sector, holder, err := reg.AppSubjectSector(app, "tool"); err != nil || sector != "site" || holder != "site" {
 		t.Fatalf("a claimed app: sector %q holder %q err %v", sector, holder, err)
@@ -375,4 +378,12 @@ func TestToolClientsAndTheSubjectTheyUseAtAnApp(t *testing.T) {
 	if _, _, err := reg.AppSubjectSector("not-an-app", "tool"); err == nil {
 		t.Fatal("a malformed app id was given a subject")
 	}
+}
+
+// pinV1Sector puts a client in a sector on the derivation root, as the
+// subject_root migration leaves a client that had its own sector before the
+// subject root existed. Only tests write v1 sectors directly.
+func pinV1Sector(db *store.DB, clientID, sector string) error {
+	_, err := db.Exec("UPDATE clients SET sector = ?, subject_root = 'v1' WHERE client_id = ?", sector, clientID)
+	return err
 }

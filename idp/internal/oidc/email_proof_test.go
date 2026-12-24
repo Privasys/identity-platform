@@ -31,7 +31,7 @@ func TestAnAddressIsVerifiedByThisSignInsDisclosure(t *testing.T) {
 
 	for _, sector := range []string{"", "privasys-cli"} {
 		e := newIDP(t, "off", "")
-		if err := e.reg.SetSector("privasys-cli", sector); err != nil {
+		if err := pinV1Sector(e.db, "privasys-cli", sector); err != nil {
 			t.Fatal(err)
 		}
 		subject := e.iss.SubjectFor("acct-1", sector)

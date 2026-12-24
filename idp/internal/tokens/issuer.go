@@ -13,6 +13,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -44,6 +45,9 @@ type Issuer struct {
 	// derivationRoot is what DeriveSecret derives from; see
 	// derivation_root.go. Nil: the token key's scalar.
 	derivationRoot []byte
+	// subjectRoot derives the subjects of the clients on the second root;
+	// see subject_root.go. Nil: not loaded, and those subjects are refused.
+	subjectRoot []byte
 }
 
 // NewIssuer loads an EC P-256 private key from a PEM file and creates an issuer.
@@ -444,8 +448,13 @@ func (iss *Issuer) DeriveSecret(purpose string) []byte {
 	if ikm == nil {
 		ikm = iss.privateKey.D.FillBytes(make([]byte, 32))
 	}
+	return DeriveSecretFrom(ikm, purpose)
+}
+
+// DeriveSecretFrom is DeriveSecret under a given root.
+func DeriveSecretFrom(root []byte, purpose string) []byte {
 	out := make([]byte, 32)
-	r := hkdf.New(sha256.New, ikm, nil, []byte("privasys-idp/"+purpose))
+	r := hkdf.New(sha256.New, root, nil, []byte("privasys-idp/"+purpose))
 	if _, err := io.ReadFull(r, out); err != nil {
 		// HKDF-SHA256 yields up to 8160 bytes; 32 cannot fail.
 		panic(err)
@@ -841,6 +850,9 @@ func (iss *Issuer) accountOfClaims(claims jwt.MapClaims) (string, error) {
 }
 
 func (iss *Issuer) sign(claims map[string]interface{}) (string, error) {
+	if err := refuseEmptySubject(claims); err != nil {
+		return "", err
+	}
 	token := jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims(claims))
 	token.Header["kid"] = iss.keyID
 	return token.SignedString(iss.privateKey)
@@ -852,12 +864,30 @@ func (iss *Issuer) signTyp(claims map[string]interface{}, typ string) (string, e
 }
 
 func signTypWith(key *ecdsa.PrivateKey, claims map[string]interface{}, typ string) (string, error) {
+	if err := refuseEmptySubject(claims); err != nil {
+		return "", err
+	}
 	token := jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims(claims))
 	token.Header["kid"] = keyIDOf(&key.PublicKey)
 	if typ != "" {
 		token.Header["typ"] = typ
 	}
 	return token.SignedString(key)
+}
+
+// ErrEmptySubject refuses a token whose "sub" is present but empty: what
+// SubjectFor gives when it cannot derive a subject (a client on the subject
+// root while none is loaded, or a sector it does not know). A token is never
+// signed for nobody, and never for the account id in its place.
+var ErrEmptySubject = errors.New("tokens: no subject for this client")
+
+func refuseEmptySubject(claims map[string]interface{}) error {
+	if v, ok := claims["sub"]; ok {
+		if s, isString := v.(string); !isString || s == "" {
+			return ErrEmptySubject
+		}
+	}
+	return nil
 }
 
 // PublicKey returns the key that signs tokens.

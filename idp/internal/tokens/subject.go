@@ -7,6 +7,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
+	"strings"
 )
 
 // Per-app subjects.
@@ -35,6 +36,39 @@ import (
 // leaked key would have turned every subject ever issued into the account
 // behind it.
 
+// Two roots (plans/idp-derivation-root-replacement.md, 2026-12-24). The
+// clients that had their own subjects before the subject root existed keep
+// the derivation root's (DeriveSecret, label v1), so nothing they hold
+// changed. Every client given its own sector since then is on the subject
+// root (subject_root.go, label v2). The registry tells which by the sector
+// it hands out: SectorOnSubjectRoot marks the second; anything else that
+// starts with the marker byte is refused.
+//
+//	v2: sub = base64url( HMAC-SHA256(key2, "privasys-subject/v2" ‖ 0 ‖ client_id ‖ 0 ‖ user_id) )
+//
+// with key2 = HKDF(subject root, "privasys-idp/pairwise-subject/v2").
+
+// sectorMarker starts every sector string that is not a plain v1 sector. A
+// client id can never contain it (clients refuses control characters).
+const sectorMarker = "\x00"
+
+// sectorV2Prefix marks a sector on the subject root.
+const sectorV2Prefix = sectorMarker + "v2" + sectorMarker
+
+// SectorOnSubjectRoot is the sector string of a client on the subject root.
+func SectorOnSubjectRoot(sector string) string {
+	if sector == "" {
+		return ""
+	}
+	return sectorV2Prefix + sector
+}
+
+// UnusableSector is the sector string of a client whose root is not one
+// this IdP knows: SubjectFor gives no subject for it.
+const UnusableSector = sectorMarker + "unusable" + sectorMarker
+
+const subjectDomainV2 = "privasys-subject/v2"
+
 // ClaimSubjectAsIssued holds the token's original "sub" after
 // VerifyAccessToken has resolved "sub" to the account.
 const ClaimSubjectAsIssued = "privasys_sub_as_issued"
@@ -57,12 +91,32 @@ func (iss *Issuer) SetAccountResolver(f AccountResolver) { iss.accountOf = f }
 
 // SubjectFor returns the subject a client in `sector` sees for an account.
 // Pure: nothing is stored.
+//
+// It gives "" when it cannot derive one: a client on the subject root while
+// none is loaded, or a sector it does not know. The token signer refuses an
+// empty subject, so such a sign-in gets no token (never the account id).
 func (iss *Issuer) SubjectFor(userID, sector string) string {
-	if sector == "" || userID == "" {
+	if userID == "" {
+		return ""
+	}
+	if sector == "" {
 		return userID
 	}
-	mac := hmac.New(sha256.New, iss.DeriveSecret("pairwise-subject"))
-	mac.Write([]byte(subjectDomain))
+	if rest, ok := strings.CutPrefix(sector, sectorV2Prefix); ok {
+		if iss.subjectRoot == nil || rest == "" || strings.HasPrefix(rest, sectorMarker) {
+			return ""
+		}
+		return subjectMAC(DeriveSecretFrom(iss.subjectRoot, "pairwise-subject/v2"), subjectDomainV2, rest, userID)
+	}
+	if strings.HasPrefix(sector, sectorMarker) {
+		return ""
+	}
+	return subjectMAC(iss.DeriveSecret("pairwise-subject"), subjectDomain, sector, userID)
+}
+
+func subjectMAC(key []byte, domain, sector, userID string) string {
+	mac := hmac.New(sha256.New, key)
+	mac.Write([]byte(domain))
 	mac.Write([]byte{0})
 	mac.Write([]byte(sector))
 	mac.Write([]byte{0})

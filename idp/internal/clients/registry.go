@@ -21,6 +21,7 @@ import (
 	"github.com/Privasys/idp/internal/adminauth"
 	"github.com/Privasys/idp/internal/attributes"
 	"github.com/Privasys/idp/internal/store"
+	"github.com/Privasys/idp/internal/tokens"
 )
 
 // Client represents a registered OIDC client.
@@ -44,6 +45,12 @@ type Client struct {
 	// until their cross-app dependencies have moved to capabilities
 	// (per-app subjects migration). It is never a name shared by clients.
 	Sector string `json:"sector"`
+	// SubjectRoot names the root the client's own subjects come from
+	// (tokens/subject.go): "v1" the derivation root, kept by the clients
+	// that had their own sector before the subject root existed; "v2" the
+	// subject root, for every client given its own sector since (the gate,
+	// GiveOwnSector). Meaningless for the shared sector.
+	SubjectRoot string `json:"subject_root,omitempty"`
 	// Platform marks a first-party control-plane client (the portal, the
 	// CLI). Its tokens may be for the platform audience and carry the
 	// account and its roles even when it has its own subjects, because the
@@ -127,6 +134,69 @@ func (c *Client) ValidRedirectURI(uri string) bool {
 // Registry manages OIDC client registrations backed by SQLite.
 type Registry struct {
 	db *store.DB
+	// subjectRootLoaded: the issuer has a subject root, so a client may be
+	// given its own sector (on it). Without one the gate refuses.
+	subjectRootLoaded bool
+}
+
+// SetSubjectRootLoaded tells the registry whether the issuer loaded a
+// subject root (tokens.Issuer.SubjectRootLoaded).
+func (reg *Registry) SetSubjectRootLoaded(loaded bool) { reg.subjectRootLoaded = loaded }
+
+// ErrNoSubjectRoot refuses to give a client its own sector while the IdP has
+// no subject root: the client would otherwise land on the derivation root.
+var ErrNoSubjectRoot = errors.New("no subject root is loaded: a client cannot be given its own subjects")
+
+// subjectSector is the sector string SubjectFor is given for a client: the
+// shared sector as it is, a v1 sector as it is, a v2 sector marked, and any
+// other root unusable (no subject, so no token).
+func subjectSector(sector, root string) string {
+	switch {
+	case sector == "":
+		return ""
+	case root == "v1":
+		return sector
+	case root == "v2":
+		return tokens.SectorOnSubjectRoot(sector)
+	default:
+		return tokens.UnusableSector
+	}
+}
+
+// SubjectSector is the sector string to derive this client's subjects with.
+func (c *Client) SubjectSector() string { return subjectSector(c.Sector, c.SubjectRoot) }
+
+// GiveOwnSector is the one way a client gets its own subjects: on the subject
+// root, refused while none is loaded. Every path goes through it (creation,
+// registration, the operator's subject mode).
+func (reg *Registry) GiveOwnSector(clientID string) error {
+	if !reg.subjectRootLoaded {
+		return ErrNoSubjectRoot
+	}
+	res, err := reg.db.Exec("UPDATE clients SET sector = client_id, subject_root = 'v2' WHERE client_id = ?", clientID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("client not found")
+	}
+	return nil
+}
+
+// ProspectiveSubjectSector is the sector a client's subjects come from, or
+// will come from once it is given its own: what POST /admin/subjects/for
+// computes, so the site's re-key matches the subjects after the move.
+func (reg *Registry) ProspectiveSubjectSector(clientID string) (string, error) {
+	if s := reg.SectorOf(clientID); s != "" {
+		return s, nil
+	}
+	if !reg.subjectRootLoaded {
+		return "", ErrNoSubjectRoot
+	}
+	if _, err := reg.Get(clientID); err != nil {
+		return "", err
+	}
+	return tokens.SectorOnSubjectRoot(clientID), nil
 }
 
 // NewRegistry creates a new client registry.
@@ -139,12 +209,12 @@ func (reg *Registry) Get(clientID string) (*Client, error) {
 	if IsOriginClientID(clientID) {
 		return originClient(clientID)
 	}
-	var name, secretHash, redirectURIsJSON, requiredAttrsJSON, billingAccountID, rpID, sector, socialJSON, originsJSON, appIDs, relaysJSON, privacyURL string
+	var name, secretHash, redirectURIsJSON, requiredAttrsJSON, billingAccountID, rpID, sector, subjectRoot, socialJSON, originsJSON, appIDs, relaysJSON, privacyURL string
 	var billableRP, platform int
 	err := reg.db.QueryRow(
-		"SELECT client_name, client_secret, redirect_uris, required_attributes, billable_rp, billing_account_id, rp_id, sector, platform, social_providers, allowed_origins, app_ids, relays, privacy_policy_url FROM clients WHERE client_id = ?",
+		"SELECT client_name, client_secret, redirect_uris, required_attributes, billable_rp, billing_account_id, rp_id, sector, subject_root, platform, social_providers, allowed_origins, app_ids, relays, privacy_policy_url FROM clients WHERE client_id = ?",
 		clientID,
-	).Scan(&name, &secretHash, &redirectURIsJSON, &requiredAttrsJSON, &billableRP, &billingAccountID, &rpID, &sector, &platform, &socialJSON, &originsJSON, &appIDs, &relaysJSON, &privacyURL)
+	).Scan(&name, &secretHash, &redirectURIsJSON, &requiredAttrsJSON, &billableRP, &billingAccountID, &rpID, &sector, &subjectRoot, &platform, &socialJSON, &originsJSON, &appIDs, &relaysJSON, &privacyURL)
 	if err != nil {
 		return nil, fmt.Errorf("client not found: %w", err)
 	}
@@ -179,6 +249,7 @@ func (reg *Registry) Get(clientID string) (*Client, error) {
 		BillingAccountID:   billingAccountID,
 		RPID:               rpID,
 		Sector:             sector,
+		SubjectRoot:        subjectRoot,
 		Platform:           platform != 0,
 		SocialProviders:    social,
 		AllowedOrigins:     origins,
@@ -706,20 +777,21 @@ func (reg *Registry) SectorOf(clientID string) string {
 	// An origin client is never stored: its sector is its own id, as Get says.
 	if IsOriginClientID(clientID) {
 		if c, err := originClient(clientID); err == nil {
-			return c.Sector
+			return c.SubjectSector()
 		}
-		return ""
+		return tokens.UnusableSector
 	}
-	var sector string
-	_ = reg.db.QueryRow("SELECT sector FROM clients WHERE client_id = ?", clientID).Scan(&sector)
-	return sector
+	var sector, root string
+	_ = reg.db.QueryRow("SELECT sector, subject_root FROM clients WHERE client_id = ?", clientID).Scan(&sector, &root)
+	return subjectSector(sector, root)
 }
 
-// SetSector moves a client to a sector. Moving changes the "sub" the client
-// sees for every one of its users, so it is an operator action, done with
-// the client's owner, never a side effect.
-func (reg *Registry) SetSector(clientID, sector string) error {
-	res, err := reg.db.Exec("UPDATE clients SET sector = ? WHERE client_id = ?", sector, clientID)
+// SetShared moves a client to the LEGACY shared sector (the account id as
+// "sub"). Moving changes the "sub" the client sees for every one of its
+// users, so it is an operator action, done with the client's owner, never a
+// side effect. Giving a client its own sector is GiveOwnSector.
+func (reg *Registry) SetShared(clientID string) error {
+	res, err := reg.db.Exec("UPDATE clients SET sector = '' WHERE client_id = ?", clientID)
 	if err != nil {
 		return err
 	}
@@ -828,6 +900,9 @@ func validateRequiredAttributes(requiredAttributes []string) error {
 
 // Register creates a new OIDC client.
 func (reg *Registry) Register(name string, redirectURIs []string, secret string, requiredAttributes []string) (*Client, error) {
+	if !reg.subjectRootLoaded {
+		return nil, ErrNoSubjectRoot
+	}
 	if err := validateRequiredAttributes(requiredAttributes); err != nil {
 		return nil, err
 	}
@@ -848,10 +923,10 @@ func (reg *Registry) Register(name string, redirectURIs []string, secret string,
 	urisJSON, _ := json.Marshal(redirectURIs)
 	attrsJSON, _ := json.Marshal(requiredAttributes)
 
-	// A client registered here is a third party: it gets its own sector, so
-	// its users' subjects are its own and nobody else's.
+	// A client registered here is a third party: it gets its own sector, on
+	// the subject root, so its users' subjects are its own and nobody else's.
 	_, err := reg.db.Exec(
-		"INSERT INTO clients (client_id, client_name, client_secret, redirect_uris, required_attributes, sector) VALUES (?, ?, ?, ?, ?, ?)",
+		"INSERT INTO clients (client_id, client_name, client_secret, redirect_uris, required_attributes, sector, subject_root) VALUES (?, ?, ?, ?, ?, ?, 'v2')",
 		clientID, name, secretHash, string(urisJSON), string(attrsJSON), clientID,
 	)
 	if err != nil {
@@ -866,6 +941,7 @@ func (reg *Registry) Register(name string, redirectURIs []string, secret string,
 		Confidential:       secret != "",
 		RequiredAttributes: requiredAttributes,
 		Sector:             clientID,
+		SubjectRoot:        "v2",
 	}, nil
 }
 
@@ -873,6 +949,9 @@ func (reg *Registry) Register(name string, redirectURIs []string, secret string,
 func (reg *Registry) RegisterWithID(clientID, name string, redirectURIs []string, secret string, requiredAttributes []string) (*Client, error) {
 	if IsOriginClientID(clientID) {
 		return nil, errors.New("an origin: id names an origin client, which is never registered")
+	}
+	if clientID == "" || strings.ContainsFunc(clientID, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
+		return nil, errors.New("a client id is printable text")
 	}
 	if err := validateRequiredAttributes(requiredAttributes); err != nil {
 		return nil, err
@@ -962,16 +1041,25 @@ func HandleRegister(reg *Registry, adminToken string) http.HandlerFunc {
 		if req.ClientID != "" {
 			_, getErr := reg.Get(req.ClientID)
 			isNew := getErr != nil
+			// A client created here gets its own subjects, whatever its id,
+			// so it is not created while that cannot be given.
+			if isNew && !reg.subjectRootLoaded {
+				http.Error(w, `{"error":"no subject root is loaded: a new client cannot be given its own subjects"}`, http.StatusServiceUnavailable)
+				return
+			}
 			client, err = reg.RegisterWithID(req.ClientID, req.ClientName, req.RedirectURIs, req.ClientSecret, req.RequiredAttributes)
-			// A client created here gets its own subjects, whatever its id.
 			// An existing client keeps what it has: moving it is explicit.
 			if err == nil && isNew {
-				if serr := reg.SetSector(req.ClientID, req.ClientID); serr == nil {
-					client.Sector = req.ClientID
+				if err = reg.GiveOwnSector(req.ClientID); err == nil {
+					client.Sector, client.SubjectRoot = req.ClientID, "v2"
 				}
 			}
 		} else {
 			client, err = reg.Register(req.ClientName, req.RedirectURIs, req.ClientSecret, req.RequiredAttributes)
+		}
+		if errors.Is(err, ErrNoSubjectRoot) {
+			http.Error(w, `{"error":"no subject root is loaded: a new client cannot be given its own subjects"}`, http.StatusServiceUnavailable)
+			return
 		}
 		if err != nil {
 			http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err), http.StatusInternalServerError)
@@ -1123,17 +1211,21 @@ func HandleSetSubjectMode(reg *Registry, adminToken string) http.HandlerFunc {
 			json.NewEncoder(w).Encode(map[string]any{"client_id": clientID, "platform": *req.Platform})
 			return
 		}
-		var sector string
+		var err error
 		switch req.Mode {
 		case "own":
-			sector = clientID
+			err = reg.GiveOwnSector(clientID)
 		case "legacy-shared":
-			sector = ""
+			err = reg.SetShared(clientID)
 		default:
 			http.Error(w, `{"error":"mode must be own or legacy-shared"}`, http.StatusBadRequest)
 			return
 		}
-		if err := reg.SetSector(clientID, sector); err != nil {
+		if errors.Is(err, ErrNoSubjectRoot) {
+			http.Error(w, `{"error":"no subject root is loaded: a client cannot be given its own subjects"}`, http.StatusServiceUnavailable)
+			return
+		}
+		if err != nil {
 			http.Error(w, `{"error":"client not found"}`, http.StatusNotFound)
 			return
 		}

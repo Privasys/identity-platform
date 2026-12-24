@@ -1435,7 +1435,7 @@ func issueTokensForCode(w http.ResponseWriter, ac *AuthCode,
 	// receipts and sessions below still key on the account.
 	sector := ""
 	if client != nil {
-		sector = client.Sector
+		sector = client.SubjectSector()
 	}
 	subject := issuer.SubjectFor(ac.UserID, sector)
 	restricted := make(map[string]string, 1)

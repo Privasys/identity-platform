@@ -22,9 +22,9 @@ func TestAToolClientsTokenIsForTheAppItReaches(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, step := range []error{
-		reg.SetSector("site", "site"),
+		pinV1Sector(db, "site", "site"),
 		reg.SetAppIDs("site", []string{app}),
-		reg.SetSector("privasys-cli", "privasys-cli"),
+		pinV1Sector(db, "privasys-cli", "privasys-cli"),
 		reg.SetAnyAppAudience("privasys-cli", true),
 	} {
 		if step != nil {
@@ -129,7 +129,7 @@ func TestOnlyAToolsTokenNamesAnActor(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			reg, db, iss := newDeviceTestEnv(t)
 			if tc.sector != "" {
-				if err := reg.SetSector("privasys-cli", tc.sector); err != nil {
+				if err := pinV1Sector(db, "privasys-cli", tc.sector); err != nil {
 					t.Fatal(err)
 				}
 			}

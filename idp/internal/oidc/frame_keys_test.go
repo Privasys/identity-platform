@@ -439,7 +439,7 @@ func TestAClientWithItsOwnSubjectsReadsItsApprovals(t *testing.T) {
 		"shared subjects, another service": {"", "openid audience:attestation-server", "attestation-server", false},
 	} {
 		e := newIDP(t, "record", "")
-		if err := e.reg.SetSector("privasys-cli", c.sector); err != nil {
+		if err := pinV1Sector(e.db, "privasys-cli", c.sector); err != nil {
 			t.Fatal(err)
 		}
 		if err := e.reg.SetAppIDs("privasys-cli", []string{own}); err != nil {

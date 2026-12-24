@@ -144,6 +144,23 @@ func main() {
 		}
 		log.Printf("derivation root %s (%s)", source, cfg.DerivationRootPath)
 	}
+	// The subject root: the subjects of every client given its own sector
+	// from now on (tokens/subject_root.go). Never created here.
+	if cfg.SubjectRootPath != "" {
+		wia, err := tokens.KeyScalarOf(cfg.WIASigningKeyPath)
+		if err != nil {
+			log.Fatalf("subject root: read the WIA key to compare: %v", err)
+		}
+		source, err := issuer.UseSubjectRoot(cfg.SubjectRootPath, cfg.SubjectRootRequired, db, wia)
+		if err != nil {
+			log.Fatalf("%v", err)
+		}
+		if source == tokens.SubjectRootAbsent {
+			log.Printf("subject root absent (%s): no client can be given its own subjects", cfg.SubjectRootPath)
+		} else {
+			log.Printf("subject root %s (%s)", source, cfg.SubjectRootPath)
+		}
+	}
 	// The key of sealed-session vouchers, beside the token key and never in
 	// its place.
 	if cfg.VoucherKeyPath != "" {
@@ -189,6 +206,7 @@ func main() {
 
 	// Client registry.
 	clientReg := clients.NewRegistry(db)
+	clientReg.SetSubjectRootLoaded(issuer.SubjectRootLoaded())
 
 	// Ensure the Privasys CLI public client exists (PKCE, no secret). The
 	// device-authorization flow (RFC 8628) is keyed on this client; it has no
@@ -778,7 +796,7 @@ func main() {
 		log.Fatalf("app messages: %v", err)
 	}
 	mux.HandleFunc("POST /admin/notify", admin.HandleNotify(db, cfg.AdminToken, capabilityAsks, notifyMutes, holderOfApp, appMessages))
-	mux.HandleFunc("POST /admin/subjects/for", admin.HandleSubjectsFor(issuer, cfg.AdminToken))
+	mux.HandleFunc("POST /admin/subjects/for", admin.HandleSubjectsFor(issuer, clientReg.ProspectiveSubjectSector, cfg.AdminToken))
 	mux.HandleFunc("POST /admin/roles", admin.HandleGrantRole(db, cfg.AdminToken))
 	mux.HandleFunc("DELETE /admin/roles", admin.HandleRevokeRole(db, cfg.AdminToken))
 	mux.HandleFunc("GET /admin/roles", admin.HandleListRoles(db, cfg.AdminToken))

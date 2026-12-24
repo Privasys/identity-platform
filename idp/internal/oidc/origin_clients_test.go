@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Privasys/idp/internal/clients"
+	"github.com/Privasys/idp/internal/tokens"
 )
 
 const shop = "origin:https://shop.example"
@@ -147,9 +148,11 @@ func TestOriginClientRedeemsItsCodeInItsOwnSubject(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("token: %d %v", code, body)
 	}
-	want := iss.SubjectFor("acct-1", shop)
-	if want == "acct-1" || want == iss.SubjectFor("acct-1", "origin:https://other.example") {
-		t.Fatalf("not a per-site subject: %s", want)
+	// An origin client is on the subject root: its subject is the v2 one,
+	// never the derivation root's, never the account id.
+	want := iss.SubjectFor("acct-1", reg.SectorOf(shop))
+	if want == "" || want == "acct-1" || want == iss.SubjectFor("acct-1", reg.SectorOf("origin:https://other.example")) || want == iss.SubjectFor("acct-1", shop) {
+		t.Fatalf("not a per-site subject on the subject root: %s", want)
 	}
 	claims, err := iss.VerifyAccessTokenFor(body["access_token"].(string), func(aud string) bool { return aud == shop })
 	if err != nil {
@@ -182,7 +185,12 @@ func TestOriginClientRedeemsItsCodeInItsOwnSubject(t *testing.T) {
 	if _, err := reg.VerifySecret("origin:https://Shop.example", ""); err == nil {
 		t.Fatal("a non-canonical origin id")
 	}
-	if reg.SectorOf(shop) != shop || reg.SectorOf("origin:http://shop.example") != "" {
+	// On the subject root; an origin id that is not one is unusable (no
+	// subject, so no token), never the shared sector and its account id.
+	if reg.SectorOf(shop) != tokens.SectorOnSubjectRoot(shop) || reg.SectorOf("origin:http://shop.example") != tokens.UnusableSector {
 		t.Fatal("sector")
+	}
+	if iss.SubjectFor("acct-1", reg.SectorOf("origin:http://shop.example")) != "" {
+		t.Fatal("an unusable origin id gave a subject")
 	}
 }

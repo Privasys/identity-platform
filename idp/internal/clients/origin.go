@@ -87,6 +87,7 @@ func originClient(id string) (*Client, error) {
 		AllowedOrigins:     []string{origin},
 		RequiredAttributes: append([]string(nil), OriginClientAttributes...),
 		Sector:             id,
+		SubjectRoot:        "v2",
 		Origin:             true,
 	}, nil
 }

@@ -7,6 +7,7 @@
  * messages about the session (check, renew, clear, mint).
  */
 
+import { approvalTokenOf, isReachHandle } from '../reach-handle';
 import { SESSIONS_STORAGE_KEY, sessionKeyId, type SessionKey } from '../session';
 import type { AuthSession } from '../types';
 import { frameKey, isFrameKeyRefusal, postToken } from './frame-key';
@@ -174,7 +175,8 @@ export function scheduleRenewalRetry(key: SessionKey, parentOrigin: string): voi
  *    document stored meanwhile; that session stands.
  *  - dead: the chain is gone (revoked, expired); the session was removed.
  *  - failed: network or server trouble; the session is kept as it was.
- *  - none: there is no session with a refresh token.
+ *  - none: there is no session with a refresh token, or it ended while the
+ *    grant was in flight.
  */
 export type GrantResult =
     | { kind: 'granted'; session: AuthSession; accessToken: string; expiresIn: number }
@@ -230,6 +232,14 @@ export async function refreshGrant(
         }
         const body = await resp.json().catch(() => null) as Record<string, unknown> | null;
         if (resp.ok && typeof body?.access_token === 'string' && typeof body.refresh_token === 'string' && body.refresh_token) {
+            // What happened to the session while the grant was in flight
+            // stands: one that ended (a sign-out takes no lock) is not
+            // brought back, and a newer sign-in is not overwritten.
+            const stored = sessions.get(key);
+            if (stored?.refreshToken !== usedRefreshToken) {
+                signal('end');
+                return stored?.refreshToken ? { kind: 'adopted', session: stored } : { kind: 'none' };
+            }
             const updated: AuthSession = opts.scope
                 ? { ...session, refreshToken: body.refresh_token }
                 : { ...session, token: body.access_token, refreshToken: body.refresh_token, authenticatedAt: Date.now() };
@@ -409,17 +419,45 @@ export async function onRenewSession({ e, data, key }: MessageContext): Promise<
     else reply({ session: pageView(after) });
 }
 
+/** End a session of this site, in every tab. The remembered wallets stay. */
+function endSession(key: SessionKey): void {
+    cancelRenewal(key);
+    sessions.remove(key);
+    // What belonged to that sign-in ends with it, in this tab too (the
+    // storage event that tells other tabs does not reach the writer).
+    for (const cb of changeListeners) {
+        try { cb(key, undefined); } catch { /* one listener does not stop the others */ }
+    }
+}
+
+/**
+ * Whether no app can ever be approved from this session: a wallet sign-in
+ * with a relay that holds a reach handle and no phone token, as SDK 1.10 and
+ * 1.11.0 stored it. How the person signed in is read from the record: a
+ * renewed token no longer says it.
+ */
+export function cannotBeApproved(s: AuthSession): boolean {
+    return methodOf(s) === 'wallet' && !!s.brokerUrl && isReachHandle(s.pushToken) && !approvalTokenOf(s);
+}
+
+/**
+ * End a session that {@link cannotBeApproved}, so that the next load of the
+ * page brings the sign-in back, whatever client the site carries. Only once
+ * an approval was asked for: until then the apps it already approved work.
+ * Under the refresh lock, on the session as stored then.
+ */
+export async function endIfCannotBeApproved(key: SessionKey): Promise<void> {
+    await withRefreshLock(key, async () => {
+        const session = sessions.get(key);
+        if (session && cannotBeApproved(session)) endSession(key);
+    });
+}
+
 export async function onClearSession({ e, data, key }: MessageContext): Promise<void> {
     // Signing out ends the session in every tab of the site. The remembered
     // wallets stay: each is forgotten by itself, from the gate.
     if (key && await sessionForPage(key, e.origin)) {
-        cancelRenewal(key);
-        sessions.remove(key);
-        // What belonged to that sign-in ends with it, in this tab too (the
-        // storage event that tells other tabs does not reach the writer).
-        for (const cb of changeListeners) {
-            try { cb(key, undefined); } catch { /* one listener does not stop the others */ }
-        }
+        endSession(key);
     }
     window.parent.postMessage({ type: 'privasys:session-cleared', id: data.id }, e.origin);
 }

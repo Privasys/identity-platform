@@ -16,7 +16,7 @@ import { sessionKeyId, type SessionKey } from '../session';
 import type { AuthSession } from '../types';
 import { postWithProof } from './frame-key';
 import { sessions, sessionForPage } from './page-scope';
-import { needsRenewal, onWatchedSessionChange, renewIfNeeded, renewSession, watches } from './renewal';
+import { endIfCannotBeApproved, needsRenewal, onWatchedSessionChange, renewIfNeeded, renewSession, watches } from './renewal';
 import type { MessageContext } from './router';
 import { servedPageOrigin } from './served-page';
 import { tokenSid } from './tokens';
@@ -368,7 +368,12 @@ export async function onVoucherRequest({ e, data, key }: MessageContext): Promis
     try {
         if (!host) throw new Error('host required');
         if (!key || !(await sessionForPage(key, e.origin))) throw new Error('no-session');
-        await requestVoucherPush({ key, appName: String(data.appName || ''), host, ...spendCapOf(data.spend) });
+        try {
+            await requestVoucherPush({ key, appName: String(data.appName || ''), host, ...spendCapOf(data.spend) });
+        } catch (err) {
+            if ((err as Error).message === 'no-push') await endIfCannotBeApproved(key);
+            throw err;
+        }
         reply({ ok: true });
     } catch (err) {
         reply({ error: (err as Error).message });

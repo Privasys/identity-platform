@@ -736,7 +736,7 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
 
         // 4. Launch AuthUI with the OIDC session_id so QR/passkey link
         //    to the OIDC session; passkey calls go to the IdP's FIDO2 API.
-        const pushToken = sessions.findPushToken();
+        const pushToken = sessions.findPushToken(initKey);
 
         // Social auth handler: opens a popup to the IdP's social redirect,
         // then waits for the callback page to postMessage back.

@@ -140,16 +140,13 @@ export class SessionManager {
     }
 
     /**
-     * Find a push token from any stored session, falling back to the
-     * persisted device hint. The push token is device-global, so a
-     * token from any session can notify the wallet for another.
+     * What to notify for a sign-in of `key`: the wallet of its own session,
+     * else the wallet last remembered here. Never another session's: a reach
+     * handle is for one client, and an older session can hold one that was
+     * replaced since. Nothing says that such a notification reached no phone.
      */
-    findPushToken(): string | undefined {
-        const sessions = this.getAll()
-            .filter((s) => !!s.pushToken)
-            .sort((a, b) => b.authenticatedAt - a.authenticatedAt);
-        if (sessions[0]?.pushToken) return sessions[0].pushToken;
-        return this.getDeviceHint()?.pushToken;
+    findPushToken(key: SessionKey): string | undefined {
+        return this.get(key)?.pushToken || this.getDeviceHint()?.pushToken;
     }
 
     /** Remove all sessions. */

@@ -77,3 +77,18 @@ test("a wallet's name for its phone is kept as one line of plain text", async ()
     // Markup stays text: the gate sets it as a text node.
     assert.equal(cleanDeviceLabel('<img src=x onerror=alert(1)>'), '<img src=x onerror=alert(1)>');
 });
+
+test('a sign-in notifies its own session\'s wallet, else the one last remembered, never another session\'s', () => {
+    store.clear();
+    const m = new SessionManager();
+    const key = (clientId: string) => ({ platform: 'p', rpId: 'r', clientId });
+    const put = (clientId: string, pushToken: string, authenticatedAt: number) => m.store(key(clientId),
+        { token: 't', rpId: 'r', authenticatedAt, pushToken, brokerUrl: 'wss://b', clientId, scope: 'openid' });
+    put('other', 'stale', 2);
+    assert.equal(m.findPushToken(key('site')), undefined, 'nothing remembered: no notification');
+    put('site', 'fresh', 1);
+    m.saveDeviceHint('fresh', 'wss://b');
+    assert.equal(m.findPushToken(key('site')), 'fresh');
+    m.remove(key('site'));
+    assert.equal(m.findPushToken(key('site')), 'fresh', 'a sign-out keeps the remembered wallet');
+});

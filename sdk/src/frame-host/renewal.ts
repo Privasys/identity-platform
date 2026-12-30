@@ -237,6 +237,8 @@ export async function refreshGrant(
             // brought back, and a newer sign-in is not overwritten.
             const stored = sessions.get(key);
             if (stored?.refreshToken !== usedRefreshToken) {
+                // Nobody keeps the token this grant gave: it ends too.
+                revokeRefreshToken(key, body.refresh_token);
                 signal('end');
                 return stored?.refreshToken ? { kind: 'adopted', session: stored } : { kind: 'none' };
             }
@@ -419,10 +421,31 @@ export async function onRenewSession({ e, data, key }: MessageContext): Promise<
     else reply({ session: pageView(after) });
 }
 
-/** End a session of this site, in every tab. The remembered wallets stay. */
+/**
+ * Have privasys.id end a refresh token no session holds any more. Sent to
+ * this frame's own origin and not waited for: a sign-out is immediate, also
+ * when privasys.id is slow or down. When the call does not arrive, a copy of
+ * the token would still renew until it expires (30 days). In any case the
+ * access token already issued works for what is left of its 15 minutes.
+ */
+function revokeRefreshToken(key: SessionKey, token: string | undefined): void {
+    if (!token) return;
+    void fetch(`${globalThis.location.origin}/session/revoke-token`, {
+        method: 'POST',
+        body: new URLSearchParams({ token, token_type_hint: 'refresh_token', client_id: key.clientId }),
+        credentials: 'omit',
+        keepalive: true,
+    }).catch(() => undefined);
+}
+
+/** End a session of this site, in every tab, and its refresh token. A
+ *  renewal in flight, here or in another tab, ends the one it is given
+ *  (refreshGrant). The remembered wallets stay. */
 function endSession(key: SessionKey): void {
+    const refreshToken = sessions.get(key)?.refreshToken;
     cancelRenewal(key);
     sessions.remove(key);
+    revokeRefreshToken(key, refreshToken);
     // What belonged to that sign-in ends with it, in this tab too (the
     // storage event that tells other tabs does not reach the writer).
     for (const cb of changeListeners) {

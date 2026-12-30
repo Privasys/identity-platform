@@ -47,6 +47,11 @@ jobs:
           test -f dist/privasys-auth-frame.iife.js
           test -f dist/privasys-auth-client.iife.js
 
+      # What this run built, to compare with what privasys.id serves.
+      - name: Print the hashes of the hosted files
+        working-directory: sdk/dist
+        run: sha256sum privasys-auth-frame.iife.js privasys-auth-client.iife.js | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Publish to GHCR npm
         working-directory: sdk
         # Tolerate re-runs: if the version is already on the registry, npm

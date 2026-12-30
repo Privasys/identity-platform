@@ -14,10 +14,12 @@ import {
     cancelIdentityMarks,
     checkGone,
     flushDeletionOutbox,
+    pendingIdentityCount,
     refreshDeletionState,
 } from '@/services/account-deletion';
 import { wipeWallet } from '@/services/wipe';
 import { i18next } from '@/i18n';
+import { useAuthStore } from '@/stores/auth';
 import { notify } from '@/stores/notice';
 
 /** The pushes privasys.id sends about a deletion. Each carries only its type. */
@@ -72,16 +74,37 @@ async function clearIfGone(): Promise<boolean> {
     }
 }
 
+let watching = false;
+
 /**
- * At start-up, once the stores are loaded: send any marks still waiting,
- * refresh the banner, and clear the wallet if its account or this device is
- * gone. Best effort and silent: offline, it tries again next time.
+ * A schedule left from an earlier run is held until privasys.id can be asked
+ * about it, which takes a session. One often comes later than the start, with
+ * the holder's next sign-in: look again then.
+ */
+function watchForSession(): void {
+    if (watching) return;
+    watching = true;
+    useAuthStore.subscribe((s, before) => {
+        const token = s.privasysId?.sessionToken;
+        if (!token || token === before.privasysId?.sessionToken) return;
+        void (async () => {
+            if ((await pendingIdentityCount()) > 0) await flushDeletionOutbox();
+        })().catch((e: any) => console.warn('[account-deletion] marks not sent yet:', e?.message ?? e));
+    });
+}
+
+/**
+ * At start-up, once the stores are loaded: clear the wallet if its account or
+ * this device is gone; otherwise refresh the banner, which finds a deletion
+ * cancelled elsewhere, and only then send any marks still waiting. Best effort
+ * and silent: offline, it tries again next time.
  */
 export async function deletionStartup(): Promise<void> {
     try {
         if (await clearIfGone()) return;
-        await flushDeletionOutbox();
+        watchForSession();
         await refreshDeletionState();
+        await flushDeletionOutbox();
     } catch (e: any) {
         console.warn('[account-deletion] start-up check failed:', e?.message ?? e);
     }

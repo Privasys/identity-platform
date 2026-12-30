@@ -11,9 +11,11 @@
  * registry itself, each with a request signed by that identity's recovery key.
  * Cancelling works the same way, from the wallet only.
  *
- * Marks still to send are kept in an outbox and retried on every start until
- * each identity has answered, because an identity that is never marked simply
- * survives the deletion.
+ * Marks still to send are kept in an outbox and retried until each identity
+ * has answered, because an identity that is never marked simply survives the
+ * deletion. A cancel always wins: it replaces a schedule still being sent, and
+ * a schedule left from an earlier run is sent only once privasys.id has said
+ * that deletion is still pending.
  *
  * The account (or this device, removed from another one) being gone is only
  * ever believed from privasys.id's tombstone answer, 410, never from a push:
@@ -56,6 +58,8 @@ export class DeletionError extends Error {
 export type DeletionState = { state: 'none' } | { state: 'pending'; deleteAt: string | null; pageUrl: string };
 
 interface Outbox {
+    /** Tells one entry from another. Absent on one stored by an older version. */
+    id?: string;
     action: DeletionAction;
     /**
      * schedule: the exact string privasys.id returned, signed as is, never
@@ -66,6 +70,8 @@ interface Outbox {
     deleteAt: string;
     /** Identities (user handles) still to answer. */
     pending: string[];
+    /** Every identity the entry was queued for, answered or not. */
+    covers?: string[];
 }
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
@@ -128,29 +134,47 @@ export function onDeletionState(l: (s: DeletionState) => void): () => void {
 }
 
 /**
- * Ask privasys.id whether a deletion is pending, with the session this wallet
- * already holds: never a sign-in prompt just to draw a banner. A push without a
- * session to check it with still shows the banner, without its date.
+ * privasys.id's own answer on whether a deletion is pending, with the session
+ * this wallet already holds, or null when there is none to ask with or no
+ * answer came.
  */
-export async function refreshDeletionState(hint?: 'pending' | 'none'): Promise<DeletionState> {
+async function askDeletionState(): Promise<DeletionState | null> {
     const slot = useAuthStore.getState().privasysId;
     const session = slot?.sessionToken && Date.now() < slot.sessionExpiresAt ? slot.sessionToken : null;
-    if (session) {
-        try {
-            const r = await idp<{ state?: string; delete_at?: string; page_url?: string }>('/account-deletion', {
-                headers: headers(session),
-            });
-            if (r.status === 200 && r.body?.state) {
-                const s: DeletionState =
-                    r.body.state === 'pending'
-                        ? { state: 'pending', deleteAt: r.body.delete_at ?? null, pageUrl: r.body.page_url ?? DELETE_PAGE_URL }
-                        : { state: 'none' };
-                await saveDeletionState(s);
-                return s;
-            }
-        } catch {
-            /* offline: what we knew */
+    if (!session) return null;
+    try {
+        const r = await idp<{ state?: string; delete_at?: string; page_url?: string }>('/account-deletion', {
+            headers: headers(session),
+        });
+        if (r.status !== 200) return null;
+        if (r.body?.state === 'pending') {
+            return { state: 'pending', deleteAt: r.body.delete_at ?? null, pageUrl: r.body.page_url ?? DELETE_PAGE_URL };
         }
+        // Only the word itself: a cancel hangs on it.
+        return r.body?.state === 'none' ? { state: 'none' } : null;
+    } catch {
+        return null; // offline
+    }
+}
+
+/**
+ * Bring what this wallet knows up to date: never a sign-in prompt just to draw
+ * a banner. A push without a session to check it with still shows the banner,
+ * without its date. A deletion known here that privasys.id no longer has was
+ * cancelled elsewhere, or here just before the app closed: every identity is
+ * then unmarked.
+ */
+export async function refreshDeletionState(hint?: 'pending' | 'none'): Promise<DeletionState> {
+    const known = await loadDeletionState();
+    const s = await askDeletionState();
+    if (s) {
+        // Confirmed or cancelled here while the answer was on its way: the
+        // answer may be from before that.
+        const now = await loadDeletionState();
+        if (JSON.stringify(now) !== JSON.stringify(known)) return now;
+        if (s.state === 'none' && known.state === 'pending') await cancelIdentityMarks();
+        else await saveDeletionState(s);
+        return s;
     }
     if (hint === 'pending') {
         const known = await loadDeletionState();
@@ -186,6 +210,7 @@ async function freshSession(): Promise<string> {
  */
 export async function confirmDeletion(requestId: string): Promise<string> {
     const session = await freshSession();
+    const cancelsBefore = cancels;
     const r = await idp<{ delete_at?: string; error?: string }>('/account-deletion', {
         method: 'POST',
         headers: headers(session),
@@ -196,7 +221,9 @@ export async function confirmDeletion(requestId: string): Promise<string> {
     }
     const deleteAt = r.body.delete_at;
     await saveDeletionState({ state: 'pending', deleteAt, pageUrl: DELETE_PAGE_URL });
-    await queue('schedule', deleteAt);
+    const entry = await queue('schedule', deleteAt);
+    // Cancelled from another phone meanwhile: ask before sending any of it.
+    if (cancels === cancelsBefore) confirmedNow = entry;
     await flushDeletionOutbox();
     return deleteAt;
 }
@@ -208,8 +235,10 @@ export async function cancelDeletion(): Promise<void> {
     if (r.status !== 200) {
         throw new Error(r.body?.error ?? `the deletion could not be cancelled (HTTP ${r.status})`);
     }
-    await saveDeletionState({ state: 'none' });
+    // Stored before the banner goes: closed in between, the next start still
+    // knows of a deletion and unmarks the identities.
     await queue('cancel', '');
+    await saveDeletionState({ state: 'none' });
     await flushDeletionOutbox();
 }
 
@@ -218,19 +247,54 @@ export async function cancelDeletion(): Promise<void> {
  * cancelled the main account's mark: unmark every identity this wallet holds.
  */
 export async function cancelIdentityMarks(): Promise<void> {
-    await saveDeletionState({ state: 'none' });
+    // Stored before the banner goes: closed in between, the next start still
+    // knows of a deletion and unmarks the identities.
     await queue('cancel', '');
+    await saveDeletionState({ state: 'none' });
     await flushDeletionOutbox();
 }
 
 // ---------------------------------------------------------------- identities
 
-async function queue(action: DeletionAction, deleteAt: string): Promise<void> {
-    const reg = await localRegistry();
-    const pending = [...new Set(reg.identities.map((i) => i.userHandle))];
-    // A newer action replaces an older one: a cancel after a schedule only
-    // needs the cancels.
-    await SecureStore.setItemAsync(OUTBOX_KEY, JSON.stringify({ action, deleteAt, pending } satisfies Outbox));
+/** One change to the stored entry at a time: each reads it, then writes it. */
+let entryLock: Promise<unknown> = Promise.resolve();
+function withEntry<T>(change: () => Promise<T>): Promise<T> {
+    const run = entryLock.then(change, change);
+    entryLock = run.catch(() => undefined);
+    return run;
+}
+
+let entries = 0;
+/** Cancels queued in this run, so a schedule can tell one arrived meanwhile. */
+let cancels = 0;
+/**
+ * The schedule the holder confirmed just now, on privasys.id's own answer. Any
+ * other schedule found in the outbox is checked with privasys.id first.
+ */
+let confirmedNow: string | null = null;
+
+/**
+ * Replace what is waiting. The lock covers storage only, never a request, so a
+ * cancel is stored at once even while a schedule is being sent; the sender
+ * reads the entry again after each identity and picks it up. With `instead`,
+ * only if that entry is still the one stored: a newer one stands.
+ */
+function queue(action: DeletionAction, deleteAt: string, instead?: Outbox): Promise<string | null> {
+    return withEntry(async () => {
+        if (instead) {
+            const now = await loadOutbox();
+            if (!now || now.id !== instead.id) return null;
+        }
+        const reg = await localRegistry();
+        // A cancel is for every identity a schedule may have reached: also
+        // those already answered, and those whose answer was lost.
+        const before = action === 'cancel' ? await loadOutbox() : null;
+        const covers = [...new Set([...reg.identities.map((i) => i.userHandle), ...(before?.covers ?? []), ...(before?.pending ?? [])])];
+        const id = `${Date.now()}-${++entries}`;
+        if (action === 'cancel') cancels++;
+        await SecureStore.setItemAsync(OUTBOX_KEY, JSON.stringify({ id, action, deleteAt, pending: covers, covers } satisfies Outbox));
+        return id;
+    });
 }
 
 async function loadOutbox(): Promise<Outbox | null> {
@@ -242,44 +306,101 @@ async function loadOutbox(): Promise<Outbox | null> {
     }
 }
 
+/** One identity has answered: off the entry it was sent for, and no other. */
+function answered(sent: Outbox, userId: string): Promise<void> {
+    return withEntry(async () => {
+        const box = await loadOutbox();
+        if (!box || box.id !== sent.id) return;
+        const pending = box.pending.filter((u) => u !== userId);
+        if (pending.length === 0) await SecureStore.deleteItemAsync(OUTBOX_KEY);
+        else await SecureStore.setItemAsync(OUTBOX_KEY, JSON.stringify({ ...box, pending } satisfies Outbox));
+    });
+}
+
 /** How many identities are still to be marked or unmarked. */
 export async function pendingIdentityCount(): Promise<number> {
     return (await loadOutbox())?.pending.length ?? 0;
 }
 
+/**
+ * Whether a schedule may be sent now. One the holder confirmed just now, yes.
+ * One left from an earlier run only if privasys.id says that same deletion is
+ * still pending: it may have been cancelled on another phone since. Cancelled,
+ * it becomes a cancel, for every identity. With no answer it is held.
+ */
+async function mayStillSchedule(box: Outbox): Promise<boolean> {
+    if (box.id && box.id === confirmedNow) return true;
+    const known = await askDeletionState();
+    if (!known) return false;
+    if (known.state === 'pending') return known.deleteAt === box.deleteAt;
+    await queue('cancel', '', box);
+    return false;
+}
+
+/** Send what is waiting, reading the entry again before each identity. */
+async function sendWaiting(): Promise<number> {
+    let entry: string | undefined;
+    let tried = new Set<string>();
+    let checked = false;
+    for (;;) {
+        const box = await loadOutbox();
+        if (!box) return 0;
+        const seed = useProfileStore.getState().profile?.pairwiseSeed;
+        if (!seed) return box.pending.length;
+        if (!checked || box.id !== entry) {
+            entry = box.id;
+            tried = new Set();
+            checked = true;
+            if (box.action === 'schedule' && !(await mayStillSchedule(box))) {
+                const now = await loadOutbox();
+                // Held, unless something newer is waiting.
+                if (now?.id === box.id) return box.pending.length;
+                checked = false;
+                continue;
+            }
+            // Asking took a moment: read it again before anything is sent.
+            if (box.action === 'schedule') continue;
+        }
+        const userId = box.pending.find((u) => !tried.has(u));
+        if (!userId) return box.pending.length;
+        tried.add(userId);
+        try {
+            if (await markIdentity(seed, userId, box.action, box.deleteAt)) await answered(box, userId);
+        } catch (e: any) {
+            console.warn('[account-deletion] an identity is still to be marked:', e?.message ?? e);
+        }
+    }
+}
+
 let flushing: Promise<number> | null = null;
+let flushAgain = false;
 
 /**
  * Send every mark still waiting. Each identity is signed by its recovery key,
  * trying each epoch the key may be on (a wrong one answers 403). Returns how
- * many are still waiting. Safe to call at any time; runs once at a time.
+ * many are still waiting. Safe to call at any time; runs once at a time, and a
+ * call made during a run is answered by a run that started after it.
  */
 export function flushDeletionOutbox(): Promise<number> {
-    if (flushing) return flushing;
+    if (flushing) {
+        flushAgain = true;
+        return flushing;
+    }
     flushing = (async () => {
-        const box = await loadOutbox();
-        if (!box || box.pending.length === 0) {
-            await SecureStore.deleteItemAsync(OUTBOX_KEY);
-            return 0;
+        try {
+            let left: number;
+            do {
+                flushAgain = false;
+                left = await sendWaiting();
+            } while (flushAgain);
+            return left;
+        } finally {
+            // In the same step as the last look at flushAgain, so no call can
+            // fall between the two.
+            flushing = null;
+            confirmedNow = null;
         }
-        const seed = useProfileStore.getState().profile?.pairwiseSeed;
-        if (!seed) return box.pending.length;
-        const left: string[] = [];
-        for (const userId of box.pending) {
-            let done = false;
-            try {
-                done = await markIdentity(seed, userId, box.action, box.deleteAt);
-            } catch (e: any) {
-                console.warn('[account-deletion] an identity is still to be marked:', e?.message ?? e);
-            }
-            if (!done) left.push(userId);
-        }
-        if (left.length === 0) await SecureStore.deleteItemAsync(OUTBOX_KEY);
-        else await SecureStore.setItemAsync(OUTBOX_KEY, JSON.stringify({ ...box, pending: left } satisfies Outbox));
-        return left.length;
-    })().finally(() => {
-        flushing = null;
-    });
+    })();
     return flushing;
 }
 

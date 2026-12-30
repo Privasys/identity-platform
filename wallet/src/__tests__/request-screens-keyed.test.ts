@@ -55,6 +55,7 @@ jest.mock('@/services/app-resolve', () => ({
 }));
 const mockPending = new Map<string, () => Promise<unknown>>();
 const mockMint = jest.fn();
+const mockRevoke = jest.fn(async (..._a: unknown[]) => undefined);
 const mockDeliver = jest.fn(async (_o: Record<string, unknown>) => undefined);
 jest.mock('@/services/capabilities', () => ({
     CapabilityError: class extends Error {},
@@ -63,19 +64,21 @@ jest.mock('@/services/capabilities', () => ({
     deliverCapabilityOutcome: (o: Record<string, unknown>) => mockDeliver(o),
     expiryFor: () => 0,
     fetchPendingCapability: (host: string) => mockPending.get(host)!(),
-    isProviderRefusal: () => false,
+    isProviderRefusal: (e: Error) => e.message === 'provider refused',
     isStaleTenantKey: () => false,
+    revokeCapability: (...a: unknown[]) => mockRevoke(...a),
 }));
 jest.mock('@/services/setup-oauth', () => ({ runSetupOAuth: jest.fn(), SetupOAuthError: class extends Error {} }));
 jest.mock('@/services/drive', () => ({ rearmTenantKeyAt: jest.fn() }));
 jest.mock('@/services/grants-index', () => ({ syncGrantsIndex: jest.fn() }));
 jest.mock('@/services/holder-folder', () => ({ holderFolderKeyB64: jest.fn() }));
+let mockKept: object[] = [];
 const mockKeep = jest.fn(async (_k: Record<string, unknown>) => undefined);
 jest.mock('@/services/setup-keep', () => ({
     keepSetup: (k: Record<string, unknown>) => mockKeep(k),
-    keptSetups: async () => [],
+    keptSetups: async () => mockKept,
     nonSecretAnswers: () => ({}),
-    resupplyPayload: () => ({}),
+    resupplyPayload: (k: { answers: object }) => k.answers,
 }));
 const mockRecord = jest.fn();
 jest.mock('@/stores/capabilities', () => ({ useCapabilitiesStore: { getState: () => ({ record: mockRecord }) } }));
@@ -147,6 +150,8 @@ beforeEach(async () => {
     jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     resetChainOutcomes();
     mockRoute.focused = true;
+    mockKept = [];
+    mockRevoke.mockReset().mockResolvedValue(undefined);
     mockMint.mockReset().mockResolvedValue(granted);
     mockPending.clear();
     mockPending.set('a.example', ask(form('password')));
@@ -269,6 +274,91 @@ describe('a capability request on a screen already open', () => {
         await approve();
         expect(takeChainOutcome('nonce-b')).toBe('approved');
         expect(mockRouter.back).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('an account other than the saved one', () => {
+    const SAVED = { user: 'saved@example.org', kept: { refresh_token: 'saved-token' } };
+    const OTHER = { other: true };
+    const useOther = async () => {
+        await act(async () => void buttons('capability.setup.useOther')[0].props.onPress());
+        await settle();
+    };
+    const setups = () => mockMint.mock.calls.map((c) => c[0].setup);
+    beforeEach(() => {
+        mockKept = [{ account: SAVED.user, label: SAVED.user, answers: SAVED, secrets: [], keptAt: 1 }];
+    });
+
+    it('sends the saved details on Approve when they are left as they are', async () => {
+        await open(B);
+        await approve();
+        expect(setups()).toEqual([SAVED]);
+    });
+
+    it('draws the form of the service at once, and sends only what is typed into it', async () => {
+        mockMint.mockResolvedValueOnce({ status: 'incomplete', requirement: form('user') });
+        await open(B);
+        await useOther();
+        expect(forms()).toHaveLength(1);
+        expect(buttons('capability.setup.useOther')).toHaveLength(0);
+        expect(mockRecord).not.toHaveBeenCalled();
+        await type('user', 'other@example.org');
+        await approve();
+        expect(setups()).toEqual([OTHER, { user: 'other@example.org' }]);
+        expect(mockKeep.mock.calls[0][0]).toMatchObject({ answers: { user: 'other@example.org' } });
+    });
+
+    it('offers nothing to approve while the form is on its way', async () => {
+        mockMint.mockImplementationOnce(() => new Promise(() => undefined));
+        await open(B);
+        await useOther();
+        expect(buttons(...APPROVE)).toHaveLength(0);
+    });
+
+    it('keeps the saved details on screen when the form cannot be had', async () => {
+        mockMint.mockRejectedValueOnce(new Error('no signal'));
+        await open(B);
+        await useOther();
+        expect(mockAlert).toHaveBeenCalledWith('capability.failedTitle', 'no signal');
+        expect(buttons('capability.setup.useOther')).toHaveLength(1);
+        expect(mockRecord).not.toHaveBeenCalled();
+    });
+
+    it('never approves with no answers, even when the form has nothing to fill in', async () => {
+        const empty = { status: 'incomplete', requirement: { message: 'not here', fields: [], prerequisites: [] } };
+        mockMint.mockResolvedValue(empty);
+        await open(B);
+        await useOther();
+        await approve();
+        expect(setups()).toEqual([OTHER, OTHER]);
+    });
+
+    it('takes back a grant the service made instead of asking', async () => {
+        await open(B);
+        await useOther();
+        expect(mockRevoke).toHaveBeenCalledWith('service.example', 'c', undefined);
+        expect(mockAlert).toHaveBeenCalledTimes(1);
+        expect(mockRecord).not.toHaveBeenCalled();
+        expect(mockDeliver).not.toHaveBeenCalled();
+    });
+
+    it('lists that grant under Access when it cannot be taken back', async () => {
+        mockRevoke.mockRejectedValueOnce(new Error('no signal'));
+        await open(B);
+        await useOther();
+        expect(mockRecord.mock.calls[0][0]).toMatchObject({ decision: 'approved', capabilityId: 'c' });
+        expect(mockDeliver).not.toHaveBeenCalled();
+    });
+
+    it('asks for the form, never for whatever is held, when the saved details are refused', async () => {
+        mockMint
+            .mockRejectedValueOnce(new Error('provider refused'))
+            .mockResolvedValueOnce({ status: 'incomplete', requirement: form('password') });
+        await open(B);
+        await approve();
+        expect(setups()).toEqual([SAVED, OTHER]);
+        expect(forms()).toHaveLength(1);
+        expect(mockRecord).not.toHaveBeenCalled();
     });
 });
 

@@ -61,6 +61,8 @@ import {
     fetchPendingCapability,
     isProviderRefusal,
     isStaleTenantKey,
+    revokeCapability,
+    type GrantedCapability,
     type PendingCapability,
 } from '@/services/capabilities';
 import {
@@ -96,6 +98,13 @@ import { recordChainOutcome, takeChainOutcome } from '@/utils/capability-chain';
 import { idLabel } from '@/utils/id-label';
 import { permissionLine as joinPermissions } from '@/utils/permission-line';
 import { MONO } from '@/constants/fonts';
+
+/**
+ * Sent as the answers when the holder wants an account other than the one on
+ * offer and has not said which yet. With no answers at all a service may grant
+ * the one account it already holds; with answers that name none, it asks.
+ */
+const ANOTHER_ACCOUNT = { other: true };
 
 type Phase = 'loading' | 'prerequisite' | 'ready' | 'refused' | 'working' | 'done';
 
@@ -202,8 +211,9 @@ function CapabilityRequest({ appHost, nonce, chained }: {
     const [secretNamesSoFar, setSecretNamesSoFar] = useState<string[]>([]);
     /**
      * What this phone kept from an earlier approval of the same service and
-     * kind, and whether the holder wants it sent. `useKept` false with a
-     * `kept` record is the holder having asked to enter different details.
+     * kind, and whether it is what Approve sends. `useKept` turns false only
+     * when the service's form takes its place, so the button never stands
+     * there with neither.
      */
     const [kept, setKept] = useState<KeptSetup | null>(null);
     const [useKept, setUseKept] = useState(false);
@@ -450,6 +460,86 @@ function CapabilityRequest({ appHost, nonce, chained }: {
         return joinPermissions(pending.capability.permissions, t);
     }, [pending, t]);
 
+    /** A grant that stands, as the Access tab lists it. */
+    const recordGrant = (granted: GrantedCapability, expiresUnix: number, secretLabels: string[]) => {
+        if (!pending || !resource) return;
+        useCapabilitiesStore.getState().record({
+            appId: requesterAppId,
+            appName: requesterName || undefined,
+            resourceAppId: resource.app_id ?? '',
+            resourceAppName: resource.display_name,
+            kind: pending.capability.kind,
+            resourceLabel: pending.capability.resource_label,
+            permissions: pending.capability.permissions,
+            decision: 'approved',
+            capabilityId: granted.capability_id,
+            grantedAt: Math.floor(Date.now() / 1000),
+            expiresAt: expiresUnix,
+            // That a credential was handed over, and what the service
+            // called it. Never what it was: the values are in the secure
+            // store under the service's key (setup-keep), not on a record
+            // the Access tab reads and the grants index describes.
+            setupProvided: secretLabels.length > 0,
+            secretLabels: secretLabels.length > 0 ? secretLabels : undefined,
+            // Where to list and revoke it later: exactly where it was
+            // minted. Resolving `resource_app` again would find the app,
+            // not its storage.
+            serviceUrl: pending.service_url,
+            unattended: pending.capability.options.unattended === true || undefined,
+            ...declaredConnection(granted.service_result),
+        });
+    };
+
+    /**
+     * The service's form for an account other than the one on offer. A service
+     * that grants something instead has granted what the holder did not choose:
+     * it is taken back at once, and if it cannot be, it is listed under Access
+     * so that they can.
+     */
+    const askForAnother = async (): Promise<SetupRequirement> => {
+        if (!pending || !resource?.hostname) throw new Error(t('capability.failedBody'));
+        const expiresUnix = expiryFor(pending.capability.kind);
+        const outcome = await createCapability({
+            resourceHost: resource.hostname,
+            subjectAppId: requesterAppId,
+            pending,
+            expiresUnix,
+            setup: ANOTHER_ACCOUNT,
+        });
+        if (outcome.status === 'incomplete') return outcome.requirement;
+        console.warn(`[CAPABILITY] ${resource.hostname} granted access when asked for its form; taking it back`);
+        try {
+            await revokeCapability(resource.hostname, outcome.granted.capability_id, pending.service_url);
+        } catch (e) {
+            recordGrant(outcome.granted, expiresUnix, []);
+            throw e;
+        }
+        throw new Error(t('capability.failedBody'));
+    };
+
+    /** "Enter different details": the form takes the place of what was saved. */
+    const onUseOther = async () => {
+        setPhase('working');
+        try {
+            const requirement = await askForAnother();
+            setServiceMessage('');
+            setMissing([]);
+            setAnswered({});
+            setSecretsSoFar([]);
+            setSecretNamesSoFar([]);
+            setSetup(requirement);
+            setAnswers(initialAnswers(requirement.fields, { email: prefillEmailFor(appHost) }));
+            setUseKept(false);
+            setPhase('ready');
+        } catch (e) {
+            const reason = e instanceof Error ? e.message : String(e);
+            console.warn(`[CAPABILITY] no form for different details: ${reason}`);
+            if (!shown.current) return;
+            setPhase('ready');
+            Alert.alert(t('capability.failedTitle'), reason);
+        }
+    };
+
     const onApprove = async () => {
         if (!pending || !resource?.hostname) return;
 
@@ -512,15 +602,19 @@ function CapabilityRequest({ appHost, nonce, chained }: {
                         key_b64: await holderFolderKeyB64(requesterAppId),
                         unattended: pending.capability.options.unattended === true,
                     }
-                    : payload;
+                    // The holder turned the saved account down and the form
+                    // that came back was left with no answer to send.
+                    : kept && !resupplying && Object.keys(payload ?? {}).length === 0
+                      ? ANOTHER_ACCOUNT
+                      : payload;
 
-            const mint = (withSetup: Record<string, unknown> | undefined = mintSetup) =>
+            const mint = () =>
                 createCapability({
                     resourceHost: resource.hostname,
                     subjectAppId: requesterAppId,
                     pending,
                     expiresUnix,
-                    setup: withSetup,
+                    setup: mintSetup,
                 });
             let outcome;
             try {
@@ -530,28 +624,25 @@ function CapabilityRequest({ appHost, nonce, chained }: {
                 // password was changed at the provider, say). There is no form
                 // on screen to edit, so ask the service what it needs, which
                 // it answers with the form, and draw that with the saved
-                // non-secret answers and the service's own sentence. If the
-                // service turns out to still hold a credential, the mint
-                // simply goes through.
+                // non-secret answers and the service's own sentence. Never
+                // granted from here: the account the service still holds may
+                // not be the one that was on screen.
                 if (resupplying && isProviderRefusal(e)) {
                     console.log(
                         `[CAPABILITY] ${resource.hostname} refused the saved details; asking for them again`,
                     );
-                    const again = await mint(undefined);
-                    if (again.status === 'incomplete') {
-                        setUseKept(false);
-                        setServiceMessage(e.message || t('capability.setup.refusedFallback'));
-                        setSetup(again.requirement);
-                        setAnswers(
-                            initialAnswers(again.requirement.fields, {
-                                previous: nonSecretAnswers(kept),
-                                email: prefillEmailFor(appHost),
-                            }),
-                        );
-                        setPhase('ready');
-                        return;
-                    }
-                    outcome = again;
+                    const requirement = await askForAnother();
+                    setUseKept(false);
+                    setServiceMessage(e.message || t('capability.setup.refusedFallback'));
+                    setSetup(requirement);
+                    setAnswers(
+                        initialAnswers(requirement.fields, {
+                            previous: nonSecretAnswers(kept),
+                            email: prefillEmailFor(appHost),
+                        }),
+                    );
+                    setPhase('ready');
+                    return;
                 } else if (!isStaleTenantKey(e) || !resource.app_id) {
                     throw e;
                 } else {
@@ -633,31 +724,7 @@ function CapabilityRequest({ appHost, nonce, chained }: {
             // The mint is what the holder approved: the record comes first,
             // whatever the app then hears. On 2026-09-18 the report below
             // failed and the wallet kept no trace of a grant that stood.
-            useCapabilitiesStore.getState().record({
-                appId: requesterAppId,
-                appName: requesterName || undefined,
-                resourceAppId: resource.app_id ?? '',
-                resourceAppName: resource.display_name,
-                kind: pending.capability.kind,
-                resourceLabel: pending.capability.resource_label,
-                permissions: pending.capability.permissions,
-                decision: 'approved',
-                capabilityId: granted.capability_id,
-                grantedAt: Math.floor(Date.now() / 1000),
-                expiresAt: expiresUnix,
-                // That a credential was handed over, and what the service
-                // called it. Never what it was: the values are in the secure
-                // store under the service's key (setup-keep), not on a record
-                // the Access tab reads and the grants index describes.
-                setupProvided: secretsGiven.length > 0,
-                secretLabels: secretsGiven.length > 0 ? secretsGiven : undefined,
-                // Where to list and revoke it later: exactly where it was
-                // minted. Resolving `resource_app` again would find the app,
-                // not its storage.
-                serviceUrl: pending.service_url,
-                unattended: pending.capability.options.unattended === true || undefined,
-                ...declared,
-            });
+            recordGrant(granted, expiresUnix, secretsGiven);
             // So a recovered phone knows to ask this service what it holds.
             // Best effort, off the holder's path: it never throws, and a failed
             // upload is retried the next time the Access tab opens.
@@ -1015,7 +1082,7 @@ function CapabilityRequest({ appHost, nonce, chained }: {
                                 </Text>
                                 <Text style={styles.meta}>{t('capability.setup.keptNote')}</Text>
                                 <Pressable
-                                    onPress={() => setUseKept(false)}
+                                    onPress={onUseOther}
                                     disabled={phase === 'working'}
                                     hitSlop={8}
                                 >

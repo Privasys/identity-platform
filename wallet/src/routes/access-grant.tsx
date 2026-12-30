@@ -40,9 +40,17 @@ import { MONO } from '@/constants/fonts';
 /** What the wallet has managed to learn about this grant from the service. */
 type Checked = 'checking' | 'held' | 'gone' | 'unreachable' | 'unsupported';
 
+/**
+ * Keyed by the grant: a link can deliver another one to a screen already open,
+ * and the host found for one grant must never be the one another is ended at.
+ */
 export default function AccessGrantScreen() {
     const params = useLocalSearchParams<{ key?: string }>();
-    const key = String(params.key ?? '');
+    const grant = String(params.key ?? '');
+    return <AccessGrant key={grant} grant={grant} />;
+}
+
+function AccessGrant({ grant: key }: { grant: string }) {
     const records = useCapabilitiesStore((s) => s.records);
     const markChecked = useCapabilitiesStore((s) => s.markChecked);
     const router = useRouter();

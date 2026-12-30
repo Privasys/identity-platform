@@ -49,6 +49,7 @@ import { SetupForm } from '@/components/SetupForm';
 import { SubPageHeader } from '@/components/SubPageHeader';
 import { taskStyles } from '@/components/task-styles';
 import { Text, usePalette, type Palette } from '@/components/Themed';
+import { useLeaveWhenShown } from '@/hooks/useLeaveWhenShown';
 import { inspectAttestation, isAttestableHost } from '@/services/attestation';
 import { attestationMatchesResolution, resolveApp, type ResolvedApp } from '@/services/app-resolve';
 import {
@@ -123,18 +124,49 @@ function onlySignInLeft(fields: SetupField[], answers: SetupAnswers): SetupField
     return field?.kind === 'oauth' && !!field.oauth ? field : null;
 }
 
+/**
+ * One request, one screen. A link can deliver another request to a screen that
+ * is already open (the router then changes its params in place), and everything
+ * the holder typed belongs to the request it was typed for. Keyed by the
+ * request, so another one starts with nothing of the last.
+ */
 export default function CapabilityRequestScreen() {
+    const params = useLocalSearchParams<{ app_host?: string; nonce?: string; chain?: string }>();
+    const appHost = String(params.app_host ?? '');
+    const nonce = String(params.nonce ?? '');
+    const chained = String(params.chain ?? '') === '1';
+    return (
+        <CapabilityRequest
+            key={JSON.stringify([appHost, nonce, chained])}
+            appHost={appHost}
+            nonce={nonce}
+            chained={chained}
+        />
+    );
+}
+
+function CapabilityRequest({ appHost, nonce, chained }: {
+    appHost: string;
+    nonce: string;
+    /** This screen is a prerequisite of another approval, running under it. */
+    chained: boolean;
+}) {
     const { t } = useTranslation();
     const p = usePalette();
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const styles = useMemo(() => ({ ...taskStyles(p), ...makeStyles(p) }), [p]);
-    const params = useLocalSearchParams<{ app_host?: string; nonce?: string; chain?: string }>();
 
-    const appHost = String(params.app_host ?? '');
-    const nonce = String(params.nonce ?? '');
-    /** This screen is a prerequisite of another approval, running under it. */
-    const chained = String(params.chain ?? '') === '1';
+    // An approval under way finishes for the request it was given for, even if
+    // another has taken its place; only then nothing of it is shown any more.
+    const shown = useRef(true);
+    useEffect(() => {
+        shown.current = true;
+        return () => {
+            shown.current = false;
+        };
+    }, []);
+    const leave = useLeaveWhenShown(() => (router.canGoBack() ? router.back() : router.replace('/(tabs)')));
 
     const [phase, setPhase] = useState<Phase>('loading');
     const [refusal, setRefusal] = useState<string>('');
@@ -281,12 +313,14 @@ export default function CapabilityRequestScreen() {
                 setRequesterName(requester?.display_name || requester?.name || '');
                 setPending(req);
                 setResource(resolved);
-                if (req.setup) {
-                    setSetup(req.setup);
-                    setAnswers(
-                        initialAnswers(req.setup.fields, { email: prefillEmailFor(appHost) }),
-                    );
-                }
+                // Replaced whole, form or no form: nothing typed for an
+                // earlier reading of the request is carried into this one.
+                setSetup(req.setup ?? null);
+                setAnswers(req.setup ? initialAnswers(req.setup.fields, { email: prefillEmailFor(appHost) }) : {});
+                setAnswered({});
+                setMissing([]);
+                setSecretsSoFar([]);
+                setSecretNamesSoFar([]);
                 setKept(saved);
                 setKeptChoices(choices);
                 setUseKept(!!saved);
@@ -339,8 +373,8 @@ export default function CapabilityRequestScreen() {
         }
         void useCapabilityAsksStore.getState().dismiss(nonce);
         if (chained) recordChainOutcome(nonce, 'denied');
-        router.back();
-    }, [appHost, nonce, chained, pending, resource, requesterAppId, requesterName, router]);
+        leave();
+    }, [appHost, nonce, chained, pending, resource, requesterAppId, requesterName, leave]);
 
     // Held in refs so `runChain` below can stay dependency-free: its identity
     // changing would fire the focus effect's cleanup, which is the one signal
@@ -647,7 +681,7 @@ export default function CapabilityRequestScreen() {
                 // Running under another approval: report and return to it
                 // rather than making the holder dismiss a screen mid-flow.
                 recordChainOutcome(nonce, 'approved');
-                router.back();
+                leave();
                 return;
             }
             // An address typed by hand that just connected is worth keeping,
@@ -661,7 +695,7 @@ export default function CapabilityRequestScreen() {
                 // Nothing to ask: no page to say it worked. Back, with the
                 // message strip.
                 notify(t('capability.doneTitle'), t('capability.doneBody', { app: requesterName || idLabel(requesterAppId, 16) }));
-                router.canGoBack() ? router.back() : router.replace('/(tabs)');
+                leave();
                 return;
             }
             // The done page stays only to ask about the new addresses.
@@ -685,6 +719,7 @@ export default function CapabilityRequestScreen() {
             console.warn(
                 `[CAPABILITY] approval failed for ${requesterAppId} on ${resource.hostname}: ${e instanceof Error ? e.message : String(e)}`,
             );
+            if (!shown.current) return;
             setPhase('ready');
             Alert.alert(
                 t('capability.failedTitle'),

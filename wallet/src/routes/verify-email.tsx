@@ -28,6 +28,7 @@ import { useTranslation } from 'react-i18next';
 
 import { SubPageHeader } from '@/components/SubPageHeader';
 import { Text, usePalette, type Palette } from '@/components/Themed';
+import { useLeaveWhenShown } from '@/hooks/useLeaveWhenShown';
 import {
     confirmEmailCode,
     sendEmailCode,
@@ -60,14 +61,20 @@ function failureKey(reason: EmailVerifyFailure): string {
     }
 }
 
+/** Keyed by the address: a code belongs to the one it was sent to. */
 export default function VerifyEmailScreen() {
+    const params = useLocalSearchParams<{ email?: string }>();
+    const address = String(params.email ?? '').trim();
+    return <VerifyEmail key={address} address={address} />;
+}
+
+function VerifyEmail({ address }: { address: string }) {
     const { t } = useTranslation();
     const p = usePalette();
     const styles = useMemo(() => makeStyles(p), [p]);
     const insets = useSafeAreaInsets();
     const router = useRouter();
-    const params = useLocalSearchParams<{ email?: string }>();
-    const address = String(params.email ?? '').trim();
+    const leave = useLeaveWhenShown(() => router.back());
 
     const [phase, setPhase] = useState<Phase>('ready');
     const [code, setCode] = useState('');
@@ -137,7 +144,7 @@ export default function VerifyEmailScreen() {
             // there and the message strip saying so.
             useNoticeStore.getState().markFresh([{ key: 'email', value: result.email }]);
             notify(t('verifyEmail.doneTitle'), t('verifyEmail.doneBody', { email: result.email }));
-            router.back();
+            leave();
         } catch (e) {
             if (e instanceof EmailVerifyError) {
                 const left = e.attemptsLeft;
@@ -155,7 +162,7 @@ export default function VerifyEmailScreen() {
             setProblem(t('verifyEmail.errorSend'));
             setPhase('entering');
         }
-    }, [address, code, router, t]);
+    }, [address, code, leave, t]);
 
     if (!address) {
         return (

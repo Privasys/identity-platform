@@ -26,14 +26,19 @@ const WAIT_DAYS = 7;
 
 type Phase = 'asking' | 'working' | 'scheduled' | 'failed';
 
+/** Keyed by the request: a link can deliver another one to a screen already open. */
 export default function ConfirmAccountDeletion() {
+    const params = useLocalSearchParams<{ r?: string }>();
+    const requestId = String(params.r ?? '');
+    return <ConfirmDeletion key={requestId} requestId={requestId} />;
+}
+
+function ConfirmDeletion({ requestId }: { requestId: string }) {
     const { t } = useTranslation();
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const p = usePalette();
     const styles = useMemo(() => ({ ...taskStyles(p), ...makeStyles(p) }), [p]);
-    const params = useLocalSearchParams<{ r?: string }>();
-    const requestId = String(params.r ?? '');
 
     const [phase, setPhase] = useState<Phase>(requestId ? 'asking' : 'failed');
     const [deleteAt, setDeleteAt] = useState<string | null>(null);

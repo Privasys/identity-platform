@@ -30,6 +30,7 @@ import { SubPageHeader } from '@/components/SubPageHeader';
 import { taskStyles } from '@/components/task-styles';
 import { Text, usePalette, type Palette } from '@/components/Themed';
 import { useAnswerable } from '@/hooks/useAnswerable';
+import { useLeaveWhenShown } from '@/hooks/useLeaveWhenShown';
 import { removedWhenRefused } from '@/services/app-form-answer';
 import type { Decision } from '@/services/approval';
 import { answerApproval, confirmApprovalSource } from '@/services/approval-answer';
@@ -45,13 +46,18 @@ function useSecondsLeft(expiresAt?: number): number | undefined {
     return expiresAt ? Math.max(0, expiresAt - now) : undefined;
 }
 
+/** Keyed by the message: a link can deliver another one to a screen already open. */
 export default function ApprovalScreen() {
+    const { id } = useLocalSearchParams<{ id?: string }>();
+    return <Approval key={String(id ?? '')} id={id} />;
+}
+
+function Approval({ id }: { id: string | undefined }) {
     const { t } = useTranslation();
     const p = usePalette();
     const styles = useMemo(() => makeStyles(p), [p]);
     const insets = useSafeAreaInsets();
     const router = useRouter();
-    const { id } = useLocalSearchParams<{ id?: string }>();
     const [reviewing, setReviewing] = useState(false);
     const { message, item: approval, app, phase, source, missing, looking, retry, remove, answer } = useAnswerable({
         id,
@@ -63,6 +69,7 @@ export default function ApprovalScreen() {
     const expired = left === 0;
 
     const leave = () => (router.canGoBack() ? router.back() : router.replace('/access'));
+    const leaveWhenShown = useLeaveWhenShown(leave);
 
     const choose = async (decision: Decision) => {
         const sent = await answer(decision, (a, from, messageId) =>
@@ -77,7 +84,7 @@ export default function ApprovalScreen() {
         );
         if (!sent) return;
         notify(t(`approval.done.${decision}`, { app }), approval?.title);
-        leave();
+        leaveWhenShown();
     };
 
     const supported = approval?.assurance === 'device';

@@ -95,12 +95,17 @@ function sharedValueText(
     return own ? t('serviceDetail.verifiedValue', { value: own }) : t('serviceDetail.verifiedShared');
 }
 
+/** Keyed by the service: a link can deliver another one to a screen already open. */
 export default function ServiceDetailScreen() {
-    const router = useRouter();
-    const { t } = useTranslation();
     // `serviceKey` is the app identity; `rpId` kept for legacy deep links.
     const params = useLocalSearchParams<{ serviceKey?: string; rpId?: string }>();
     const serviceKey = params.serviceKey || params.rpId || '';
+    return <ServiceDetail key={serviceKey} serviceKey={serviceKey} />;
+}
+
+function ServiceDetail({ serviceKey }: { serviceKey: string }) {
+    const router = useRouter();
+    const { t } = useTranslation();
     const insets = useSafeAreaInsets();
     const p = usePalette();
     const bandless = useBandless();

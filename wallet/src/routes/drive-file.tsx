@@ -59,7 +59,7 @@ export interface DriveFileParams {
 
 export default function DriveFileScreen() {
     const params = useLocalSearchParams<{ tenant?: string; id?: string; name?: string; mime?: string; size?: string }>();
-    return <DriveFileView params={params} />;
+    return <DriveFileView key={JSON.stringify([params.tenant, params.id])} params={params} />;
 }
 
 /** A file, opened. Drive draws it beside its list on a wide window; give it a

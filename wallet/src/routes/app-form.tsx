@@ -32,18 +32,24 @@ import { SubPageHeader } from '@/components/SubPageHeader';
 import { taskStyles } from '@/components/task-styles';
 import { Text, usePalette, type Palette } from '@/components/Themed';
 import { useAnswerable } from '@/hooks/useAnswerable';
+import { useLeaveWhenShown } from '@/hooks/useLeaveWhenShown';
 import { isDeclining, type FormBlock } from '@/services/app-form';
 import { answerForm, confirmFormSource, removedWhenRefused } from '@/services/app-form-answer';
 import { attributeLabel } from '@/services/attributes';
 import { notify } from '@/stores/notice';
 
+/** Keyed by the message: a link can deliver another one to a screen already open. */
 export default function AppFormScreen() {
+    const { id } = useLocalSearchParams<{ id?: string }>();
+    return <AppForm key={String(id ?? '')} id={id} />;
+}
+
+function AppForm({ id }: { id: string | undefined }) {
     const { t } = useTranslation();
     const p = usePalette();
     const styles = useMemo(() => makeStyles(p), [p]);
     const insets = useSafeAreaInsets();
     const router = useRouter();
-    const { id } = useLocalSearchParams<{ id?: string }>();
     const [reviewing, setReviewing] = useState(false);
     const { message, item: form, app, phase, source, missing, looking, retry, remove, answer } = useAnswerable({
         id,
@@ -53,6 +59,7 @@ export default function AppFormScreen() {
     });
 
     const leave = () => (router.canGoBack() ? router.back() : router.replace('/access'));
+    const leaveWhenShown = useLeaveWhenShown(leave);
 
     const choose = async (actionId: string, actionKind: string) => {
         const sent = await answer(actionId, (f, from, messageId) =>
@@ -62,7 +69,7 @@ export default function AppFormScreen() {
         // No page to say it worked: back to where the holder was, with the
         // message strip saying what was sent.
         notify(t('appForm.sent', { app }), t(`appForm.sentAs.${actionKind}`));
-        leave();
+        leaveWhenShown();
     };
 
     const body = (() => {

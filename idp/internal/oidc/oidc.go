@@ -240,6 +240,7 @@ func HandleDiscovery(issuerURL string) http.HandlerFunc {
 		"issuer":                                issuerURL,
 		"authorization_endpoint":                issuerURL + "/authorize",
 		"token_endpoint":                        issuerURL + "/token",
+		"revocation_endpoint":                   issuerURL + RevokeTokenPath,
 		"device_authorization_endpoint":         issuerURL + "/device_authorization",
 		"userinfo_endpoint":                     issuerURL + "/userinfo",
 		"jwks_uri":                              issuerURL + "/jwks",

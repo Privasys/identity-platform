@@ -750,6 +750,13 @@ func (db *DB) ConsumeRefreshToken(tokenHash string) (*RefreshToken, error) {
 	return t, nil
 }
 
+// DeleteRefreshToken deletes one refresh token of a client, and nothing else.
+// Another client's token stays. It is no error when there is none.
+func (db *DB) DeleteRefreshToken(tokenHash, clientID string) error {
+	_, err := db.Exec("DELETE FROM refresh_tokens WHERE token_hash = ? AND client_id = ?", tokenHash, clientID)
+	return err
+}
+
 // PeekRefreshToken reads a live refresh token without consuming it, so a
 // request the identity provider refuses (a scope the grant does not cover)
 // leaves the sign-in intact. ConsumeRefreshToken still does the single-use

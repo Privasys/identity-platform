@@ -454,6 +454,9 @@ func main() {
 	// Token endpoint.
 	mux.HandleFunc("POST /token", oidc.HandleToken(clientReg, codeStore, deviceStore, sessionStore, issuer, db, sessionsStore, frameKeys))
 
+	// Ends one browser's sign-in: its refresh token, nothing shared.
+	mux.HandleFunc("POST "+oidc.RevokeTokenPath, oidc.HandleRevokeToken(clientReg, db))
+
 	// Unified session management (revoke, list).
 	mux.HandleFunc("GET /sessions/me", sessionsStore.HandleListMine(issuer))
 	mux.HandleFunc("POST /sessions/{sid}/revoke", sessionsStore.HandleRevoke(issuer))

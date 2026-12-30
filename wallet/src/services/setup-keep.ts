@@ -140,7 +140,9 @@ export function labelOf(answers: Record<string, unknown>, secrets: string[]): st
 
 /**
  * Keep what a successful mint sent. Replaces whatever was kept before for the
- * same account.
+ * same account, except by less: a service that already holds an account grants
+ * it on the address alone, and that must not cost the phone the password or
+ * the sign-in it keeps for that account.
  */
 export async function keepSetup(args: {
     serviceAppId: string;
@@ -167,6 +169,10 @@ export async function keepSetup(args: {
         keptAt: args.now ?? Math.floor(Date.now() / 1000),
     };
     const key = keepKey(args.serviceAppId, args.kind, args.account);
+    if (args.secrets.length === 0 && !args.kept) {
+        const before = await readKept(key);
+        if (before && (before.secrets.length > 0 || before.kept)) return;
+    }
     await SecureStore.setItemAsync(key, JSON.stringify(value));
     const index = await readIndex();
     if (!index.includes(key)) await writeIndex([...index, key]);

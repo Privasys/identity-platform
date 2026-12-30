@@ -350,6 +350,24 @@ describe('an account other than the saved one', () => {
         expect(mockDeliver).not.toHaveBeenCalled();
     });
 
+    it('still counts a secret given in an earlier step when the last step has none', async () => {
+        const server = { message: 'where', fields: [{ name: 'host', kind: 'text', title: 'host', required: true }], prerequisites: [] };
+        mockMint
+            .mockResolvedValueOnce({ status: 'incomplete', requirement: form('password') })
+            .mockResolvedValueOnce({ status: 'incomplete', requirement: server });
+        await open(B);
+        await useOther();
+        await type('password', 'new');
+        await approve();
+        await type('host', 'imap.example.org');
+        await approve();
+        expect(setups()).toEqual([OTHER, { password: 'new' }, { password: 'new', host: 'imap.example.org' }]);
+        expect(mockKeep.mock.calls[0][0]).toMatchObject({
+            answers: { password: 'new', host: 'imap.example.org' },
+            secrets: ['password'],
+        });
+    });
+
     it('asks for the form, never for whatever is held, when the saved details are refused', async () => {
         mockMint
             .mockRejectedValueOnce(new Error('provider refused'))

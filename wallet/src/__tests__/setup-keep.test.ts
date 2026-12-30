@@ -109,6 +109,47 @@ describe('keep and re-supply', () => {
         expect(await keptSetup('0123456789abcdef0123456789abcdef', 'mail.mailbox')).toBeNull();
     });
 
+    describe('an account kept before', () => {
+        const base = { serviceAppId: SERVICE, kind: 'mail.mailbox', account: 'alice@example.org' };
+        const user = 'alice@example.org';
+        const kept = () => keptSetup(SERVICE, 'mail.mailbox', user);
+        const password = { ...base, answers: { user, password: 'old' }, secrets: ['password'] };
+        const signIn = { ...base, answers: { user, grant: 'code' }, secrets: ['grant'], kept: { refresh_token: 'r-1' } };
+        const address = { ...base, answers: { user }, secrets: [] };
+
+        it.each([['password', password], ['sign-in', signIn]])('keeps its %s when only the address was sent', async (_n, first) => {
+            await keepSetup(first);
+            const before = await kept();
+            await keepSetup(address);
+            expect(await kept()).toEqual(before);
+        });
+
+        it('takes a new password', async () => {
+            await keepSetup(password);
+            await keepSetup({ ...password, answers: { user, password: 'new' } });
+            expect((await kept())?.answers).toEqual({ user, password: 'new' });
+        });
+
+        it('takes a value the service returned, with the address alone', async () => {
+            await keepSetup(signIn);
+            await keepSetup({ ...address, kept: { refresh_token: 'r-2' } });
+            expect((await kept())?.kept).toEqual({ refresh_token: 'r-2' });
+        });
+
+        it('changes nothing for another account, which is kept by its address', async () => {
+            await keepSetup(password);
+            await keepSetup({ ...address, account: 'bob@example.org', answers: { user: 'bob@example.org' } });
+            expect((await keptSetup(SERVICE, 'mail.mailbox', 'bob@example.org'))?.answers).toEqual({ user: 'bob@example.org' });
+            expect((await kept())?.answers).toEqual(password.answers);
+        });
+
+        it('takes new answers when nothing secret was kept', async () => {
+            await keepSetup(address);
+            await keepSetup({ ...address, answers: { user, host: 'imap.example.org' } });
+            expect((await kept())?.answers).toEqual({ user, host: 'imap.example.org' });
+        });
+    });
+
     it('labels by the first non-secret string only', () => {
         expect(labelOf({ password: 'x', user: 'bob@example.org' }, ['password'])).toBe('bob@example.org');
         expect(labelOf({ password: 'x' }, ['password'])).toBeUndefined();

@@ -428,7 +428,7 @@ export async function onRenewSession({ e, data, key }: MessageContext): Promise<
  * the token would still renew until it expires (30 days). In any case the
  * access token already issued works for what is left of its 15 minutes.
  */
-function revokeRefreshToken(key: SessionKey, token: string | undefined): void {
+export function revokeRefreshToken(key: SessionKey, token: string | undefined): void {
     if (!token) return;
     void fetch(`${globalThis.location.origin}/session/revoke-token`, {
         method: 'POST',

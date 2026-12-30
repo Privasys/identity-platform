@@ -26,6 +26,7 @@ import { t } from '../i18n/full';
 import { useLocale } from '../i18n/load';
 import { popupFailure } from './popup-failure';
 import { sanitisePitch, sanitiseApp, sanitiseLinkNonce, sanitiseDeviceUserCode, sanitiseAudience, sanitiseMethods, sanitisePresentation, sanitiseSpend } from './sanitise';
+import { revokeRefreshToken } from './renewal';
 import { SAME_DEVICE_VOUCHER_WINDOW_MS, CEREMONY_VOUCHER_WINDOW_MS, generateSdkKeyPair, sanitiseHost } from './sealed-bridge';
 import { b64urlJson, keptApprovalToken, tokenSaysWallet, isTokenExpired } from './tokens';
 
@@ -1040,7 +1041,10 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
             requestedAttributes: [...(config.attributes ?? [])],
             scope: scopeStr,
         };
+        // Read now: a renewal may have changed it since the sign-in began.
+        const replaced = sessions.get(initKey)?.refreshToken;
         sessions.store(initKey, session);
+        if (replaced !== session.refreshToken) revokeRefreshToken(initKey, replaced);
         if (session.pushToken && session.brokerUrl && (uiResult?.trustDevice || deviceTrusted)) {
             // A wallet found through the popup keeps the name it has there.
             forgetHandles(idpBase, sessions.saveDeviceHint(session.pushToken, session.brokerUrl,

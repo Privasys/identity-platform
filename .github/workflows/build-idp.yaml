@@ -39,6 +39,7 @@ jobs:
         run: git diff --exit-code -- idp/internal/attributes
       # The vault's own copies are the source. Moving the pin is a deliberate step:
       # take the new files and the new commit together, in one change.
+      # build-wallet.yaml has the same pin: the two move together.
       - name: The vault vectors match the vault's own copies
         env:
           VAULT_COMMIT: 51ea2e3863cdbb6cdbf2475149f54c192ba58c6b

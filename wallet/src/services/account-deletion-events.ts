@@ -82,6 +82,9 @@ let watching = false;
  * about it, and a deletion known here may have been cancelled on another phone.
  * Both take a session, which often comes later than the start, with the
  * holder's next sign-in: look again then.
+ *
+ * With nothing left in the outbox, a cancel found here covers the identities in
+ * the registry: one marked earlier and removed from it since is not reached.
  */
 function watchForSession(): void {
     if (watching) return;

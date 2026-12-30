@@ -14,6 +14,7 @@ import {
     cancelIdentityMarks,
     checkGone,
     flushDeletionOutbox,
+    loadDeletionState,
     pendingIdentityCount,
     refreshDeletionState,
 } from '@/services/account-deletion';
@@ -78,8 +79,9 @@ let watching = false;
 
 /**
  * A schedule left from an earlier run is held until privasys.id can be asked
- * about it, which takes a session. One often comes later than the start, with
- * the holder's next sign-in: look again then.
+ * about it, and a deletion known here may have been cancelled on another phone.
+ * Both take a session, which often comes later than the start, with the
+ * holder's next sign-in: look again then.
  */
 function watchForSession(): void {
     if (watching) return;
@@ -88,6 +90,7 @@ function watchForSession(): void {
         const token = s.privasysId?.sessionToken;
         if (!token || token === before.privasysId?.sessionToken) return;
         void (async () => {
+            if ((await loadDeletionState()).state === 'pending') await refreshDeletionState();
             if ((await pendingIdentityCount()) > 0) await flushDeletionOutbox();
         })().catch((e: any) => console.warn('[account-deletion] marks not sent yet:', e?.message ?? e));
     });

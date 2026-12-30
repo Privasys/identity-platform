@@ -303,6 +303,60 @@ describe('cancelled elsewhere', () => {
         expect(marks.size).toBe(0);
     });
 
+    // The other phone cancels everything between two of this phone's sends, and
+    // its push is never tapped: this phone marks one identity again after it.
+    const cancelledBetweenSends = () => {
+        let done = false;
+        afterMark = (u, action) => {
+            if (u !== 'a' || action !== 'schedule' || done) return;
+            done = true;
+            main = null;
+            marks.clear();
+        };
+    };
+
+    it('on another phone between two sends: found once they are sent, and unmarked', async () => {
+        cancelledBetweenSends();
+        await deletion.confirmDeletion('r');
+        expect(sent).toContain('schedule:c');
+        expect(marks.size).toBe(0);
+        expect(stored()).toBeNull();
+        await expect(deletion.loadDeletionState()).resolves.toEqual({ state: 'none' });
+    });
+
+    it('the same, with no answer afterwards: found when a session comes later', async () => {
+        const answer = mockIdp.getMockImplementation()!;
+        cancelledBetweenSends();
+        mockIdp.mockImplementation(async (p: string, i?: RequestInit) => {
+            if (p === '/account-deletion' && !i?.method) throw new Error('offline');
+            return answer(p, i);
+        });
+        await deletion.confirmDeletion('r');
+        expect([...marks.keys()]).toEqual(['b', 'c']);
+        expect(stored()).toBeNull();
+        mockIdp.mockImplementation(answer);
+        restart(false);
+        await events.deletionStartup();
+        expect([...marks.keys()]).toEqual(['b', 'c']);
+        signIn('later');
+        await settle();
+        expect(marks.size).toBe(0);
+        expect(stored()).toBeNull();
+    });
+
+    it('a new confirmation right after a stale one is not undone by the session it brings', async () => {
+        await deletion.confirmDeletion('r');
+        main = null;
+        restart(false);
+        await events.deletionStartup();
+        // Signs in, which also makes the wallet look again at what it knew.
+        await deletion.confirmDeletion('r2');
+        await settle();
+        expect([...marks.keys()].sort()).toEqual(['a', 'b', 'c']);
+        expect(stored()).toBeNull();
+        await expect(deletion.loadDeletionState()).resolves.toMatchObject({ state: 'pending', deleteAt: DATE });
+    });
+
     it('a phrase recovery during a schedule wins over it', async () => {
         // privasys.id cancels the main mark itself; device-flows then calls this.
         let recovery: Promise<void> | undefined;

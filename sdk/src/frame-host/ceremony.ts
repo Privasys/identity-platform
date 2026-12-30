@@ -27,7 +27,7 @@ import { useLocale } from '../i18n/load';
 import { popupFailure } from './popup-failure';
 import { sanitisePitch, sanitiseApp, sanitiseLinkNonce, sanitiseDeviceUserCode, sanitiseAudience, sanitiseMethods, sanitisePresentation, sanitiseSpend } from './sanitise';
 import { SAME_DEVICE_VOUCHER_WINDOW_MS, CEREMONY_VOUCHER_WINDOW_MS, generateSdkKeyPair, sanitiseHost } from './sealed-bridge';
-import { b64urlJson, tokenSaysWallet, isTokenExpired } from './tokens';
+import { b64urlJson, keptApprovalToken, tokenSaysWallet, isTokenExpired } from './tokens';
 
 let activeUI: AuthUI | null = null;
 
@@ -1031,6 +1031,7 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
             rpId,
             authenticatedAt: Date.now(),
             pushToken: uiResult?.pushToken ?? priorSession?.pushToken,
+            ...keptApprovalToken(uiResult, priorSession, tokens.access_token),
             wallet: method === 'wallet',
             method,
             brokerUrl: config.brokerUrl || priorSession?.brokerUrl || '',

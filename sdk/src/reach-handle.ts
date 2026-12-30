@@ -36,3 +36,11 @@ export function forSiteStorage(v: string | undefined): string | undefined {
 export function isRelayToken(v: unknown): v is string {
     return typeof v === 'string' && v !== '' && !v.startsWith('prh1.') && !v.startsWith('prb1.');
 }
+
+/** The phone token an app approval is pushed to: the one kept for it, or the
+ *  sign-in token of a session that holds a phone's own (stored before the two
+ *  were kept apart, or by a wallet that mints no handle). Undefined when the
+ *  session holds only a handle: a new sign-in gives one. */
+export function approvalTokenOf(s: { approvalToken?: string; pushToken?: string }): string | undefined {
+    return [s.approvalToken, s.pushToken].find(isRelayToken);
+}

@@ -10,7 +10,7 @@
 
 import { RequestRefusedError, UnsealedAnswerError } from '../client/types';
 import { PrivasysSession, type EncAuthEnvelope, type SealedWebSocket } from '../enclave-session';
-import { isRelayToken } from '../reach-handle';
+import { approvalTokenOf } from '../reach-handle';
 import { base64UrlEncode } from '../sealed-encoding';
 import { sessionKeyId, type SessionKey } from '../session';
 import type { AuthSession } from '../types';
@@ -268,9 +268,10 @@ export const VOUCHER_WAIT_MS = 120_000;
 export async function requestVoucherPush(opts: { key: SessionKey; appName: string; host: string; spendCap?: number }): Promise<void> {
     const session = sessions.get(opts.key);
     if (!session?.token) throw new Error('no-session');
-    // A reach handle is privasys.id's own: the relay cannot use it, and it
-    // is never sent there.
-    if (!isRelayToken(session.pushToken) || !session.brokerUrl) throw new Error('no-push');
+    // The phone's own token: a reach handle is privasys.id's, the relay
+    // cannot use it, and it is never sent there.
+    const pushToken = approvalTokenOf(session);
+    if (!pushToken || !session.brokerUrl) throw new Error('no-push');
     const sid = tokenSid(session.token);
     if (!sid) throw new Error('no-session');
 
@@ -295,7 +296,7 @@ export async function requestVoucherPush(opts: { key: SessionKey; appName: strin
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-            pushToken: session.pushToken,
+            pushToken,
             // The broker requires a session id; a voucher push has no relay,
             // so this only correlates.
             sessionId: `voucher-${Date.now()}-${Math.random().toString(36).slice(2)}`,

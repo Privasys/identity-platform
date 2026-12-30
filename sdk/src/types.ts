@@ -69,6 +69,10 @@ export interface AuthResult {
      *  privasys.id (`prh1.…`, every phone of the identity, this site
      *  only), or a phone's push token from an older wallet. */
     pushToken?: string;
+    /** The answering phone's own push token, kept beside a reach handle: an
+     *  app approval goes to the phone through the relay, which knows no
+     *  handle. Used for that and nothing else. */
+    approvalToken?: string;
     /** The name the wallet gives this phone (its model, or what the holder
      *  renamed it to). Absent from wallets that predate it. */
     deviceLabel?: string;
@@ -105,8 +109,12 @@ export interface AuthSession {
     rpId: string;
     /** When this session was established (epoch ms). */
     authenticatedAt: number;
-    /** Push token for the wallet that authenticated (if available). */
+    /** How to reach the wallet that authenticated for a later SIGN-IN: a
+     *  reach handle, or a phone's push token (if available). */
     pushToken?: string;
+    /** The phone's own push token, for the approval of an app's enclave (see
+     *  {@link AuthResult.approvalToken}). Read it with `approvalTokenOf`. */
+    approvalToken?: string;
     /**
      * The sign-in was the wallet: the access token from the code exchange
      * carried the identity provider's `wallet` marker. A refreshed token does

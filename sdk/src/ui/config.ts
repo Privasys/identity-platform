@@ -222,6 +222,8 @@ export interface SignInResult {
     sessionId: string;
     /** Push token for sending future auth requests (wallet only). */
     pushToken?: string;
+    /** The answering phone's own push token, for app approvals. */
+    approvalToken?: string;
     /** The wallet's name for this phone, when it sent one. */
     deviceLabel?: string;
     /** Profile attributes from the wallet (keyed by OIDC claim name). */

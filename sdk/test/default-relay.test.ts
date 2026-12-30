@@ -41,9 +41,10 @@ test('only a phone token goes to the relay, never a reach handle', () => {
 
 test('the voucher push refuses what is not a phone token before it sends anything', () => {
     const bridge = readFileSync(new URL('../src/frame-host/sealed-bridge.ts', import.meta.url), 'utf8');
-    const guard = bridge.indexOf("if (!isRelayToken(session.pushToken) || !session.brokerUrl) throw new Error('no-push');");
+    const guard = bridge.indexOf("if (!pushToken || !session.brokerUrl) throw new Error('no-push');");
     const fn = bridge.indexOf('export async function requestVoucherPush');
     const send = bridge.indexOf('/notify`', fn);
-    assert.ok(fn >= 0 && guard > fn && send > guard);
+    const read = bridge.indexOf('const pushToken = approvalTokenOf(session);');
+    assert.ok(fn >= 0 && read > fn && guard > read && send > guard);
     assert.equal(bridge.slice(fn).split('/notify`').length, 2, 'one relay send in the voucher push and after');
 });

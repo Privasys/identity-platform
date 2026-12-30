@@ -289,6 +289,7 @@ export class PrivasysAuth {
                     // one; else the phone's own push token.
                     pushToken: (isReachHandle(msg.reachHandle) ? msg.reachHandle : undefined)
                         || (msg.pushToken as string | undefined) || undefined,
+                    ...(isRelayToken(msg.pushToken) ? { approvalToken: msg.pushToken } : {}),
                     deviceLabel: cleanDeviceLabel(msg.deviceLabel),
                     attributes: (msg.attributes as Record<string, string> | undefined) || undefined,
                     sessionRelay: (msg.sessionRelay as SessionRelayBinding | undefined) || undefined,

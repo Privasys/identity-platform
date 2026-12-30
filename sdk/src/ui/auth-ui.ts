@@ -65,6 +65,8 @@ export class AuthUI {
     private sessionId = '';
     private attestation: AttestationInfo | undefined;
     private pushToken: string | undefined;
+    /** The answering phone's own token, for app approvals. */
+    private approvalToken: string | undefined;
     private deviceLabel: string | undefined;
     private attributes: Record<string, string> | undefined;
     private sessionRelay: SessionRelayBinding | undefined;
@@ -1244,6 +1246,7 @@ export class AuthUI {
                 // it has loaded its own push token.
                 // Never a browser handle: it is not this site's to keep.
                 this.pushToken = result.pushToken || forSiteStorage(this.pushedTo);
+                this.approvalToken = result.approvalToken;
                 this.deviceLabel = result.deviceLabel;
                 this.attributes = result.attributes;
                 this.sessionRelay = result.sessionRelay;
@@ -1279,6 +1282,7 @@ export class AuthUI {
                 this.attestation = result.attestation;
                 this.sessionId = result.sessionId;
                 this.pushToken = result.pushToken;
+                this.approvalToken = result.approvalToken;
                 this.deviceLabel = result.deviceLabel;
                 this.attributes = result.attributes;
                 this.sessionRelay = result.sessionRelay;
@@ -1383,6 +1387,7 @@ export class AuthUI {
             attestation: this.attestation,
             sessionId: this.sessionId,
             pushToken: this.pushToken,
+            ...(this.approvalToken ? { approvalToken: this.approvalToken } : {}),
             deviceLabel: this.deviceLabel,
             attributes: this.attributes,
             trustDevice: trust,
@@ -1499,6 +1504,7 @@ export class AuthUI {
         this.method = 'wallet';
         this.viaPoll = true;
         this.pushToken = forSiteStorage(this.pushedTo);
+        this.approvalToken = undefined;
         this.complete();
     }
 

@@ -628,7 +628,11 @@ export class AuthFrame {
                     );
                     if (typeof v.error === 'string') throw new Error(v.error);
                 }
-                r = await this.resume(host, { spend: spending, waitMs: 0 });
+                // A sign-in made from the screen approved the app with it: its
+                // approval can land a moment after.
+                const waitMs = this.approvedAtSignIn.get(host) ?? 0;
+                this.approvedAtSignIn.delete(host);
+                r = await this.resume(host, { spend: spending, waitMs });
                 if (r.error) throw new Error(r.reason ? `${r.error}:${r.reason}` : r.error);
             }
             channel.use(this.sealed.transport(host));
@@ -706,9 +710,19 @@ export class AuthFrame {
                     stop();
                     if (typeof v.error !== 'string') { resolve(); return; }
                     const unreachable = v.error === 'no-push' || v.error === 'no-session' || v.error.startsWith('push failed');
+                    const again = { key: unreachable ? 'try-again' : 'ask-again', label: this.w(unreachable ? 'try-again' : 'ask-again'), wallet: true, hint: this.w('approve-hint'), run: ask };
+                    // Nothing can reach the phone from here: a sign-in, with
+                    // its QR code, approves the app and lets this browser
+                    // reach the phone again. Asking again would fail the
+                    // same way, unless it was the push itself that failed.
+                    const signIn = { key: 'sign-in', label: this.w('sign-in'), wallet: true, run: () => {
+                        attempt++;
+                        screens.hide();
+                        this.signInAgain(host).then(() => resolve(), reject);
+                    } };
                     screens.show({
                         ...this.copy(unreachable ? 'unreachable' : 'not-approved'),
-                        actions: [{ key: unreachable ? 'try-again' : 'ask-again', label: this.w(unreachable ? 'try-again' : 'ask-again'), wallet: true, hint: this.w('approve-hint'), run: ask }],
+                        actions: !unreachable ? [again] : v.error.startsWith('push failed') ? [again, signIn] : [signIn],
                         links: [{ key: 'close', label: this.w('close'), run: cancel }],
                     }, cancel);
                 }, () => {
@@ -807,8 +821,10 @@ export class AuthFrame {
     }
 
     /** A sign-in with the gate, even when a session is stored (to ask the wallet again). */
-    private async signInAgain(): Promise<void> {
-        const result = await this.ceremony({});
+    private async signInAgain(host?: string): Promise<void> {
+        // The app that waits is approved within the sign-in, beside the page's own.
+        const apps = host ? [host, ...(this.config.apps ?? []).filter((h) => h !== host)] : undefined;
+        const result = await this.ceremony(apps ? { apps } : {});
         if (!result.accessToken) throw new ConnectError('failed', 'The sign-in returned no session');
         for (const host of result.apps?.hosts ?? []) this.approvedAtSignIn.set(host, result.apps!.waitMs);
         this.apply({

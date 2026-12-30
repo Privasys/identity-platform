@@ -8,7 +8,7 @@
  */
 
 export { AuthFrame } from './client/auth-frame';
-export { ApprovalRequiredError, ConnectError, DEFAULT_REQUEST_TIMEOUT, InsufficientCreditsError, RequestRefusedError, RequestTimeoutError, UnsealedAnswerError } from './client/types';
+export { ApprovalRequiredError, ConnectError, DEFAULT_REQUEST_TIMEOUT, InsufficientCreditsError, RequestRefusedError, RequestTimeoutError, SealedHeadersError, UnsealedAnswerError } from './client/types';
 export { SdkVersionError } from './frame-protocol';
 export { IdpGate } from './idp';
 

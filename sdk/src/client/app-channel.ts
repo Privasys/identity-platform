@@ -12,7 +12,7 @@ import { DirectWebSocket, headerRecord, sendDirect } from '../direct-request';
 import { cloneableInit } from './session';
 import type { SessionFrame } from './session-frame';
 import { ChannelWebSocket, channelFetch, type ChannelWebSocketOptions } from './web-compat';
-import { DEFAULT_REQUEST_TIMEOUT, RequestRefusedError, RequestTimeoutError, UnsealedAnswerError, type AppChannel, type AppRequestInit, type ChannelEnd, type AppResponse, type AppStreamResponse, type AppWebSocket } from './types';
+import { DEFAULT_REQUEST_TIMEOUT, RequestRefusedError, RequestTimeoutError, SealedHeadersError, UnsealedAnswerError, type AppChannel, type AppRequestInit, type ChannelEnd, type AppResponse, type AppStreamResponse, type AppWebSocket } from './types';
 
 type ChannelState = AppChannel['state'];
 
@@ -32,6 +32,11 @@ export class Channel implements AppChannel {
     private readonly stateCbs = new Set<(s: ChannelState, ended: ChannelEnd | null) => void>();
     /** The audience of a direct channel, kept from the first app() that named it. */
     audience: string | undefined;
+
+    /** The page requires sealed headers: set by app(), never unset. */
+    requireSealedHeaders = false;
+    /** The frame confirmed that this channel's session seals the headers. */
+    private headersSealed = false;
 
     constructor(readonly host: string) {}
 
@@ -64,10 +69,15 @@ export class Channel implements AppChannel {
 
     /** Whether the channel works as it is, over `kind`. */
     live(kind: 'sealed' | 'direct'): boolean {
-        return !!this.impl && this.impl.kind === kind && this._state !== 'signed-out';
+        return !!this.impl && this.impl.kind === kind && this._state !== 'signed-out' && this.meetsRequirement;
     }
 
-    use(impl: Transport): void {
+    private get meetsRequirement(): boolean {
+        return !this.requireSealedHeaders || this.headersSealed;
+    }
+
+    use(impl: Transport, headersSealed = false): void {
+        this.headersSealed = headersSealed;
         const changed = !!this.impl && this.impl.kind !== impl.kind;
         this.impl = impl;
         // A change of transport is always reported, even on a channel that
@@ -102,6 +112,7 @@ export class Channel implements AppChannel {
         if (!this.impl || this._state === 'signed-out') {
             throw new Error(`AuthFrame: the channel to ${this.host} is closed; call app() again`);
         }
+        if (!this.meetsRequirement) throw new SealedHeadersError(this.host, this.impl.kind === 'direct' ? 'direct' : 'not-offered');
         return this.impl;
     }
 
@@ -243,6 +254,7 @@ interface StreamSlot {
 function sealedError(data: Record<string, unknown>, message: string): Error {
     const refused = data.refused as { status: number; code: string } | undefined;
     if (refused) return new RequestRefusedError(refused.status, refused.code);
+    if (typeof data.headersNotSealed === 'string') return new SealedHeadersError(data.headersNotSealed, 'not-offered');
     return typeof data.unsealedStatus === 'number' ? new UnsealedAnswerError(data.unsealedStatus) : new Error(message);
 }
 

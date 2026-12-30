@@ -9,7 +9,7 @@
  */
 
 import { RequestRefusedError, UnsealedAnswerError } from '../client/types';
-import { PrivasysSession, type EncAuthEnvelope, type SealedWebSocket } from '../enclave-session';
+import { HeadersNotSealedError, PrivasysSession, type EncAuthEnvelope, type SealedWebSocket } from '../enclave-session';
 import { approvalTokenOf } from '../reach-handle';
 import { base64UrlEncode } from '../sealed-encoding';
 import { sessionKeyId, type SessionKey } from '../session';
@@ -54,6 +54,26 @@ export function sanitiseHost(raw: unknown): string | null {
         : null;
 }
 
+/** The hosts the page requires sealed request headers for. A page can only
+ *  add to it, for as long as this frame lives. */
+const headersRequired = new Set<string>();
+
+/**
+ * Require sealed headers for `host` from now on. A session it already has
+ * without them is dropped with its sockets, and never used again.
+ */
+function requireSealedHeaders(host: string): void {
+    headersRequired.add(host);
+    const open = sealedSessions.get(host);
+    if (!open || open.session.sealsHeaders) return;
+    sealedSessions.delete(host);
+    for (const [id, slot] of activeWebSockets) {
+        if (slot.host !== host) continue;
+        activeWebSockets.delete(id);
+        slot.ws.close(1000, 'sealed headers required');
+    }
+}
+
 /** Tell the page how the sealed session of `host` is doing. */
 function postState(host: string, parentOrigin: string, state: { status: string; reason?: string }): void {
     try {
@@ -70,6 +90,8 @@ export function adoptSession(host: string, session: PrivasysSession, key: Sessio
     sealedSessions.set(host, { session, keyId: sessionKeyId(key), sid, parentOrigin });
     session.onStateChange = (state) => {
         if (sealedSessions.get(host)?.session !== session) return;
+        // It can send nothing more: the next app() starts afresh.
+        if (state.status === 'headers-not-sealed') sealedSessions.delete(host);
         postState(host, parentOrigin, state);
     };
 }
@@ -209,7 +231,7 @@ export const CEREMONY_VOUCHER_WINDOW_MS = 20_000;
 
 export type ResumeResult =
     | { session: PrivasysSession }
-    | { error: 'no-voucher' | 'rejected' | 'unavailable' | 'rate-limited' | 'downgraded'; reason?: string };
+    | { error: 'no-voucher' | 'rejected' | 'unavailable' | 'rate-limited' | 'downgraded' | 'headers-not-sealed'; reason?: string };
 
 /**
  * Establish the sealed session of `host` from the wallet's voucher. With a
@@ -226,8 +248,8 @@ export async function resumeSealed(host: string, key: SessionKey, windowMs: numb
         // Attempts are spent while the page is in the foreground, which is
         // when the voucher upload lands (iOS suspends a background tab).
         await waitForForeground(deadline);
-        const res = await PrivasysSession.resume({ host, getEncAuth });
-        if (!('error' in res) || res.error === 'rejected' || res.error === 'downgraded') return res;
+        const res = await PrivasysSession.resume({ host, getEncAuth, requireSealedHeaders: () => headersRequired.has(host) });
+        if (!('error' in res) || res.error === 'rejected' || res.error === 'downgraded' || res.error === 'headers-not-sealed') return res;
         const wait = res.error === 'rate-limited' ? 15_000 : backoff;
         if (Date.now() + wait > deadline) return res;
         await new Promise((r) => setTimeout(r, wait));
@@ -392,6 +414,9 @@ export async function onSessionResume({ e, data, key }: MessageContext): Promise
         reply({ error: 'host required' });
         return;
     }
+    // Before anything is awaited: no message of the page that follows this
+    // one can still use a session without sealed headers.
+    if (data.requireSealedHeaders === true) requireSealedHeaders(host);
     const session = await sessionForPage(key, e.origin);
     if (!key || !session) {
         reply({ error: 'no-session' });
@@ -401,7 +426,7 @@ export async function onSessionResume({ e, data, key }: MessageContext): Promise
     // sign-out or another person's sign-in it is never handed on.
     const existing = sealedSessions.get(host);
     if (existing && existing.keyId === sessionKeyId(key) && existing.sid === tokenSid(session.token)) {
-        reply({ sessionId: existing.session.sessionId });
+        reply({ sessionId: existing.session.sessionId, sealedHeaders: existing.session.sealsHeaders });
         return;
     }
     if (existing) sealedSessions.delete(host);
@@ -425,11 +450,18 @@ export async function onSessionResume({ e, data, key }: MessageContext): Promise
         // (workload-changed, enc-changed, voucher-expired, voucher-invalid).
         // unavailable, rate-limited: worth retrying.
         // downgraded: the host offered version 2 before and does not now.
+        // headers-not-sealed: the page requires version 2, not offered.
         reply({ error: result.error, ...(result.reason ? { reason: result.reason } : {}) });
         return;
     }
+    // Required while this bootstrap, shared with an earlier ask, was past its check.
+    if (headersRequired.has(host) && !result.session.sealsHeaders) {
+        reply({ error: 'headers-not-sealed' });
+        return;
+    }
     if (!sealedSessions.has(host)) adoptSession(host, result.session, key, tokenSid(session.token), e.origin);
-    reply({ sessionId: sealedSessions.get(host)!.session.sessionId });
+    const now = sealedSessions.get(host)!.session;
+    reply({ sessionId: now.sessionId, sealedHeaders: now.sealsHeaders });
 }
 
 /** The sealed session a message names, or null. */
@@ -440,9 +472,10 @@ function sealedFor(data: { host?: unknown }): PrivasysSession | null {
 
 /** An error as the page gets it: an error object does not keep its class or
  *  its fields over postMessage. */
-function errorPayload(err: unknown): { error: string; unsealedStatus?: number; refused?: { status: number; code: string } } {
+function errorPayload(err: unknown): { error: string; headersNotSealed?: string; unsealedStatus?: number; refused?: { status: number; code: string } } {
     return {
         error: err instanceof Error ? err.message : String(err),
+        ...(err instanceof HeadersNotSealedError ? { headersNotSealed: err.host } : {}),
         ...(err instanceof UnsealedAnswerError ? { unsealedStatus: err.status } : {}),
         ...(err instanceof RequestRefusedError ? { refused: { status: err.status, code: err.code } } : {}),
     };

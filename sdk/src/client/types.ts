@@ -295,12 +295,16 @@ export interface AuthFrameConfig extends GateAppearance {
  * `needs: 'sign-in'`: the Privasys ID session ended. `reason`: `signed-out`,
  * or `signed-in-again` (another sign-in replaced it, in another tab say).
  *
- * Either way {@link AuthFrame.reconnect} (or the ready-made
+ * `needs: 'none'`: nothing the person does brings it back. Only for a host
+ * that `app()` requires sealed headers for (`reason: 'headers-not-sealed'`,
+ * see {@link SealedHeadersError}).
+ *
+ * Otherwise {@link AuthFrame.reconnect} (or the ready-made
  * {@link AuthFrame.reconnectPrompt}) brings the same channel back. Call it
  * from a click: it can put a request on the person's phone.
  */
 export interface ChannelEnd {
-    needs: 'approval' | 'sign-in';
+    needs: 'approval' | 'sign-in' | 'none';
     reason: string;
 }
 
@@ -316,6 +320,29 @@ export class ApprovalRequiredError extends Error {
         super(reason ? `approval-required:${reason}` : 'approval-required');
         this.name = 'ApprovalRequiredError';
         this.reason = reason;
+    }
+}
+
+/**
+ * `app(host, { requireSealedHeaders: true })`: the app cannot be reached with
+ * the request's headers, method and query sealed. Nothing was sent to it.
+ * `reason`:
+ *
+ * - `not-offered`: the app's answer offered no sealed headers. Its runtime is
+ *   too old for them, or something on the way changed the answer. Retrying in
+ *   a loop does not help.
+ * - `frame`: the sign-in frame is too old to enforce it, or did not confirm it.
+ * - `direct`: this session would reach the app over HTTPS, sealing nothing.
+ *   A wallet sign-in is needed.
+ */
+export class SealedHeadersError extends Error {
+    constructor(readonly host: string, readonly reason: 'not-offered' | 'frame' | 'direct') {
+        super({
+            'not-offered': `${host} did not offer sealed request headers, which this page requires`,
+            frame: `the sign-in frame cannot guarantee sealed request headers for ${host}, which this page requires`,
+            direct: `${host} would be reached directly, with nothing sealed: this page requires sealed request headers, so a wallet sign-in`,
+        }[reason]);
+        this.name = 'SealedHeadersError';
     }
 }
 

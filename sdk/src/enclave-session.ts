@@ -141,8 +141,10 @@ export type GetEncAuth = (sdkPub: Uint8Array) => Promise<EncAuthEnvelope | null 
  *  - `signed-out`: the Privasys ID session itself ended (the refresh-token
  *    chain is dead), so nothing can be resumed silently; `connect()` runs a
  *    sign-in.
+ *  - `headers-not-sealed`: the page requires sealed headers for this host,
+ *    and the host's new answer does not offer them. Nothing more is sent.
  */
-export type SealedSessionStatus = 'ok' | 'recovering' | 'reapproval-required' | 'signed-out';
+export type SealedSessionStatus = 'ok' | 'recovering' | 'reapproval-required' | 'signed-out' | 'headers-not-sealed';
 
 export interface SealedSessionState {
     status: SealedSessionStatus;
@@ -212,6 +214,20 @@ const v2Hosts = new Set<string>();
 const downgradeMessage = (host: string): string =>
     `${host} no longer offers sealed sessions version 2: reload the page to connect to it again`;
 
+/** Thrown when the page requires sealed headers for a host that does not
+ *  offer them: nothing of the request was sent on such a session. */
+export class HeadersNotSealedError extends Error {
+    constructor(readonly host: string) {
+        super(`${host} did not offer sealed request headers, which this page requires`);
+        this.name = 'HeadersNotSealedError';
+    }
+}
+
+/** Whether the page requires sealed request headers (wire version 2) for a
+ *  host now. Read at each bootstrap answer: a page can require it while one
+ *  is in flight. */
+export type RequireSealedHeaders = () => boolean;
+
 export class PrivasysSession {
     readonly host: string;
     sessionId: string;
@@ -233,6 +249,9 @@ export class PrivasysSession {
     private rebindRefused = false;
     /** Set when the host offered version 2 before and no longer does. */
     private downgraded = false;
+    private requireSealedHeaders: RequireSealedHeaders = () => false;
+    /** Set when a rebind came back without the sealed headers the page requires. */
+    private headersRefused = false;
     private rebindUnavailableWaitsMs = REBIND_UNAVAILABLE_WAITS_MS;
     private lastState: SealedSessionState = { status: 'ok' };
     /** Liveness listener (see {@link SealedSessionState}); the frame host
@@ -261,12 +280,13 @@ export class PrivasysSession {
         host: string;
         getEncAuth: GetEncAuth;
         fetchImpl?: typeof fetch;
+        requireSealedHeaders?: RequireSealedHeaders;
     }): Promise<
         | { session: PrivasysSession }
-        | { error: 'no-voucher' | 'rejected' | 'unavailable' | 'rate-limited' | 'downgraded'; reason?: EncAuthRejectReason }
+        | { error: 'no-voucher' | 'rejected' | 'unavailable' | 'rate-limited' | 'downgraded' | 'headers-not-sealed'; reason?: EncAuthRejectReason }
     > {
         const fetchImpl = opts.fetchImpl ?? fetch.bind(globalThis);
-        const handshake = await bootstrapWithEncAuth(opts.host, opts.getEncAuth, fetchImpl);
+        const handshake = await bootstrapWithEncAuth(opts.host, opts.getEncAuth, fetchImpl, opts.requireSealedHeaders);
         if (!handshake.ok) return { error: handshake.error, reason: handshake.reason };
 
         const session = await PrivasysSession.fromHandshake({
@@ -278,6 +298,7 @@ export class PrivasysSession {
             fetchImpl,
             getEncAuth: opts.getEncAuth,
         });
+        if (opts.requireSealedHeaders) session.requireSealedHeaders = opts.requireSealedHeaders;
         return { session };
     }
 
@@ -376,6 +397,17 @@ export class PrivasysSession {
         this.s2cCtr = 0n;
     }
 
+    /** Whether this session seals the request's headers, method and query too. */
+    get sealsHeaders(): boolean {
+        return !!this.keys.v2;
+    }
+
+    /** The last check before a version 1 request, stream or socket goes out,
+     *  which would leave the caller's headers readable. */
+    private assertV1Allowed(): void {
+        if (this.requireSealedHeaders()) throw new HeadersNotSealedError(this.host);
+    }
+
     /**
      * Sends a sealed request to the enclave. `path` must include a leading
      * slash and any query string. `body` is encoded as JSON if it is not
@@ -400,6 +432,7 @@ export class PrivasysSession {
         const r = await send(first);
         if (r.status !== 401 || r.sealed || !this.getEncAuth) return r;
         if (!(await this.recoveredSince(sentOn))) {
+            if (this.headersRefused) throw new HeadersNotSealedError(this.host);
             if (this.downgraded) throw new Error(downgradeMessage(this.host));
             return r;
         }
@@ -520,6 +553,7 @@ export class PrivasysSession {
 
         const plaintext = serializePlaintext(body);
         const resp = await this.inOrder(async () => {
+            this.assertV1Allowed();
             const ctr = this.c2sCtr++;
             attempt.sent = { sessionId, ctr, at: now() };
             const nonce = makeNonce(keys.c2sPrefix, ctr);
@@ -634,7 +668,7 @@ export class PrivasysSession {
     private async rebindOnce(): Promise<boolean> {
         if (!this.getEncAuth) return false;
         this.setState({ status: 'recovering' });
-        let handshake = await bootstrapWithEncAuth(this.host, this.getEncAuth, this.fetchImpl);
+        let handshake = await bootstrapWithEncAuth(this.host, this.getEncAuth, this.fetchImpl, this.requireSealedHeaders);
         const rateLimitWaits = [...REBIND_RATE_LIMIT_WAITS_MS];
         const unavailableWaits = [...this.rebindUnavailableWaitsMs];
         while (!handshake.ok) {
@@ -644,10 +678,14 @@ export class PrivasysSession {
             if (wait === undefined) break;
             this.setState({ status: 'recovering', reason: handshake.error });
             await new Promise((r) => setTimeout(r, wait));
-            handshake = await bootstrapWithEncAuth(this.host, this.getEncAuth, this.fetchImpl);
+            handshake = await bootstrapWithEncAuth(this.host, this.getEncAuth, this.fetchImpl, this.requireSealedHeaders);
         }
         if (!handshake.ok) {
-            if (handshake.error === 'rejected' || handshake.error === 'no-voucher') {
+            if (handshake.error === 'headers-not-sealed') {
+                this.headersRefused = true;
+                this.rebindRefused = true;
+                this.setState({ status: 'headers-not-sealed', reason: 'headers-not-sealed' });
+            } else if (handshake.error === 'rejected' || handshake.error === 'no-voucher') {
                 this.rebindRefused = true;
                 this.setState({ status: 'reapproval-required', reason: handshake.reason ?? handshake.error });
             } else {
@@ -718,6 +756,7 @@ export class PrivasysSession {
                 // One socket, one session: a request can rebind this session
                 // while the socket opens.
                 const { sessionId, keys } = this;
+                if (!keys.v2) this.assertV1Allowed();
                 const streamHex = newStreamHex();
                 const url = `wss://${this.host}${keys.v2 ? target.path : path}`;
                 const ws = new WS(url, [SEALED_WS_SUBPROTOCOL, sessionId, streamHex, ...(opts?.protocols ?? [])]);
@@ -758,6 +797,7 @@ export class PrivasysSession {
 
         const plaintext = serializePlaintext(body);
         const resp = await this.inOrder(async () => {
+            this.assertV1Allowed();
             const ctr = this.c2sCtr++;
             attempt.sent = { sessionId, ctr, at: now() };
             const nonce = makeNonce(keys.c2sPrefix, ctr);
@@ -1258,9 +1298,10 @@ async function bootstrapWithEncAuth(
     host: string,
     getEncAuth: GetEncAuth,
     fetchImpl: typeof fetch,
+    requireSealedHeaders: RequireSealedHeaders = () => false,
 ): Promise<
     | { ok: true; sessionId: string; encPub: string; sdkPrivateKey: CryptoKey; v2Voucher?: Uint8Array }
-    | { ok: false; error: 'no-voucher' | 'rejected' | 'unavailable' | 'rate-limited' | 'downgraded'; reason?: EncAuthRejectReason }
+    | { ok: false; error: 'no-voucher' | 'rejected' | 'unavailable' | 'rate-limited' | 'downgraded' | 'headers-not-sealed'; reason?: EncAuthRejectReason }
 > {
     try {
         const sdkKeyPair = (await crypto.subtle.generateKey(
@@ -1339,6 +1380,9 @@ async function bootstrapWithEncAuth(
 
         // The gateway can take `wire` out of this answer, so version 1 shows.
         const offersV2 = Array.isArray(data.wire) && data.wire.includes(2);
+        // A page can require version 2. This comes after a refused voucher,
+        // which gets no `wire` either and needs a new approval, not this.
+        if (!offersV2 && requireSealedHeaders()) return { ok: false, error: 'headers-not-sealed' };
         if (offersV2) v2Hosts.add(host);
         else if (v2Hosts.has(host)) return { ok: false, error: 'downgraded' };
         else warnV1(host);

@@ -25,6 +25,8 @@ export class SessionFrame {
     private ready: Promise<void> | null = null;
     private readonly calls = new Map<string, PendingCall>();
     private seq = 0;
+    /** The protocol the loaded frame states, or null when it states none. */
+    private protocol: number | null = null;
     // A refresh grant runs in the frame: removing it now would lose the
     // rotated token, so teardown waits for it.
     private renewalInFlight = false;
@@ -33,6 +35,7 @@ export class SessionFrame {
         const data = e.data as Record<string, unknown> | null;
         if (!data || typeof data.type !== 'string') return;
         if (data.type === 'privasys:ready') {
+            this.protocol = typeof data.protocol === 'number' ? data.protocol : null;
             const mismatch = checkFrame(data, this.authOrigin + this.framePath);
             if (mismatch) {
                 this.failReady?.(mismatch);
@@ -102,6 +105,12 @@ export class SessionFrame {
         });
         document.body.appendChild(iframe);
         return this.ready;
+    }
+
+    /** Whether the frame states a protocol, and it is at least `wanted`. */
+    async speaks(wanted: number): Promise<boolean> {
+        await this.mount();
+        return this.protocol !== null && this.protocol >= wanted;
     }
 
     /** Post a message to the frame (mounted). */

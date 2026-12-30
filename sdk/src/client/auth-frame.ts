@@ -23,12 +23,12 @@
  */
 
 import { FRAME_PATH } from './frame-path';
-import { SdkVersionError } from '../frame-protocol';
+import { SEALED_HEADERS_PROTOCOL, SdkVersionError } from '../frame-protocol';
 import { Channel, SealedBridge, directTransport } from './app-channel';
 import { openGate, type GateResult, type GateRun } from './gate-frame';
 import { approvalReason, appHost, channelState, parseView, sessionOf, widenedBy, type SessionView } from './session';
 import { SessionFrame } from './session-frame';
-import { ApprovalRequiredError, ConnectError, InsufficientCreditsError, type AppChannel, type AuthFrameConfig, type ChannelEnd, type HeadlessGate, type Session } from './types';
+import { ApprovalRequiredError, ConnectError, InsufficientCreditsError, SealedHeadersError, type AppChannel, type AuthFrameConfig, type ChannelEnd, type HeadlessGate, type Session } from './types';
 import { showReconnectPrompt, type ReconnectPromptOptions } from './reconnect-prompt';
 import { HeadlessScreens, Screens, drawable, type ScreenSurface, type ScreenView } from './screens';
 import { approvalScreen, clock, screenCopy, word } from './screen-copy';
@@ -254,12 +254,20 @@ export class AuthFrame {
      * `silent: true` never asks the wallet: without an approval for the
      * host, app() rejects with `approval-required` (and the reason after a
      * change), for channels a page sets up in the background.
+     *
+     * `requireSealedHeaders: true` reaches the app only over a session that
+     * seals the request's headers, method and query as well as its body, and
+     * rejects with a {@link SealedHeadersError} otherwise, before anything is
+     * sent. It then holds for this host as long as this AuthFrame lives, in
+     * later app() and reconnect() calls too. Set it for a host whose runtime
+     * always offers them.
      */
     async app(host: string, opts?: {
         audience?: string;
         onApproval?: (reason: string | null) => void;
         transport?: 'direct';
         silent?: boolean;
+        requireSealedHeaders?: boolean;
     }): Promise<AppChannel> {
         this.alive();
         const name = appHost(host);
@@ -269,7 +277,11 @@ export class AuthFrame {
             this.channels.set(name, channel);
         }
         if (opts?.audience) channel.audience = opts.audience;
+        if (opts?.requireSealedHeaders) channel.requireSealedHeaders = true;
         const session = await this.signedIn();
+        if (channel.requireSealedHeaders && (session.method !== 'wallet' || opts?.transport === 'direct')) {
+            throw new SealedHeadersError(name, 'direct');
+        }
         if (session.method === 'wallet' && opts?.transport !== 'direct') {
             if (!channel.live('sealed')) await this.openSealed(channel, opts?.onApproval, opts?.silent === true);
             return channel;
@@ -575,7 +587,10 @@ export class AuthFrame {
     /** Establish the sealed channel of a host, once at a time. */
     private openSealed(channel: Channel, onApproval?: (reason: string | null) => void, silent = false): Promise<void> {
         const pending = this.opening.get(channel.host);
-        if (pending) return pending;
+        // One that started before the page required sealed headers may end
+        // without them: it is waited for, then asked again.
+        if (pending) return !channel.requireSealedHeaders ? pending
+            : pending.then(() => channel.live('sealed') ? undefined : this.openSealed(channel, onApproval, silent));
         const p = this.establishSealed(channel, onApproval, silent).finally(() => this.opening.delete(channel.host));
         this.opening.set(channel.host, p);
         return p;
@@ -583,6 +598,10 @@ export class AuthFrame {
 
     private async establishSealed(channel: Channel, onApproval: ((reason: string | null) => void) | undefined, silent: boolean): Promise<void> {
         const host = channel.host;
+        // Before anything goes to the frame: an older one would ignore it.
+        if (channel.requireSealedHeaders && !(await this.frame.speaks(SEALED_HEADERS_PROTOCOL))) {
+            throw new SealedHeadersError(host, 'frame');
+        }
         const waitMs = this.approvedAtSignIn.get(host) ?? 0;
         this.approvedAtSignIn.delete(host);
         // The SDK's screens, unless the page asked to be told itself
@@ -604,6 +623,7 @@ export class AuthFrame {
             }
             if (r.error === 'unavailable' && screens) r = await this.waitUnreachable(screens, host);
             if (r.error) {
+                if (r.error === 'headers-not-sealed') throw new SealedHeadersError(host, 'not-offered');
                 const reason = approvalReason(r.error, r.reason);
                 if (reason === undefined) throw new Error(r.reason ? `${r.error}:${r.reason}` : r.error);
                 if (silent) throw new ApprovalRequiredError(reason);
@@ -633,9 +653,12 @@ export class AuthFrame {
                 const waitMs = this.approvedAtSignIn.get(host) ?? 0;
                 this.approvedAtSignIn.delete(host);
                 r = await this.resume(host, { spend: spending, waitMs });
+                if (r.error === 'headers-not-sealed') throw new SealedHeadersError(host, 'not-offered');
                 if (r.error) throw new Error(r.reason ? `${r.error}:${r.reason}` : r.error);
             }
-            channel.use(this.sealed.transport(host));
+            // Required only since: openSealed() asks again, with it.
+            if (r.required && !r.sealedHeaders) throw new SealedHeadersError(host, 'frame');
+            channel.use(this.sealed.transport(host), r.sealedHeaders);
             screens?.banner(null);
         } finally {
             if (restoring) clearTimeout(restoring);
@@ -760,12 +783,12 @@ export class AuthFrame {
     }
 
     /** The enclave limits how often a session reopens: wait it out, with a countdown. */
-    private waitBusy(screens: ScreenSurface, host: string): Promise<{ error?: string; reason?: string }> {
+    private waitBusy(screens: ScreenSurface, host: string): Promise<{ error?: string; reason?: string; required: boolean; sealedHeaders: boolean }> {
         return this.retryWithCountdown(screens, host, 'busy', () => 15_000, 'rate-limited', 8, false);
     }
 
     /** The enclave does not answer: try again with longer waits, and let the person try now. */
-    private waitUnreachable(screens: ScreenSurface, host: string): Promise<{ error?: string; reason?: string }> {
+    private waitUnreachable(screens: ScreenSurface, host: string): Promise<{ error?: string; reason?: string; required: boolean; sealedHeaders: boolean }> {
         return this.retryWithCountdown(screens, host, 'not-responding',
             (n) => UNREACHABLE_WAITS_MS[Math.min(n, UNREACHABLE_WAITS_MS.length - 1)], 'unavailable', Infinity, true);
     }
@@ -773,7 +796,7 @@ export class AuthFrame {
     private retryWithCountdown(
         screens: ScreenSurface, host: string, id: string, waitFor: (n: number) => number,
         while_: string, tries: number, tryNow: boolean,
-    ): Promise<{ error?: string; reason?: string }> {
+    ): Promise<{ error?: string; reason?: string; required: boolean; sealedHeaders: boolean }> {
         return new Promise((resolve, reject) => {
             let n = 0;
             let ticker: ReturnType<typeof setInterval> | null = null;
@@ -847,6 +870,8 @@ export class AuthFrame {
         if (!screens || this.destroyed) return;
         if (channel.state === 'reconnecting') { screens.banner(this.w('banner')); return; }
         if (channel.state === 'ok') { screens.banner(null); return; }
+        // Nothing the person could do would bring it back: the page hears why.
+        if (channel.ended?.needs === 'none') { screens.banner(null); return; }
         if (channel.state !== 'signed-out' || !channel.ended || screens.showing || this.gate) return;
         screens.banner(null);
         void this.reconnectScreen(channel.host, channel.ended).catch(() => {
@@ -912,12 +937,14 @@ export class AuthFrame {
         ticker = setInterval(draw, 1_000);
     }
 
-    private async resume(host: string, opts: { spend: boolean; waitMs: number }): Promise<{ error?: string; reason?: string }> {
+    private async resume(host: string, opts: { spend: boolean; waitMs: number }): Promise<{ error?: string; reason?: string; required: boolean; sealedHeaders: boolean }> {
+        const required = !!this.channels.get(host)?.requireSealedHeaders;
         const r = await this.frame.call(
             {
                 type: 'privasys:session:resume',
                 clientId: this.config.clientId,
                 host,
+                ...(required ? { requireSealedHeaders: true } : {}),
                 ...(opts.spend ? { spend: true } : {}),
                 ...(opts.waitMs ? { waitMs: opts.waitMs } : {}),
             },
@@ -927,6 +954,8 @@ export class AuthFrame {
         return {
             ...(typeof r.error === 'string' ? { error: r.error } : {}),
             ...(typeof r.reason === 'string' ? { reason: r.reason } : {}),
+            required,
+            sealedHeaders: r.sealedHeaders === true,
         };
     }
 }
@@ -945,6 +974,7 @@ function checkLocale(locale: unknown): void {
 function channelEnd(status: unknown, reason: unknown): ChannelEnd | undefined {
     const why = typeof reason === 'string' && reason ? reason : undefined;
     if (status === 'reapproval-required') return { needs: 'approval', reason: why ?? 'approval-required' };
+    if (status === 'headers-not-sealed') return { needs: 'none', reason: 'headers-not-sealed' };
     if (status === 'signed-out') return { needs: 'sign-in', reason: why ?? 'signed-out' };
     return undefined;
 }

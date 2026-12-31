@@ -79,6 +79,7 @@ main() {
   sudo docker run -d \
     --name idp \
     --restart unless-stopped \
+    --log-opt max-size=20m --log-opt max-file=5 \
     -p 127.0.0.1:8091:8091 \
     --env-file "$ENV_FILE" \
     -e IDP_PORT=8091 \

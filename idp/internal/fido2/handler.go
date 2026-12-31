@@ -86,6 +86,8 @@ type Config struct {
 
 // Handler manages FIDO2 registration and authentication.
 type Handler struct {
+	// hasRole asks the role store (store.DB.HasRole).
+	hasRole        func(userID, role string) (bool, error)
 	webAuthn       *webauthn.WebAuthn
 	db             *store.DB
 	challenges     *challengeStore
@@ -363,6 +365,7 @@ func NewHandler(cfg Config) (*Handler, error) {
 		ownOrigins:     cfg.RPOrigins,
 		webAuthn:       w,
 		db:             cfg.DB,
+		hasRole:        cfg.DB.HasRole,
 		challenges:     newChallengeStore(),
 		walletSessions: newWalletSessionStore(),
 		vaultResults:   newVaultResultStore(),
@@ -429,6 +432,11 @@ type vaultApprovalMeta struct {
 	// audience is the aud of the token /complete issues: the audience of
 	// the vaults the operation goes to (vaultApprovalAudience).
 	audience string
+	// operation and handle are what was requested, as checked at begin time.
+	// What /complete states about the approval (appOwnerClaim) follows them,
+	// never anything sent with the answer.
+	operation string
+	handle    string
 	// asked says what was requested and by whom, as the request's own log
 	// line did, so the line that records its outcome says the same.
 	asked string

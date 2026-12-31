@@ -534,7 +534,14 @@ func (h *Handler) VaultApprovalBatchComplete(iss *tokens.Issuer, audience string
 			if aud == "" {
 				aud = audience
 			}
-			tok, err := iss.IssueVaultApprovalToken(m.sub, aud, e.VaultOp, e.Nonce, m.iat, e.tokenExp(m.exp))
+			// A failure here, for any entry, issues none of the batch.
+			appOwner, err := h.appOwnerClaim(m.sub, aud, e.Operation, e.Handle)
+			if err != nil {
+				log.Printf("fido2/vault-approval/batch/complete: owner lookup: %v", err)
+				errorJSON(w, http.StatusInternalServerError, "token issuance failed")
+				return
+			}
+			tok, err := iss.IssueVaultApprovalToken(m.sub, aud, e.VaultOp, e.Nonce, appOwner, m.iat, e.tokenExp(m.exp))
 			if err != nil {
 				log.Printf("fido2/vault-approval/batch/complete: issue: %v", err)
 				errorJSON(w, http.StatusInternalServerError, "token issuance failed")

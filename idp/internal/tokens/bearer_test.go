@@ -71,7 +71,7 @@ func TestOnlyAccessTokensAreBearers(t *testing.T) {
 
 	// A vault approval token is a platform-audience access token bound to one
 	// vault operation; it is not the account's credential at the IdP.
-	vaultTok := must(iss.IssueVaultApprovalToken("acct-1", PlatformAudience, "op", "n",
+	vaultTok := must(iss.IssueVaultApprovalToken("acct-1", PlatformAudience, "op", "n", "app-1",
 		time.Now().Unix(), time.Now().Add(5*time.Minute).Unix()))
 	if _, err := iss.VerifyPlatformAccessToken(vaultTok); err == nil {
 		t.Error("a vault approval token verified as a platform bearer")

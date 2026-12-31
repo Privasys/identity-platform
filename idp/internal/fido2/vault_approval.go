@@ -529,12 +529,14 @@ func (h *Handler) VaultApprovalBegin(iss *tokens.Issuer, audience string) http.H
 			user:        user,
 			expiresAt:   time.Now().Add(5 * time.Minute),
 			vaultApproval: &vaultApprovalMeta{
-				sub:      sub,
-				vaultOp:  vaultOp,
-				nonce:    nonce,
-				iat:      now,
-				exp:      exp,
-				audience: aud,
+				sub:       sub,
+				vaultOp:   vaultOp,
+				nonce:     nonce,
+				iat:       now,
+				exp:       exp,
+				audience:  aud,
+				operation: req.Operation,
+				handle:    req.Handle,
 				asked: fmt.Sprintf("op %s, handle %q, vault_op %s; asked from %s",
 					vaultOpName(req.Operation), logField(req.Handle), vaultOp, vaultRequester(r, iss)),
 				holderID:   req.HolderID,
@@ -612,7 +614,13 @@ func (h *Handler) VaultApprovalComplete(iss *tokens.Issuer, audience string) htt
 		if aud == "" {
 			aud = audience
 		}
-		tok, err := iss.IssueVaultApprovalToken(m.sub, aud, m.vaultOp, m.nonce, m.iat, m.exp)
+		appOwner, err := h.appOwnerClaim(m.sub, aud, m.operation, m.handle)
+		if err != nil {
+			log.Printf("fido2/vault-approval/complete: owner lookup: %v", err)
+			errorJSON(w, http.StatusInternalServerError, "token issuance failed")
+			return
+		}
+		tok, err := iss.IssueVaultApprovalToken(m.sub, aud, m.vaultOp, m.nonce, appOwner, m.iat, m.exp)
 		if err != nil {
 			log.Printf("fido2/vault-approval/complete: issue: %v", err)
 			errorJSON(w, http.StatusInternalServerError, "token issuance failed")

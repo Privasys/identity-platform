@@ -19,7 +19,8 @@ func TestAnAttributeNeverWritesAProtectedClaim(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	attrs := map[string]string{"email": "a@example.org"}
+	// app_owner by name too: the list below would not miss it.
+	attrs := map[string]string{"email": "a@example.org", "app_owner": "from-an-attribute"}
 	for k := range protectedClaims {
 		attrs[k] = "from-an-attribute"
 	}
@@ -36,7 +37,7 @@ func TestAnAttributeNeverWritesAProtectedClaim(t *testing.T) {
 	if c["sub"] != "sub-1" || c["aud"] != "app:x" || c["sid"] != "sid-1" || c["typ"] != "at+jwt" || c["email"] != "a@example.org" {
 		t.Fatalf("claims: %v", c)
 	}
-	for _, k := range []string{"azp", ClaimActor, ClaimPrivasysAccount, "nonce", "amr", "acr", "cnf", "jti", "vault_op", "auth_time"} {
+	for _, k := range []string{"azp", ClaimActor, ClaimPrivasysAccount, "nonce", "amr", "acr", "cnf", "jti", "vault_op", "auth_time", ClaimAppOwner} {
 		if _, has := c[k]; has {
 			t.Errorf("%q present with nothing asserting it", k)
 		}

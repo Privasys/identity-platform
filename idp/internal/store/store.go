@@ -673,6 +673,14 @@ func (db *DB) GetRoles(userID string) ([]string, error) {
 	return roles, nil
 }
 
+// HasRole reports whether a user holds exactly this role now. A lookup that
+// fails is an error, never "no".
+func (db *DB) HasRole(userID, role string) (bool, error) {
+	var held bool
+	err := db.QueryRow("SELECT EXISTS(SELECT 1 FROM roles WHERE user_id = ? AND role = ?)", userID, role).Scan(&held)
+	return held, err
+}
+
 // GrantRole assigns a role to a user.
 func (db *DB) GrantRole(userID, role, grantedBy string) error {
 	_, err := db.Exec(

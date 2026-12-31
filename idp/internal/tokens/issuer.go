@@ -267,7 +267,14 @@ var protectedClaims = map[string]bool{
 	"sid": true, "roles": true, "jti": true,
 	ClaimActor: true, "azp": true, ClaimPrivasysAccount: true,
 	"vault_op": true, "nonce": true, "amr": true, "acr": true, "cnf": true, "auth_time": true,
+	ClaimAppOwner: true,
 }
+
+// ClaimAppOwner names the app whose policy an approval token approves, when
+// the approver holds that app's owner role at the token's audience as the
+// token is issued. Only an approval of an app's policy carries it
+// (IssueVaultApprovalToken). It is not a role and opens nothing by itself.
+const ClaimAppOwner = "app_owner"
 
 // IssueAccessTokenAsserted is IssueAccessTokenWithTTL with the claims the
 // identity provider asserts itself (Asserted).
@@ -323,8 +330,9 @@ const ClaimActor = "act"
 // `amr:["webauthn"]` plus the `vault_op`/`nonce` the vault recomputes and
 // checks against the operation it is being asked to promote. `iat`/`exp` are
 // fixed by the begin step (they are inputs to the binding) and passed through
-// verbatim.
-func (iss *Issuer) IssueVaultApprovalToken(subject, audience, vaultOp, nonce string, iat, exp int64) (string, error) {
+// verbatim. appOwner is the app the approver owns (ClaimAppOwner), or "" for
+// no such claim.
+func (iss *Issuer) IssueVaultApprovalToken(subject, audience, vaultOp, nonce, appOwner string, iat, exp int64) (string, error) {
 	c := jwt.MapClaims{
 		"iss":      iss.issuerURL,
 		"sub":      subject,
@@ -335,6 +343,9 @@ func (iss *Issuer) IssueVaultApprovalToken(subject, audience, vaultOp, nonce str
 		"amr":      []string{"webauthn"},
 		"vault_op": vaultOp,
 		"nonce":    nonce,
+	}
+	if appOwner != "" {
+		c[ClaimAppOwner] = appOwner
 	}
 	return iss.sign(c)
 }

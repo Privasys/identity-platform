@@ -112,6 +112,7 @@ jobs:
             --project privasys-production \
             --zone europe-west9-a \
             --tunnel-through-iap \
+            --ssh-key-expire-after=1h \
             --scp-flag="-O"
 
       - name: Install list and Caddy route
@@ -120,6 +121,7 @@ jobs:
             --project privasys-production \
             --zone europe-west9-a \
             --tunnel-through-iap \
+            --ssh-key-expire-after=1h \
             --command "chmod +x /tmp/install-chip-placement.sh && /tmp/install-chip-placement.sh && rm -f /tmp/install-chip-placement.sh"
 
       # A 200 proves routing. Verify the signature the way the wallet does, and

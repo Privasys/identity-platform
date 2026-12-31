@@ -95,11 +95,10 @@ jobs:
         uses: google-github-actions/setup-gcloud@v3
 
       # NOTE: SSH into idp-fr-par-1 via IAP requires google-guest-agent to
-      # be running on the VM (it provisions per-CI-run keys from project SSH
-      # metadata into the runner user's authorized_keys). The agent is
-      # enabled by default on GCE images; if it is ever disabled, every CI
-      # SSH attempt fails with "Permission denied (publickey)" no matter
-      # which username is used. See run 25766840278 for the original break.
+      # be running on the VM: it makes the login accept this run's key, which
+      # ends after an hour. The agent is enabled by default on GCE images; if
+      # it is ever disabled, every CI SSH attempt fails with "Permission
+      # denied (publickey)". See run 25766840278 for the original break.
       # Streamed as a tarball over `gcloud compute ssh`, into the CI user's own
       # home. Not scp: through the IAP tunnel it connects and then stalls
       # mid-transfer (sdk-v0.13.0 hung for over half an hour, and the hosted
@@ -118,6 +117,7 @@ jobs:
             --project privasys-production \
             --zone europe-west9-a \
             --tunnel-through-iap \
+            --ssh-key-expire-after=1h \
             --quiet \
             --command "true" < /dev/null
           cp sdk/frame-page/index.html sdk/dist/index.html
@@ -130,6 +130,7 @@ jobs:
             --project privasys-production \
             --zone europe-west9-a \
             --tunnel-through-iap \
+            --ssh-key-expire-after=1h \
             --quiet \
             --command "rm -rf ~/sdk-bundles && mkdir -p ~/sdk-bundles && tar -xzf - -C ~/sdk-bundles && ls -l ~/sdk-bundles"
 
@@ -144,6 +145,7 @@ jobs:
             --project privasys-production \
             --zone europe-west9-a \
             --tunnel-through-iap \
+            --ssh-key-expire-after=1h \
             --command "
               set -e
               DIR=/var/www/auth/v${MAJOR}

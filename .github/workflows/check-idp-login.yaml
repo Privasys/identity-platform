@@ -1,0 +1,48 @@
+# Copyright (c) Privasys. All rights reserved.
+# Licensed under the GNU Affero General Public License v3.0.
+#
+# Checks that CI can log in to idp-fr-par-1 the way the deploy workflows do:
+# a command with sudo, a file copied to /tmp, and a file streamed into the
+# login's own home. Both files are removed; nothing on the VM changes.
+# Run it by hand after a change to how the VM takes logins.
+
+name: Check IdP login
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write   # google-github-actions/auth WIF
+
+jobs:
+  login:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDSDK_CORE_PROJECT: privasys-production
+      CLOUDSDK_COMPUTE_ZONE: europe-west9-a
+    steps:
+      - name: Authenticate to GCP
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+
+      - name: Setup gcloud CLI
+        uses: google-github-actions/setup-gcloud@v3
+
+      - name: Log in, copy, stream, clean up
+        run: |
+          set -euo pipefail
+          NAME="login-check-${GITHUB_RUN_ID}"
+          FLAGS=(--tunnel-through-iap --ssh-key-expire-after=1h --quiet)
+          echo "$NAME" > "/tmp/$NAME"
+
+          gcloud compute ssh idp-fr-par-1 "${FLAGS[@]}" \
+            --command "id -un && sudo -n true" < /dev/null
+          gcloud compute scp "/tmp/$NAME" idp-fr-par-1:/tmp/ "${FLAGS[@]}" --scp-flag="-O"
+          gcloud compute ssh idp-fr-par-1 "${FLAGS[@]}" \
+            --command "cat > ~/$NAME" < "/tmp/$NAME"
+          gcloud compute ssh idp-fr-par-1 "${FLAGS[@]}" \
+            --command "S=0; cmp /tmp/$NAME ~/$NAME && sudo -n cat /tmp/$NAME || S=1; rm -f /tmp/$NAME ~/$NAME; exit \$S" < /dev/null

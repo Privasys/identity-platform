@@ -80,9 +80,8 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          # SSH-via-IAP requires google-guest-agent to be running on the VM
-          # (it propagates the ephemeral CI key from project metadata to
-          # /home/runner/.ssh/authorized_keys). See publish-sdk.yaml.
+          # SSH via IAP: each run makes its own key, which ends after an hour.
+          # google-guest-agent must run on the VM. See publish-sdk.yaml.
           # First contact from a fresh runner makes gcloud generate an SSH key
           # and ask before doing so, reading the answer from stdin; with the
           # script on stdin that prompt would swallow it. So set the key up with
@@ -91,6 +90,7 @@ jobs:
             --project privasys-production \
             --zone europe-west9-a \
             --tunnel-through-iap \
+            --ssh-key-expire-after=1h \
             --quiet \
             --command "true" < /dev/null
           {
@@ -100,6 +100,7 @@ jobs:
             --project privasys-production \
             --zone europe-west9-a \
             --tunnel-through-iap \
+            --ssh-key-expire-after=1h \
             --quiet \
             --command "bash -s"
 

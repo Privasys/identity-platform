@@ -180,6 +180,7 @@ jobs:
             --project privasys-production \
             --zone europe-west9-a \
             --tunnel-through-iap \
+            --ssh-key-expire-after=1h \
             --scp-flag="-O"
 
       - name: Install packs and Caddy route
@@ -188,6 +189,7 @@ jobs:
             --project privasys-production \
             --zone europe-west9-a \
             --tunnel-through-iap \
+            --ssh-key-expire-after=1h \
             --command "chmod +x /tmp/install-i18n.sh && /tmp/install-i18n.sh && rm -f /tmp/install-i18n.sh"
 
       # A 200 proves routing. It does not prove the bytes are the ones the

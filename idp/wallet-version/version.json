@@ -1,13 +1,13 @@
 {
   "schema": 1,
-  "issuedAt": "2026-12-31T23:38:00Z",
+  "issuedAt": "2026-12-31T23:38:03Z",
   "platforms": {
     "ios": {
       "minimum": "1.5.57",
       "level": "required"
     },
     "android": {
-      "minimum": "1.5.53",
+      "minimum": "1.5.57",
       "level": "required"
     }
   },

@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"strings"
@@ -137,6 +138,9 @@ type Registry struct {
 	// subjectRootLoaded: the issuer has a subject root, so a client may be
 	// given its own sector (on it). Without one the gate refuses.
 	subjectRootLoaded bool
+	// consents and subjectFor: see SetConsentMover.
+	consents   ConsentMover
+	subjectFor func(userID, sector string) string
 }
 
 // SetSubjectRootLoaded tells the registry whether the issuer loaded a
@@ -185,21 +189,27 @@ var errClientNotFound = errors.New("client not found")
 // a client that already has its own. Every path goes through it (creation,
 // registration, the operator's subject mode).
 func (reg *Registry) GiveOwnSector(clientID string) error {
+	_, err := reg.giveOwnSector(clientID)
+	return err
+}
+
+// giveOwnSector is GiveOwnSector, and how many consents moved with it.
+func (reg *Registry) giveOwnSector(clientID string) (int, error) {
 	if !reg.subjectRootLoaded {
-		return ErrNoSubjectRoot
+		return 0, ErrNoSubjectRoot
 	}
-	res, err := reg.db.Exec("UPDATE clients SET sector = client_id, subject_root = 'v2' WHERE client_id = ? AND sector = ''", clientID)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 1 {
+	return reg.changeSubjects(clientID, func(tx *sql.Tx) error {
+		res, err := tx.Exec("UPDATE clients SET sector = client_id, subject_root = 'v2' WHERE client_id = ? AND sector = ''", clientID)
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil {
+			return err
+		} else if n == 0 {
+			return ErrAlreadyOwn
+		}
 		return nil
-	}
-	var sector string
-	if err := reg.db.QueryRow("SELECT sector FROM clients WHERE client_id = ?", clientID).Scan(&sector); err != nil {
-		return errClientNotFound
-	}
-	return ErrAlreadyOwn
+	})
 }
 
 // ProspectiveSubjectSector is the sector a client's subjects come from, or
@@ -574,24 +584,28 @@ func NormaliseAppID(id string) string {
 	return id
 }
 
-// SetAppIDs replaces the attested apps a client stands for.
+// SetAppIDs replaces the attested apps a client stands for. The consents of
+// an app that comes to it or leaves it move too (changeSubjects); an app
+// another client stands for is refused.
 func (reg *Registry) SetAppIDs(clientID string, ids []string) error {
+	_, err := reg.setAppIDs(clientID, ids)
+	return err
+}
+
+// setAppIDs is SetAppIDs, and how many consents moved with it.
+func (reg *Registry) setAppIDs(clientID string, ids []string) (int, error) {
 	var clean []string
 	for _, id := range ids {
 		n := NormaliseAppID(id)
 		if n == "" {
-			return fmt.Errorf("app id %q is not 32 hex characters", id)
+			return 0, fmt.Errorf("app id %q is not 32 hex characters", id)
 		}
 		clean = append(clean, n)
 	}
-	res, err := reg.db.Exec("UPDATE clients SET app_ids = ? WHERE client_id = ?", strings.Join(clean, ","), clientID)
-	if err != nil {
+	return reg.changeSubjects(clientID, func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE clients SET app_ids = ? WHERE client_id = ?", strings.Join(clean, ","), clientID)
 		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return fmt.Errorf("unknown client %q", clientID)
-	}
-	return nil
+	})
 }
 
 // SetAllowedOrigins replaces the extra page origins allowed to run a client's
@@ -756,12 +770,13 @@ func HandleSetAppIDs(reg *Registry, adminToken string) http.HandlerFunc {
 			return
 		}
 		clientID := r.PathValue("id")
-		if err := reg.SetAppIDs(clientID, req.AppIDs); err != nil {
+		moved, err := reg.setAppIDs(clientID, req.AppIDs)
+		if err != nil {
 			http.Error(w, `{"error":"`+strings.ReplaceAll(err.Error(), `"`, "'")+`"}`, http.StatusBadRequest)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"client_id": clientID, "app_ids": reg.AppIDsOf(clientID)})
+		_ = json.NewEncoder(w).Encode(map[string]any{"client_id": clientID, "app_ids": reg.AppIDsOf(clientID), "consents_moved": moved})
 	}
 }
 
@@ -846,15 +861,23 @@ func (reg *Registry) SectorOf(clientID string) string {
 // says its data is being re-keyed, since every subject it sees changes now
 // and again if it is later given its own sector (on the subject root).
 func (reg *Registry) SetShared(clientID string, rekey bool) error {
-	var sector string
-	if err := reg.db.QueryRow("SELECT sector FROM clients WHERE client_id = ?", clientID).Scan(&sector); err != nil {
-		return errClientNotFound
-	}
-	if sector != "" && !rekey {
-		return ErrOwnToShared
-	}
-	_, err := reg.db.Exec("UPDATE clients SET sector = '' WHERE client_id = ?", clientID)
+	_, err := reg.setShared(clientID, rekey)
 	return err
+}
+
+// setShared is SetShared, and how many consents moved with it.
+func (reg *Registry) setShared(clientID string, rekey bool) (int, error) {
+	return reg.changeSubjects(clientID, func(tx *sql.Tx) error {
+		var sector string
+		if err := tx.QueryRow("SELECT sector FROM clients WHERE client_id = ?", clientID).Scan(&sector); err != nil {
+			return err
+		}
+		if sector != "" && !rekey {
+			return ErrOwnToShared
+		}
+		_, err := tx.Exec("UPDATE clients SET sector = '' WHERE client_id = ?", clientID)
+		return err
+	})
 }
 
 // ResolveByRPID resolves a billable relying party's rp_id to its linked
@@ -1274,12 +1297,13 @@ func HandleSetSubjectMode(reg *Registry, adminToken string) http.HandlerFunc {
 			json.NewEncoder(w).Encode(map[string]any{"client_id": clientID, "platform": *req.Platform})
 			return
 		}
+		var moved int
 		var err error
 		switch req.Mode {
 		case "own":
-			err = reg.GiveOwnSector(clientID)
+			moved, err = reg.giveOwnSector(clientID)
 		case "legacy-shared":
-			err = reg.SetShared(clientID, req.Rekey)
+			moved, err = reg.setShared(clientID, req.Rekey)
 		default:
 			http.Error(w, `{"error":"mode must be own or legacy-shared"}`, http.StatusBadRequest)
 			return
@@ -1288,17 +1312,21 @@ func HandleSetSubjectMode(reg *Registry, adminToken string) http.HandlerFunc {
 		case errors.Is(err, ErrNoSubjectRoot):
 			http.Error(w, `{"error":"no subject root is loaded: a client cannot be given its own subjects"}`, http.StatusServiceUnavailable)
 			return
-		case errors.Is(err, ErrAlreadyOwn), errors.Is(err, ErrOwnToShared):
+		case errors.Is(err, ErrAlreadyOwn), errors.Is(err, ErrOwnToShared), errors.Is(err, ErrAppClaimedTwice):
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusConflict)
 			_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 			return
-		case err != nil:
+		case errors.Is(err, errClientNotFound):
 			http.Error(w, `{"error":"client not found"}`, http.StatusNotFound)
+			return
+		case err != nil:
+			log.Printf("clients: subject mode of %s not changed: %v", clientID, err)
+			http.Error(w, `{"error":"nothing was changed"}`, http.StatusInternalServerError)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]string{"client_id": clientID, "mode": req.Mode})
+		json.NewEncoder(w).Encode(map[string]any{"client_id": clientID, "mode": req.Mode, "consents_moved": moved})
 	}
 }
 

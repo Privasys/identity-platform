@@ -4,6 +4,7 @@
 package clients
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -367,7 +368,11 @@ func TestToolClientsAndTheSubjectTheyUseAtAnApp(t *testing.T) {
 		t.Fatalf("an unclaimed app: sector %q holder %q err %v", sector, holder, err)
 	}
 	// An app two clients claim has no single subject: refused, never picked.
-	if err := reg.SetAppIDs("legacy", []string{app}); err != nil {
+	// No route writes that any more, so it is written here.
+	if err := reg.SetAppIDs("legacy", []string{app}); !errors.Is(err, ErrAppClaimedTwice) {
+		t.Fatalf("a second claim: %v", err)
+	}
+	if _, err := reg.db.Exec("UPDATE clients SET app_ids = ? WHERE client_id = 'legacy'", app); err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < 3; i++ {

@@ -33,6 +33,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Privasys/idp/internal/sessions"
@@ -110,6 +111,9 @@ type Store struct {
 	db       *store.DB
 	sessions *sessions.Store
 	onRevoke func(c *Consent)
+	// subjects is held for reading while a grant derives the subject it writes
+	// and writes it, for writing while an app's subjects change (move.go).
+	subjects sync.RWMutex
 }
 
 // consentColumns is the SELECT list every scan reads.

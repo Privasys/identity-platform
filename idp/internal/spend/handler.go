@@ -232,6 +232,14 @@ func (h *Handler) HandleGetConsent(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, c)
 }
 
+// grant records a consent under the subject the app sees now: no change of the
+// app's subjects runs between deriving it and writing it.
+func (h *Handler) grant(userID, appID, appHost, appName string, cap int64, proof HandleProof) (*Consent, error) {
+	h.store.subjects.RLock()
+	defer h.store.subjects.RUnlock()
+	return h.store.Grant(userID, h.subjectFor(userID, appID), appID, appHost, appName, cap, proof)
+}
+
 // HandleGrantConsent serves POST /spend/consents:
 //
 //	{"app_id": "<hex app id | client id>", "cap": <credits/month>,
@@ -322,7 +330,7 @@ func (h *Handler) HandleGrantConsent(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	c, err := h.store.Grant(userID, h.subjectFor(userID, appID), appID,
+	c, err := h.grant(userID, appID,
 		strings.ToLower(strings.TrimSpace(req.AppHost)), strings.TrimSpace(req.AppName), req.Cap,
 		HandleProof{Handle: req.LedgerHandle, WalletSig: req.WalletSig, HolderPub: holderPub})
 	if err != nil {

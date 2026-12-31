@@ -484,9 +484,18 @@ func main() {
 	sessionsStore.SetRevokeHook(func(sid string) { _ = spendStore.RevokeBySID(sid) })
 	// The subject an app sees for an account: through the client that stands
 	// for the app (internal/clients), the account itself when none does.
+	// None is given while that cannot be told (SectorOfApp), so no consent is
+	// written under a subject the app does not use.
 	subjectForApp := func(userID, appID string) string {
-		return issuer.SubjectFor(userID, clientReg.SectorOf(clientReg.ClientOfApp(appID)))
+		sector, err := clientReg.SectorOfApp(appID)
+		if err != nil {
+			log.Printf("spend: no subject for a consent: %v", err)
+			return ""
+		}
+		return issuer.SubjectFor(userID, sector)
 	}
+	// A consent follows its app when the client standing for it changes.
+	clientReg.SetConsentMover(spendStore, issuer.SubjectFor)
 	// The platform learns which account a consent's handle debits from a
 	// signed statement delivered through this outbox (internal/spend/outbox.go).
 	ledgerOutbox, err := spend.NewOutbox(db, []spend.OutboxTarget{

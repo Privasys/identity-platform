@@ -237,8 +237,16 @@ func (h *Handler) HandleGetConsent(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) grant(userID, appID, appHost, appName string, cap int64, proof HandleProof) (*Consent, error) {
 	h.store.subjects.RLock()
 	defer h.store.subjects.RUnlock()
-	return h.store.Grant(userID, h.subjectFor(userID, appID), appID, appHost, appName, cap, proof)
+	subject := h.subjectFor(userID, appID)
+	if subject == "" {
+		return nil, errNoSubject
+	}
+	return h.store.Grant(userID, subject, appID, appHost, appName, cap, proof)
 }
+
+// errNoSubject refuses a consent for an app whose subject for a person cannot
+// be told (clients.Registry.SectorOfApp).
+var errNoSubject = errors.New("this app cannot be allowed to spend for now: its registration has to be corrected first")
 
 // HandleGrantConsent serves POST /spend/consents:
 //
@@ -333,6 +341,10 @@ func (h *Handler) HandleGrantConsent(w http.ResponseWriter, r *http.Request) {
 	c, err := h.grant(userID, appID,
 		strings.ToLower(strings.TrimSpace(req.AppHost)), strings.TrimSpace(req.AppName), req.Cap,
 		HandleProof{Handle: req.LedgerHandle, WalletSig: req.WalletSig, HolderPub: holderPub})
+	if errors.Is(err, errNoSubject) {
+		httpErr(w, http.StatusConflict, err.Error())
+		return
+	}
 	if err != nil {
 		httpErr(w, http.StatusInternalServerError, err.Error())
 		return

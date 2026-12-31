@@ -352,7 +352,22 @@ func TestAnAppClaimedTwice(t *testing.T) {
 	if _, err := g.reg.SectorOfApp(appOne); !errors.Is(err, clients.ErrAppClaimedTwice) {
 		t.Fatalf("the app's sector: %v", err)
 	}
+	// A new consent is refused with a sentence that names no client.
+	ask := func() (int, string) {
+		req := httptest.NewRequest("POST", "/spend/consents", strings.NewReader(`{"app_id":"`+appOne+`","cap":5,"app_host":"h","app_name":"n"}`))
+		req.Header.Set("X-Test-User", "carol")
+		rec := httptest.NewRecorder()
+		g.h.HandleGrantConsent(rec, req)
+		return rec.Code, rec.Body.String()
+	}
+	if code, body := ask(); code != http.StatusConflict || !strings.Contains(body, "cannot be allowed to spend") ||
+		strings.Contains(body, "site-") || strings.Contains(body, "carol") {
+		t.Fatalf("a consent for an app claimed twice: %d %s", code, body)
+	}
 	g.ok(g.reg.SetAppIDs("site-b", nil))
+	if code, body := ask(); code != http.StatusOK {
+		t.Fatalf("a consent once one client stands for it: %d %s", code, body)
+	}
 	g.ok(g.reg.GiveOwnSector("site-a"))
 	g.usable("alice", appOne, g.own("alice", "site-a"), "alice")
 

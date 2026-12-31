@@ -430,6 +430,9 @@ func TestEmailVerifiedOnTheCode(t *testing.T) {
 			loc, _ := url.Parse(rec.Header().Get("Location"))
 			rec = httptest.NewRecorder()
 			h.HandleCallback(rec, httptest.NewRequest("GET", "/auth/social/callback?code=x&state="+loc.Query().Get("state"), nil))
+			if !sessions.Release("s1", releaseSecret(t, rec.Body.String())) {
+				t.Fatalf("not released: %d %s", rec.Code, rec.Body)
+			}
 			session, _ := sessions.Get("s1")
 			ac, ok := codes.Consume(session.AuthCode)
 			if !ok {

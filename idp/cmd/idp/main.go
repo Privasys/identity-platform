@@ -705,6 +705,7 @@ func main() {
 
 	// Session complete — frame-host calls this after relay/social auth.
 	mux.HandleFunc("POST /session/complete", oidc.HandleSessionComplete(codeStore, sessionStore))
+	mux.HandleFunc("POST "+oidc.ReleasePath, oidc.HandleRelease(sessionStore))
 	// Wallet-asserted session completion: the wallet app proves possession of
 	// its WIA-bound holder key over the pending session id, which is the ONLY
 	// way a token gains the non-identifying `wallet` class (the

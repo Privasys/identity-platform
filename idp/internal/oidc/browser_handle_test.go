@@ -126,7 +126,7 @@ func TestABrowserHandleIsRefused(t *testing.T) {
 		{name: "no key recorded at the code exchange", withProof: false},
 		{name: "a page of another origin", withProof: true, mod: func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "cross-site") }},
 		{name: "a proof for another path", withProof: true, mod: func(r *http.Request) { r.URL.Path = "/session/browser-handle/replaces" }},
-		{name: "a sign-in completed in the browser with a provider", withProof: true, before: func(e *idpEnv, s *AuthSession) { e.sessions.DropNotify(s.SessionID) }},
+		{name: "a sign-in completed in the browser with a provider", withProof: true, before: func(_ *idpEnv, s *AuthSession) { s.inBrowser = true }},
 		{name: "a sign-in whose wallet took no site handle (a passkey in the browser)", withProof: true, before: func(_ *idpEnv, s *AuthSession) { s.handleMinted = false }},
 		{name: "a device request", withProof: true, before: func(_ *idpEnv, s *AuthSession) { s.Facts.Device = true }},
 		{name: "a sign-in outside the frame's flow", withProof: true, before: func(_ *idpEnv, s *AuthSession) { s.FromFrame = false }},

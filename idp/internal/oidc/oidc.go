@@ -549,6 +549,10 @@ type AuthSession struct {
 	notify       *notifyState
 	handleMinted bool
 
+	// held is a provider's answer waiting for the frame that opened the
+	// provider's window (provider_release.go).
+	held *heldSignIn
+
 	// For a browser handle (browser_handle.go): frameKey is the key the
 	// sign-in's frame proved when it redeemed the code; inBrowser, that the
 	// person completed it in the browser with no wallet; browserMinted, that
@@ -1169,7 +1173,8 @@ func HandleSessionComplete(codes *CodeStore, sessions *SessionStore) http.Handle
 			// Already completed (FIDO2 handler got there first). Patch in
 			// the wallet-relayed attributes before returning the code — the
 			// FIDO2 handler creates the code without attributes.
-			if len(req.Attributes) > 0 {
+			// A provider sign-in has the provider's, and takes no others.
+			if len(req.Attributes) > 0 && !sessions.byProvider(req.SessionID) {
 				codes.UpdateAttributes(session.AuthCode, req.Attributes)
 				log.Printf("session/complete: patched attributes on code for session %s", req.SessionID)
 			}

@@ -188,19 +188,6 @@ func (ss *SessionStore) clientOf(id string) string {
 	return ""
 }
 
-// DropNotify ends a sign-in's notification: only for a path
-// where the person completes it in this browser themselves (a social
-// provider), never for one a phone answers.
-func (ss *SessionStore) DropNotify(id string) {
-	ss.mu.Lock()
-	defer ss.mu.Unlock()
-	if s, ok := ss.sessions[id]; ok {
-		s.notify = nil
-		// No wallet completed it: it gives no browser handle.
-		s.inBrowser = true
-	}
-}
-
 // windowLimit counts per key within a fixed window.
 type windowLimit struct {
 	max    int

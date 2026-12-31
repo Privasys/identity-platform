@@ -404,11 +404,21 @@ func TestNotifiedSignInCompletesOnlyThroughMayComplete(t *testing.T) {
 	if !ss.CompleteIfPending("sid", alice, "c3") {
 		t.Fatal("MayComplete passed and the sign-in still does not complete")
 	}
-	// A social sign-in in the browser drops the notification first.
+	// A provider sign-in in the browser ends the notification, when its frame
+	// releases it and not before.
 	pendingAt(ss, "sid-social", siteA)
 	ss.ring("sid-social", reached{userID: alice, clientID: "privasys-cli", origin: siteA}, nil, time.Now())
-	ss.DropNotify("sid-social")
-	if !ss.Complete("sid-social", "provider:someone", "c4") {
-		t.Fatal("a social sign-in after a notification")
+	secret, ok := ss.Hold("sid-social", "provider:someone", "c4")
+	if s, _ := ss.Get("sid-social"); !ok || s.notify == nil || s.Authenticated {
+		t.Fatal("a held answer changed the sign-in")
+	}
+	if !ss.Release("sid-social", secret) {
+		t.Fatal("a provider sign-in after a notification")
+	}
+	if s, _ := ss.Get("sid-social"); s.notify != nil || !s.inBrowser || s.UserID != "provider:someone" || s.AuthCode != "c4" {
+		t.Fatalf("released: %+v", s)
+	}
+	if _, ok := ss.Hold("sid-social", "provider:other", "c5"); ok {
+		t.Fatal("an answer held on a completed sign-in")
 	}
 }

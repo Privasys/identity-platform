@@ -603,14 +603,17 @@ func (h *Handler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 		EmailVerified: emailVerified,
 		ProviderEmail: attrs["email"],
 	})
-	// The person signed in in this browser with their own provider account:
-	// a notification to a holder's phones for this sign-in no longer stands.
-	h.sessions.DropNotify(entry.sessionID)
-	h.sessions.Complete(entry.sessionID, userID, authCode)
+	// The sign-in is done when the frame that opened this window says so
+	// (oidc/provider_release.go).
+	secret, ok := h.sessions.Hold(entry.sessionID, userID, authCode)
+	if !ok {
+		h.callbackError(w, "Session expired — please try again")
+		return
+	}
 
 	log.Printf("social/%s: authenticated user %s… (session %s…, %d attrs, email proved %v)", entry.provider, short(strings.TrimPrefix(userID, entry.provider+":")), short(entry.sessionID), len(attrs), emailVerified)
 
-	h.callbackSuccess(w)
+	h.callbackSuccess(w, entry.sessionID, secret)
 }
 
 // short is the start of an id, enough to follow one sign-in in the log.
@@ -1048,28 +1051,69 @@ var callbackPage = site.RenderString(`<!DOCTYPE html>
 </head>
 <body>
 <main><div class="page">__BODY__</div></main>
-<script>__SCRIPT__</script>
+<script nonce="__NONCE__">__SCRIPT__</script>
 </body></html>`)
 
-func writeCallbackPage(w http.ResponseWriter, script, body string) {
-	w.Write([]byte(strings.NewReplacer("__SCRIPT__", script, "__BODY__", body).Replace(callbackPage)))
+// writeCallbackPage answers with the callback page. Its one script is the one
+// written here, and it goes nowhere: not in a cache, a referrer or a frame.
+func writeCallbackPage(w http.ResponseWriter, status int, script, body string) {
+	b := make([]byte, 16)
+	rand.Read(b)
+	nonce := base64.RawURLEncoding.EncodeToString(b)
+	h := w.Header()
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	h.Set("Cache-Control", "no-store")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+	w.WriteHeader(status)
+	w.Write([]byte(strings.NewReplacer("__NONCE__", nonce, "__SCRIPT__", script, "__BODY__", body).Replace(callbackPage)))
 }
 
-func (h *Handler) callbackSuccess(w http.ResponseWriter) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	writeCallbackPage(w,
-		`if (window.opener) { window.opener.postMessage({type:'privasys:social-complete'}, '*'); }
-window.close();`,
-		`<h1>Signed in</h1><p class="lead">You can close this window.</p>`)
+// callbackSuccess hands the sign-in to the frame that opened this window. The
+// frame is the opener, or a frame of the opener when the site draws the
+// sign-in itself and opened the window for the frame. The browser delivers
+// the secret to a page of this origin only, and the frame acts on it only for
+// its own sign-in, then answers; without an answer nobody is signed in.
+func (h *Handler) callbackSuccess(w http.ResponseWriter, sessionID, secret string) {
+	writeCallbackPage(w, http.StatusOK, releaseScript(sessionID, secret),
+		`<div id="wait"><h1>Signing in</h1></div>
+<div id="done" hidden><h1>Signed in</h1><p class="lead">You can close this window.</p></div>
+<div id="failed" hidden><h1>Sign-in did not finish</h1><p class="lead">You are not signed in. If you were signing in to a site, go back to it, reload the page and try again.</p><div class="actions"><button class="btn btn-outline" type="button" id="close">Close this window</button></div></div>`)
 }
 
 func (h *Handler) callbackError(w http.ResponseWriter, msg string) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(http.StatusBadRequest)
 	// The message goes into a script as a JSON string (with < escaped, so it
 	// cannot close the script) and into the page as escaped text.
 	js, _ := json.Marshal(msg)
-	writeCallbackPage(w,
-		`if (window.opener) { window.opener.postMessage({type:'privasys:social-error',error:`+string(js)+`}, '*'); }`,
-		`<h1>Sign-in did not finish</h1><p class="lead">`+html.EscapeString(msg)+`</p><div class="actions"><button class="btn btn-outline" type="button" onclick="window.close()">Close this window</button></div>`)
+	writeCallbackPage(w, http.StatusBadRequest,
+		`if (window.opener) { window.opener.postMessage({type:'privasys:social-error',error:`+string(js)+`}, '*'); }
+document.getElementById('close').onclick = function () { window.close(); };`,
+		`<h1>Sign-in did not finish</h1><p class="lead">`+html.EscapeString(msg)+`</p><div class="actions"><button class="btn btn-outline" type="button" id="close">Close this window</button></div>`)
+}
+
+// releaseScript is the callback page's script. sdk/test/vectors/provider-callback.js
+// is its text for a fixed sign-in: the frame's browser test runs it.
+func releaseScript(sessionID, secret string) string {
+	msg, _ := json.Marshal(map[string]string{"type": "privasys:sign-in-release", "session": sessionID, "secret": secret})
+	return `(function () {
+var msg = ` + string(msg) + `, opener = window.opener, over = false;
+document.getElementById('close').onclick = function () { window.close(); };
+function end(ok) {
+  if (over) return;
+  over = true;
+  if (opener) opener.postMessage(ok ? {type:'privasys:social-complete'} : {type:'privasys:social-error', error:'Sign-in did not finish'}, '*');
+  document.getElementById(ok ? 'done' : 'failed').hidden = false;
+  document.getElementById('wait').hidden = true;
+  if (ok) window.close();
+}
+if (!opener) return end(false);
+window.addEventListener('message', function (e) {
+  if (e.origin === location.origin && e.data && e.data.type === 'privasys:sign-in-released' && e.data.session === msg.session) end(e.data.ok === true);
+});
+var to = [opener];
+try { for (var i = 0; i < opener.length; i++) to.push(opener[i]); } catch (e) {}
+to.forEach(function (f) { try { f.postMessage(msg, location.origin); } catch (e) {} });
+setTimeout(function () { end(false); }, 10000);
+})();`
 }

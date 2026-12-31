@@ -48,7 +48,11 @@ func TestSignInLogShortensIDs(t *testing.T) {
 		states = append(states, loc.Query().Get("state"))
 	}
 	for _, state := range states {
-		h.HandleCallback(httptest.NewRecorder(), httptest.NewRequest("GET", "/auth/social/callback?code=x&state="+state, nil))
+		rec := httptest.NewRecorder()
+		h.HandleCallback(rec, httptest.NewRequest("GET", "/auth/social/callback?code=x&state="+state, nil))
+		if rec.Code == http.StatusOK {
+			sessions.Release(session, releaseSecret(t, rec.Body.String()))
+		}
 	}
 
 	for _, want := range []string{"authenticated user director… (session session-…", "session session-… is already signed in"} {

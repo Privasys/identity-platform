@@ -2,7 +2,9 @@
 //  - in the gate's own window, and in one the page opens for a gate it draws
 //    itself, the page never hearing the value;
 //  - an identity provider that sends none still signs in;
-//  - a refused value is an error on the page, and a lost answer is retried.
+//  - a refused value is an error on the page, and a lost answer is retried;
+//  - a window with no opener, or opened by another page beside a genuine
+//    frame, completes nothing, and the page hears no value.
 // The callback page runs test/vectors/provider-callback.js. Run after
 // `npm run build`: `node e2e/provider-window.cjs`; BROWSER=firefox or webkit
 // for another one.
@@ -133,6 +135,39 @@ const SECRET = 'the-one-time-secret';
 
     const no = await signIn({ headless, release: () => 'no' });
     assert.match(no.shown.error || '', /did not finish|authentication failed/, `${how}: a refused release is an error: ` + JSON.stringify(no.shown));
+  }
+
+  // The window opened on its own, as from a link.
+  {
+    const { ctx, idp } = await setup();
+    const page = await ctx.newPage();
+    await page.goto('https://idp.test/auth/social?provider=google&session_id=theirs');
+    await page.waitForSelector('#failed:not([hidden])');
+    assert.deepEqual([idp.releases.length, idp.done], [0, false], 'a window with no opener completes nothing');
+    await ctx.close();
+  }
+  // Opened by another page that also shows a genuine frame with a sign-in of its own.
+  {
+    const { ctx, idp } = await setup();
+    const page = await ctx.newPage();
+    await page.goto('https://other.test/');
+    await page.evaluate(() => {
+      const auth = new Privasys.AuthFrame({ authOrigin: 'https://idp.test', clientId: 'c1', appName: 'Other', brokerUrl: 'wss://broker.test/relay', methods: ['social'],
+        headless: { onOptions: (o, controls) => { document.getElementById('go').onclick = () => {
+          // Its own sign-in starts, so its frame listens; then the other window.
+          controls.start({ method: 'social', provider: 'google' });
+          window.other = window.open('https://idp.test/auth/social?provider=google&session_id=theirs', 'theirs');
+        }; window.offered = true; } } });
+      auth.connect({}).catch(() => {});
+    });
+    await page.waitForFunction(() => window.offered);
+    await page.click('#go');
+    await page.waitForTimeout(3000);
+    const heard = await page.evaluate(() => window.heard.join());
+    assert.ok(idp.opened.includes('theirs'), 'the other window opened');
+    assert.ok(!idp.releases.some((b) => b.session_id === 'theirs'), 'a frame releases no sign-in but its own');
+    assert.ok(!heard.includes(SECRET), 'and the page never sees the secret');
+    await ctx.close();
   }
 
   console.log(`provider-window (${engine}): all checks passed`);

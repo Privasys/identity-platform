@@ -26,6 +26,7 @@ import { t } from '../i18n/full';
 import { useLocale } from '../i18n/load';
 import { popupFailure } from './popup-failure';
 import { sanitisePitch, sanitiseApp, sanitiseLinkNonce, sanitiseDeviceUserCode, sanitiseAudience, sanitiseMethods, sanitisePresentation, sanitiseSpend } from './sanitise';
+import { releaseProviderSignIn } from './provider-release';
 import { revokeRefreshToken } from './renewal';
 import { SAME_DEVICE_VOUCHER_WINDOW_MS, CEREMONY_VOUCHER_WINDOW_MS, generateSdkKeyPair, sanitiseHost } from './sealed-bridge';
 import { b64urlJson, keptApprovalToken, tokenSaysWallet, isTokenExpired } from './tokens';
@@ -228,6 +229,8 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
     // The approvals below run only on the identity provider's own pages: the
     // code is the capability, and a foreign page must not be able to walk a
     // visitor through approving someone else's device.
+    // Keep it so: every sign-in the frame confirms is one it started itself, or
+    // one an identity provider page named.
     const idpPage = parentOrigin === globalThis.location.origin;
     // A device request: the ceremony runs on the request the other device
     // created, for the app that asked, so the holder sees that app's
@@ -802,7 +805,14 @@ export async function onInit({ e, data, pageScope }: MessageContext): Promise<vo
                 window.parent.postMessage({ type: 'privasys:gate:popup', id, url }, parentOrigin);
             });
         };
-        const onSocialAuth = headless ? popupViaParent : openSocialPopup;
+        const onSocialAuth = async (provider: string, own?: boolean): Promise<void> => {
+            const stop = releaseProviderSignIn(idpBase, oidcSessionId);
+            try {
+                await (headless ? popupViaParent : openSocialPopup)(provider, own);
+            } finally {
+                stop();
+            }
+        };
         // The device popup: this frame opens it inside the click; a
         // headless page opens it for the frame, as it does a social one.
         const openDevicePopup = (): boolean | Promise<boolean> => {

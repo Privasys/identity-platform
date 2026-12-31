@@ -597,10 +597,11 @@ func (h *Handler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 		CodeChallenge:       session.CodeChallenge,
 		CodeChallengeMethod: session.CodeChallengeMethod,
 		FromFrame:           session.FromFrame,
-		AuthTime:            time.Now(),
-		Attributes:          attrs,
-		EmailVerified:       emailVerified,
-		ProviderEmail:       attrs["email"],
+		// No AuthTime: the provider may have let the person through on a
+		// session of any age, and this callback's time says nothing of it.
+		Attributes:    attrs,
+		EmailVerified: emailVerified,
+		ProviderEmail: attrs["email"],
 	})
 	// The person signed in in this browser with their own provider account:
 	// a notification to a holder's phones for this sign-in no longer stands.

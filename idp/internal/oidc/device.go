@@ -531,8 +531,9 @@ func HandleDeviceApprove(issuer *tokens.Issuer, devices *DeviceStore, sessions *
 				CodeChallenge:       session.CodeChallenge,
 				CodeChallengeMethod: session.CodeChallengeMethod,
 				FromFrame:           session.FromFrame,
-				AuthTime:            time.Now(),
-				Attributes:          attrs,
+				// No AuthTime: the page's token does not say when the person
+				// proved who they are.
+				Attributes: attrs,
 			})
 			if !sessions.CompleteIfPending(da.SessionID, sub, authCode) {
 				errorResponse(w, http.StatusConflict, "invalid_request", "This request was already answered")

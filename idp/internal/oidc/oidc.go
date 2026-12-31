@@ -306,8 +306,12 @@ type AuthCode struct {
 	Nonce               string
 	CodeChallenge       string
 	CodeChallengeMethod string
-	AuthTime            time.Time
 	ExpiresAt           time.Time
+	// AuthTime is when the person proved who they are in a ceremony the
+	// handler that minted the code verified itself. Zero where there is no
+	// evidence of the time. Goes to the ID token as `auth_time`, now and at
+	// every refresh.
+	AuthTime time.Time
 	// FromFrame is the session's mark.
 	FromFrame bool
 	// SessionID is the sign-in session of a passkey ceremony, which the
@@ -925,16 +929,17 @@ func HandleAuthorize(reg *clients.Registry, sessionStore *SessionStore, issuerUR
 			return
 		}
 
-		// max_age: accepted for OIDC compliance. Every authorization here is
-		// an interactive wallet/passkey ceremony (prompt=none is refused), so
-		// auth_time is always fresh and no re-auth forcing is needed; the RP
-		// enforces its policy against the auth_time claim in the ID token.
+		// max_age: the relying party enforces its policy against the ID
+		// token's auth_time, which is present when this IdP has evidence of
+		// the time: a passkey or wallet ceremony. The RP takes an absent claim
+		// for a sign-in of unknown age.
 		if ma := q.Get("max_age"); ma != "" {
 			if _, err := strconv.Atoi(ma); err != nil {
 				errorResponse(w, http.StatusBadRequest, "invalid_request",
 					"max_age must be an integer")
 				return
 			}
+			log.Printf("authorize: max_age asked client=%s", clientID)
 		}
 
 		// The per-attribute request path. Unlike acr_values this is NOT a hard
@@ -1616,6 +1621,7 @@ func issueTokensForCode(w http.ResponseWriter, ac *AuthCode,
 		refreshToken, err := issueRefreshToken(db, store.RefreshToken{
 			UserID: ac.UserID, ClientID: ac.ClientID, Scope: ac.Scope, SID: sid,
 			Origin: origin, FrameKey: frameKey,
+			AuthTime: unixOrZero(ac.AuthTime), AMR: strings.Join(ac.AMR, " "),
 		})
 		if err != nil {
 			log.Printf("token: refresh token issuance failed: %v", err)
@@ -1802,7 +1808,12 @@ func handleRefreshTokenGrant(w http.ResponseWriter, r *http.Request,
 		return
 	}
 
-	// Issue new ID token.
+	// Issue new ID token. A refresh is no new sign-in: it repeats when and how
+	// the person proved who they are, where the sign-in recorded it.
+	var authTime time.Time
+	if rt.AuthTime != 0 {
+		authTime = time.Unix(rt.AuthTime, 0)
+	}
 	idToken, err := issuer.IssueIDToken(tokens.IDTokenClaims{
 		Subject:          subject,
 		Email:            filteredRefreshAttrs["email"],
@@ -1810,7 +1821,8 @@ func handleRefreshTokenGrant(w http.ResponseWriter, r *http.Request,
 		Picture:          "",
 		AttestationLevel: "verified",
 		Audience:         clientID,
-		AuthTime:         time.Now(),
+		AuthTime:         authTime,
+		AMR:              strings.Fields(rt.AMR),
 		SID:              sid,
 	})
 	if err != nil {
@@ -1953,6 +1965,13 @@ func issueRefreshToken(db *store.DB, t store.RefreshToken) (string, error) {
 		return "", err
 	}
 	return token, nil
+}
+
+func unixOrZero(t time.Time) int64 {
+	if t.IsZero() {
+		return 0
+	}
+	return t.Unix()
 }
 
 func hashRefreshToken(token string) string {

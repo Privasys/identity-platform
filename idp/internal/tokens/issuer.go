@@ -141,7 +141,9 @@ type IDTokenClaims struct {
 	AttestationLevel string
 	Audience         string
 	Nonce            string
-	AuthTime         time.Time
+	// AuthTime is when the person proved who they are, where this IdP has
+	// evidence of it. Zero, and the `auth_time` claim absent, otherwise.
+	AuthTime time.Time
 
 	// AMR is how the person authenticated, as this IdP saw it itself
 	// (AuthCode.AMR): ["webauthn"] when the code came out of a passkey
@@ -179,7 +181,6 @@ func (iss *Issuer) IssueIDToken(claims IDTokenClaims) (string, error) {
 		"aud":               claims.Audience,
 		"iat":               now.Unix(),
 		"exp":               now.Add(15 * time.Minute).Unix(),
-		"auth_time":         claims.AuthTime.Unix(),
 		"attestation_level": claims.AttestationLevel,
 	}
 	if claims.Email != "" {
@@ -202,6 +203,9 @@ func (iss *Issuer) IssueIDToken(claims IDTokenClaims) (string, error) {
 	}
 	if claims.ACR != "" {
 		c["acr"] = claims.ACR
+	}
+	if !claims.AuthTime.IsZero() {
+		c["auth_time"] = claims.AuthTime.Unix()
 	}
 	if len(claims.AMR) > 0 {
 		c["amr"] = claims.AMR

@@ -389,6 +389,9 @@ func TestDeviceVerificationPageApprove(t *testing.T) {
 	if claims["sub"] != "user-page" {
 		t.Errorf("token sub = %v", claims["sub"])
 	}
+	if id, err := Claims(b["id_token"].(string)); err != nil || id["auth_time"] != nil {
+		t.Errorf("approved on the page: auth_time %v (%v), want none", id["auth_time"], err)
+	}
 }
 
 func TestDeviceVerificationPageDeny(t *testing.T) {

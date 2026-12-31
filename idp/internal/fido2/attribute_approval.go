@@ -337,6 +337,7 @@ func (h *Handler) AttributeApprovalComplete(codes *oidc.CodeStore, sessionStore 
 			return
 		}
 		authCode := codes.Create(&oidc.AuthCode{
+			AMR:                 []string{"webauthn"},
 			ClientID:            session.ClientID,
 			RedirectURI:         session.RedirectURI,
 			UserID:              entry.sub,

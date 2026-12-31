@@ -454,9 +454,15 @@ func migrate(db *sql.DB) error {
 		}
 		rtColumns[colName] = true
 	}
-	for _, col := range []string{"sid", "origin", "frame_key"} {
-		if !rtColumns[col] {
-			if _, err := db.Exec("ALTER TABLE refresh_tokens ADD COLUMN " + col + " TEXT NOT NULL DEFAULT ''"); err != nil {
+	for _, col := range []struct{ name, def string }{
+		{"sid", "TEXT NOT NULL DEFAULT ''"},
+		{"origin", "TEXT NOT NULL DEFAULT ''"},
+		{"frame_key", "TEXT NOT NULL DEFAULT ''"},
+		{"auth_time", "INTEGER NOT NULL DEFAULT 0"},
+		{"amr", "TEXT NOT NULL DEFAULT ''"},
+	} {
+		if !rtColumns[col.name] {
+			if _, err := db.Exec("ALTER TABLE refresh_tokens ADD COLUMN " + col.name + " " + col.def); err != nil {
 				return err
 			}
 		}
@@ -768,14 +774,19 @@ type RefreshToken struct {
 	// FrameKey is the thumbprint of the key of the browser's sign-in frame,
 	// empty while it has none. Once set it never changes.
 	FrameKey string
+	// AuthTime is when the person proved who they are at the sign-in (Unix
+	// seconds), and AMR how, space separated: what the tokens of every
+	// rotation repeat. 0 and "" when it is not known.
+	AuthTime int64
+	AMR      string
 }
 
 // StoreRefreshToken stores a hashed refresh token.
 func (db *DB) StoreRefreshToken(tokenHash string, t RefreshToken, expiresAt time.Time) error {
 	_, err := db.Exec(
-		`INSERT INTO refresh_tokens (token_hash, user_id, client_id, scope, sid, origin, frame_key, expires_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		tokenHash, t.UserID, t.ClientID, t.Scope, t.SID, t.Origin, t.FrameKey, expiresAt,
+		`INSERT INTO refresh_tokens (token_hash, user_id, client_id, scope, sid, origin, frame_key, auth_time, amr, expires_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		tokenHash, t.UserID, t.ClientID, t.Scope, t.SID, t.Origin, t.FrameKey, t.AuthTime, t.AMR, expiresAt,
 	)
 	return err
 }
@@ -813,10 +824,10 @@ func (db *DB) PeekRefreshToken(tokenHash string) (*RefreshToken, error) {
 	var t RefreshToken
 	var expiresAt time.Time
 	err := db.QueryRow(
-		`SELECT user_id, client_id, scope, COALESCE(sid, ''), origin, frame_key, expires_at
+		`SELECT user_id, client_id, scope, COALESCE(sid, ''), origin, frame_key, auth_time, amr, expires_at
 		   FROM refresh_tokens WHERE token_hash = ?`,
 		tokenHash,
-	).Scan(&t.UserID, &t.ClientID, &t.Scope, &t.SID, &t.Origin, &t.FrameKey, &expiresAt)
+	).Scan(&t.UserID, &t.ClientID, &t.Scope, &t.SID, &t.Origin, &t.FrameKey, &t.AuthTime, &t.AMR, &expiresAt)
 	if err != nil {
 		return nil, fmt.Errorf("refresh token not found: %w", err)
 	}

@@ -438,6 +438,9 @@ func TestEmailVerifiedOnTheCode(t *testing.T) {
 			if ac.EmailVerified != c.want {
 				t.Fatalf("verified %v, want %v", ac.EmailVerified, c.want)
 			}
+			if !ac.AuthTime.IsZero() || len(ac.AMR) > 0 {
+				t.Errorf("the code says %v %v of a provider sign-in", ac.AuthTime, ac.AMR)
+			}
 		})
 	}
 }

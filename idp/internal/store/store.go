@@ -691,7 +691,47 @@ func (db *DB) GrantRole(userID, role, grantedBy string) error {
 	return err
 }
 
-// RevokeRole removes a role from a user.
+// ErrUserUnknown says no account has the id a role was to be granted to.
+var ErrUserUnknown = errors.New("no account with this user_id")
+
+// GrantAppRole assigns an app's role to an account that exists, else
+// ErrUserUnknown and nothing changes. With sole, the role has one holder:
+// whoever held it before loses it in the same step.
+func (db *DB) GrantAppRole(userID, role, grantedBy string, sole bool) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	// Written first, so the transaction holds the write lock from its start.
+	if sole {
+		if _, err := tx.Exec("DELETE FROM roles WHERE role = ? AND user_id != ?", role, userID); err != nil {
+			return err
+		}
+	}
+	res, err := tx.Exec(
+		`INSERT INTO roles (user_id, role, granted_by) SELECT user_id, ?, ? FROM users WHERE user_id = ?
+		 ON CONFLICT(user_id, role) DO NOTHING`,
+		role, grantedBy, userID,
+	)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n == 0 {
+		// Held already, or no such account.
+		var known bool
+		if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM users WHERE user_id = ?)", userID).Scan(&known); err != nil {
+			return err
+		}
+		if !known {
+			return ErrUserUnknown
+		}
+	}
+	return tx.Commit()
+}
+
 // RevokeRole removes a role and reports whether the account held it.
 func (db *DB) RevokeRole(userID, role string) (held bool, err error) {
 	res, err := db.Exec("DELETE FROM roles WHERE user_id = ? AND role = ?", userID, role)

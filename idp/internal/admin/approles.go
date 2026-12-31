@@ -5,6 +5,7 @@ package admin
 
 import (
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"regexp"
@@ -57,9 +58,16 @@ func AppRoleAdminRoleFor(audience string) string { return audience + ":idp-app-r
 var appRoleRegex = regexp.MustCompile(
 	`^[a-z0-9][a-z0-9-]*:app:[0-9a-f]{32}:(owner|admin|approver|key-owner|support-admin|support-member|support-viewer)$`)
 
+// CodeUserUnknown is the code of the answer when user_id is no account here. A
+// caller tells it from any other 404 by the code.
+const CodeUserUnknown = "user_unknown"
+
 // HandleGrantAppRole handles POST /admin/app-roles — grant an app-scoped role.
 //
 //	Request: {"user_id": "...", "role": "privasys-platform:app:<uuid>:admin"}
+//
+// A user_id that is no account answers 404 with the code CodeUserUnknown, and
+// nothing changes.
 func HandleGrantAppRole(db *store.DB, issuer *tokens.Issuer, adminToken string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		caller, audience, ok := checkAppRoleCaller(w, r, issuer, adminToken)
@@ -70,15 +78,14 @@ func HandleGrantAppRole(db *store.DB, issuer *tokens.Issuer, adminToken string) 
 		if !ok || !roleInAudience(w, role, audience) {
 			return
 		}
-		if strings.HasSuffix(role, ":key-owner") {
-			// One key owner per app: whoever held it before loses it.
-			if _, err := db.Exec(`DELETE FROM roles WHERE role = ? AND user_id != ?`, role, userID); err != nil {
-				log.Printf("admin/app-roles: key owner move failed: %v", err)
-				writeError(w, http.StatusInternalServerError, "failed to grant role")
-				return
-			}
+		// One key owner per app: whoever held it before loses it.
+		err := db.GrantAppRole(userID, role, caller, strings.HasSuffix(role, ":key-owner"))
+		if errors.Is(err, store.ErrUserUnknown) {
+			log.Printf("admin/app-roles: %q not granted, no such account (by %s)", role, caller)
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error(), "code": CodeUserUnknown})
+			return
 		}
-		if err := db.GrantRole(userID, role, caller); err != nil {
+		if err != nil {
 			log.Printf("admin/app-roles: grant failed: %v", err)
 			writeError(w, http.StatusInternalServerError, "failed to grant role")
 			return

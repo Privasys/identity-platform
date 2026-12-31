@@ -1112,7 +1112,7 @@ func (h *Handler) CompleteAuthentication(
 		h.db.Exec("UPDATE credentials SET sign_count = ? WHERE credential_id = ?",
 			credential.Authenticator.SignCount, credID)
 
-		log.Printf("fido2: authenticated user %s (credential %s...)", userID, credID[:16])
+		log.Printf("fido2: authenticated user %s… (credential %s...)", userID[:min(8, len(userID))], credID[:16])
 
 		// A wallet that knows its device tag names the phone behind a passkey
 		// written before tags existed; set once, never moved.

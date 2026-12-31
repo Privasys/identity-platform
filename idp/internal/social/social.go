@@ -582,7 +582,7 @@ func (h *Handler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 	// A session another ceremony already completed keeps the account and
 	// attributes that ceremony gave it.
 	if session.Authenticated {
-		log.Printf("social/%s: session %s is already signed in, refused", entry.provider, entry.sessionID)
+		log.Printf("social/%s: session %s… is already signed in, refused", entry.provider, short(entry.sessionID))
 		h.callbackError(w, "This sign-in is already complete.")
 		return
 	}
@@ -607,10 +607,13 @@ func (h *Handler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 	h.sessions.DropNotify(entry.sessionID)
 	h.sessions.Complete(entry.sessionID, userID, authCode)
 
-	log.Printf("social/%s: authenticated user %s (session %s, %d attrs, email proved %v)", entry.provider, userID, entry.sessionID, len(attrs), emailVerified)
+	log.Printf("social/%s: authenticated user %s… (session %s…, %d attrs, email proved %v)", entry.provider, short(strings.TrimPrefix(userID, entry.provider+":")), short(entry.sessionID), len(attrs), emailVerified)
 
 	h.callbackSuccess(w)
 }
+
+// short is the start of an id, enough to follow one sign-in in the log.
+func short(id string) string { return id[:min(8, len(id))] }
 
 // HandleProviders returns the list of configured social providers.
 // GET /auth/social/providers?client_id=xxx (or ?session_id=xxx)

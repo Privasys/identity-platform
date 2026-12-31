@@ -13,8 +13,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"log"
 	"net/http"
 	"net/url"
 	"strings"
@@ -114,13 +112,12 @@ func (m *Mailer) getToken() (string, error) {
 		AccessToken string `json:"access_token"`
 		ExpiresIn   int    `json:"expires_in"`
 		Error       string `json:"error"`
-		Description string `json:"error_description"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
 		return "", fmt.Errorf("decode token response: %w", err)
 	}
 	if result.AccessToken == "" {
-		return "", fmt.Errorf("token error: %s — %s", result.Error, result.Description)
+		return "", fmt.Errorf("token request: status %d, %.40q", resp.StatusCode, result.Error)
 	}
 
 	m.token = result.AccessToken
@@ -190,12 +187,11 @@ func (m *Mailer) sendAs(to, subject, body, contentType string) error {
 	defer resp.Body.Close()
 
 	if resp.StatusCode == http.StatusAccepted {
-		log.Printf("[email] sent %q to %s", subject, to)
-		return nil
+		return nil // the caller logs which kind of mail this was
 	}
 
-	respBody, _ := io.ReadAll(resp.Body)
-	return fmt.Errorf("Graph API error %d: %s", resp.StatusCode, respBody)
+	// The status only: Microsoft's answer can repeat what was sent.
+	return fmt.Errorf("Graph API status %d", resp.StatusCode)
 }
 
 // --- Code generation utilities ---

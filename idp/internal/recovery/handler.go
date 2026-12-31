@@ -286,7 +286,7 @@ func (h *Handler) HandleBeginRecovery(w http.ResponseWriter, r *http.Request) {
 	// since the holder may be locked out and this is only an aid to recognition.
 	summary, err := h.db.GetRecoveryAccountSummary(userID)
 	if err != nil {
-		log.Printf("[recovery] account summary for %s: %v", userID, err)
+		log.Printf("[recovery] account summary for %s…: %v", userID[:min(8, len(userID))], err)
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -468,6 +468,8 @@ func (h *Handler) HandleInviteGuardianByEmail(w http.ResponseWriter, r *http.Req
 	if err := h.mailer.SendGuardianInvite(req.GuardianEmail, req.UserName, inviteToken); err != nil {
 		log.Printf("[recovery] failed to send guardian invite email: %v", err)
 		emailSent = false
+	} else {
+		log.Print("[recovery] guardian invitation email sent")
 	}
 
 	message := "guardian invitation email sent"
@@ -750,7 +752,7 @@ func (h *Handler) HandleRevokeDevice(w http.ResponseWriter, r *http.Request) {
 	// Credential deletions are rare, destructive and were previously
 	// silent, which made the 2026-08-22 incident needlessly hard to
 	// reconstruct.
-	log.Printf("[recovery] revoked credential %s for user %s", credID, userID)
+	log.Printf("[recovery] revoked credential %s… for user %s…", credID[:min(16, len(credID))], userID[:min(8, len(userID))])
 
 	w.Header().Set("Content-Type", "application/json")
 	w.Write([]byte(`{"status":"revoked"}`))
@@ -812,7 +814,7 @@ func (h *Handler) HandleRegisterPushToken(w http.ResponseWriter, r *http.Request
 	}
 
 	if err := h.db.UpsertDevicePushTarget(userID, req.DeviceTag, req.PushToken, req.EncPub, req.XWingPub); err != nil {
-		log.Printf("[push-token] upsert failed for %s: %v", userID, err)
+		log.Printf("[push-token] upsert failed for %s…: %v", userID[:min(8, len(userID))], err)
 		http.Error(w, `{"error":"internal error"}`, http.StatusInternalServerError)
 		return
 	}

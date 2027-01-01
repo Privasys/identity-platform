@@ -314,6 +314,12 @@ describe('an app with its own passkeys is one site', () => {
             await expect(resolveSignIn(own({ brokerUrl }))).rejects.toEqual(refused('untrusted'));
         });
 
+    it('approves one app', async () => {
+        const r = await resolveSignIn(own({ ...sealed, appHost: 'app.example', extraAppHosts: ['b.example'] }));
+        expect(r.appHost).toBe('app.example');
+        expect(r).not.toHaveProperty('extraAppHosts');
+    });
+
     it('brings only the vouchers of the site on the card', async () => {
         const v = (claimsOf: object) => ({ token: `h.${Buffer.from(JSON.stringify(claimsOf)).toString('base64url')}.s`, claims: ['age_over_18'] });
         const mine = v({ rp_id: 'app.example' });
@@ -328,7 +334,7 @@ describe('a host that is not written plainly', () => {
 
     it.each(odd)('"%s" is refused in a request of an app itself, wherever it is', async (h) => {
         answer(404);
-        for (const over of [{ origin: h }, { origin: `https://${h}` }, { rpId: h }, { appHost: h }, { extraAppHosts: ['b.example', h] }]) {
+        for (const over of [{ origin: h }, { origin: `https://${h}` }, { rpId: h }, { appHost: h }]) {
             await expect(resolveSignIn(claims({ ...own, ...over }))).rejects.toMatchObject({ name: 'RequestRefused' });
         }
     });

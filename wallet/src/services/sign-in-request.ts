@@ -433,11 +433,12 @@ function requirePlainRelay(url: unknown): void {
 /**
  * An app with passkeys of its own: nothing it says about who is asking counts.
  * The card shows its rpId, so the ceremony host, the app it approves and any
- * voucher it brings are all of that site.
+ * voucher it brings are all of that site. It approves that one app: others are
+ * approved only in a sign-in at privasys.id.
  */
 function asAppsOwn(claimed: QRPayload): QRPayload {
     const { origin, rpId, sessionId, brokerUrl, requestedAttributes, attributeRequirements, disclosureVouchers } = claimed;
-    const apps = claimed.mode === 'session-relay' ? [claimed.appHost, ...(claimed.extraAppHosts ?? [])] : [];
+    const apps = claimed.mode === 'session-relay' ? [claimed.appHost] : [];
     const host = typeof origin === 'string' ? origin.replace(/^https:\/\//i, '') : origin;
     requirePlainHosts([host ?? '', rpId ?? '', ...apps]);
     requirePlainRelay(brokerUrl);
@@ -459,7 +460,6 @@ function asAppsOwn(claimed: QRPayload): QRPayload {
             ? {
                   mode: claimed.mode,
                   appHost: claimed.appHost,
-                  extraAppHosts: claimed.extraAppHosts,
                   sdkPub: claimed.sdkPub,
                   nonce: claimed.nonce,
                   spend: claimed.spend,

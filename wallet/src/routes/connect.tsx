@@ -163,6 +163,14 @@ export default function ConnectScreen() {
     return <ConnectFlow key={routeParams.payload ?? ''} />;
 }
 
+/** What the approval card said about spending when the holder tapped Approve. */
+interface SpendChoice {
+    request: QRPayload;
+    on: boolean;
+    /** Credits a month; 0 is no cap. */
+    cap: number;
+}
+
 /** The steps a sign-in ends at. */
 const ENDED_STEPS = new Set<string>(['done', 'presence-failed', 'refused', 'error']);
 
@@ -255,10 +263,16 @@ function ConnectFlow() {
     // "Always share" is the holder's choice: off until they switch it on.
     const [consentRemember, setConsentRemember] = useState(false);
     // Spend consent: whether the holder lets this app spend their credits,
-    // and under what monthly cap (credits). Seeded from the payload's ask;
-    // recorded with the IdP once the sign-in has succeeded (maybeGrantSpend).
+    // and under what monthly cap (credits). Seeded from the payload's ask, and
+    // for the card only: what is recorded is the choice taken at Approve.
     const [spendOn, setSpendOn] = useState(false);
     const [spendCap, setSpendCap] = useState(0);
+    const spendChoice = useRef<SpendChoice | null>(null);
+    /** The cap the holder allowed `payload`'s app to spend under, or null when they did not. */
+    const allowedSpend = (payload: QRPayload): number | null => {
+        const c = spendChoice.current;
+        return c?.request === payload && payload.spend && c.on ? c.cap : null;
+    };
     useEffect(() => {
         if (qr?.spend) {
             setSpendOn(true);
@@ -350,6 +364,7 @@ function ConnectFlow() {
             // Nothing decided for an earlier request, or an earlier try of this
             // one, carries over: each starts with nothing approved.
             decided.clear();
+            spendChoice.current = null;
             rememberedRef.current = null;
             approvedAttrsRef.current = null;
             // A code scanned with the phone's camera opens a locked wallet:
@@ -738,7 +753,7 @@ function ConnectFlow() {
         }
     };
 
-    const handleApprove = useCallback(async () => {
+    const handleApprove = useCallback(async (spend: { on: boolean; cap: number }) => {
         // Never die silently: an async onPress that rejects (or an early
         // return) is invisible in RN — the tap just "does nothing". Log the
         // entry and route ANY failure to the error screen.
@@ -750,6 +765,7 @@ function ConnectFlow() {
             return;
         }
         console.log(`[CONNECT] approve pressed (mode=${qr.mode ?? 'standard'}, changed=${attestationChanged})`);
+        spendChoice.current = { request: qr, ...spend };
         try {
             // The approval screen decided the request in full, so the gate
             // lets the ceremony run without a second screen. It carried the
@@ -1013,10 +1029,8 @@ function ConnectFlow() {
      * The spend consent the approval screen carried, as a function to call
      * once the sign-in has reached the browser.
      *
-     * Built when the ceremony runs, so it carries THIS render's spendOn and
-     * spendCap. The relay after attribute acquisition runs from a callback
-     * memoised on the push token alone, and reading those from its own
-     * closure could record a stale choice.
+     * Built when the ceremony runs, with the choice the holder's tap on
+     * Approve took (spendChoice). The card's own state only draws the card.
      *
      * Same conditions the grant has always had (a sealed session-relay
      * sign-in with a client id and a subject): only where it is recorded
@@ -1029,12 +1043,13 @@ function ConnectFlow() {
         result: { sessionToken: string; userId?: string; sessionRelay?: fido2.SessionRelayBinding },
         relayArg: { quoteHash: string } | undefined,
     ): (() => void) => {
-        const grant = maybeGrantSpend;
+        const cap = allowedSpend(payload);
         return () => {
+            if (cap === null) return;
             if (!result.sessionRelay || !relayArg || !payload.clientId || !result.userId || !result.sessionToken) {
                 return;
             }
-            if (att) grant(payload, keyAlias, result.sessionToken, att);
+            if (att) grantSpend(payload, cap, keyAlias, result.sessionToken, att);
         };
     };
 
@@ -1045,8 +1060,7 @@ function ConnectFlow() {
      *  holder manages caps and withdrawal from Service Details or
      *  privasys.id/account). Failures are logged, never block the sign-in:
      *  the app then simply cannot spend until the holder allows it. */
-    const maybeGrantSpend = (payload: QRPayload, keyAlias: string, walletSessionToken: string, att: AttestationResult) => {
-        if (!payload.spend || !spendOn) return;
+    const grantSpend = (payload: QRPayload, cap: number, keyAlias: string, walletSessionToken: string, att: AttestationResult) => {
         const appId = appIdFromOids(att.custom_oids);
         if (!appId) {
             console.warn('[CONNECT] spend consent skipped: the attested certificate carries no app id');
@@ -1057,9 +1071,9 @@ function ConnectFlow() {
         // the sign-in): the platform debits by that handle and nothing names
         // the holder (services/spend-binding.ts). No signature, no consent:
         // the app then cannot spend until the holder allows it again.
-        void bindSpendConsent(keyAlias, appId, spendCap)
+        void bindSpendConsent(keyAlias, appId, cap)
             .then((binding) =>
-                grantSpendConsent(walletSessionToken, appId, spendCap, {
+                grantSpendConsent(walletSessionToken, appId, cap, {
                     appHost: payload.appHost,
                     appName: payload.appName,
                 }, binding),
@@ -1079,15 +1093,16 @@ function ConnectFlow() {
         walletSessionToken: string,
         att: AttestationResult,
     ): Promise<void> => {
-        if (!payload.spend || !spendOn) return;
+        const cap = allowedSpend(payload);
+        if (cap === null) return;
         const appId = appIdFromOids(att.custom_oids);
         if (!appId) {
             console.warn('[CONNECT] spend consent skipped: the attested certificate carries no app id');
             return;
         }
         try {
-            const binding = await bindSpendConsent(keyAlias, appId, spendCap);
-            const c = await grantSpendConsent(walletSessionToken, appId, spendCap, {
+            const binding = await bindSpendConsent(keyAlias, appId, cap);
+            const c = await grantSpendConsent(walletSessionToken, appId, cap, {
                 appHost: payload.appHost,
                 appName: storeNameRef.current ?? undefined,
             }, binding);
@@ -1588,7 +1603,7 @@ function ConnectFlow() {
                             onToggle: () => setSpendOn((v) => !v),
                             onStep: (dir) => setSpendCap((c) => Math.max(0, c + dir * CREDITS_PER_GBP)),
                         } : undefined}
-                        onApprove={handleApprove}
+                        onApprove={() => handleApprove({ on: spendOn, cap: spendCap })}
                         onReject={handleReject}
                         onChallenge={attestStep.challenge}
                         challengeInFlight={attestStep.challengeInFlight}

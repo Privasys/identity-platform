@@ -1,6 +1,6 @@
 {
   "name": "privasys-wallet",
-  "version": "1.5.57",
+  "version": "1.5.58",
   "private": true,
   "main": "./entry.ts",
   "scripts": {

@@ -679,6 +679,32 @@ func (db *DB) GetRoles(userID string) ([]string, error) {
 	return roles, nil
 }
 
+// RoleHolder is an account that holds a role.
+type RoleHolder struct {
+	UserID         string `json:"user_id"`
+	ServiceAccount bool   `json:"service_account"`
+}
+
+// RoleHolders returns who holds a role, never nil.
+func (db *DB) RoleHolders(role string) ([]RoleHolder, error) {
+	rows, err := db.Query(
+		`SELECT user_id, EXISTS(SELECT 1 FROM service_accounts WHERE account_id = user_id)
+		   FROM roles WHERE role = ? ORDER BY user_id`, role)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	holders := []RoleHolder{}
+	for rows.Next() {
+		var h RoleHolder
+		if err := rows.Scan(&h.UserID, &h.ServiceAccount); err != nil {
+			return nil, err
+		}
+		holders = append(holders, h)
+	}
+	return holders, rows.Err()
+}
+
 // HasRole reports whether a user holds exactly this role now. A lookup that
 // fails is an error, never "no".
 func (db *DB) HasRole(userID, role string) (bool, error) {

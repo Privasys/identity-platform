@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/Privasys/idp/internal/adminauth"
@@ -130,16 +131,38 @@ func isExportRole(role string) bool {
 	return strings.HasSuffix(r, ":exporter") || strings.Contains(r, ":exporter:")
 }
 
-// HandleListRoles handles GET /admin/roles?user_id=... — list roles for a user.
+// platformRole matches a platform's own roles, <audience>:<name>. An app's or
+// an account's role has more parts and never matches.
+var platformRole = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*:(admin|manager|monitoring)$`)
+
+// HandleListRoles handles GET /admin/roles with one of two parameters:
+//
+//	user_id  the roles of an account: {"user_id": "...", "roles": ["..."]}
+//	role     who holds a platform's own role:
+//	         {"role": "...", "holders": [{"user_id": "...", "service_account": false}]}
 func HandleListRoles(db *store.DB, adminToken string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !checkAdmin(w, r, adminToken) {
 			return
 		}
 
-		userID := r.URL.Query().Get("user_id")
-		if userID == "" {
-			writeError(w, http.StatusBadRequest, "user_id query parameter required")
+		userID, role := r.URL.Query().Get("user_id"), r.URL.Query().Get("role")
+		if (userID == "") == (role == "") {
+			writeError(w, http.StatusBadRequest, "one query parameter required: user_id or role")
+			return
+		}
+		if role != "" {
+			if !platformRole.MatchString(role) {
+				writeError(w, http.StatusBadRequest, "only the holders of a platform's admin, manager or monitoring role are listed")
+				return
+			}
+			holders, err := db.RoleHolders(role)
+			if err != nil {
+				log.Printf("admin/roles: holders failed: %v", err)
+				writeError(w, http.StatusInternalServerError, "failed to list holders")
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"role": role, "holders": holders})
 			return
 		}
 

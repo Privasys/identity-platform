@@ -22,7 +22,6 @@ import { IDP_URL, isIdpHost, isSiteHost } from '@/services/idp-host';
 import type { AttributeRequirements, QRPayload } from '@/services/sign-in-payload';
 import { readPresentationRequest } from '@/services/presentation-request';
 import type { DisclosureVoucher } from '@/services/kyc';
-import { voucherRpId } from '@/services/voucher-rp';
 import { notifiedRequestHeaders } from '@/services/notified-sign-in-state';
 
 const IDP_HOST = new URL(IDP_URL).host;
@@ -432,12 +431,12 @@ function requirePlainRelay(url: unknown): void {
 
 /**
  * An app with passkeys of its own: nothing it says about who is asking counts.
- * The card shows its rpId, so the ceremony host, the app it approves and any
- * voucher it brings are all of that site. It approves that one app: others are
- * approved only in a sign-in at privasys.id.
+ * The card shows its rpId, so the ceremony host and the app it approves are
+ * that very host. It approves that one app and is given no details of the
+ * holder: both are for a sign-in at privasys.id.
  */
 function asAppsOwn(claimed: QRPayload): QRPayload {
-    const { origin, rpId, sessionId, brokerUrl, requestedAttributes, attributeRequirements, disclosureVouchers } = claimed;
+    const { origin, rpId, sessionId, brokerUrl } = claimed;
     const apps = claimed.mode === 'session-relay' ? [claimed.appHost] : [];
     const host = typeof origin === 'string' ? origin.replace(/^https:\/\//i, '') : origin;
     requirePlainHosts([host ?? '', rpId ?? '', ...apps]);
@@ -445,17 +444,11 @@ function asAppsOwn(claimed: QRPayload): QRPayload {
     for (const h of claimed.mode === 'session-relay' ? [host, claimed.appHost ?? ''] : [host]) {
         if (!isSiteHost(h, rpId)) throw new RequestRefused('untrusted', 'a host of another site');
     }
-    const ownVouchers = Array.isArray(disclosureVouchers)
-        ? disclosureVouchers.filter((v) => voucherRpId(v?.token) === rpId)
-        : undefined;
     return {
         origin,
         rpId,
         sessionId,
         brokerUrl,
-        requestedAttributes,
-        attributeRequirements,
-        disclosureVouchers: ownVouchers,
         ...(claimed.mode === 'session-relay'
             ? {
                   mode: claimed.mode,

@@ -288,8 +288,8 @@ describe('an app with its own passkeys is one site', () => {
 
     it.each([
         ['its own host', {}],
-        ['a host under it', { origin: 'https://login.app.example:8443' }],
-        ['the app it approves, under it', { ...sealed, appHost: 'api.app.example' }],
+        ['its own host on another port', { origin: 'https://App.example:8443' }],
+        ['the app it approves, on another port', { ...sealed, appHost: 'app.example:8443' }],
         ['an enclave app', { ...sealed, origin: 'a.apps.privasys.org:443', rpId: 'a.apps.privasys.org', appHost: 'a.apps.privasys.org' }],
     ])('%s is opened', async (_n, over) => {
         await expect(resolveSignIn(own(over))).resolves.toMatchObject({ brokerUrl: RELAY });
@@ -297,6 +297,8 @@ describe('an app with its own passkeys is one site', () => {
 
     it.each([
         ['another host', { origin: 'other.example' }],
+        ['a host under it', { origin: 'https://login.app.example' }],
+        ['an app to approve under it', { ...sealed, appHost: 'api.app.example' }],
         ['a host that ends the same', { origin: 'myapp.example' }],
         ['the host above', { origin: 'app.example', rpId: 'login.app.example' }],
         ['an app to approve elsewhere', { ...sealed, appHost: 'other.example' }],
@@ -320,11 +322,14 @@ describe('an app with its own passkeys is one site', () => {
         expect(r).not.toHaveProperty('extraAppHosts');
     });
 
-    it('brings only the vouchers of the site on the card', async () => {
-        const v = (claimsOf: object) => ({ token: `h.${Buffer.from(JSON.stringify(claimsOf)).toString('base64url')}.s`, claims: ['age_over_18'] });
-        const mine = v({ rp_id: 'app.example' });
-        const r = await resolveSignIn(own({ disclosureVouchers: [v({ rp_id: 'other.example' }), mine, v({}), { token: 'x', claims: [] }] }));
-        expect(r.disclosureVouchers).toEqual([mine]);
+    it('is given no details of the holder, whatever it asks for', async () => {
+        const r = await resolveSignIn(own({
+            requestedAttributes: ['email', 'holder_present'],
+            attributeRequirements: { email: { essential: true, assurance: 'any' } },
+            disclosureVouchers: [{ token: 'h.e.s', claims: ['age_over_18'] }],
+            presentationRequest: { anything: true },
+        }));
+        expect(Object.keys(r).sort()).toEqual(['brokerUrl', 'origin', 'rpId', 'sessionId']);
     });
 });
 

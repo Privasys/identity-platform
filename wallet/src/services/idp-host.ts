@@ -43,14 +43,10 @@ export function isIdpHost(host: string | undefined): boolean {
  */
 export const ENCLAVE_HOST_SUFFIXES = ['.apps.privasys.org', '.apps.test.privasys.org'];
 
-/**
- * Whether `host` belongs to the site `rpId` names: that host or one under it.
- * An enclave app is a site of its own, so there only the very host does.
- */
+/** Whether `host` is the very one `rpId` names, on any port. */
 export function isSiteHost(host: string, rpId: string): boolean {
-    if (!isRpHost(host, rpId)) return false;
-    const h = bare(host);
-    return h === bare(rpId) || !ENCLAVE_HOST_SUFFIXES.some((s) => h.endsWith(s));
+    const rp = bare(rpId);
+    return rp !== '' && bare(host) === rp;
 }
 
 /** Whether `host` is the one `rpId` names or under it, as WebAuthn has it. */

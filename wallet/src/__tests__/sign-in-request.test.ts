@@ -329,8 +329,13 @@ describe('an app with its own passkeys is one site', () => {
             disclosureVouchers: [{ token: 'h.e.s', claims: ['age_over_18'] }],
             presentationRequest: { anything: true },
         }));
-        expect(Object.keys(r).sort()).toEqual(['brokerUrl', 'origin', 'rpId', 'sessionId']);
+        expect(Object.keys(r).sort()).toEqual(['brokerUrl', 'origin', 'ownPasskeys', 'rpId', 'sessionId']);
     });
+});
+
+it('a request privasys.id knows is never one with an app\'s own passkeys, whatever it claims', async () => {
+    answer(200, stated());
+    expect(await resolveSignIn(claims({ ownPasskeys: true }))).not.toHaveProperty('ownPasskeys');
 });
 
 describe('a host that is not written plainly', () => {
@@ -533,5 +538,10 @@ describe('The connect route', () => {
     it('always shows the card of a usage dashboard sign-in, as a device one', () => {
         const src = require('fs').readFileSync(require('path').join(__dirname, '../routes/connect.tsx'), 'utf8') as string;
         expect(src).toMatch(/device: payload\.device === true \|\| !!payload\.insightsCard,/);
+    });
+
+    it("always shows a screen for a sign-in with an app's own passkeys", () => {
+        const src = require('fs').readFileSync(require('path').join(__dirname, '../routes/connect.tsx'), 'utf8') as string;
+        expect(src).toMatch(/ownPasskeys: payload\.ownPasskeys === true,/);
     });
 });

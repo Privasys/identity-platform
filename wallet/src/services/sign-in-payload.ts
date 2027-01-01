@@ -51,6 +51,11 @@ export interface QRPayload {
      */
     device?: boolean;
     /**
+     * A sign-in with an app's own passkeys, which privasys.id does not know:
+     * a screen with its host is always shown. Only resolveSignIn sets it.
+     */
+    ownPasskeys?: true;
+    /**
      * What a device sign-in's card shows, as privasys.id states it (since the
      * device facts), and the binding the passkey signs over exactly that:
      * base64url(SHA-256("privasys-device-signin/v1\n" + service + "\n" + code +

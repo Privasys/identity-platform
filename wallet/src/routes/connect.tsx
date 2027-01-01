@@ -563,6 +563,7 @@ function ConnectFlow() {
                 agent: !!payload.requestedBy,
                 // A usage dashboard sign-in always shows its card, as a device one does.
                 device: payload.device === true || !!payload.insightsCard,
+                ownPasskeys: payload.ownPasskeys === true,
                 decided: decided.take(),
                 planSize: plan.length,
                 remembered: () => rememberedConsent(payload, att, plan),

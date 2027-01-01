@@ -61,7 +61,7 @@ export type AcquisitionResume =
 
 /**
  * Whether the sign-in screen is shown, for a request from an app the holder
- * already uses. It is skipped only when all four hold:
+ * already uses. It is skipped only when all five hold:
  *
  * - the holder started the sign-in by scanning the code, so the request is
  *   theirs: a notification is not, and always gets a tap;
@@ -69,6 +69,8 @@ export type AcquisitionResume =
  *   signature that shows nothing would sign without them;
  * - no agent made the request: the screen is where the holder sees that
  *   approving lets the agent act as them;
+ * - privasys.id knows the request: with an app's own passkeys only the host on
+ *   the screen says what is signed in to;
  * - there is nothing to decide: no data asked, or a remembered decision
  *   covers all of it.
  *
@@ -81,8 +83,10 @@ export function showsSignInScreen(o: {
     dataDecided: boolean;
     /** A device sign-in: its card is always shown. */
     device?: boolean;
+    /** An app's own passkeys: the holder always sees a screen with its host. */
+    ownPasskeys?: boolean;
 }): boolean {
-    return o.device === true || o.fromPush || o.silent || o.agent || !o.dataDecided;
+    return o.device === true || o.ownPasskeys === true || o.fromPush || o.silent || o.agent || !o.dataDecided;
 }
 
 /**
@@ -141,6 +145,8 @@ export function signInGate(o: {
     remembered: () => ReadonlySet<string> | null;
     /** A device sign-in: always its card, and no remembered decision is read. */
     device?: boolean;
+    /** An app's own passkeys: a screen each time, this one or the app approval's. */
+    ownPasskeys?: boolean;
 }): GateOutcome {
     if (o.device === true) return { kind: 'screen' };
     if (o.decided) return { kind: 'proceed', approved: new Set(o.decided) };
@@ -150,6 +156,7 @@ export function signInGate(o: {
         silent: o.silent(),
         agent: o.agent,
         dataDecided: remembered !== null,
+        ownPasskeys: o.ownPasskeys,
     });
     return screen || !remembered ? { kind: 'screen' } : { kind: 'proceed', approved: new Set(remembered) };
 }

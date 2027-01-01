@@ -97,6 +97,7 @@ describe('the gate', () => {
         ['a notification', { fromPush: true }],
         ['a passkey that signs silently', { silent: () => true }],
         ['an agent request', { agent: true }],
+        ["a sign-in with an app's own passkeys", { ownPasskeys: true }],
     ])('shows the screen for %s, even with nothing to decide', (_n, o) => {
         expect(signInGate({ ...base, ...o, planSize: 0 })).toEqual({ kind: 'screen' });
         expect(signInGate({ ...base, ...o, remembered: () => new Set(['name']) })).toEqual({ kind: 'screen' });
@@ -105,7 +106,7 @@ describe('the gate', () => {
     it('lets the app approval screen decide the request in full', () => {
         const decided = new Set(['nickname']);
         const remembered = jest.fn(() => null);
-        expect(signInGate({ ...base, fromPush: true, silent: () => true, agent: true, decided, remembered }))
+        expect(signInGate({ ...base, fromPush: true, silent: () => true, agent: true, ownPasskeys: true, decided, remembered }))
             .toEqual({ kind: 'proceed', approved: decided });
         expect(remembered).not.toHaveBeenCalled();
     });

@@ -445,6 +445,7 @@ function asAppsOwn(claimed: QRPayload): QRPayload {
         if (!isSiteHost(h, rpId)) throw new RequestRefused('untrusted', 'a host of another site');
     }
     return {
+        ownPasskeys: true,
         origin,
         rpId,
         sessionId,

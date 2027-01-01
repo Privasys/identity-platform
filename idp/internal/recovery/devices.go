@@ -233,6 +233,7 @@ func (h *Handler) HandleRedeemEnrolTicket(w http.ResponseWriter, r *http.Request
 		writeJSONStatus(w, http.StatusForbidden, map[string]string{"error": "ticket expired or already used"})
 		return
 	}
+	forAccount(w, t.userID)
 	if err := h.db.GrantEnrolment(GenerateID(), t.userID); err != nil {
 		log.Printf("[devices] grant enrolment: %v", err)
 		writeJSONStatus(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
@@ -294,6 +295,7 @@ func (h *Handler) HandleEnrolIdentity(w http.ResponseWriter, r *http.Request) {
 	}) {
 		return
 	}
+	forAccount(w, req.UserID)
 	if err := h.db.GrantEnrolment(GenerateID(), req.UserID); err != nil {
 		log.Printf("[devices] identity enrolment: %v", err)
 		writeJSONStatus(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})

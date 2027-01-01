@@ -4,7 +4,10 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
+	"fmt"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -139,7 +142,10 @@ func (m *listedMux) HandleFunc(pattern string, h func(http.ResponseWriter, *http
 	m.ServeMux.HandleFunc(pattern, h)
 }
 
-// accountRig is the account routes as the server registers them. "acct" has a
+// account is the rig's one account.
+const account = "long-account-id"
+
+// accountRig is the account routes as the server registers them. account has a
 // wallet session ("session") and a platform sign-in (platform).
 type accountRig struct {
 	t        *testing.T
@@ -173,12 +179,12 @@ func newAccountRig(t *testing.T) *accountRig {
 	must(err)
 	f2, err := fido2.NewHandler(fido2.Config{RPID: "privasys.id", RPDisplayName: "Privasys", RPOrigins: []string{"https://privasys.id"}, DB: db})
 	must(err)
-	must(db.EnsureUser("acct"))
-	live, err := sess.Create("sid", "acct", tokens.PlatformAudience, "", time.Hour)
+	must(db.EnsureUser(account))
+	live, err := sess.Create("sid", account, tokens.PlatformAudience, "", time.Hour)
 	must(err)
-	platform, err := issuer.IssueAccessTokenWithSID("acct", tokens.PlatformAudience, live.SID, nil, nil)
+	platform, err := issuer.IssueAccessTokenWithSID(account, tokens.PlatformAudience, live.SID, nil, nil)
 	must(err)
-	bySession := func(token string) (string, bool) { return "acct", token == "session" }
+	bySession := func(token string) (string, bool) { return account, token == "session" }
 
 	rec := recovery.NewHandler(db, &recovery.Mailer{}, issuer)
 	rec.SetWalletSessionResolver(bySession)
@@ -264,6 +270,62 @@ func TestTheBearerOfEveryAccountRoute(t *testing.T) {
 	}
 }
 
+// Each change of how an account is opened leaves one line: the route, the
+// answer and the start of the account's id, and nothing the request carried.
+func TestAChangeOfAnAccountLeavesALine(t *testing.T) {
+	a := newAccountRig(t)
+	var out bytes.Buffer
+	log.SetOutput(&out)
+	defer log.SetOutput(os.Stderr)
+	line := func(pattern, bearer, body string) (string, *httptest.ResponseRecorder) {
+		out.Reset()
+		w := a.call(pattern, bearer, body)
+		_, text, _ := strings.Cut(strings.TrimSpace(out.String()), "[account] ")
+		return text, w
+	}
+	for _, p := range []string{
+		"POST /recovery/phrase/regenerate", "POST /recovery/phrase/register", "DELETE /recovery/phrase",
+		"POST /recovery/codes", "DELETE /recovery/codes", "PUT /recovery/identity-key", "POST /recovery/identity/enrol",
+		"POST /guardians/invite", "POST /guardians/add", "POST /guardians/accept-invite", "DELETE /guardians",
+		"POST /guardians/respond", "POST /guardians/approve",
+		"POST /devices/enrol-ticket", "POST /devices/enrol", "POST /devices/invite", "POST /devices/revoke", "DELETE /devices",
+	} {
+		if got, w := line(p, "", "{}"); got != fmt.Sprintf("%s: %d, account not known", p, w.Code) {
+			t.Errorf("%s: %q", p, got)
+		}
+	}
+	hash := strings.Repeat("a", 64)
+	var ticket struct{ Ticket string }
+	got, w := line("POST /devices/enrol-ticket", "Bearer wallet:session", "")
+	if err := json.Unmarshal(w.Body.Bytes(), &ticket); err != nil {
+		t.Fatal(err)
+	}
+	if got != "POST /devices/enrol-ticket: 200, account long-acc…" {
+		t.Errorf("a ticket: %q", got)
+	}
+	for _, c := range []struct{ pattern, bearer, body, want string }{
+		{"POST /devices/enrol", "", `{"ticket":"` + ticket.Ticket + `"}`, "200, account long-acc…"},
+		{"POST /devices/enrol", "", `{"ticket":"` + ticket.Ticket + `"}`, "403, account not known"},
+		{"POST /devices/enrol-ticket", "Bearer " + a.platform, "", "401, account not known"},
+		{"POST /recovery/phrase/register", "Bearer wallet:session", `{"phrase_hash":"` + hash + `"}`, "200, account long-acc…"},
+		{"POST /guardians/invite", "Bearer wallet:session", `{"guardian_email":"ada@example.com","threshold":9}`, "200, account long-acc…"},
+		{"POST /guardians/add", "Bearer wallet:session", `{"guardian_id":"somebody-else","threshold":1}`, ""},
+	} {
+		got, w := line(c.pattern, c.bearer, c.body)
+		if c.want != "" && got != c.pattern+": "+c.want {
+			t.Errorf("%s: %q (%s)", c.pattern, got, w.Body)
+		}
+		if !strings.HasPrefix(got, c.pattern+": ") || strings.Count(got, "\n") != 0 {
+			t.Errorf("%s: not one line: %q", c.pattern, got)
+		}
+		for _, secret := range []string{ticket.Ticket, hash, "ada@", "somebody-else", a.platform, account} {
+			if strings.Contains(out.String(), secret) {
+				t.Errorf("%s: the log carries %.12s", c.pattern, secret)
+			}
+		}
+	}
+}
+
 // The handlers behind these routes are registered in the two functions the
 // test above reads, and nowhere else.
 func TestNoAccountRouteIsRegisteredElsewhere(t *testing.T) {
@@ -305,7 +367,7 @@ func TestAPlatformSignInAddsNoWayIn(t *testing.T) {
 			t.Errorf("%s: %d rows (%v)", table, n, err)
 		}
 	}
-	register := `{"userName":"x","userHandle":"acct"}`
+	register := `{"userName":"x","userHandle":"` + account + `"}`
 	if w := a.call("POST /fido2/register/begin", "", register); w.Code != http.StatusForbidden {
 		t.Errorf("a passkey for the account, without a ticket: %d %s", w.Code, w.Body)
 	}

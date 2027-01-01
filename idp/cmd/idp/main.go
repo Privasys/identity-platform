@@ -104,14 +104,14 @@ func registerAccountRoutes(mux router, a accountRoutes) {
 	mux.HandleFunc("GET /account-deletion/tombstone", a.deletion.HandleTombstone)
 
 	// Recovery phrase (BIP39) endpoints — preferred names.
-	mux.HandleFunc("POST /recovery/phrase/regenerate", a.recovery.HandleRegeneratePhrase)
-	mux.HandleFunc("POST /recovery/phrase/register", a.recovery.HandleRegisterPhraseHash)
+	mux.HandleFunc("POST /recovery/phrase/regenerate", recovery.LogChange(a.recovery.HandleRegeneratePhrase))
+	mux.HandleFunc("POST /recovery/phrase/register", recovery.LogChange(a.recovery.HandleRegisterPhraseHash))
 	mux.HandleFunc("GET /recovery/phrase/status", a.recovery.HandlePhraseStatus)
-	mux.HandleFunc("DELETE /recovery/phrase", a.recovery.HandleDeleteRecoveryCodes)
+	mux.HandleFunc("DELETE /recovery/phrase", recovery.LogChange(a.recovery.HandleDeleteRecoveryCodes))
 	// Legacy code endpoint aliases (back-compat for older wallet builds).
-	mux.HandleFunc("POST /recovery/codes", a.recovery.HandleRegeneratePhrase)
+	mux.HandleFunc("POST /recovery/codes", recovery.LogChange(a.recovery.HandleRegeneratePhrase))
 	mux.HandleFunc("GET /recovery/codes", a.recovery.HandlePhraseStatus)
-	mux.HandleFunc("DELETE /recovery/codes", a.recovery.HandleDeleteRecoveryCodes)
+	mux.HandleFunc("DELETE /recovery/codes", recovery.LogChange(a.recovery.HandleDeleteRecoveryCodes))
 	// Sovereign backup blob: opaque, client-side-encrypted wallet root
 	// secrets, wrapped under recovery-phrase-derived material.
 	mux.HandleFunc("PUT /recovery/backup", a.recovery.HandlePutBackup)
@@ -149,7 +149,7 @@ func registerAccountRoutes(mux router, a accountRoutes) {
 	mux.HandleFunc("POST /recovery/complete", a.recovery.HandleCompleteRecovery)
 	// Per-identity recovery: each identity proves ownership with its own key,
 	// derived on the wallet, so a recovery never names a set of identities.
-	mux.HandleFunc("PUT /recovery/identity-key", a.recovery.HandleSetIdentityKey)
+	mux.HandleFunc("PUT /recovery/identity-key", recovery.LogChange(a.recovery.HandleSetIdentityKey))
 	mux.HandleFunc("POST /recovery/identity/begin", a.recovery.HandleBeginIdentityRecovery)
 	mux.HandleFunc("PUT /recovery/identity-index", a.recovery.HandlePutIdentityIndex)
 	mux.HandleFunc("GET /recovery/identity-index", a.recovery.HandleGetIdentityIndex)
@@ -157,13 +157,13 @@ func registerAccountRoutes(mux router, a accountRoutes) {
 	mux.HandleFunc("PUT /recovery/holder-record", a.recovery.HandlePutHolderRecord)
 	mux.HandleFunc("GET /recovery/holder-record", a.recovery.HandleGetHolderRecord)
 	mux.HandleFunc("GET /guardians", a.recovery.HandleListGuardians)
-	mux.HandleFunc("POST /guardians/invite", a.recovery.HandleInviteGuardianByEmail)
+	mux.HandleFunc("POST /guardians/invite", recovery.LogChange(a.recovery.HandleInviteGuardianByEmail))
 	mux.HandleFunc("GET /guardians/invite", a.recovery.HandleGuardianInvitePage)
-	mux.HandleFunc("POST /guardians/add", a.recovery.HandleAddGuardianByQR)
-	mux.HandleFunc("POST /guardians/accept-invite", a.recovery.HandleAcceptGuardianInviteByToken)
-	mux.HandleFunc("DELETE /guardians", a.recovery.HandleRemoveGuardian)
-	mux.HandleFunc("POST /guardians/respond", a.recovery.HandleRespondToGuardianInvite)
-	mux.HandleFunc("POST /guardians/approve", a.recovery.HandleApproveRecovery)
+	mux.HandleFunc("POST /guardians/add", recovery.LogChange(a.recovery.HandleAddGuardianByQR))
+	mux.HandleFunc("POST /guardians/accept-invite", recovery.LogChange(a.recovery.HandleAcceptGuardianInviteByToken))
+	mux.HandleFunc("DELETE /guardians", recovery.LogChange(a.recovery.HandleRemoveGuardian))
+	mux.HandleFunc("POST /guardians/respond", recovery.LogChange(a.recovery.HandleRespondToGuardianInvite))
+	mux.HandleFunc("POST /guardians/approve", recovery.LogChange(a.recovery.HandleApproveRecovery))
 	mux.HandleFunc("GET /guardians/invites", a.recovery.HandleListPendingGuardianInvites)
 	mux.HandleFunc("GET /guardians/recovery-requests", a.recovery.HandleListRecoveryRequests)
 	mux.HandleFunc("GET /guardians/qr", a.recovery.HandleGetGuardianQR)
@@ -174,24 +174,24 @@ func registerAccountRoutes(mux router, a accountRoutes) {
 	// A notification answered on one phone leaves the holder's other phones.
 	mux.HandleFunc("POST /push/dismiss", a.recovery.HandleDismissNotification)
 	mux.HandleFunc("GET /devices", a.recovery.HandleListDevices)
-	mux.HandleFunc("DELETE /devices", a.recovery.HandleRevokeDevice)
+	mux.HandleFunc("DELETE /devices", recovery.LogChange(a.recovery.HandleRevokeDevice))
 	// Several phones of one holder: adding one (pairing slot, enrolment ticket,
 	// per-identity enrolment), removing one, and passing updates between them.
 	// See internal/recovery/devices.go.
-	mux.HandleFunc("POST /devices/enrol-ticket", a.recovery.HandleEnrolTicket)
-	mux.HandleFunc("POST /devices/enrol", a.recovery.HandleRedeemEnrolTicket)
-	mux.HandleFunc("POST /devices/revoke", a.recovery.HandleRevokePhone)
+	mux.HandleFunc("POST /devices/enrol-ticket", recovery.LogChange(a.recovery.HandleEnrolTicket))
+	mux.HandleFunc("POST /devices/enrol", recovery.LogChange(a.recovery.HandleRedeemEnrolTicket))
+	mux.HandleFunc("POST /devices/revoke", recovery.LogChange(a.recovery.HandleRevokePhone))
 	mux.HandleFunc("POST /devices/pair", a.recovery.HandleOpenPairing)
 	mux.HandleFunc("PUT /devices/pair/{slot}", a.recovery.HandleFillPairing)
 	mux.HandleFunc("GET /devices/pair/{slot}", a.recovery.HandleReadPairing)
 	mux.HandleFunc("GET /devices/pair/{slot}/key", a.recovery.HandlePairingKey)
-	mux.HandleFunc("POST /devices/invite", a.recovery.HandleOpenInvite)
+	mux.HandleFunc("POST /devices/invite", recovery.LogChange(a.recovery.HandleOpenInvite))
 	mux.HandleFunc("PUT /devices/invite/{invite}", a.recovery.HandleFillInvite)
 	mux.HandleFunc("GET /devices/invite/{invite}", a.recovery.HandleReadInvite)
 	mux.HandleFunc("DELETE /devices/invite/{invite}", a.recovery.HandleCloseInvite)
 	mux.HandleFunc("POST /devices/relay", a.recovery.HandlePostRelay)
 	mux.HandleFunc("GET /devices/relay", a.recovery.HandleGetRelay)
-	mux.HandleFunc("POST /recovery/identity/enrol", a.recovery.HandleEnrolIdentity)
+	mux.HandleFunc("POST /recovery/identity/enrol", recovery.LogChange(a.recovery.HandleEnrolIdentity))
 	mux.HandleFunc("POST /recovery/identity/revoke-device", a.recovery.HandleRevokeIdentityDevice)
 }
 

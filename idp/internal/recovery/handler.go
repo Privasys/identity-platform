@@ -852,6 +852,7 @@ func (h *Handler) WalletSession(w http.ResponseWriter, r *http.Request) string {
 		http.Error(w, `{"error":"invalid or expired wallet session"}`, http.StatusUnauthorized)
 		return ""
 	}
+	forAccount(w, userID)
 	return userID
 }
 

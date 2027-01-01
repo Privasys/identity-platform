@@ -869,6 +869,8 @@ function CapabilityRequest({ appHost, nonce, chained }: {
     const signInPending = !!setup && onlySignInLeft(setup.fields, answers) !== null;
 
     const serviceName = resource?.display_name || resource?.name || '';
+    // The service can be the app that asks: one party, not two.
+    const askerIsService = !!resource?.app_id && resource.app_id.toLowerCase() === requesterAppId.toLowerCase();
 
     return (
         <RNView style={styles.screen}>
@@ -1112,9 +1114,11 @@ function CapabilityRequest({ appHost, nonce, chained }: {
                                 {/* Where what is typed goes, and where it does
                                     not. The holder is entering a credential on
                                     a screen, and is owed that sentence. */}
-                                <Text style={styles.meta}>
-                                    {t('capability.setup.privacyNote', { service: serviceName })}
-                                </Text>
+                                {!askerIsService && (
+                                    <Text style={styles.meta}>
+                                        {t('capability.setup.privacyNote', { service: serviceName })}
+                                    </Text>
+                                )}
 
                                 {missing.length > 0 && (
                                     <Text style={styles.error}>{t('capability.setup.incomplete')}</Text>

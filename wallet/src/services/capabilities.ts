@@ -81,6 +81,14 @@ export const CAPABILITY_KINDS = [
 ] as const;
 export type CapabilityKind = (typeof CAPABILITY_KINDS)[number];
 
+/**
+ * The capabilities collection the enclave OS serves on EVERY app host, under a
+ * prefix the manager reserves for itself, so an app's own code cannot answer
+ * on it. Holder folders mint here; for every other kind it is where the
+ * calling app's record of a grant is kept.
+ */
+export const APP_CAPABILITIES_PATH = '/__privasys/v1/capabilities';
+
 /** Choices the asking app declares about a capability, rendered by the wallet. */
 export interface CapabilityOptions {
     /**
@@ -118,11 +126,11 @@ export interface PendingCapability {
     /** The resource service, named by identity so the WALLET resolves it. */
     resource_app: string;
     /**
-     * Where to mint, list and revoke, when the resource service is the asking
-     * app itself rather than a service resolved from `resource_app`. Accepted
-     * only on the host the wallet attested and read this ask from (see
-     * fetchPendingCapability), so it cannot point a holder-authenticated call
-     * anywhere else: the same guarantee S5 gives by resolving by identity.
+     * Where to mint, list and revoke a holder folder: the enclave OS on the
+     * asking app's own host. For `app_storage` only, always there, and always
+     * at APP_CAPABILITIES_PATH. Accepted only on the host the wallet attested
+     * and read this ask from (see fetchPendingCapability): the same guarantee
+     * S5 gives by resolving by identity.
      */
     service_url?: string;
     capability: CapabilityAsk;
@@ -239,7 +247,16 @@ export function parsePendingCapability(raw: unknown): PendingCapability {
         options.account = account.trim().toLowerCase();
     }
 
+    // A holder folder is the enclave OS's to mint, at its own address, and it
+    // needs nothing typed and no other approval. Every other kind is minted at
+    // a service resolved by identity.
     const serviceUrl = parseServiceUrl(o['service_url']);
+    if ((kind === 'app_storage') !== (serviceUrl !== undefined)) {
+        throw new CapabilityError('request names its service in a form the wallet cannot use');
+    }
+    if (serviceUrl && setup) {
+        throw new CapabilityError('request asks for details its service does not take');
+    }
 
     const request = cap['request'];
     return {
@@ -277,7 +294,11 @@ function parseServiceUrl(raw: unknown): string | undefined {
     if (u.protocol !== 'https:' || u.username || u.password || u.search || u.hash) {
         throw new CapabilityError('request names its service in a form the wallet cannot use');
     }
-    return `${u.origin}${u.pathname.replace(/\/+$/, '')}`;
+    // The enclave OS answers at this one path.
+    if (u.pathname !== APP_CAPABILITIES_PATH) {
+        throw new CapabilityError('request names its service in a form the wallet cannot use');
+    }
+    return `${u.origin}${APP_CAPABILITIES_PATH}`;
 }
 
 /** The host a `service_url` points at, which must be the attested app host. */
@@ -508,6 +529,10 @@ export async function createCapability(args: {
     // it needs. A question, not a failure, so it does not go down the error
     // path and the holder does not see "access was not granted".
     if (res.status === 428) {
+        // The enclave OS has no question to ask (see parsePendingCapability).
+        if (args.pending.service_url) {
+            throw new CapabilityError('the service asked for details it does not take', { status: 428 });
+        }
         try {
             return { status: 'incomplete', requirement: parseElicitation(JSON.parse(body)) };
         } catch (e) {
@@ -674,14 +699,6 @@ export async function revokeCapability(
         { status: res.status, code: errorCodeOf(body) },
     );
 }
-
-/**
- * The capabilities collection the enclave OS serves on EVERY app host, under a
- * prefix the manager reserves for itself, so an app's own code cannot answer
- * on it. Holder folders mint here; for every other kind it is where the
- * calling app's record of a grant is kept.
- */
-export const APP_CAPABILITIES_PATH = '/__privasys/v1/capabilities';
 
 export function appCapabilitiesUrl(appHost: string): string {
     return `https://${appHost}${APP_CAPABILITIES_PATH}`;

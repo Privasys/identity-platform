@@ -30,6 +30,7 @@ jest.mock('@/services/wallet-call', () => ({
 
 import { makeRaTlsFetch } from '../../modules/native-ratls/src/index';
 import {
+    CAPABILITY_KINDS,
     CapabilityError,
     createCapability,
     expiryFor,
@@ -111,8 +112,30 @@ describe('the ask', () => {
         expect(parsePendingCapability(a).capability.options).toEqual({});
     });
 
-    it('drops a trailing slash so the revoke path is not doubled', () => {
-        expect(parsePendingCapability(ask({ service_url: `${SERVICE_URL}/` })).service_url).toBe(SERVICE_URL);
+    // The enclave OS answers at one path and no other.
+    it.each([
+        `${SERVICE_URL}/`,
+        `${SERVICE_URL}/x`,
+        `https://${HOST}`,
+        `https://${HOST}/my/own/route`,
+        `https://${HOST}/v1/capabilities`,
+        `https://${HOST}/%5f_privasys/v1/capabilities`,
+        `https://${HOST}/x/__privasys/v1/capabilities`,
+    ])('refuses the path of %p', (bad) => {
+        expect(() => parsePendingCapability(ask({ service_url: bad }))).toThrow(CapabilityError);
+    });
+
+    it.each(CAPABILITY_KINDS.filter((k) => k !== 'app_storage'))('takes no service_url for %s', (kind) => {
+        const capability = { kind, permissions: ['read'], resource_label: 'x', request: {} };
+        expect(() => parsePendingCapability(ask({ capability }))).toThrow(CapabilityError);
+        expect(parsePendingCapability(ask({ capability, service_url: undefined })).service_url).toBeUndefined();
+    });
+
+    it('takes nothing to type and no approval before it', () => {
+        const requestedSchema = { type: 'object', properties: { password: { type: 'string', format: 'password' } } };
+        for (const prerequisites of [[], [{ app_host: 'a.example.org', nonce: 'n' }]]) {
+            expect(() => parsePendingCapability(ask({ setup: { message: 'x', requestedSchema, secrets: ['password'], prerequisites } }))).toThrow(CapabilityError);
+        }
     });
 
     // A user-authenticated call over anything but TLS, or carrying credentials
@@ -128,10 +151,10 @@ describe('the ask', () => {
         expect(() => parsePendingCapability(ask({ service_url: bad }))).toThrow(CapabilityError);
     });
 
-    it('has no service_url when the ask names none', () => {
+    it('is refused for a folder when the ask names none', () => {
         const a = ask();
         delete (a as any).service_url;
-        expect(parsePendingCapability(a).service_url).toBeUndefined();
+        expect(() => parsePendingCapability(a)).toThrow(CapabilityError);
     });
 });
 
@@ -191,6 +214,17 @@ describe('where each call goes', () => {
         expect(c.body.setup).toEqual({ key_b64: 'KEY', unattended: true });
         expect(c.body.expires_unix).toBe(0);
         expect(c.body.kind).toBe('app_storage');
+    });
+
+    it('takes no further question from the enclave OS', async () => {
+        answer(428, { elicit: { message: 'x', requestedSchema: { type: 'object', properties: { a: { type: 'string' } } } } });
+        await expect(createCapability({
+            resourceHost: HOST,
+            subjectAppId: '3f6d1a0e-0000-4000-8000-000000000001',
+            pending: pending(),
+            expiresUnix: 0,
+            setup: { key_b64: 'KEY', unattended: true },
+        })).rejects.toMatchObject({ status: 428 });
     });
 
     // Signing the proof prompts for Face ID. A prompt merely to LOOK at your

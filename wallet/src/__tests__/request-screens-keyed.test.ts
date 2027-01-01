@@ -51,7 +51,8 @@ jest.mock('@/services/release-provenance', () => ({ appIdFromOids: (host: string
 jest.mock('@/services/app-resolve', () => ({
     attestationMatchesResolution: () => true,
     resolveApp: async (id: string, host?: string) =>
-        id === 'service' ? { app_id: `service-of-${host}`, display_name: 'Service', hostname: 'service.example' } : null,
+        id === 'service' ? { app_id: `service-of-${host}`, display_name: 'Service', hostname: 'service.example' }
+            : id === 'itself' ? { app_id: `ID-OF-${host}`, display_name: 'Itself', hostname: host } : null,
 }));
 const mockPending = new Map<string, () => Promise<unknown>>();
 const mockMint = jest.fn();
@@ -398,4 +399,14 @@ describe('leaving', () => {
         await act(async () => screen.update(createElement(Probe)));
         expect(go).toHaveBeenCalledTimes(1);
     });
+});
+
+it('the note about two apps shows only when there are two', async () => {
+    const note = () => screen.root.findAll((n) => (n.type as unknown) === 'Text' && labelled(n, ['capability.setup.privacyNote'])).length;
+    mockPending.set(A.app_host, ask(form('a')));
+    await open(A);
+    expect([forms().length, note()]).toEqual([1, 1]);
+    mockPending.set(A.app_host, async () => ({ ...(await ask(form('a'))()), resource_app: 'itself' }));
+    await open(A);
+    expect([forms().length, note()]).toEqual([1, 0]);
 });

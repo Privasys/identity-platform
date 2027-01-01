@@ -76,6 +76,13 @@ func newHarness(t *testing.T) *harness {
 			http.Error(w, "unauthorised", http.StatusUnauthorized)
 			return ""
 		},
+		WalletSession: func(w http.ResponseWriter, r *http.Request) string {
+			if r.Header.Get("Authorization") == "Bearer wallet:w-main" {
+				return "main"
+			}
+			http.Error(w, "unauthorised", http.StatusUnauthorized)
+			return ""
+		},
 		FreshWalletSession: func(token string, _ time.Duration) (string, bool) {
 			return "main", token == "w-main"
 		},
@@ -231,6 +238,9 @@ func TestCancelAndRecovery(t *testing.T) {
 	h.do(t, "POST", "/account-deletion/identity", "", identityBody("other", "schedule", deleteAt))
 
 	// The wallet cancels: main account, then each identity (delete_at "").
+	if code, _ := h.do(t, "DELETE", "/account-deletion", "Bearer page", ""); code != 401 {
+		t.Fatalf("cancelled from the page: %d", code)
+	}
 	if code, out := h.do(t, "DELETE", "/account-deletion", "Bearer wallet:w-main", ""); code != 200 || out["state"] != "none" {
 		t.Fatalf("cancel: %d %v", code, out)
 	}

@@ -39,9 +39,9 @@ var backupBlobShape = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
 // HandlePutBackup stores (replaces) the caller's sovereign backup blob.
 // PUT /recovery/backup  {"blob": "...", "version": <stored version, optional>}
-// (requires wallet sessionToken or JWT bearer)
+// (wallet session)
 func (h *Handler) HandlePutBackup(w http.ResponseWriter, r *http.Request) {
-	userID := h.authenticateBearer(w, r)
+	userID := h.WalletSession(w, r)
 	if userID == "" {
 		return
 	}
@@ -64,9 +64,9 @@ func (h *Handler) HandlePutBackup(w http.ResponseWriter, r *http.Request) {
 
 // HandleGetBackup returns the caller's sovereign backup blob and its version,
 // 404 when none is stored (a pre-framework account).
-// GET /recovery/backup  (requires wallet sessionToken or JWT bearer)
+// GET /recovery/backup  (wallet session)
 func (h *Handler) HandleGetBackup(w http.ResponseWriter, r *http.Request) {
-	userID := h.authenticateBearer(w, r)
+	userID := h.WalletSession(w, r)
 	if userID == "" {
 		return
 	}

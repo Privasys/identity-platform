@@ -36,9 +36,9 @@ import (
 const maxGrantsIndexBytes = 16 * 1024
 
 // HandlePutGrantsIndex stores (replaces) the caller's grants index.
-// PUT /recovery/grants-index  (requires wallet sessionToken or JWT bearer)
+// PUT /recovery/grants-index  (wallet session or platform token)
 func (h *Handler) HandlePutGrantsIndex(w http.ResponseWriter, r *http.Request) {
-	userID := h.authenticateBearer(w, r)
+	userID := h.WalletSessionOrPlatformToken(w, r)
 	if userID == "" {
 		return
 	}
@@ -64,9 +64,9 @@ func (h *Handler) HandlePutGrantsIndex(w http.ResponseWriter, r *http.Request) {
 // HandleGetGrantsIndex returns the caller's grants index, 404 when none is
 // stored (a holder who has never approved a capability, or a wallet from
 // before this existed).
-// GET /recovery/grants-index  (requires wallet sessionToken or JWT bearer)
+// GET /recovery/grants-index  (wallet session or platform token)
 func (h *Handler) HandleGetGrantsIndex(w http.ResponseWriter, r *http.Request) {
-	userID := h.authenticateBearer(w, r)
+	userID := h.WalletSessionOrPlatformToken(w, r)
 	if userID == "" {
 		return
 	}

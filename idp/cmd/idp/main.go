@@ -71,9 +71,133 @@ import (
 	"github.com/Privasys/idp/internal/wia"
 )
 
+// router is what routes are added to: the server's mux, or a test's list.
+type router interface {
+	HandleFunc(pattern string, handler func(http.ResponseWriter, *http.Request))
+}
+
+// accountRoutes is what the routes of a person's own account are made of.
+type accountRoutes struct {
+	recovery  *recovery.Handler
+	deletion  *accountdeletion.Service
+	mutes     *notifymute.Service
+	messages  *appmessages.Store
+	asks      *capasks.Store
+	forms     *fido2.AppForms
+	approvals *fido2.Approvals
+	removeApp *apps.Remover
+}
+
+// registerAccountRoutes adds the routes of a person's own account: recovery,
+// guardians, devices, deletion and what waits in their wallet. Every route
+// that takes their wallet session belongs here or with the export role's:
+// TestTheBearerOfEveryAccountRoute names the bearers of each.
+func registerAccountRoutes(mux router, a accountRoutes) {
+	wallet, either := a.recovery.WalletSession, a.recovery.WalletSessionOrPlatformToken
+	mux.HandleFunc("GET /account-deletion", a.deletion.HandleGet)
+	mux.HandleFunc("POST /account-deletion", a.deletion.HandleConfirm)
+	mux.HandleFunc("DELETE /account-deletion", a.deletion.HandleCancel)
+	mux.HandleFunc("GET /account-deletion/check", a.deletion.HandleCheck)
+	mux.HandleFunc("POST /account-deletion/request", a.deletion.HandleRequest)
+	mux.HandleFunc("GET /account-deletion/request/{id}", a.deletion.HandleRequestStatus)
+	mux.HandleFunc("POST /account-deletion/identity", a.deletion.HandleIdentity)
+	mux.HandleFunc("GET /account-deletion/tombstone", a.deletion.HandleTombstone)
+
+	// Recovery phrase (BIP39) endpoints — preferred names.
+	mux.HandleFunc("POST /recovery/phrase/regenerate", a.recovery.HandleRegeneratePhrase)
+	mux.HandleFunc("POST /recovery/phrase/register", a.recovery.HandleRegisterPhraseHash)
+	mux.HandleFunc("GET /recovery/phrase/status", a.recovery.HandlePhraseStatus)
+	mux.HandleFunc("DELETE /recovery/phrase", a.recovery.HandleDeleteRecoveryCodes)
+	// Legacy code endpoint aliases (back-compat for older wallet builds).
+	mux.HandleFunc("POST /recovery/codes", a.recovery.HandleRegeneratePhrase)
+	mux.HandleFunc("GET /recovery/codes", a.recovery.HandlePhraseStatus)
+	mux.HandleFunc("DELETE /recovery/codes", a.recovery.HandleDeleteRecoveryCodes)
+	// Sovereign backup blob: opaque, client-side-encrypted wallet root
+	// secrets, wrapped under recovery-phrase-derived material.
+	mux.HandleFunc("PUT /recovery/backup", a.recovery.HandlePutBackup)
+	mux.HandleFunc("GET /recovery/backup", a.recovery.HandleGetBackup)
+	// Where the holder's standing capabilities are, encrypted under a key the
+	// wallet derives from its data root. See internal/recovery/grants_index.go.
+	mux.HandleFunc("PUT /recovery/grants-index", a.recovery.HandlePutGrantsIndex)
+	mux.HandleFunc("GET /recovery/grants-index", a.recovery.HandleGetGrantsIndex)
+	// The capability requests relayed to this holder and still open, and the
+	// wallet's "decided" once the holder has answered one.
+	// A holder silencing one app, or hearing from it again. Under /wallet/
+	// because the front proxy already forwards that prefix.
+	mux.HandleFunc("PUT /wallet/notify-mutes/{app_id}", a.mutes.HandleMute(wallet))
+	mux.HandleFunc("DELETE /wallet/notify-mutes/{app_id}", a.mutes.HandleUnmute(wallet))
+	// App messages still waiting on this holder, and the wallet's "opened".
+	mux.HandleFunc("GET /wallet/app-messages", appmessages.HandleList(a.messages, either))
+	mux.HandleFunc("DELETE /wallet/app-messages/{id}", appmessages.HandleDismiss(a.messages, either))
+	// Answering an app form: begin binds a passkey login to one form and one
+	// action; answer verifies it, takes the form, and signs the answer token
+	// the wallet carries to the app (internal/fido2/app_form.go).
+	mux.HandleFunc("POST /wallet/app-forms/{id}/begin", a.forms.HandleBegin)
+	mux.HandleFunc("POST /wallet/app-forms/{id}/answer", a.forms.HandleAnswer)
+	mux.HandleFunc("POST /wallet/approvals/{id}/begin", a.approvals.HandleBegin)
+	mux.HandleFunc("POST /wallet/approvals/{id}/answer", a.approvals.HandleAnswer)
+	// The holder removing an app: its relationship row, the sessions of the
+	// client that stands for it, its spend consent and its open asks all go,
+	// and with them the app's only way back to the person (internal/apps).
+	mux.HandleFunc("DELETE /wallet/apps/{app_id}", apps.HandleRemove(a.removeApp, wallet))
+	mux.HandleFunc("GET /capability-requests/pending",
+		capasks.HandleList(a.asks, either))
+	mux.HandleFunc("DELETE /capability-requests/pending/{nonce}",
+		capasks.HandleDismiss(a.asks, either))
+	mux.HandleFunc("POST /recovery/begin", a.recovery.HandleBeginRecovery)
+	mux.HandleFunc("GET /recovery/status", a.recovery.HandleRecoveryStatus)
+	mux.HandleFunc("POST /recovery/complete", a.recovery.HandleCompleteRecovery)
+	// Per-identity recovery: each identity proves ownership with its own key,
+	// derived on the wallet, so a recovery never names a set of identities.
+	mux.HandleFunc("PUT /recovery/identity-key", a.recovery.HandleSetIdentityKey)
+	mux.HandleFunc("POST /recovery/identity/begin", a.recovery.HandleBeginIdentityRecovery)
+	mux.HandleFunc("PUT /recovery/identity-index", a.recovery.HandlePutIdentityIndex)
+	mux.HandleFunc("GET /recovery/identity-index", a.recovery.HandleGetIdentityIndex)
+	// A pinned holder's record, for the caller that puts it on the vaults.
+	mux.HandleFunc("PUT /recovery/holder-record", a.recovery.HandlePutHolderRecord)
+	mux.HandleFunc("GET /recovery/holder-record", a.recovery.HandleGetHolderRecord)
+	mux.HandleFunc("GET /guardians", a.recovery.HandleListGuardians)
+	mux.HandleFunc("POST /guardians/invite", a.recovery.HandleInviteGuardianByEmail)
+	mux.HandleFunc("GET /guardians/invite", a.recovery.HandleGuardianInvitePage)
+	mux.HandleFunc("POST /guardians/add", a.recovery.HandleAddGuardianByQR)
+	mux.HandleFunc("POST /guardians/accept-invite", a.recovery.HandleAcceptGuardianInviteByToken)
+	mux.HandleFunc("DELETE /guardians", a.recovery.HandleRemoveGuardian)
+	mux.HandleFunc("POST /guardians/respond", a.recovery.HandleRespondToGuardianInvite)
+	mux.HandleFunc("POST /guardians/approve", a.recovery.HandleApproveRecovery)
+	mux.HandleFunc("GET /guardians/invites", a.recovery.HandleListPendingGuardianInvites)
+	mux.HandleFunc("GET /guardians/recovery-requests", a.recovery.HandleListRecoveryRequests)
+	mux.HandleFunc("GET /guardians/qr", a.recovery.HandleGetGuardianQR)
+	mux.HandleFunc("POST /push-token", a.recovery.HandleRegisterPushToken)
+	mux.HandleFunc("POST /push-token/bind", a.recovery.HandleBindPushToken)
+	// A phone drops the registrations of identities it no longer holds.
+	a.recovery.RegisterPushPruneRoutes(mux)
+	// A notification answered on one phone leaves the holder's other phones.
+	mux.HandleFunc("POST /push/dismiss", a.recovery.HandleDismissNotification)
+	mux.HandleFunc("GET /devices", a.recovery.HandleListDevices)
+	mux.HandleFunc("DELETE /devices", a.recovery.HandleRevokeDevice)
+	// Several phones of one holder: adding one (pairing slot, enrolment ticket,
+	// per-identity enrolment), removing one, and passing updates between them.
+	// See internal/recovery/devices.go.
+	mux.HandleFunc("POST /devices/enrol-ticket", a.recovery.HandleEnrolTicket)
+	mux.HandleFunc("POST /devices/enrol", a.recovery.HandleRedeemEnrolTicket)
+	mux.HandleFunc("POST /devices/revoke", a.recovery.HandleRevokePhone)
+	mux.HandleFunc("POST /devices/pair", a.recovery.HandleOpenPairing)
+	mux.HandleFunc("PUT /devices/pair/{slot}", a.recovery.HandleFillPairing)
+	mux.HandleFunc("GET /devices/pair/{slot}", a.recovery.HandleReadPairing)
+	mux.HandleFunc("GET /devices/pair/{slot}/key", a.recovery.HandlePairingKey)
+	mux.HandleFunc("POST /devices/invite", a.recovery.HandleOpenInvite)
+	mux.HandleFunc("PUT /devices/invite/{invite}", a.recovery.HandleFillInvite)
+	mux.HandleFunc("GET /devices/invite/{invite}", a.recovery.HandleReadInvite)
+	mux.HandleFunc("DELETE /devices/invite/{invite}", a.recovery.HandleCloseInvite)
+	mux.HandleFunc("POST /devices/relay", a.recovery.HandlePostRelay)
+	mux.HandleFunc("GET /devices/relay", a.recovery.HandleGetRelay)
+	mux.HandleFunc("POST /recovery/identity/enrol", a.recovery.HandleEnrolIdentity)
+	mux.HandleFunc("POST /recovery/identity/revoke-device", a.recovery.HandleRevokeIdentityDevice)
+}
+
 // registerExportRoleRoutes adds the export role's routes. Kept apart so a test
 // registers them on a mux: patterns that overlap make ServeMux panic at start.
-func registerExportRoleRoutes(mux *http.ServeMux, routes *exportrole.Handlers, card *fido2.RoleGrants) {
+func registerExportRoleRoutes(mux router, routes *exportrole.Handlers, card *fido2.RoleGrants) {
 	mux.HandleFunc("GET /app-roles/{app}/exporters", routes.List)
 	mux.HandleFunc("POST /app-roles/{app}/exporters", routes.Start)
 	mux.HandleFunc("DELETE /app-roles/{app}/exporters/{user}", routes.Remove)
@@ -892,7 +1016,8 @@ func main() {
 	}
 	accountDeletion := accountdeletion.New(accountdeletion.Deps{
 		DB:                 db,
-		AuthBearer:         recoveryHandler.AuthenticateBearer,
+		AuthBearer:         recoveryHandler.WalletSessionOrPlatformToken,
+		WalletSession:      recoveryHandler.WalletSession,
 		FreshWalletSession: fido2Handler.FreshSession,
 		VerifyIdentity:     recoveryHandler.VerifyIdentitySignature,
 		PlatformSubject: func(userID string) string {
@@ -928,51 +1053,10 @@ func main() {
 		},
 	})
 	fido2Handler.SetOnFirstCredential(accountDeletion.CancelForRecovery)
-	mux.HandleFunc("GET /account-deletion", accountDeletion.HandleGet)
-	mux.HandleFunc("POST /account-deletion", accountDeletion.HandleConfirm)
-	mux.HandleFunc("DELETE /account-deletion", accountDeletion.HandleCancel)
-	mux.HandleFunc("GET /account-deletion/check", accountDeletion.HandleCheck)
-	mux.HandleFunc("POST /account-deletion/request", accountDeletion.HandleRequest)
-	mux.HandleFunc("GET /account-deletion/request/{id}", accountDeletion.HandleRequestStatus)
-	mux.HandleFunc("POST /account-deletion/identity", accountDeletion.HandleIdentity)
-	mux.HandleFunc("GET /account-deletion/tombstone", accountDeletion.HandleTombstone)
 	go accountDeletion.Run(context.Background(), 5*time.Minute)
 
-	// Recovery phrase (BIP39) endpoints — preferred names.
-	mux.HandleFunc("POST /recovery/phrase/regenerate", recoveryHandler.HandleRegeneratePhrase)
-	mux.HandleFunc("POST /recovery/phrase/register", recoveryHandler.HandleRegisterPhraseHash)
-	mux.HandleFunc("GET /recovery/phrase/status", recoveryHandler.HandlePhraseStatus)
-	mux.HandleFunc("DELETE /recovery/phrase", recoveryHandler.HandleDeleteRecoveryCodes)
-	// Legacy code endpoint aliases (back-compat for older wallet builds).
-	mux.HandleFunc("POST /recovery/codes", recoveryHandler.HandleRegeneratePhrase)
-	mux.HandleFunc("GET /recovery/codes", recoveryHandler.HandlePhraseStatus)
-	mux.HandleFunc("DELETE /recovery/codes", recoveryHandler.HandleDeleteRecoveryCodes)
-	// Sovereign backup blob: opaque, client-side-encrypted wallet root
-	// secrets, wrapped under recovery-phrase-derived material.
-	mux.HandleFunc("PUT /recovery/backup", recoveryHandler.HandlePutBackup)
-	mux.HandleFunc("GET /recovery/backup", recoveryHandler.HandleGetBackup)
-	// Where the holder's standing capabilities are, encrypted under a key the
-	// wallet derives from its data root. See internal/recovery/grants_index.go.
-	mux.HandleFunc("PUT /recovery/grants-index", recoveryHandler.HandlePutGrantsIndex)
-	mux.HandleFunc("GET /recovery/grants-index", recoveryHandler.HandleGetGrantsIndex)
-	// The capability requests relayed to this holder and still open, and the
-	// wallet's "decided" once the holder has answered one.
-	// A holder silencing one app, or hearing from it again. Under /wallet/
-	// because the front proxy already forwards that prefix.
-	mux.HandleFunc("PUT /wallet/notify-mutes/{app_id}", notifyMutes.HandleMute(recoveryHandler.AuthenticateBearer))
-	mux.HandleFunc("DELETE /wallet/notify-mutes/{app_id}", notifyMutes.HandleUnmute(recoveryHandler.AuthenticateBearer))
-	// App messages still waiting on this holder, and the wallet's "opened".
-	mux.HandleFunc("GET /wallet/app-messages", appmessages.HandleList(appMessages, recoveryHandler.AuthenticateBearer))
-	mux.HandleFunc("DELETE /wallet/app-messages/{id}", appmessages.HandleDismiss(appMessages, recoveryHandler.AuthenticateBearer))
-	// Answering an app form: begin binds a passkey login to one form and one
-	// action; answer verifies it, takes the form, and signs the answer token
-	// the wallet carries to the app (internal/fido2/app_form.go).
-	appForms := fido2Handler.NewAppForms(appMessages, issuer, recoveryHandler.AuthenticateBearer)
-	mux.HandleFunc("POST /wallet/app-forms/{id}/begin", appForms.HandleBegin)
-	mux.HandleFunc("POST /wallet/app-forms/{id}/answer", appForms.HandleAnswer)
-	approvals := fido2Handler.NewApprovals(appMessages, issuer, recoveryHandler.AuthenticateBearer)
-	mux.HandleFunc("POST /wallet/approvals/{id}/begin", approvals.HandleBegin)
-	mux.HandleFunc("POST /wallet/approvals/{id}/answer", approvals.HandleAnswer)
+	appForms := fido2Handler.NewAppForms(appMessages, issuer, recoveryHandler.WalletSessionOrPlatformToken)
+	approvals := fido2Handler.NewApprovals(appMessages, issuer, recoveryHandler.WalletSessionOrPlatformToken)
 	// An app's export role: who besides the key's owner may export its storage
 	// key (internal/exportrole). Started by a person from the portal or the CLI
 	// with their own platform sign-in, completed by their own Wallet card, and
@@ -998,75 +1082,23 @@ func main() {
 	// Account fingerprints: what a person compares in place of an account id
 	// (accountfp). The key never leaves this process.
 	accountFP := accountfp.New(issuer.DeriveSecret(accountfp.Label))
-	roleGrants := fido2Handler.NewRoleGrants(db, exportRoles, accountFP, recoveryHandler.AuthenticateBearer)
+	roleGrants := fido2Handler.NewRoleGrants(db, exportRoles, accountFP, recoveryHandler.WalletSession)
 	exportRoleRoutes := &exportrole.Handlers{S: exportRoles, Person: platformPerson(issuer, sessionsStore), Started: roleGrants.Notify, FP: accountFP}
 	registerExportRoleRoutes(mux, exportRoleRoutes, roleGrants)
-	// The holder removing an app: its relationship row, the sessions of the
-	// client that stands for it, its spend consent and its open asks all go,
-	// and with them the app's only way back to the person (internal/apps).
-	mux.HandleFunc("DELETE /wallet/apps/{app_id}", apps.HandleRemove(&apps.Remover{
-		Sessions: sessionsStore, Spend: spendStore, Asks: capabilityAsks, Messages: appMessages, Clients: clientReg,
-		OnConsentRevoked: spendHandler.NotifyRevoked,
-		HolderKeys: func(userID, clientID string) error {
-			_, err := holderKeys.RemoveClient(userID, clientID)
-			return err
-		},
-	}, recoveryHandler.AuthenticateBearer))
-	mux.HandleFunc("GET /capability-requests/pending",
-		capasks.HandleList(capabilityAsks, recoveryHandler.AuthenticateBearer))
-	mux.HandleFunc("DELETE /capability-requests/pending/{nonce}",
-		capasks.HandleDismiss(capabilityAsks, recoveryHandler.AuthenticateBearer))
-	mux.HandleFunc("POST /recovery/begin", recoveryHandler.HandleBeginRecovery)
-	mux.HandleFunc("GET /recovery/status", recoveryHandler.HandleRecoveryStatus)
-	mux.HandleFunc("POST /recovery/complete", recoveryHandler.HandleCompleteRecovery)
-	// Per-identity recovery: each identity proves ownership with its own key,
-	// derived on the wallet, so a recovery never names a set of identities.
-	mux.HandleFunc("PUT /recovery/identity-key", recoveryHandler.HandleSetIdentityKey)
-	mux.HandleFunc("POST /recovery/identity/begin", recoveryHandler.HandleBeginIdentityRecovery)
-	mux.HandleFunc("PUT /recovery/identity-index", recoveryHandler.HandlePutIdentityIndex)
-	mux.HandleFunc("GET /recovery/identity-index", recoveryHandler.HandleGetIdentityIndex)
-	// A pinned holder's record, for the caller that puts it on the vaults.
-	mux.HandleFunc("PUT /recovery/holder-record", recoveryHandler.HandlePutHolderRecord)
-	mux.HandleFunc("GET /recovery/holder-record", recoveryHandler.HandleGetHolderRecord)
-	mux.HandleFunc("GET /guardians", recoveryHandler.HandleListGuardians)
-	mux.HandleFunc("POST /guardians/invite", recoveryHandler.HandleInviteGuardianByEmail)
-	mux.HandleFunc("GET /guardians/invite", recoveryHandler.HandleGuardianInvitePage)
-	mux.HandleFunc("POST /guardians/add", recoveryHandler.HandleAddGuardianByQR)
-	mux.HandleFunc("POST /guardians/accept-invite", recoveryHandler.HandleAcceptGuardianInviteByToken)
-	mux.HandleFunc("DELETE /guardians", recoveryHandler.HandleRemoveGuardian)
-	mux.HandleFunc("POST /guardians/respond", recoveryHandler.HandleRespondToGuardianInvite)
-	mux.HandleFunc("POST /guardians/approve", recoveryHandler.HandleApproveRecovery)
-	mux.HandleFunc("GET /guardians/invites", recoveryHandler.HandleListPendingGuardianInvites)
-	mux.HandleFunc("GET /guardians/recovery-requests", recoveryHandler.HandleListRecoveryRequests)
-	mux.HandleFunc("GET /guardians/qr", recoveryHandler.HandleGetGuardianQR)
-	mux.HandleFunc("POST /push-token", recoveryHandler.HandleRegisterPushToken)
-	mux.HandleFunc("POST /push-token/bind", recoveryHandler.HandleBindPushToken)
-	// A phone drops the registrations of identities it no longer holds.
-	recoveryHandler.RegisterPushPruneRoutes(mux)
 	// The binding challenge rides in the pushes the holder sees.
 	push.SetBindChallenge(recoveryHandler.BindChallengeFor)
-	// A notification answered on one phone leaves the holder's other phones.
-	mux.HandleFunc("POST /push/dismiss", recoveryHandler.HandleDismissNotification)
-	mux.HandleFunc("GET /devices", recoveryHandler.HandleListDevices)
-	mux.HandleFunc("DELETE /devices", recoveryHandler.HandleRevokeDevice)
-	// Several phones of one holder: adding one (pairing slot, enrolment ticket,
-	// per-identity enrolment), removing one, and passing updates between them.
-	// See internal/recovery/devices.go.
-	mux.HandleFunc("POST /devices/enrol-ticket", recoveryHandler.HandleEnrolTicket)
-	mux.HandleFunc("POST /devices/enrol", recoveryHandler.HandleRedeemEnrolTicket)
-	mux.HandleFunc("POST /devices/revoke", recoveryHandler.HandleRevokePhone)
-	mux.HandleFunc("POST /devices/pair", recoveryHandler.HandleOpenPairing)
-	mux.HandleFunc("PUT /devices/pair/{slot}", recoveryHandler.HandleFillPairing)
-	mux.HandleFunc("GET /devices/pair/{slot}", recoveryHandler.HandleReadPairing)
-	mux.HandleFunc("GET /devices/pair/{slot}/key", recoveryHandler.HandlePairingKey)
-	mux.HandleFunc("POST /devices/invite", recoveryHandler.HandleOpenInvite)
-	mux.HandleFunc("PUT /devices/invite/{invite}", recoveryHandler.HandleFillInvite)
-	mux.HandleFunc("GET /devices/invite/{invite}", recoveryHandler.HandleReadInvite)
-	mux.HandleFunc("DELETE /devices/invite/{invite}", recoveryHandler.HandleCloseInvite)
-	mux.HandleFunc("POST /devices/relay", recoveryHandler.HandlePostRelay)
-	mux.HandleFunc("GET /devices/relay", recoveryHandler.HandleGetRelay)
-	mux.HandleFunc("POST /recovery/identity/enrol", recoveryHandler.HandleEnrolIdentity)
-	mux.HandleFunc("POST /recovery/identity/revoke-device", recoveryHandler.HandleRevokeIdentityDevice)
+	registerAccountRoutes(mux, accountRoutes{
+		recovery: recoveryHandler, deletion: accountDeletion, mutes: notifyMutes, messages: appMessages,
+		asks: capabilityAsks, forms: appForms, approvals: approvals,
+		removeApp: &apps.Remover{
+			Sessions: sessionsStore, Spend: spendStore, Asks: capabilityAsks, Messages: appMessages, Clients: clientReg,
+			OnConsentRevoked: spendHandler.NotifyRevoked,
+			HolderKeys: func(userID, clientID string) error {
+				_, err := holderKeys.RemoveClient(userID, clientID)
+				return err
+			},
+		},
+	})
 
 	// Health.
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {

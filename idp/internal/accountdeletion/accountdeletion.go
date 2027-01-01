@@ -105,9 +105,11 @@ type Billing struct {
 // Deps wires the package to the rest of the IdP.
 type Deps struct {
 	DB *store.DB
-	// AuthBearer resolves a wallet session or an access token to the account
-	// (writes the error itself and returns "" on failure).
+	// AuthBearer resolves a wallet session or the account page's access token
+	// to the account (writes the error itself and returns "" on failure).
 	AuthBearer func(w http.ResponseWriter, r *http.Request) string
+	// WalletSession does the same for a wallet session only.
+	WalletSession func(w http.ResponseWriter, r *http.Request) string
 	// FreshWalletSession resolves a wallet session token opened less than
 	// maxAge ago.
 	FreshWalletSession func(token string, maxAge time.Duration) (string, bool)
@@ -339,7 +341,7 @@ func (s *Service) HandleConfirm(w http.ResponseWriter, r *http.Request) {
 // account session): the main account's mark is removed and the phones told.
 // The wallet then cancels each identity itself.
 func (s *Service) HandleCancel(w http.ResponseWriter, r *http.Request) {
-	userID := s.d.AuthBearer(w, r)
+	userID := s.d.WalletSession(w, r)
 	if userID == "" {
 		return
 	}

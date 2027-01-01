@@ -82,9 +82,9 @@ func (h *Handler) SetWalletSessionResolver(r WalletSessionResolver) {
 // --- Recovery phrase endpoints ---
 
 // HandleRegeneratePhrase creates a new BIP39 recovery phrase, replacing any existing one.
-// POST /recovery/phrase/regenerate  (requires wallet sessionToken or JWT bearer)
+// POST /recovery/phrase/regenerate  (wallet session)
 func (h *Handler) HandleRegeneratePhrase(w http.ResponseWriter, r *http.Request) {
-	userID := h.authenticateBearer(w, r)
+	userID := h.WalletSession(w, r)
 	if userID == "" {
 		return
 	}
@@ -119,9 +119,9 @@ var phraseHashShape = regexp.MustCompile(`^[0-9a-f]{64}$`)
 // endpoint, which mints server-side and returns the plaintext once. The
 // server cannot verify entropy behind a hash; a client registering a weak
 // phrase only weakens its own account, exactly as a leaked phrase would.
-// POST /recovery/phrase/register  (requires wallet sessionToken or JWT bearer)
+// POST /recovery/phrase/register  (wallet session)
 func (h *Handler) HandleRegisterPhraseHash(w http.ResponseWriter, r *http.Request) {
-	userID := h.authenticateBearer(w, r)
+	userID := h.WalletSession(w, r)
 	if userID == "" {
 		return
 	}
@@ -151,7 +151,7 @@ func (h *Handler) HandlePhraseStatus(w http.ResponseWriter, r *http.Request) {
 	userID := r.URL.Query().Get("user_id")
 	if userID == "" {
 		// Fall back to bearer auth for backward compatibility.
-		userID = h.authenticateBearer(w, r)
+		userID = h.WalletSession(w, r)
 		if userID == "" {
 			return
 		}
@@ -173,9 +173,9 @@ func (h *Handler) HandlePhraseStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 // HandleDeleteRecoveryCodes deactivates recovery codes (requires ≥1 accepted guardian).
-// DELETE /recovery/codes  (requires Bearer token)
+// DELETE /recovery/codes  (wallet session)
 func (h *Handler) HandleDeleteRecoveryCodes(w http.ResponseWriter, r *http.Request) {
-	userID := h.authenticateBearer(w, r)
+	userID := h.WalletSession(w, r)
 	if userID == "" {
 		return
 	}
@@ -391,9 +391,9 @@ func (h *Handler) HandleCompleteRecovery(w http.ResponseWriter, r *http.Request)
 // --- Guardian endpoints ---
 
 // HandleListGuardians returns the user's guardians.
-// GET /guardians  (requires Bearer token)
+// GET /guardians  (wallet session)
 func (h *Handler) HandleListGuardians(w http.ResponseWriter, r *http.Request) {
-	userID := h.authenticateBearer(w, r)
+	userID := h.WalletSession(w, r)
 	if userID == "" {
 		return
 	}
@@ -414,7 +414,7 @@ func (h *Handler) HandleListGuardians(w http.ResponseWriter, r *http.Request) {
 // HandleInviteGuardianByEmail sends an email invitation with a deep link.
 // POST /guardians/invite  { "guardian_email": "friend@example.com", "threshold": 2, "user_name": "Alice" }
 func (h *Handler) HandleInviteGuardianByEmail(w http.ResponseWriter, r *http.Request) {
-	userID := h.authenticateBearer(w, r)
+	userID := h.WalletSession(w, r)
 	if userID == "" {
 		return
 	}
@@ -490,7 +490,7 @@ func (h *Handler) HandleInviteGuardianByEmail(w http.ResponseWriter, r *http.Req
 // HandleAddGuardianByQR adds a guardian directly by user_id (from QR code scan).
 // POST /guardians/add  { "guardian_id": "...", "threshold": 2 }
 func (h *Handler) HandleAddGuardianByQR(w http.ResponseWriter, r *http.Request) {
-	userID := h.authenticateBearer(w, r)
+	userID := h.WalletSession(w, r)
 	if userID == "" {
 		return
 	}
@@ -527,9 +527,9 @@ func (h *Handler) HandleAddGuardianByQR(w http.ResponseWriter, r *http.Request) 
 }
 
 // HandleAcceptGuardianInviteByToken accepts an email-based invitation using the invite token.
-// POST /guardians/accept-invite  { "invite_token": "..." }  (requires Bearer token — guardian's token)
+// POST /guardians/accept-invite  { "invite_token": "..." }  (the guardian's wallet session)
 func (h *Handler) HandleAcceptGuardianInviteByToken(w http.ResponseWriter, r *http.Request) {
-	guardianID := h.authenticateBearer(w, r)
+	guardianID := h.WalletSession(w, r)
 	if guardianID == "" {
 		return
 	}
@@ -577,9 +577,9 @@ func (h *Handler) HandleAcceptGuardianInviteByToken(w http.ResponseWriter, r *ht
 }
 
 // HandleRemoveGuardian removes a guardian.
-// DELETE /guardians?guardian_id=...  (requires Bearer token)
+// DELETE /guardians?guardian_id=...  (wallet session)
 func (h *Handler) HandleRemoveGuardian(w http.ResponseWriter, r *http.Request) {
-	userID := h.authenticateBearer(w, r)
+	userID := h.WalletSession(w, r)
 	if userID == "" {
 		return
 	}
@@ -600,9 +600,9 @@ func (h *Handler) HandleRemoveGuardian(w http.ResponseWriter, r *http.Request) {
 }
 
 // HandleRespondToGuardianInvite lets a guardian accept or decline a direct (QR-based) invitation.
-// POST /guardians/respond  { "user_id": "...", "accept": true }  (requires Bearer token — guardian's token)
+// POST /guardians/respond  { "user_id": "...", "accept": true }  (the guardian's wallet session)
 func (h *Handler) HandleRespondToGuardianInvite(w http.ResponseWriter, r *http.Request) {
-	guardianID := h.authenticateBearer(w, r)
+	guardianID := h.WalletSession(w, r)
 	if guardianID == "" {
 		return
 	}
@@ -631,9 +631,9 @@ func (h *Handler) HandleRespondToGuardianInvite(w http.ResponseWriter, r *http.R
 }
 
 // HandleApproveRecovery lets a guardian approve a recovery request.
-// POST /guardians/approve  { "request_id": "..." }  (requires Bearer token — guardian's token)
+// POST /guardians/approve  { "request_id": "..." }  (the guardian's wallet session)
 func (h *Handler) HandleApproveRecovery(w http.ResponseWriter, r *http.Request) {
-	guardianID := h.authenticateBearer(w, r)
+	guardianID := h.WalletSession(w, r)
 	if guardianID == "" {
 		return
 	}
@@ -662,9 +662,9 @@ func (h *Handler) HandleApproveRecovery(w http.ResponseWriter, r *http.Request) 
 }
 
 // HandleListPendingGuardianInvites returns invitations addressed to the authenticated user.
-// GET /guardians/invites  (requires Bearer token)
+// GET /guardians/invites  (wallet session)
 func (h *Handler) HandleListPendingGuardianInvites(w http.ResponseWriter, r *http.Request) {
-	guardianID := h.authenticateBearer(w, r)
+	guardianID := h.WalletSession(w, r)
 	if guardianID == "" {
 		return
 	}
@@ -680,9 +680,9 @@ func (h *Handler) HandleListPendingGuardianInvites(w http.ResponseWriter, r *htt
 }
 
 // HandleListRecoveryRequests returns active recovery requests for the authenticated guardian.
-// GET /guardians/recovery-requests  (requires Bearer token)
+// GET /guardians/recovery-requests  (wallet session)
 func (h *Handler) HandleListRecoveryRequests(w http.ResponseWriter, r *http.Request) {
-	guardianID := h.authenticateBearer(w, r)
+	guardianID := h.WalletSession(w, r)
 	if guardianID == "" {
 		return
 	}
@@ -698,9 +698,9 @@ func (h *Handler) HandleListRecoveryRequests(w http.ResponseWriter, r *http.Requ
 }
 
 // HandleGetGuardianQR returns the user's QR code data for guardian identification.
-// GET /guardians/qr  (requires Bearer token)
+// GET /guardians/qr  (wallet session)
 func (h *Handler) HandleGetGuardianQR(w http.ResponseWriter, r *http.Request) {
-	userID := h.authenticateBearer(w, r)
+	userID := h.WalletSession(w, r)
 	if userID == "" {
 		return
 	}
@@ -714,9 +714,9 @@ func (h *Handler) HandleGetGuardianQR(w http.ResponseWriter, r *http.Request) {
 // --- Device management endpoints ---
 
 // HandleListDevices returns credentials/devices for the authenticated user.
-// GET /devices  (requires Bearer token)
+// GET /devices  (wallet session)
 func (h *Handler) HandleListDevices(w http.ResponseWriter, r *http.Request) {
-	userID := h.authenticateBearer(w, r)
+	userID := h.WalletSession(w, r)
 	if userID == "" {
 		return
 	}
@@ -732,9 +732,9 @@ func (h *Handler) HandleListDevices(w http.ResponseWriter, r *http.Request) {
 }
 
 // HandleRevokeDevice removes a specific credential.
-// DELETE /devices?credential_id=...  (requires Bearer token)
+// DELETE /devices?credential_id=...  (wallet session)
 func (h *Handler) HandleRevokeDevice(w http.ResponseWriter, r *http.Request) {
-	userID := h.authenticateBearer(w, r)
+	userID := h.WalletSession(w, r)
 	if userID == "" {
 		return
 	}
@@ -767,7 +767,7 @@ func (h *Handler) HandleRevokeDevice(w http.ResponseWriter, r *http.Request) {
 // for this identity (base64url, 1216 bytes), with its device tag. From then on
 // this target's payloads are sealed to that key alone (internal/pushseal).
 func (h *Handler) HandleRegisterPushToken(w http.ResponseWriter, r *http.Request) {
-	userID := h.authenticateBearer(w, r)
+	userID := h.WalletSession(w, r)
 	if userID == "" {
 		return
 	}
@@ -837,35 +837,38 @@ func (h *Handler) HandleRegisterPushToken(w http.ResponseWriter, r *http.Request
 
 // --- Helpers ---
 
-// AuthenticateBearer is authenticateBearer for other packages' wallet-facing
-// endpoints, so they accept the same two bearers the recovery API does.
-func (h *Handler) AuthenticateBearer(w http.ResponseWriter, r *http.Request) string {
-	return h.authenticateBearer(w, r)
-}
-
-// authenticateBearer extracts and validates the Bearer token, returning the user ID.
-// Accepts two forms:
-//   - "Bearer <jwt>"           — OIDC access token (verified via tokens.Issuer)
-//   - "Bearer wallet:<token>"  — short-lived wallet session token issued by /fido2/*/complete
-func (h *Handler) authenticateBearer(w http.ResponseWriter, r *http.Request) string {
-	auth := r.Header.Get("Authorization")
-	if len(auth) < 8 || !strings.HasPrefix(auth, "Bearer ") {
-		http.Error(w, `{"error":"authorization required"}`, http.StatusUnauthorized)
+// WalletSession names the account of the request's wallet session
+// ("Bearer wallet:<token>", given by a passkey ceremony), and takes nothing
+// else. It is what a route uses unless it has a caller with another bearer.
+// On failure it answers the request and returns "".
+func (h *Handler) WalletSession(w http.ResponseWriter, r *http.Request) string {
+	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer wallet:")
+	if !ok || h.walletSession == nil {
+		http.Error(w, `{"error":"a wallet session is required"}`, http.StatusUnauthorized)
 		return ""
 	}
-	token := auth[7:]
-
-	// Wallet session token path.
-	if strings.HasPrefix(token, "wallet:") && h.walletSession != nil {
-		walletToken := strings.TrimPrefix(token, "wallet:")
-		if userID, ok := h.walletSession(walletToken); ok {
-			return userID
-		}
+	userID, ok := h.walletSession(token)
+	if !ok || userID == "" {
 		http.Error(w, `{"error":"invalid or expired wallet session"}`, http.StatusUnauthorized)
 		return ""
 	}
+	return userID
+}
 
-	// OIDC JWT path.
+// WalletSessionOrPlatformToken also takes a person's platform access token.
+// Only for a route whose caller holds one and no wallet session: the lists and
+// answers the wallet reads for its platform identity, the command line, and
+// the account page. Never for a route that changes how an account is opened.
+func (h *Handler) WalletSessionOrPlatformToken(w http.ResponseWriter, r *http.Request) string {
+	auth := r.Header.Get("Authorization")
+	if strings.HasPrefix(auth, "Bearer wallet:") {
+		return h.WalletSession(w, r)
+	}
+	token, ok := strings.CutPrefix(auth, "Bearer ")
+	if !ok || token == "" {
+		http.Error(w, `{"error":"authorization required"}`, http.StatusUnauthorized)
+		return ""
+	}
 	claims, err := h.issuer.VerifyPlatformAccessToken(token)
 	if err != nil {
 		http.Error(w, `{"error":"invalid token"}`, http.StatusUnauthorized)

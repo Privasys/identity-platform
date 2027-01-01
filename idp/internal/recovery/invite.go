@@ -55,9 +55,9 @@ var (
 
 // HandleOpenInvite opens an invite for the caller's account, cancelling any it
 // had open.
-// POST /devices/invite  (wallet session or bearer) → {"invite", "read_token", "expires_in"}
+// POST /devices/invite  (wallet session) → {"invite", "read_token", "expires_in"}
 func (h *Handler) HandleOpenInvite(w http.ResponseWriter, r *http.Request) {
-	userID := h.authenticateBearer(w, r)
+	userID := h.WalletSession(w, r)
 	if userID == "" {
 		return
 	}
@@ -152,9 +152,9 @@ func (h *Handler) HandleReadInvite(w http.ResponseWriter, r *http.Request) {
 
 // HandleCloseInvite drops the caller's invite: "Add a device" closed or timed
 // out on the old phone. Always 204, whether or not there was one.
-// DELETE /devices/invite/{invite}  (wallet session or bearer; header X-Pairing-Token)
+// DELETE /devices/invite/{invite}  (wallet session; header X-Pairing-Token)
 func (h *Handler) HandleCloseInvite(w http.ResponseWriter, r *http.Request) {
-	userID := h.authenticateBearer(w, r)
+	userID := h.WalletSession(w, r)
 	if userID == "" {
 		return
 	}

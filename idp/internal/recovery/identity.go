@@ -99,12 +99,12 @@ func writeJSONStatus(w http.ResponseWriter, status int, v any) {
 
 // HandleSetIdentityKey registers the calling identity's recovery public key.
 // PUT /recovery/identity-key  {"public_key": "<base64url, 32 bytes>"}
-// (requires the identity's own wallet session or JWT bearer)
+// (requires the identity's own wallet session)
 //
 // Set once. The same key again answers 200; a different one 409, so a stolen
 // session cannot swap in a key of its own.
 func (h *Handler) HandleSetIdentityKey(w http.ResponseWriter, r *http.Request) {
-	userID := h.authenticateBearer(w, r)
+	userID := h.WalletSession(w, r)
 	if userID == "" {
 		return
 	}
@@ -221,9 +221,9 @@ func clientIP(r *http.Request) string {
 const maxIdentityIndexBytes = 16 * 1024
 
 // HandlePutIdentityIndex stores (replaces) the caller's identity index.
-// PUT /recovery/identity-index  (requires wallet sessionToken or JWT bearer)
+// PUT /recovery/identity-index  (wallet session)
 func (h *Handler) HandlePutIdentityIndex(w http.ResponseWriter, r *http.Request) {
-	userID := h.authenticateBearer(w, r)
+	userID := h.WalletSession(w, r)
 	if userID == "" {
 		return
 	}
@@ -245,9 +245,9 @@ func (h *Handler) HandlePutIdentityIndex(w http.ResponseWriter, r *http.Request)
 }
 
 // HandleGetIdentityIndex returns the caller's identity index, 404 when none.
-// GET /recovery/identity-index  (requires wallet sessionToken or JWT bearer)
+// GET /recovery/identity-index  (wallet session)
 func (h *Handler) HandleGetIdentityIndex(w http.ResponseWriter, r *http.Request) {
-	userID := h.authenticateBearer(w, r)
+	userID := h.WalletSession(w, r)
 	if userID == "" {
 		return
 	}

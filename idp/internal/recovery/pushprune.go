@@ -71,7 +71,9 @@ func pushTokenLogName(token string) string {
 }
 
 // RegisterPushPruneRoutes adds the two routes a phone prunes its token with.
-func (h *Handler) RegisterPushPruneRoutes(mux *http.ServeMux) {
+func (h *Handler) RegisterPushPruneRoutes(mux interface {
+	HandleFunc(pattern string, handler func(http.ResponseWriter, *http.Request))
+}) {
 	mux.HandleFunc("POST /push-token/registrations", h.HandleListPushRegistrations)
 	mux.HandleFunc("POST /push-token/drop", h.HandleDropPushRegistrations)
 }

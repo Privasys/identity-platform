@@ -18,7 +18,7 @@ import (
 	"github.com/Privasys/idp/internal/spend"
 )
 
-// Authenticate resolves the caller (wallet session or bearer) or writes the
+// Authenticate resolves the caller (their wallet session) or writes the
 // error and returns "".
 type Authenticate func(w http.ResponseWriter, r *http.Request) string
 

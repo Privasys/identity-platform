@@ -197,10 +197,10 @@ func (h *Handler) callerCredential(r *http.Request) string {
 
 // HandleEnrolTicket mints a one-time ticket that lets another phone of the
 // caller register a passkey on the caller's account.
-// POST /devices/enrol-ticket  (requires the account's wallet session or bearer)
+// POST /devices/enrol-ticket  (wallet session)
 // → {"ticket": "...", "expires_in": 600}
 func (h *Handler) HandleEnrolTicket(w http.ResponseWriter, r *http.Request) {
-	userID := h.authenticateBearer(w, r)
+	userID := h.WalletSession(w, r)
 	if userID == "" {
 		return
 	}
@@ -357,10 +357,10 @@ func (h *Handler) revoke(userID, deviceTag, keep string) ([]string, error) {
 // HandleRevokePhone removes one phone from the caller's account: its passkeys,
 // its push target, its open wallet sessions and anything waiting for it.
 // POST /devices/revoke  {"device_tag": "...", "keep_credential_id": "..."}
-// (requires a wallet session or bearer on that account; a wallet session's own
+// (requires a wallet session on that account; that session's own
 // passkey is always kept)
 func (h *Handler) HandleRevokePhone(w http.ResponseWriter, r *http.Request) {
-	userID := h.authenticateBearer(w, r)
+	userID := h.WalletSession(w, r)
 	if userID == "" {
 		return
 	}
@@ -507,9 +507,9 @@ func (h *Handler) HandlePairingKey(w http.ResponseWriter, r *http.Request) {
 //
 // The version must be the slot's: a version 2 slot is never filled with a
 // version 1 transfer, so the sender can't choose a downgrade.
-// (requires a wallet session or bearer: only a signed-in phone sends)
+// (requires a wallet session: only a signed-in phone sends)
 func (h *Handler) HandleFillPairing(w http.ResponseWriter, r *http.Request) {
-	if h.authenticateBearer(w, r) == "" {
+	if h.WalletSession(w, r) == "" {
 		return
 	}
 	var req struct {

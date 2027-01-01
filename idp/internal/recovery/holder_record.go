@@ -65,7 +65,7 @@ func checkHolderStatements(holderID string, statements []store.HolderStatement) 
 // PUT /recovery/holder-record  (wallet session or platform token)
 // Body: {"holder_id": "<hex>", "statements": [{"text": "...", "signature": "<b64u>"}]}
 func (h *Handler) HandlePutHolderRecord(w http.ResponseWriter, r *http.Request) {
-	userID := h.authenticateBearer(w, r)
+	userID := h.WalletSessionOrPlatformToken(w, r)
 	if userID == "" {
 		return
 	}
@@ -100,7 +100,7 @@ func (h *Handler) HandlePutHolderRecord(w http.ResponseWriter, r *http.Request) 
 // HandleGetHolderRecord returns the caller's copy of a holder's record, 404 when none.
 // GET /recovery/holder-record?holder_id=<hex>  (wallet session or platform token)
 func (h *Handler) HandleGetHolderRecord(w http.ResponseWriter, r *http.Request) {
-	userID := h.authenticateBearer(w, r)
+	userID := h.WalletSessionOrPlatformToken(w, r)
 	if userID == "" {
 		return
 	}

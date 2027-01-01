@@ -192,6 +192,13 @@ describe.each([
         expect(recorded()).toEqual([['app-id', 5 * GBP]]);
         expect(signed()).toEqual(recorded());
     });
+    it('opens at the default when the app asks for a cap of 0, and records it', async () => {
+        await open({ ...request, spend: { cap: 0 } });
+        expect(card().spend).toMatchObject({ enabled: true, cap: 5 * GBP });
+        await approve();
+        expect(recorded()).toEqual([['app-id', 5 * GBP]]);
+        expect(signed()).toEqual(recorded());
+    });
     it('switched off, records nothing, and the app is still approved', async () => {
         await open(request);
         await turnOff();

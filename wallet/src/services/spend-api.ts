@@ -26,12 +26,14 @@ export const CREDITS_PER_GBP = 1_000_000;
 export const DEFAULT_SPEND_CAP = 5 * CREDITS_PER_GBP;
 
 /** Where the cap starts on the card, from what the app asked: its cap when
- *  lower than the default, the default otherwise. A request never starts the
- *  card above it, so a quick tap cannot consent to a cap nobody chose. */
+ *  lower than the default, the default otherwise, also when it names none (0
+ *  or less). A request never starts the card above it, so a quick tap cannot
+ *  consent to a cap nobody chose. */
 export function startingSpendCap(ask?: { cap?: number }): number {
-    const cap = ask?.cap;
-    if (typeof cap !== 'number' || !Number.isFinite(cap)) return DEFAULT_SPEND_CAP;
-    return Math.min(Math.max(0, Math.floor(cap)), DEFAULT_SPEND_CAP);
+    const asked = ask?.cap;
+    if (typeof asked !== 'number' || !Number.isFinite(asked)) return DEFAULT_SPEND_CAP;
+    const cap = Math.floor(asked);
+    return cap > 0 ? Math.min(cap, DEFAULT_SPEND_CAP) : DEFAULT_SPEND_CAP;
 }
 
 export interface SpendConsent {

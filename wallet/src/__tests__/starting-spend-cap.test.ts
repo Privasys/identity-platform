@@ -11,7 +11,6 @@ describe('where the spending cap starts on the card', () => {
 
     it('at what the app asks for when that is lower', () => {
         expect(startingSpendCap({ cap: 1_000_000 })).toBe(1_000_000);
-        expect(startingSpendCap({ cap: 0 })).toBe(0);
     });
 
     it('at the default when the app names no cap, or one that is not a number', () => {
@@ -21,7 +20,7 @@ describe('where the spending cap starts on the card', () => {
         expect(startingSpendCap({ cap: '9' as unknown as number })).toBe(DEFAULT_SPEND_CAP);
     });
 
-    it('at zero for a negative cap', () => {
-        expect(startingSpendCap({ cap: -5 })).toBe(0);
+    it.each([0, -5, 0.5])('at the default for a cap of %p, which names none', (cap) => {
+        expect(startingSpendCap({ cap })).toBe(DEFAULT_SPEND_CAP);
     });
 });

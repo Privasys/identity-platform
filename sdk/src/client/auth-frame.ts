@@ -67,6 +67,14 @@ export class AuthFrame {
     private destroyed = false;
     /** The SDK's own screens; null when the page draws its own. */
     private readonly screens: ScreenSurface | null;
+    /** Reconnects that run with the SDK's card, from the card on. */
+    private reconnecting = 0;
+    /** Channels that stopped while something else was on screen. */
+    private readonly unshown = new Set<Channel>();
+    /** Stopped channels the person declined to reconnect: the banner's. */
+    private readonly declined = new Set<Channel>();
+    /** How to close each card that waits for the person's answer. */
+    private readonly unanswered = new Set<() => void>();
     /** Tries of a sign-in frame that did not load, for the retry's wait. */
     private loadTries = 0;
 
@@ -111,6 +119,7 @@ export class AuthFrame {
             // An inline gate's page keeps the screens in the same element.
             container: () => (this.config.presentation === 'inline' && drawable(this.container) ? this.container : null),
         });
+        if (this.screens) this.screens.onHidden = () => this.lookAgain();
         const key = `${this.authOrigin}|${config.clientId}`;
         const live = (liveFrames.get(key) ?? 0) + 1;
         liveFrames.set(key, live);
@@ -581,6 +590,7 @@ export class AuthFrame {
             throw new ConnectError('failed', msg);
         } finally {
             this.gate = null;
+            this.lookAgain();
         }
     }
 
@@ -608,7 +618,7 @@ export class AuthFrame {
         // (onApproval) or nothing may be shown (silent).
         const screens = !silent && !onApproval ? this.screens : null;
         const restoring = screens ? setTimeout(() => {
-            if (!screens.showing) screens.show(this.restoringView());
+            if (!screens.showing && !this.destroyed) screens.show(this.restoringView());
         }, RESTORING_AFTER_MS) : null;
         try {
             let r = await this.resume(host, { spend: !!this.config.spend, waitMs });
@@ -659,7 +669,7 @@ export class AuthFrame {
             // Required only since: openSealed() asks again, with it.
             if (r.required && !r.sealedHeaders) throw new SealedHeadersError(host, 'frame');
             channel.use(this.sealed.transport(host), r.sealedHeaders);
-            screens?.banner(null);
+            this.drawBanner();
         } finally {
             if (restoring) clearTimeout(restoring);
             screens?.hide();
@@ -704,12 +714,14 @@ export class AuthFrame {
             let ticker: ReturnType<typeof setInterval> | null = null;
             const stop = (): void => { if (ticker) clearInterval(ticker); ticker = null; };
             const cancel = (): void => {
+                this.unanswered.delete(cancel);
                 attempt++;
                 stop();
                 screens.hide();
                 reject(new ConnectError('cancelled', 'The approval was not given'));
             };
             const ask = (): void => {
+                this.unanswered.delete(cancel);
                 const my = ++attempt;
                 const deadline = Date.now() + APPROVAL_WAIT_MS;
                 const waiting = (): void => {
@@ -739,10 +751,12 @@ export class AuthFrame {
                     // reach the phone again. Asking again would fail the
                     // same way, unless it was the push itself that failed.
                     const signIn = { key: 'sign-in', label: this.w('sign-in'), wallet: true, run: () => {
+                        this.unanswered.delete(cancel);
                         attempt++;
                         screens.hide();
                         this.signInAgain(host).then(() => resolve(), reject);
                     } };
+                    this.unanswered.add(cancel);
                     screens.show({
                         ...this.copy(unreachable ? 'unreachable' : 'not-approved'),
                         actions: !unreachable ? [again] : v.error.startsWith('push failed') ? [again, signIn] : [signIn],
@@ -751,6 +765,7 @@ export class AuthFrame {
                 }, () => {
                     if (my !== attempt) return;
                     stop();
+                    this.unanswered.add(cancel);
                     screens.show({
                         ...this.copy('not-approved'),
                         actions: [{ key: 'ask-again', label: this.w('ask-again'), wallet: true, hint: this.w('approve-hint'), run: ask }],
@@ -758,6 +773,7 @@ export class AuthFrame {
                     }, cancel);
                 });
             };
+            this.unanswered.add(cancel);
             if (id === 'spend' && opts?.signIn) {
                 // The wallet could not add the consent to the approval: a
                 // sign-in with the wallet asks for it.
@@ -765,6 +781,7 @@ export class AuthFrame {
                     ...this.copy('spend'),
                     reason,
                     actions: [{ key: 'sign-in', label: this.w('sign-in'), wallet: true, run: () => {
+                        this.unanswered.delete(cancel);
                         attempt++;
                         screens.hide();
                         this.signInAgain().then(() => resolve(), reject);
@@ -829,6 +846,7 @@ export class AuthFrame {
             const wait = (): void => {
                 const until = Date.now() + waitFor(n);
                 const draw = (): void => {
+                    if (this.destroyed) { cancel(); return; }
                     screens.show({
                         ...this.copy(id, { time: clock(until - Date.now()) }),
                         ...(tryNow ? { actions: [{ key: 'try-now', label: this.w('try-now'), run: attempt }] } : {}),
@@ -864,38 +882,90 @@ export class AuthFrame {
      * A sealed channel changed state on its own (the frame's report). With
      * the SDK's screens: a banner while it reconnects, and the card that
      * explains why when it stopped. Nothing reaches the phone without a tap.
+     * A stop behind another screen or the gate is shown once that closes,
+     * and one the person declined stays in the banner while it lasts.
      */
     private channelChanged(channel: Channel): void {
         const screens = this.screens;
         if (!screens || this.destroyed) return;
         if (channel.state === 'reconnecting') { screens.banner(this.w('banner')); return; }
-        if (channel.state === 'ok') { screens.banner(null); return; }
-        // Nothing the person could do would bring it back: the page hears why.
-        if (channel.ended?.needs === 'none') { screens.banner(null); return; }
-        if (channel.state !== 'signed-out' || !channel.ended || screens.showing || this.gate) return;
-        screens.banner(null);
-        void this.reconnectScreen(channel.host, channel.ended).catch(() => {
-            // Not now: a reminder that leaves the page usable.
-            if (channel.state === 'signed-out') {
-                screens.banner(this.w('banner-approval'), {
-                    key: 'banner-approve',
-                    label: this.w('banner-approve'),
-                    run: () => { screens.banner(null); void this.reconnectScreen(channel.host, channel.ended).catch(() => undefined); },
-                });
-            }
+        // Nothing the person could do would bring a channel back that needs
+        // none: the page hears why.
+        // And one the person declined has its banner already.
+        if (!stopped(channel) || this.declined.has(channel)) { this.drawBanner(); return; }
+        if (screens.showing || this.gate || this.reconnecting) this.unshown.add(channel);
+        else void this.offer(channel);
+    }
+
+    /** Show why `channel` stopped and offer to reconnect it. `later`: not
+     *  at once, so the session may be back by now. */
+    private async offer(channel: Channel, later = false): Promise<void> {
+        const ended = later && this.current && channel.ended?.reason === 'signed-out' ? null : channel.ended;
+        this.unshown.delete(channel);
+        this.screens!.banner(null);
+        const back = await this.reconnectScreen(channel.host, ended).then(() => true, () => false);
+        if (this.destroyed) return;
+        if (!back) {
+            // Not now: a reminder that leaves the page usable, also for what
+            // stopped meanwhile, instead of one more card.
+            for (const c of [channel, ...this.unshown]) this.declined.add(c);
+            this.unshown.clear();
+        }
+        this.drawBanner();
+    }
+
+    /** The banner for the channels declined and still stopped, or none. */
+    private drawBanner(): void {
+        for (const c of this.declined) if (!stopped(c)) this.declined.delete(c);
+        const [channel] = this.declined;
+        if (!channel || this.reconnecting) { this.screens?.banner(null); return; }
+        this.screens?.banner(this.w('banner-approval'), {
+            key: 'banner-approve',
+            label: this.w('banner-approve'),
+            run: () => { if (!this.reconnecting) void this.offer(channel, true); },
         });
+    }
+
+    /** A screen or the gate closed. Once nothing takes its place, show what
+     *  could not be shown meanwhile. */
+    private lookAgain(): void {
+        setTimeout(() => {
+            if (this.destroyed || !this.screens || this.screens.showing || this.gate) return;
+            // A card that another screen replaced can no longer be answered.
+            for (const cancel of [...this.unanswered]) cancel();
+            if (this.reconnecting) return;
+            for (const channel of this.unshown) {
+                this.unshown.delete(channel);
+                if (stopped(channel)) { void this.offer(channel, true); return; }
+            }
+        }, 0);
     }
 
     /** The SDK's own reconnect: the card for why the channel stopped, then the gate or the wallet. */
     private async reconnectScreen(host: string, ended: ChannelEnd | null, signInContainer?: HTMLElement): Promise<AppChannel> {
+        this.reconnecting++;
+        try {
+            return await this.reconnectWithCard(host, ended, signInContainer);
+        } finally {
+            this.reconnecting--;
+            this.lookAgain();
+        }
+    }
+
+    private async reconnectWithCard(host: string, ended: ChannelEnd | null, signInContainer?: HTMLElement): Promise<AppChannel> {
         const screens = this.screens!;
         if (ended?.needs === 'sign-in' || !this.current) {
             const id = ended?.reason === 'signed-in-again' ? 'signed-in-again' : 'signed-out';
             await new Promise<void>((resolve, reject) => {
-                const cancel = (): void => { screens.hide(); reject(new ConnectError('cancelled', 'Reconnect closed')); };
+                const cancel = (): void => {
+                    this.unanswered.delete(cancel);
+                    screens.hide();
+                    reject(new ConnectError('cancelled', 'Reconnect closed'));
+                };
+                this.unanswered.add(cancel);
                 screens.show({
                     ...this.copy(id),
-                    actions: [{ key: id === 'signed-out' ? 'sign-in' : 'reconnect', label: this.w(id === 'signed-out' ? 'sign-in' : 'reconnect'), wallet: true, run: () => { screens.hide(); resolve(); } }],
+                    actions: [{ key: id === 'signed-out' ? 'sign-in' : 'reconnect', label: this.w(id === 'signed-out' ? 'sign-in' : 'reconnect'), wallet: true, run: () => { this.unanswered.delete(cancel); screens.hide(); resolve(); } }],
                     links: [{ key: 'not-now', label: this.w('not-now'), run: cancel }],
                 }, cancel);
             });
@@ -968,6 +1038,11 @@ function checkLocale(locale: unknown): void {
     if (typeof locale !== 'string' || !/^[A-Za-z]{2,8}(?:[-_][A-Za-z0-9]{1,8})*$/.test(locale) || locale.length > 35) {
         throw new Error('AuthFrame: locale is a BCP-47 language tag, such as "fr" or "de-AT"');
     }
+}
+
+/** Whether a channel stopped, and the person can bring it back. */
+function stopped(channel: Channel): boolean {
+    return channel.state === 'signed-out' && !!channel.ended && channel.ended.needs !== 'none';
 }
 
 /** Why a channel stopped, from the frame's report of a sealed session's status. */

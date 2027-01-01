@@ -120,6 +120,8 @@ export interface ScreensOptions {
 /** Where the SDK's screens go: drawn on the page, or handed to a headless page. */
 export interface ScreenSurface {
     readonly showing: boolean;
+    /** Called when the screen goes and no other takes its place. */
+    onHidden: (() => void) | null;
     show(view: ScreenView, onClose?: () => void): void;
     hide(): void;
     banner(text: string | null, action?: ScreenLink): void;
@@ -141,6 +143,7 @@ export function drawable(el: HTMLElement | null | undefined): el is HTMLElement 
 export class HeadlessScreens implements ScreenSurface {
     private current = 0;
     private shown = false;
+    onHidden: (() => void) | null = null;
 
     constructor(private readonly gate: {
         onScreen: (s: HeadlessScreen | null) => void;
@@ -182,6 +185,7 @@ export class HeadlessScreens implements ScreenSurface {
         this.shown = false;
         this.current++;
         try { this.gate.onScreen(null); } catch { /* isolate */ }
+        this.onHidden?.();
     }
 
     banner(text: string | null, action?: ScreenLink): void {
@@ -196,6 +200,7 @@ export class Screens implements ScreenSurface {
     private host: HTMLElement | null = null;
     private root: ShadowRoot | null = null;
     private onClose: (() => void) | null = null;
+    onHidden: (() => void) | null = null;
     private bannerHost: HTMLElement | null = null;
     /** What the shown screen is, so a countdown updates it in place. */
     private shownKey = '';
@@ -252,7 +257,9 @@ export class Screens implements ScreenSurface {
     /** Remove the screen, if any. */
     hide(): void {
         this.onClose = null;
+        if (!this.host) return;
         this.remove();
+        this.onHidden?.();
     }
 
     /** A thin banner at the top of the window that leaves the page usable;

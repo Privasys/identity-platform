@@ -543,5 +543,8 @@ describe('The connect route', () => {
     it("always shows a screen for a sign-in with an app's own passkeys", () => {
         const src = require('fs').readFileSync(require('path').join(__dirname, '../routes/connect.tsx'), 'utf8') as string;
         expect(src).toMatch(/ownPasskeys: payload\.ownPasskeys === true,/);
+        // Both screens it can show carry the note.
+        const step = require('fs').readFileSync(require('path').join(__dirname, '../components/connect/SignInStep.tsx'), 'utf8') as string;
+        for (const s of [src, step]) expect(s).toMatch(/<OwnPasskeysNote qr=\{qr\} \/>/);
     });
 });

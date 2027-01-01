@@ -18,6 +18,7 @@ import { useTranslation } from 'react-i18next';
 
 import { DeviceFacts } from '@/components/connect/DeviceFacts';
 import { OriginSiteFacts } from '@/components/connect/OriginSiteFacts';
+import { OwnPasskeysNote } from '@/components/connect/OwnPasskeysNote';
 import { RequestFacts } from '@/components/connect/RequestFacts';
 import { DataRequestConsent } from '@/components/DataRequestConsent';
 import { Text, usePalette } from '@/components/Themed';
@@ -95,6 +96,7 @@ export function SignInStep({
                         ) : (
                             <Text style={[styles.host, { color: p.textPrimary }]}>{qr.appHost ?? qr.rpId}</Text>
                         )}
+                        <OwnPasskeysNote qr={qr} />
                         {/* The enclave the sealed session is bound to, which
                             is not the identity provider. */}
                         {qr.facts && qr.appHost ? (

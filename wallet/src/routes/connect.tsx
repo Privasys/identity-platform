@@ -46,6 +46,7 @@ import { sendErrorReport, ReportSendError, REPORT_INBOX, type ReportFailure } fr
 import { AttributeAcquisitionStep } from '@/components/connect/AttributeAcquisitionStep';
 import { PresenceSelfieStep } from '@/components/connect/PresenceSelfieStep';
 import { RefusedStep } from '@/components/connect/RefusedStep';
+import { OwnPasskeysNote } from '@/components/connect/OwnPasskeysNote';
 import { RequestFacts } from '@/components/connect/RequestFacts';
 import { SignInStep } from '@/components/connect/SignInStep';
 import { FirstConnectExplainer } from '@/components/FirstConnectExplainer';
@@ -1535,7 +1536,12 @@ function ConnectFlow() {
                         // as something a publisher chose.
                         displayName={listing?.name || appNameOrHost(qr.appName, qr.appHost ?? qr.rpId) || undefined}
                         listing={listing}
-                        header={<RequestFacts qr={qr} />}
+                        header={
+                            <>
+                                <RequestFacts qr={qr} />
+                                <OwnPasskeysNote qr={qr} />
+                            </>
+                        }
                         isChanged={step === 'attestation-changed'}
                         diff={step === 'attestation-changed' ? attestStep.attestationDiff : undefined}
                         verificationLevel={attestStep.verificationLevel}

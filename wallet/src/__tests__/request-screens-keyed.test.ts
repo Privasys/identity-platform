@@ -401,12 +401,14 @@ describe('leaving', () => {
     });
 });
 
-it('the note about two apps shows only when there are two', async () => {
-    const note = () => screen.root.findAll((n) => (n.type as unknown) === 'Text' && labelled(n, ['capability.setup.privacyNote'])).length;
+it('the note under a form says whether one app or two are involved', async () => {
+    const note = () => ['privacyNote', 'privacyNoteSame'].map(
+        (k) => screen.root.findAll((n) => (n.type as unknown) === 'Text' && labelled(n, [`capability.setup.${k}`])).length,
+    );
     mockPending.set(A.app_host, ask(form('a')));
     await open(A);
-    expect([forms().length, note()]).toEqual([1, 1]);
+    expect([forms().length, ...note()]).toEqual([1, 1, 0]);
     mockPending.set(A.app_host, async () => ({ ...(await ask(form('a'))()), resource_app: 'itself' }));
     await open(A);
-    expect([forms().length, note()]).toEqual([1, 0]);
+    expect([forms().length, ...note()]).toEqual([1, 0, 1]);
 });

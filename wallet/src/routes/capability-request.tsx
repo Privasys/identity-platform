@@ -1111,14 +1111,13 @@ function CapabilityRequest({ appHost, nonce, chained }: {
                                     emailSuggestions={emailSuggestions}
                                 />
 
-                                {/* Where what is typed goes, and where it does
-                                    not. The holder is entering a credential on
+                                {/* Where what is typed goes. The holder is entering a credential on
                                     a screen, and is owed that sentence. */}
-                                {!askerIsService && (
-                                    <Text style={styles.meta}>
-                                        {t('capability.setup.privacyNote', { service: serviceName })}
-                                    </Text>
-                                )}
+                                <Text style={styles.meta}>
+                                    {askerIsService
+                                        ? t('capability.setup.privacyNoteSame', { service: serviceName })
+                                        : t('capability.setup.privacyNote', { service: serviceName })}
+                                </Text>
 
                                 {missing.length > 0 && (
                                     <Text style={styles.error}>{t('capability.setup.incomplete')}</Text>

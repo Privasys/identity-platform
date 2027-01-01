@@ -48,6 +48,8 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import * as NativeKeys from '../../modules/native-keys/src/index';
 import * as NativeRaTls from '../../modules/native-ratls/src/index';
 import * as fido2 from '../services/fido2';
+import type { QRPayload } from '../services/sign-in-payload';
+import { resolveSignIn } from '../services/sign-in-request';
 
 // ── Helpers ─────────────────────────────────────────────────────────────
 
@@ -94,6 +96,34 @@ beforeEach(() => {
         sessionToken: 'auth-session-token',
         userId: 'user-id-from-idp',
     };
+});
+
+// ── An app's own passkeys, whose server names a wider rp.id ──────────────
+
+it("an app's own passkeys keep the rp.id its server names, at registration and after", async () => {
+    const HOST = 'a.apps.privasys.org';
+    const hashOf = (id: string) => Buffer.from(sha256(new TextEncoder().encode(id))).toString('hex');
+    (mockResponses['/fido2/register/begin'] as { publicKey: { rp: { id: string } } }).publicKey.rp.id = 'privasys.org';
+    mockResponses['/fido2/authenticate/begin'] = { publicKey: { challenge: AUTH_CHALLENGE, rpId: 'privasys.org' } };
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = jest.fn(async () => ({ status: 404, ok: false, json: async () => ({}) })) as never;
+    try {
+        const ask = (sessionId: string) =>
+            resolveSignIn({ origin: HOST, rpId: HOST, appHost: HOST, mode: 'session-relay', sdkPub: 'k', sessionId, brokerUrl: 'wss://relay.privasys.org/relay' } as QRPayload);
+        const first = await ask('s1');
+        const made = await fido2.register(first.origin, 'own-key', first.sessionId);
+        expect([made.sessionToken, made.serverRpId]).toEqual(['reg-session-token', 'privasys.org']);
+
+        const second = await ask('s2');
+        const again = await fido2.authenticate(second.origin, 'own-key', made.credentialId, second.sessionId, made.serverRpId);
+        expect(again.sessionToken).toBe('auth-session-token');
+        expect(mockCaptured.every((c) => c.host === HOST)).toBe(true);
+    } finally {
+        globalThis.fetch = realFetch;
+    }
+    // What each ceremony signed starts with the rpIdHash.
+    const signed = (NativeKeys.sign as jest.Mock).mock.calls.map(([, data]) => Buffer.from(base64urlDecode(data).slice(0, 32)).toString('hex'));
+    expect(signed).toEqual([hashOf('privasys.org'), hashOf('privasys.org')]);
 });
 
 // ── Registration ────────────────────────────────────────────────────────

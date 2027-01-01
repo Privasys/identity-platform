@@ -24,28 +24,11 @@ import type {
 } from '../../modules/native-ratls/src/NativeRaTls.types';
 import type { VerificationMode } from '@/stores/settings';
 import { demo, isDemo } from '@/services/demo/gate';
+import { ENCLAVE_HOST_SUFFIXES } from '@/services/idp-host';
 import { gpuProblem } from './gpu-evidence';
 
 export type { AttestationResult, VerificationPolicy };
 export type { VerificationMode };
-
-/**
- * Every Privasys enclave is published under one of these, and nothing else is.
- *
- * RA-TLS v2 makes the caller state up front whether it expects an attested peer,
- * so the wallet has to decide before it opens the connection rather than
- * inspecting a certificate and finding out. The hostname IS the rule.
- *
- * The test fleet is a separate suffix rather than a wildcard over
- * `privasys.org`, because the difference between "an enclave" and "a Privasys
- * web property" is exactly what this decides. `privasys.id` and
- * `api.developer.privasys.org` are ours too and neither is an enclave.
- *
- * A host under the test suffix does NOT also match the production one:
- * `x.apps.test.privasys.org` does not end in `.apps.privasys.org`, so both have
- * to be listed.
- */
-const ENCLAVE_HOST_SUFFIXES = ['.apps.privasys.org', '.apps.test.privasys.org'];
 
 /**
  * Can this host be expected to present enclave evidence?

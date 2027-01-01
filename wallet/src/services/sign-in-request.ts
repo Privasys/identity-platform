@@ -18,10 +18,11 @@ import { sha256 } from '@/services/crypto';
 import { bytesToBase64url } from '@/utils/encoding';
 import { fetchAttributeApproval } from '@/services/attribute-approval-api';
 import { fetchDescriptor } from '@/services/descriptor';
-import { IDP_URL, isIdpHost } from '@/services/idp-host';
+import { IDP_URL, isIdpHost, isSiteHost } from '@/services/idp-host';
 import type { AttributeRequirements, QRPayload } from '@/services/sign-in-payload';
 import { readPresentationRequest } from '@/services/presentation-request';
 import type { DisclosureVoucher } from '@/services/kyc';
+import { voucherRpId } from '@/services/voucher-rp';
 import { notifiedRequestHeaders } from '@/services/notified-sign-in-state';
 
 const IDP_HOST = new URL(IDP_URL).host;
@@ -421,11 +422,31 @@ export function voucherCardNeeded(qr: QRPayload): boolean {
     return qr.mode === 'voucher-only' && (!!qr.spend || !!askedFrom(qr));
 }
 
-/** An app with passkeys of its own: nothing it says about who is asking counts. */
+/** A relay's address: wss, and nothing in it but the host and a path. */
+const PLAIN_RELAY = /^wss:\/\/([^/?#@\s\\]+)(\/[A-Za-z0-9._~/-]*)?$/i;
+
+function requirePlainRelay(url: unknown): void {
+    const host = typeof url === 'string' ? PLAIN_RELAY.exec(url)?.[1] : undefined;
+    if (!host || !PLAIN_HOST.test(host)) throw new RequestRefused('untrusted', 'relay address');
+}
+
+/**
+ * An app with passkeys of its own: nothing it says about who is asking counts.
+ * The card shows its rpId, so the ceremony host, the app it approves and any
+ * voucher it brings are all of that site.
+ */
 function asAppsOwn(claimed: QRPayload): QRPayload {
     const { origin, rpId, sessionId, brokerUrl, requestedAttributes, attributeRequirements, disclosureVouchers } = claimed;
     const apps = claimed.mode === 'session-relay' ? [claimed.appHost, ...(claimed.extraAppHosts ?? [])] : [];
-    requirePlainHosts([origin.replace(/^https:\/\//i, ''), rpId, ...apps]);
+    const host = typeof origin === 'string' ? origin.replace(/^https:\/\//i, '') : origin;
+    requirePlainHosts([host ?? '', rpId ?? '', ...apps]);
+    requirePlainRelay(brokerUrl);
+    for (const h of claimed.mode === 'session-relay' ? [host, claimed.appHost ?? ''] : [host]) {
+        if (!isSiteHost(h, rpId)) throw new RequestRefused('untrusted', 'a host of another site');
+    }
+    const ownVouchers = Array.isArray(disclosureVouchers)
+        ? disclosureVouchers.filter((v) => voucherRpId(v?.token) === rpId)
+        : undefined;
     return {
         origin,
         rpId,
@@ -433,7 +454,7 @@ function asAppsOwn(claimed: QRPayload): QRPayload {
         brokerUrl,
         requestedAttributes,
         attributeRequirements,
-        disclosureVouchers,
+        disclosureVouchers: ownVouchers,
         ...(claimed.mode === 'session-relay'
             ? {
                   mode: claimed.mode,

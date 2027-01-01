@@ -281,6 +281,47 @@ it('an app with its own passkeys stays, with nothing it says about who asks', as
     expect([r.appName, r.clientId, r.requestedBy, r.privacyPolicyUrl, r.facts]).toEqual([undefined, undefined, undefined, undefined, undefined]);
 });
 
+describe('an app with its own passkeys is one site', () => {
+    const own = (over: object = {}) => claims({ origin: 'app.example', rpId: 'app.example', ...over });
+    const sealed = { mode: 'session-relay', sdkPub: 'k' };
+    beforeEach(() => answer(404));
+
+    it.each([
+        ['its own host', {}],
+        ['a host under it', { origin: 'https://login.app.example:8443' }],
+        ['the app it approves, under it', { ...sealed, appHost: 'api.app.example' }],
+        ['an enclave app', { ...sealed, origin: 'a.apps.privasys.org:443', rpId: 'a.apps.privasys.org', appHost: 'a.apps.privasys.org' }],
+    ])('%s is opened', async (_n, over) => {
+        await expect(resolveSignIn(own(over))).resolves.toMatchObject({ brokerUrl: RELAY });
+    });
+
+    it.each([
+        ['another host', { origin: 'other.example' }],
+        ['a host that ends the same', { origin: 'myapp.example' }],
+        ['the host above', { origin: 'app.example', rpId: 'login.app.example' }],
+        ['an app to approve elsewhere', { ...sealed, appHost: 'other.example' }],
+        ['no app to approve', { ...sealed, appHost: undefined }],
+        ['another enclave app', { origin: 'b.apps.privasys.org', rpId: 'a.apps.privasys.org' }],
+        ['the name enclave apps share', { origin: 'a.apps.privasys.org', rpId: 'apps.privasys.org' }],
+        ['the name above that', { origin: 'a.apps.test.privasys.org', rpId: 'privasys.org' }],
+        ['no rpId', { rpId: '' }],
+    ])('%s is refused', async (_n, over) => {
+        await expect(resolveSignIn(own(over))).rejects.toMatchObject({ name: 'RequestRefused' });
+    });
+
+    it.each(['ws://relay.privasys.org/relay', 'https://relay.privasys.org/relay', 'wss://u:p@relay.example/relay', 'wss://relay.example/relay?x=1', 'wss://relay.example/#x', 'wss://', '', undefined])(
+        'the relay %p is refused', async (brokerUrl) => {
+            await expect(resolveSignIn(own({ brokerUrl }))).rejects.toEqual(refused('untrusted'));
+        });
+
+    it('brings only the vouchers of the site on the card', async () => {
+        const v = (claimsOf: object) => ({ token: `h.${Buffer.from(JSON.stringify(claimsOf)).toString('base64url')}.s`, claims: ['age_over_18'] });
+        const mine = v({ rp_id: 'app.example' });
+        const r = await resolveSignIn(own({ disclosureVouchers: [v({ rp_id: 'other.example' }), mine, v({}), { token: 'x', claims: [] }] }));
+        expect(r.disclosureVouchers).toEqual([mine]);
+    });
+});
+
 describe('a host that is not written plainly', () => {
     const own = { origin: 'app.example', rpId: 'app.example', mode: 'session-relay', appHost: 'app.example', sdkPub: 'k' };
     const odd = ['privasys%2eid', 'privasys．id', 'privasys。id', 'privаsys.id', 'ｐrivasys.id', 'privasys.id\\.app.example', 'a b.example', 'a_b.example', ''];

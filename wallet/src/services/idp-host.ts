@@ -25,6 +25,34 @@ export function isIdpHost(host: string | undefined): boolean {
     return h === '' || h === IDP || h.endsWith(`.${IDP}`);
 }
 
+/**
+ * Every Privasys enclave is published under one of these, and nothing else is.
+ *
+ * RA-TLS v2 makes the caller state up front whether it expects an attested peer,
+ * so the wallet has to decide before it opens the connection rather than
+ * inspecting a certificate and finding out. The hostname IS the rule.
+ *
+ * The test fleet is a separate suffix rather than a wildcard over
+ * `privasys.org`, because the difference between "an enclave" and "a Privasys
+ * web property" is exactly what this decides. `privasys.id` and
+ * `api.developer.privasys.org` are ours too and neither is an enclave.
+ *
+ * A host under the test suffix does NOT also match the production one:
+ * `x.apps.test.privasys.org` does not end in `.apps.privasys.org`, so both have
+ * to be listed.
+ */
+export const ENCLAVE_HOST_SUFFIXES = ['.apps.privasys.org', '.apps.test.privasys.org'];
+
+/**
+ * Whether `host` belongs to the site `rpId` names: that host or one under it.
+ * An enclave app is a site of its own, so there only the very host does.
+ */
+export function isSiteHost(host: string, rpId: string): boolean {
+    if (!isRpHost(host, rpId)) return false;
+    const h = bare(host);
+    return h === bare(rpId) || !ENCLAVE_HOST_SUFFIXES.some((s) => h.endsWith(s));
+}
+
 /** Whether `host` is the one `rpId` names or under it, as WebAuthn has it. */
 export function isRpHost(host: string, rpId: string): boolean {
     const h = bare(host);
